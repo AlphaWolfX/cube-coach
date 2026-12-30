@@ -41,4 +41,4 @@ Solves are saved on the device the moment they end. Turn on backup in Settings t
 
 ## iPhone build
 
-Run the **iPhone app** workflow under Actions, then download `CubeCoach-iphone`. The app inside is unsigned, so install it with a tool that signs it with your own Apple account. Install over the old version to keep your data; deleting the app deletes what it saved.
+Run the **iPhone app** workflow under Actions. Once it has gone through the finished app in a simulated iPhone, it replaces [the download](https://github.com/AlphaWolfX/cube-coach/releases/download/test-app/CubeCoach.ipa). That app is unsigned, so install it with a tool that signs it with your own Apple account. Install over the old version to keep your data; deleting the app deletes what it saved.

@@ -1,17 +1,30 @@
 name: iPhone app
 
-# Run by hand: Mac minutes are limited while the repository is private.
+# Builds the app, opens the finished version in a simulated iPhone and goes through it (ios/check/tour.js), and only
+# then replaces the one behind the download link. Run it by hand on any branch, or push to a branch called `iphone`.
 on:
   workflow_dispatch:
+    inputs:
+      share:
+        description: Replace the version behind the download link
+        type: boolean
+        default: true
+      mac:
+        description: Which of GitHub's Macs
+        default: macos-latest
   push:
-    tags: ['iphone-*']
+    branches: [iphone]
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -27,7 +40,7 @@ jobs:
         run: |
           xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CURRENT_PROJECT_VERSION=$(date -u +%y%m%d%H%M) \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''
       # A changed app id would make the phone treat this as a new app, without the old data.
       - name: Check
@@ -36,6 +49,7 @@ jobs:
           read_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Info.plist"; }
           test "$(read_key CFBundleIdentifier)" = io.github.alphawolfx.cubecoach
           test -n "$(read_key NSBluetoothAlwaysUsageDescription)"
+          test "$(read_key CADisableMinimumFrameDurationOnPhone)" = true
           test -f "$APP/public/index.html"
           lipo -archs "$APP/App" | grep -qw arm64
           echo "Version $(read_key CFBundleShortVersionString) ($(read_key CFBundleVersion)), iOS $(read_key MinimumOSVersion) or later"
@@ -50,3 +64,85 @@ jobs:
           path: CubeCoach.ipa
           if-no-files-found: error
           retention-days: 30
+
+  # The Release build, because some mistakes are only in that one.
+  open:
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
+    timeout-minutes: 20
+    env:
+      ID: io.github.alphawolfx.cubecoach
+      APP: build/Build/Products/Release-iphonesimulator/App.app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Start the simulator
+        run: |
+          PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([p['udid'] for r in sorted(d) if 'iOS' in r for p in d[r] if p['name']=='iPhone 17 Pro'][-1])")
+          echo "PHONE=$PHONE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$PHONE"
+      - run: npm ci && npm run sync:ios
+      - name: Build
+        run: |
+          xcodebuild build -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination "id=$PHONE" -derivedDataPath build
+          xcrun simctl bootstatus "$PHONE" -b >/dev/null
+      - name: Open it three times
+        run: |
+          mkdir shots
+          xcrun simctl install "$PHONE" "$APP"
+          for n in 1 2 3; do
+            xcrun simctl launch --terminate-running-process "$PHONE" $ID
+            sleep 6
+            xcrun simctl spawn "$PHONE" launchctl list | grep -q "$ID" || { echo "It closed, time $n"; exit 1; }
+          done
+          xcrun simctl io "$PHONE" screenshot shots/00-open.png
+      - name: Go through it
+        run: |
+          cp ios/check/tour.js "$APP/public/tour.js"
+          sed -i '' 's|</body>|<script src="tour.js"></script></body>|' "$APP/public/index.html"
+          xcrun simctl install "$PHONE" "$APP"
+          process() { xcrun simctl spawn "$PHONE" launchctl list | grep "$ID" | cut -f1; }
+          xcrun simctl launch --terminate-running-process "$PHONE" $ID
+          sleep 2
+          FIRST=$(process)
+          TOUR="$(xcrun simctl get_app_container "$PHONE" $ID data)/Documents/tour.txt"
+          SEEN=0
+          END=$((SECONDS + 300))
+          while [ $SECONDS -lt $END ] && ! grep -qsE '^(Finished|FAILED)' "$TOUR"; do
+            NOW=$(cat "$TOUR" 2>/dev/null | wc -l | tr -d ' ')
+            if [ "$NOW" -gt "$SEEN" ]; then
+              SEEN=$NOW
+              xcrun simctl io "$PHONE" screenshot "shots/$(printf %02d "$SEEN")-$(tail -1 "$TOUR" | tr ' ' '-').png" 2>/dev/null || true
+            fi
+            sleep 0.3
+          done
+          LAST=$(process)
+          { cat "$TOUR"; echo "Process $FIRST at the start, $LAST at the end"; } | tee shots/result.txt
+          test -n "$LAST" && test "$FIRST" = "$LAST" && grep -q '^Finished' "$TOUR"
+      - name: Crash reports and pictures
+        if: always()
+        run: |
+          mkdir -p shots
+          xcrun simctl io "$PHONE" screenshot shots/99-end.png || true
+          find ~/Library/Logs/DiagnosticReports -name 'App*' -newer package.json -exec sh -c 'echo "== $1"; head -c 6000 "$1"' _ {} \; | tee shots/crash.txt
+          git init -q pictures && cp shots/* pictures/ && cd pictures
+          git add . && git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "Pictures from ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:iphone-pictures
+          cd .. && test ! -s shots/crash.txt
+
+  share:
+    needs: [build, open]
+    if: inputs.share || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: CubeCoach-iphone
+      - run: gh release upload test-app CubeCoach.ipa --clobber
