@@ -66,8 +66,8 @@ export interface Shares {
 /**
  * `pace` compares with the usual total: a finished step is as long as it took, the
  * one being done is at least as long as usual, and later ones wait at their usual length.
- * So finishing sooner than usual leaves the end open.
- * `own` gives the whole length to what really happened, for looking back at a solve.
+ * So being sooner than usual leaves the end open.
+ * `own` gives the whole length to what really happened, once a solve is over.
  */
 export function shares(data: SolveSteps, fit: 'pace' | 'own' = 'pace', elapsed = data.elapsed()): Shares {
   const now = currentStep(data);
@@ -163,4 +163,81 @@ export function slowest(steps: readonly StepTime[]): StepGroup | null {
     if (over > most) [worst, most] = [group, over];
   }
   return worst;
+}
+
+/** A solve that was given up, without the steps it never got to. A finished one as it is. */
+export function reached(data: SolveSteps): SolveSteps {
+  if (data.status !== 'stopped') return data;
+  const now = currentStep(data);
+  const spent = data.steps.reduce((sum, { time }) => sum + (time ?? 0), 0);
+  // One that had only just begun has nothing to show.
+  return { ...data, steps: data.steps.slice(0, Math.max(1, data.elapsed() - spent < 100 ? now : now + 1)) };
+}
+
+/** Tenths of a second, cut like the clock, so a step never seems to take longer than it did. */
+export const cutTenths = (ms: number): string => (Math.floor(ms / 100) / 10).toFixed(1);
+
+/** One of the four steps, as it's written beside it. With `elapsed`, one that wasn't finished has the time it had taken by then. */
+export function groupTime(steps: readonly StepTime[], group: StepGroup, elapsed?: number): { text: string | null; spoken: string } {
+  const times = inGroup(steps, group).map((i) => steps[i].time);
+  if (!times.length) return { text: null, spoken: 'not reached' };
+  const spent = steps.reduce((sum, { time }) => sum + (time ?? 0), 0);
+  const isCut = times.includes(null) || (group === 'f2l' && times.length < 4);
+  if (isCut && elapsed === undefined) return { text: null, spoken: 'not finished' };
+  const ms = times.reduce<number>((sum, time) => sum + (time ?? 0), 0) + (isCut ? Math.max(0, elapsed! - spent) : 0);
+  // Tenths of a second mean nothing in a step this long, and there's no room for them beside the ring.
+  const text = ms ? (ms < 100_000 ? cutTenths(ms) : String(Math.floor(ms / 1_000))) : 'Skip';
+  return { text, spoken: !ms ? 'skipped' : isCut ? `${text} seconds, not finished` : `${text} seconds` };
+}
+
+/** The middle of a group's sections, as a fraction of the way along the line. */
+export function middleOf(steps: readonly StepTime[], group: StepGroup, spans: readonly Span[], track: Track): number {
+  const own = inGroup(steps, group).map((i) => spans[i]);
+  return (own[0].from + own[own.length - 1].to) / 2 / track.size;
+}
+
+export interface Box { width: number; height: number }
+/** The middle of a box, from the middle of a circle. */
+export interface Spot { x: number; y: number }
+
+/** Clear space between two boxes around a circle. */
+const APART = 6;
+const TURN = 2 * Math.PI;
+
+/** How near a box of this size can come to the middle at this angle, clockwise from the top, and stay outside the circle. */
+function outside(angle: number, { width, height }: Box, radius: number): Spot {
+  const [x, y] = [Math.sin(angle), -Math.cos(angle)];
+  let [near, far] = [0, radius + width + height];
+  for (let i = 0; i < 24; i++) {
+    const at = (near + far) / 2;
+    const gap = Math.hypot(Math.max(0, Math.abs(x * at) - width / 2), Math.max(0, Math.abs(y * at) - height / 2));
+    if (gap < radius) near = at;
+    else far = at;
+  }
+  return { x: x * far, y: y * far };
+}
+
+/**
+ * Stands boxes around a circle, each beside the point it's about: a fraction of the way round, in order. Any that
+ * would touch make room for each other, both the same.
+ */
+export function standAround(points: readonly number[], boxes: readonly Box[], radius: number): Spot[] {
+  const angles = points.map((point) => point * TURN);
+  let spots = angles.map((angle, i) => outside(angle, boxes[i], radius));
+  for (let round = 0; round < 180; round++) {
+    let isClear = true;
+    angles.forEach((_, i) => {
+      const next = (i + 1) % angles.length;
+      if (next === i) return;
+      const [a, b] = [spots[i], spots[next]];
+      const [across, along] = [Math.abs(a.x - b.x) - (boxes[i].width + boxes[next].width) / 2, Math.abs(a.y - b.y) - (boxes[i].height + boxes[next].height) / 2];
+      if (Math.max(across, along) >= APART) return;
+      isClear = false;
+      angles[i] -= TURN / 720;
+      angles[next] += TURN / 720;
+    });
+    if (isClear) break;
+    spots = angles.map((angle, i) => outside(angle, boxes[i], radius));
+  }
+  return spots;
 }

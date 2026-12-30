@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type SolveSteps, type Track, currentStep, fractionAt, pacePoint, place, pointAt, shares, slowest, stepAt, stepName, stepStart } from '../src/ui/steps';
+import { TRACK } from '../src/ui/StepRing';
+import { stepBack } from '../src/ui/CubeStage';
+import {
+  type Box, GROUP_NAMES, type SolveSteps, type StepGroup, type Track, currentStep, fractionAt, groupTime, middleOf, pacePoint, place, pointAt, reached, shares, slowest,
+  standAround, stepAt, stepName, stepStart,
+} from '../src/ui/steps';
 
 const KINDS = ['cross', 'pair', 'pair', 'pair', 'pair', 'oll', 'pll'] as const;
 const USUAL = [8, 7, 7, 6, 6, 8, 8].map((s) => s * 1_000);
@@ -110,4 +115,92 @@ describe('laying the steps along a line', () => {
     expect(stepName(solve.steps, 3)).toBe('Pair 3');
     expect(stepName(solve.steps, 6)).toBe('PLL');
   });
+});
+
+describe('the ring once a solve is over', () => {
+  const closes = (over: SolveSteps) => {
+    const kept = reached(over);
+    const spans = place(kept.steps.map(({ kind }) => kind), shares(kept, 'own'), TRACK);
+    const last = spans[spans.length - 1];
+    // Only the usual gap is left between its end and its start.
+    expect(TRACK.size - last.to + spans[0].from).toBeCloseTo(TRACK.gap + TRACK.thickness);
+    spans.forEach(({ to, fill }) => expect(fill).toBeCloseTo(to));
+    return kept.steps.length;
+  };
+
+  it('is a whole circle, faster or slower than usual, with skipped steps too', () => {
+    for (const times of [[4, 4, 4, 4, 4, 4, 4], [20, 15, 19, 14, 20, 16, 20], [2, 7, 0, 6, 6, 0, 0]]) {
+      const ms = times.map((s) => s * 1_000);
+      expect(closes(data('done', ms, sum(ms)))).toBe(7);
+    }
+  });
+
+  it('is a whole circle of only what was reached after giving up', () => {
+    expect(closes(data('stopped', [8_000, 7_000], 18_000))).toBe(3);
+    expect(closes(data('stopped', [8_000, 7_000], 15_000))).toBe(2);
+    expect(closes(data('stopped', [], 5_000))).toBe(1);
+  });
+
+  it('says what each of the four steps took, cut like the clock', () => {
+    const steps = data('done', [2_190, 27_000, 26_500, 27_000, 30_000, 4_770, 0], 117_460).steps;
+    expect((Object.keys(GROUP_NAMES) as StepGroup[]).map((group) => groupTime(steps, group))).toEqual([
+      { text: '2.1', spoken: '2.1 seconds' }, { text: '110', spoken: '110 seconds' }, { text: '4.7', spoken: '4.7 seconds' }, { text: 'Skip', spoken: 'skipped' },
+    ]);
+    const given = reached(data('stopped', [8_000, 7_000], 18_000));
+    expect(groupTime(given.steps, 'f2l', 18_000)).toEqual({ text: '10.0', spoken: '10.0 seconds, not finished' });
+    expect(groupTime(given.steps, 'f2l').text).toBeNull();
+    expect(groupTime(reached(data('stopped', [8_000, 7_000], 15_000)).steps, 'f2l', 15_000).spoken).toBe('7.0 seconds, not finished');
+    expect(groupTime(given.steps, 'pll', 18_000).text).toBeNull();
+  });
+});
+
+describe('the times around the ring', () => {
+  const CLEAR = 7;
+  /** As they are on an iPhone 18 Pro and on a small one: where the stage is, and what's around it. From the corner of the page, below the clock. */
+  const PHONES = {
+    'iPhone 18 Pro': { half: 193, across: 201, above: 214.6, below: 225, em: 17 },
+    'small iPhone': { half: 141, across: 187.5, above: 141, below: 173, em: 17 },
+  };
+  const LABEL: Box = { width: 38, height: 40 };
+
+  function check(times: number[], phone: typeof PHONES[keyof typeof PHONES], status: 'done' | 'stopped' = 'done') {
+    const { radius, down } = stepBack(phone);
+    const solve = reached(data(status, times, sum(times)));
+    const spans = place(solve.steps.map(({ kind }) => kind), shares(solve, 'own'), TRACK);
+    const groups = (Object.keys(GROUP_NAMES) as StepGroup[]).filter((group) => groupTime(solve.steps, group, solve.elapsed()).text !== null);
+    const points = groups.map((group) => middleOf(solve.steps, group, spans, TRACK));
+    const spots = standAround(points, groups.map(() => LABEL), radius + CLEAR);
+    spots.forEach(({ x, y }, i) => {
+      const [left, right, top, bottom] = [x - LABEL.width / 2, x + LABEL.width / 2, y - LABEL.height / 2, y + LABEL.height / 2];
+      const nearest = Math.hypot(Math.max(0, left, -right), Math.max(0, top, -bottom));
+      expect(nearest).toBeGreaterThan(radius + CLEAR - 0.1);
+      expect(Math.max(right, -left)).toBeLessThanOrEqual(phone.across - 2);
+      expect(top + down).toBeGreaterThanOrEqual(-phone.above - 1);
+      expect(bottom + down).toBeLessThanOrEqual(phone.below + 1);
+      // The battery's button. What can be seen of it is smaller, so a point is nothing.
+      const corner = { left: phone.across - 16 - 44, bottom: -phone.above + 44 };
+      expect(Math.max(corner.left - right, top + down - corner.bottom)).toBeGreaterThan(-1.5);
+      spots.slice(i + 1).forEach((other) => {
+        expect(Math.max(Math.abs(x - other.x) - LABEL.width, Math.abs(y - other.y) - LABEL.height)).toBeGreaterThan(3);
+      });
+      // Still beside its own part of the ring, not somebody else's.
+      const angle = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
+      const off = Math.abs(angle - points[i]);
+      expect(Math.min(off, 1 - off)).toBeLessThan(0.1);
+    });
+  }
+
+  for (const [name, phone] of Object.entries(PHONES)) {
+    it(`never touch each other, the ring, the battery or the edge of an ${name}`, () => {
+      const parts = [0, 400, 2_000, 8_000, 20_000, 60_000];
+      for (const cross of parts) for (const pair of parts) for (const oll of parts) for (const pll of parts) {
+        if (cross + pair + oll + pll) check([cross, pair, pair, pair, pair, oll, pll], phone);
+      }
+      check([8_000, 7_000], phone, 'stopped');
+    });
+
+    it(`keep the cube of an ${name} nearly as large as it was`, () => {
+      expect(stepBack(phone).radius / phone.half).toBeGreaterThan(0.75);
+    });
+  }
 });

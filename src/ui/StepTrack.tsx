@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { type Feel, SMOOTH, onFrame, pull, reducedMotion } from './motion';
 import { type Live, read } from './reactive';
-import { type Shares, type SolveSteps, type Track, currentStep, pacePoint, place, shares, stepName } from './steps';
+import { type Shares, type SolveSteps, type Track, currentStep, cutTenths, pacePoint, place, shares, stepName } from './steps';
 
 /** Lets sizes glide when a step ends, without ever holding back the filling itself. */
 class Settling {
@@ -10,6 +10,12 @@ class Settling {
   private speed: number[] = [];
 
   constructor(private readonly feel: Feel = SMOOTH) {}
+
+  /** Only the first of the steps are left: the rest are gone at once, and these glide into their room. */
+  keep(count: number): void {
+    const had = this.shown.length / 2;
+    if (count < had) this.shown = [...this.shown.slice(0, count), ...this.shown.slice(had, had + count)];
+  }
 
   /** The truth jumped to `next`: keep showing what was there and close the difference over time. */
   jump(next: number[]): void {
@@ -34,10 +40,9 @@ class Settling {
 }
 
 const flat = ({ lengths, filled }: Shares) => [...lengths, ...filled];
-const seconds = (ms: number) => (ms / 1_000).toFixed(1);
 
 export const describe = ({ steps, status }: SolveSteps): string => (status === 'ready' ? 'Steps of the solve'
-  : steps.map((step, i) => step.time !== null && `${stepName(steps, i)} ${step.time ? `${seconds(step.time)} seconds` : 'skipped'}`)
+  : steps.map((step, i) => step.time !== null && `${stepName(steps, i)} ${step.time ? `${cutTenths(step.time)} seconds` : 'skipped'}`)
     .filter(Boolean).join(', ') || 'Solving');
 
 export interface TrackProps {
@@ -93,6 +98,7 @@ export function StepTrack({ data, fit = 'pace', track, path, selected = null, de
       });
     };
 
+    settling.current!.keep(count);
     settling.current!.jump(flat(shares(value, fit)));
     paint();
     const stop = onFrame((dt) => {
@@ -115,7 +121,7 @@ export function StepTrack({ data, fit = 'pace', track, path, selected = null, de
             <path data-line class="step-fill" />
             {onStep && (
               <path data-line class="step-hit" role="button" {...{ tabindex: 0 }}
-                aria-label={`${stepName(value.steps, i)}${step.time === null ? '' : `, ${seconds(step.time)} seconds`}`}
+                aria-label={`${stepName(value.steps, i)}${step.time === null ? '' : `, ${cutTenths(step.time)} seconds`}`}
                 onClick={() => onStep(i)}
                 onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') onStep(i); }} />
             )}

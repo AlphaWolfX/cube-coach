@@ -3,3 +3,12 @@
 .step-times button:not(:disabled) { cursor: pointer; }
 .step-times button:not(:disabled):active { opacity: .5; }
 .step-times .small { font-weight: 600; color: var(--tone); }
+
+/* Around the ring, from its middle, and above it for a finger. They come once the cube has stepped back. */
+.ring-times { position: absolute; z-index: 6; inset: 50% auto auto 50%; animation: ring-times .4s ease-out .22s backwards; }
+@keyframes ring-times { from { opacity: 0; } }
+.ring-times button { position: absolute; display: grid; justify-items: center; line-height: 1.2; white-space: nowrap; }
+/* Easier to hit than they look. */
+.ring-times button::before { content: ''; position: absolute; inset: -8px max(-12px, (100% - 44px) / 2); }
+.ring-times button:not(:disabled):active { opacity: .5; }
+.ring-times .small { font-weight: 600; color: var(--tone); }
