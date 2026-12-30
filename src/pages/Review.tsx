@@ -43,7 +43,7 @@ function WayRow({ who, way, at, fine, onGroup }: { who: string; way: Way; /** Th
   const { name, groups, marks, count } = way;
   // Turns that weren't thought of in pieces have no brackets either.
   const isLoose = groups.every(({ length }) => length === 1);
-  const wide = lineWidth(groups, isLoose ? 0.2 : 0.8) - (isLoose ? 0.3 * groups.length : 0);
+  const wide = lineWidth(groups, isLoose ? 0.2 : 0.8) - (isLoose ? 0.8 * groups.length : 0);
   const lines = wide > MOST_IN_LINE && !isLoose ? 2 : 1;
   return (
     <div class="review-way" data-who={who} data-loose={isLoose || undefined}>
@@ -57,6 +57,9 @@ function WayRow({ who, way, at, fine, onGroup }: { who: string; way: Way; /** Th
     </div>
   );
 }
+
+/** Two colors are one name, so it never breaks between them. */
+const readable = (text: string) => turnText(text).replaceAll('-', '\u2011');
 
 /** A longer sentence is written smaller, so that it takes two lines at most. */
 const lengthOf = ({ length }: string, most: number) => (length > 78 ? 'very' : length > most ? 'yes' : undefined);
@@ -142,8 +145,8 @@ export function ReviewPage({ params }: PageProps) {
         </div>
         <div key={first} class="review-said">
           {!chosen && hasDate(solve) && <p class="body second">{when(solve.at)}</p>}
-          {lesson?.fact && <p class="body second">{lesson.fact}</p>}
-          {lesson?.line && <p class="review-line" data-long={lengthOf(lesson.line, lesson.fact ? 30 : 56)}>{lesson.line}</p>}
+          {lesson?.fact && <p class="body second">{readable(lesson.fact)}</p>}
+          {lesson?.line && <p class="review-line" data-long={lengthOf(lesson.line, lesson.fact ? 30 : 56)}>{readable(lesson.line)}</p>}
           {solve.turns > 0 && (review === null || review?.steps.length === 0) && <p class="body second">Some of its turns are missing, so it can’t be played.</p>}
         </div>
         <div class="review-ways">

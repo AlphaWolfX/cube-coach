@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { type Better, type Way, lessonsOf } from '../src/app/lessons';
 import { type Walk, endOf, stateAfter, turnsIn } from '../src/app/walks';
 import { STEP_ORDER, stepsOf } from '../src/app/steps';
-import { readAlg } from '../src/cube/hold';
+import { SOLVING_HOLD, readAlg } from '../src/cube/hold';
 import { SOLVED, type Turn, applyTurn, applyTurns, formatTurns, isSolved } from '../src/cube/state';
-import { SLOTS, crossDone, pairSolved, practicePair } from '../src/f2l';
+import { SLOTS, crossDone, pairSolved, practicePair, rankPairs, readPairs } from '../src/f2l';
 import { PLL, f2lSolved, oriented } from '../src/lastlayer';
 import { type Review, reviewSolve } from '../src/review';
-import { type Habits, doing, perform, randomScramble, seeded, solution } from '../src/review/synthetic';
+import { type Habits, type Part, doing, perform, randomScramble, seeded, solution } from '../src/review/synthetic';
 import type { ItemId } from '../src/training';
 
 const EVERY_PLL = PLL.map(({ id }): ItemId => `pll:${id}`);
@@ -123,6 +123,35 @@ describe('what a teacher says about each step', () => {
     // The finished screen and the review say the same, in the same words.
     expect(review.takeaway!.text).toBe(`${fact} ${line}`);
     for (const one of REVIEWS) expect(lessonsOf(one, [], {}).filter(({ better: way }) => way?.ahead).length).toBeLessThanOrEqual(1);
+  });
+
+  it('points once at a pair that lay ready in plain view while they did a harder one', () => {
+    let found = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const random = seeded(seed);
+      const start = applyTurns(SOLVED, randomScramble(random));
+      const [cross] = solution(start, random);
+      const after = applyTurns(start, perform(start, [cross], random).recording.turns);
+      const hardest = cross.kind === 'cross' && rankPairs(after, SOLVING_HOLD).findLast(({ way }) => !way.rotation);
+      if (!hardest) continue;
+      const begun: Part[] = [cross, { kind: 'pair', alg: hardest.way.held }];
+      const { solve, recording } = perform(start, [...begun, ...solution(applyTurns(start, perform(start, begun, random).recording.turns), random)], random, { stuck: 0 });
+      const review = reviewSolve(solve, recording)!;
+      const about = lessonsOf(review, [], {}).flatMap((lesson, i) => (/ was (already together|ready to go in)\.$/.test(lesson.line ?? '') ? [{ ...lesson, step: review.steps[i] }] : []));
+      expect(about.length).toBeLessThanOrEqual(1);
+      for (const { step, yours, best, better, stand } of about) {
+        found++;
+        expect(yours!.count! - best!.count! >= 4 || step.thinking > 1_500).toBe(true);
+        const { slot } = better!.practice;
+        expect(readPairs(step.state)!.find((pair) => pair.slot === slot)!.status).toMatch(/^(together|ready)$/);
+        expect(better!.redo).toMatch(/^Try \w+-\w+ first$/);
+        expect(pairSolved(endOf(better!.walks[0]).state, slot!)).toBe(true);
+        expect(stand).toMatchObject({ turns: step.from, next: turnsOf(best!.walk)[0] });
+      }
+    }
+    expect(found).toBeGreaterThan(4);
+    // Whoever takes the best one each time hears nothing of it.
+    for (const { lesson } of all()) expect(lesson.line ?? '').not.toMatch(/ was (already together|ready to go in)\.$/);
   });
 
   it('says what was said right after the solve, in the same words', () => {

@@ -1,12 +1,13 @@
 import { reviewCross } from '../cross';
 import { type AlgStep, type Hold, readAlg } from '../cube/hold';
 import { type Face, type Turn, formatTurns } from '../cube/state';
-import { type Slot, caseOf as pairCaseOf, chooseNext, crossDone, reviewPair, upright, waysToSolve } from '../f2l';
+import { type Slot, caseOf as pairCaseOf, chooseNext, crossDone, rankPairs, readPairs, reviewPair, upright, waysToSolve } from '../f2l';
 import {
   type Case, type LookTaken, PLL, type Suggestion, caseOf, f2lSolved, handTurns, lookCase, matchAlg, nameOf, nameOfWay, nameWay, readChunks, recognise,
   reviewLastLayer, suggestion, trackName,
 } from '../lastlayer';
 import { type Mistake, type Review, type Span, type StepReview, type Takeaway, type Topic, mistakeWords, pairSlot } from '../review';
+import { SLOTS, plainToSee } from '../review/facts';
 import { type Search, searchToShow } from '../review/takeaway';
 import { apart, helpWords, ollLookWords, seconds } from '../review/words';
 import type { ItemId } from '../training';
@@ -117,7 +118,7 @@ const litFor = ({ kind, slot }: StepReview): Highlight | null =>
 export function lessonsOf(review: Review, knows: readonly ItemId[], preferred: Preferred): Lesson[] {
   const search = searchToShow(review);
   const { takeaway } = review;
-  return review.steps.map((step, i): Lesson => {
+  const lessons = review.steps.map((step, i): Lesson => {
     const quiet: Lesson = { yours: null, best: null, fine: false, stand: { turns: step.from, hold: step.hold, lit: litFor(step) }, saves: 0, better: null };
     if (step.mistake) return { ...quiet, ...mistake(review, step, step.mistake, preferred) };
     if (step.done && step.from === step.to) return { ...quiet, line: 'Already done.' };
@@ -129,6 +130,11 @@ export function lessonsOf(review: Review, knows: readonly ItemId[], preferred: P
     const lesson = { ...quiet, ...found };
     return takeaway?.step === i && step.done ? { ...lesson, ...asSaid(review, takeaway, lesson, preferred) } : lesson;
   });
+  // Once in a solve is enough, and not where something else was said already.
+  const passed = passedBy(review, [search?.step, takeaway?.step]);
+  if (!passed) return lessons;
+  const { yours, ...lesson } = lessons[passed.step];
+  return lessons.with(passed.step, { ...lesson, yours: yours && { ...yours, marks: undefined }, ...passed.lesson });
 }
 
 /** What was said right after the solve is said here too, in the same words and at the same moment, unless this step shows it anyway. */
@@ -335,6 +341,38 @@ const REDO_PAIR = 'Redo this pair';
 const tipAt = ({ ideas }: Walk, step?: AlgStep): string | undefined => (step && ideas.find(({ turns }) => turns.includes(step)))?.text || ideas.find(({ text }) => text)?.text;
 /** How the cube was held for the turn after this many. */
 const held = ({ moves }: Review, turns: number, usual: Hold): Hold => { const move = moves.find(({ from }) => from >= turns); return move ? upright(move.before) : usual; };
+
+/** Theirs has to have taken this many more turns, or this long to find, before another pair is worth pointing out. */
+const EASIER_BY_TURNS = 4;
+const LOOKED_FOR_MS = 1_500;
+
+/** The pair that lay ready in plain view while they did a harder one: only where that cost the most. */
+function passedBy(review: Review, taken: readonly (number | undefined)[]): { step: number; lesson: Partial<Lesson> } | null {
+  const { steps, holds, helped } = review;
+  if (!holds.sure || helped?.includes('f2l')) return null;
+  const found = steps.flatMap((step, i) => {
+    const { kind, done, slot, pairs, state, thinking } = step;
+    if (kind !== 'pair' || !done || !slot || pairs !== 1 || taken.includes(i)) return [];
+    const hold = upright(step.hold);
+    const [first, ...others] = rankPairs(state, hold);
+    const own = others.find((one) => one.slot === pairSlot(slot));
+    const ready = readPairs(state)?.find((one) => one.slot === first?.slot)?.status;
+    if (!own || own.good || ready !== 'together' && ready !== 'ready' || first.way.rotation) return [];
+    if (plainToSee([state], [hold], SLOTS.find((one) => pairSlot(one) === first.slot)!) !== 'pieces') return [];
+    const more = step.turns - first.way.count;
+    if (more < EASIER_BY_TURNS && thinking <= LOOKED_FOR_MS) return [];
+    const walk = pairWalk(first.way, state, hold);
+    const Name = first.name[0].toUpperCase() + first.name.slice(1);
+    const lesson: Partial<Lesson> = {
+      fact: undefined, line: ready === 'together' ? `${Name} was already together.` : `${Name} was ready to go in.`,
+      best: bestOf('f2l', walk), fine: false, saves: Math.max(0, more) * (step.turning / Math.max(1, step.turns)) + Math.max(0, thinking - FAIR_LOOK_MS) / 2,
+      stand: { turns: step.from, hold, lit: { pieces: pairPieces(first.slot) }, next: plainTurn(turnsIn(walk).find(({ turns }) => turns.length)) },
+      better: { redo: `Try ${first.name} first`, headline: [`${plural(first.way.count, 'turn')}.`, usedText(step.turns)], walks: [walk], practice: aPair(state, first.slot) },
+    };
+    return [{ step: i, lesson }];
+  });
+  return found.reduce<(typeof found)[number] | null>((most, one) => (!most || one.lesson.saves! > most.lesson.saves! ? one : most), null);
+}
 
 /** The pair that took the longest to find: what could be seen of it while the one before it went in. */
 function soonerFor({ steps, turns, states }: Review, { before, length, told }: Search, slot: Slot, redo: Better): Pick<Lesson, 'fact' | 'line' | 'stand' | 'saves' | 'better'> {
