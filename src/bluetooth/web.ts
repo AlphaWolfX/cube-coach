@@ -1,3 +1,4 @@
+import { isPhone } from './device';
 import { GAN_CIC_LIST } from './gan/definitions';
 import {
   type AskAddress, CUBE_NAME_PREFIXES, CUBE_SERVICES, CubeError, type CubeTransport,
@@ -7,21 +8,35 @@ import {
 /** Web Bluetooth: Bluefy on iPhone, Chrome or Edge elsewhere. */
 export const webBluetoothAvailable = (): boolean => typeof navigator !== 'undefined' && !!navigator.bluetooth;
 
+/**
+ * A computer can list a cube without its name, and a search by name would hide it. So once nothing was chosen,
+ * the next search shows everything that's near.
+ */
+let wider = false;
+
 export async function openWebCube(askAddress: AskAddress): Promise<CubeTransport> {
+  const computer = !isPhone();
+  if (computer && await navigator.bluetooth.getAvailability?.() === false) {
+    throw new CubeError('This computer’s Bluetooth is off, missing or too old for the cube.');
+  }
   let device: BluetoothDevice;
   try {
     device = await navigator.bluetooth.requestDevice({
-      filters: CUBE_NAME_PREFIXES.map((namePrefix) => ({ namePrefix })),
+      ...(wider ? { acceptAllDevices: true } : { filters: CUBE_NAME_PREFIXES.map((namePrefix) => ({ namePrefix })) }),
       optionalServices: CUBE_SERVICES.map((s) => s.service),
       optionalManufacturerData: GAN_CIC_LIST,
     });
   } catch (error) {
     // The same name is used when the computer's Bluetooth is off.
     if (error instanceof DOMException && error.name === 'NotFoundError' && !/adapter/i.test(error.message)) {
-      throw new CubeError('No cube chosen. If it wasn’t listed, turn a side to wake it.');
+      wider = computer && !wider;
+      // The cube only talks to one device at a time, and a phone that has it keeps it.
+      throw new CubeError(computer ? 'No cube chosen. If it wasn’t listed, close every cube app on your phone, turn a side and connect again.'
+        : 'No cube chosen. If it wasn’t listed, turn a side to wake it.');
     }
     throw error;
   }
+  wider = false;
 
   const name = device.name ?? 'GAN cube';
   const address = rememberedAddress.get(name)
