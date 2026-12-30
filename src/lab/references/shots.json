@@ -1,0 +1,11 @@
+{
+  "solved": { "hold": ["D", "F"] },
+  "scrambled": { "hold": ["U", "F"], "turns": "R2 F' U2 L D2 B' R U' F2 D L2 B" },
+  "turning": { "hold": ["D", "F"], "turns": "R2 F' U2 L D2 B' R U' F2 D L2 B", "turn": ["L", 33] },
+  "turning-top": { "hold": ["U", "F"], "turns": "F R U' B2 L D R2", "turn": ["U", 45] },
+  "cross": { "hold": ["D", "F"], "turns": "R2 U' D2 R U D' F R' L2 F U2 R B2", "turn": ["F", -20],
+    "lit": [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0]], "litPieces": ["UF", "UR", "UB", "UL"] },
+  "tilted": { "hold": ["U", "F"], "turns": "D2 B' R U' F2 D L2 B", "tilt": [[[1, 0, 0], -38], [[0, 1, 0], 25], [[0, 0, 1], 14]] },
+  "behind": { "hold": ["U", "B"], "turns": "R U R' U' F2 L D", "tilt": [[[1, 0, 0], 50], [[0, 1, 0], -15]] },
+  "facing": { "hold": ["U", "F"], "turns": "U2 F", "tilt": [[[0, 1, 0], 40], [[1, 0, 0], 25]] }
+}
