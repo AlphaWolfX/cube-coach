@@ -29,7 +29,7 @@ async function test(button, longest) {
   say('result', $('#stop').hidden ? 'ended' : 'still running', '|', $('#note').textContent);
 }
 
-async function run() {
+async function looks() {
   await choose('D');
   await scene('D');
   await choose('C');
@@ -44,7 +44,55 @@ async function run() {
   await scene('D-black');
   $('#coach').click();
   await test('#test', 40_000);
-  await test('#test-all', 150_000);
+  await choose('C');
+  await test('#test', 40_000);
   await scene('results');
 }
-if (location.search.includes('seconds')) addEventListener('load', () => run().then(() => say('finished'), (error) => say('failed', String(error))));
+
+/** Whether the cube in the app survives its page being left and opened again, reloaded and even ended by iOS. */
+async function run() {
+  const round = Number(localStorage.round ?? 0);
+  localStorage.round = round + 1;
+  if (round === 0) await looks();
+  else {
+    await wait(2500);
+    for (let i = 0; i < 4; i++) { $('#turn').click(); await wait(120); }
+    await wait(500);
+    say('result', 'round', round, '|', $('#note').textContent, '|', $('#readout').textContent, '|', document.querySelectorAll('.view.native.shown canvas').length, 'cube');
+  }
+  // Left while it's still turning.
+  $('#turn').click();
+  if (round < 6) {
+    if (round % 2) location.reload(); else location.href = '../index.html';
+  } else if (round < 8) {
+    await wait(1000);
+    say('kill', 'com.apple.WebKit.WebContent');
+  } else {
+    await scene('after-ending-the-page');
+    say('kill', 'com.apple.WebKit.GPU');
+    await wait(6000);
+    $('#scramble').click();
+    await wait(1000);
+    say('result', 'still there |', $('#note').textContent, '|', $('#readout').textContent);
+    await scene('after-ending-the-graphics');
+    say('finished');
+  }
+}
+/** Every cube after another, which can be too much for the simulator: then iOS ends the page, and the app has to carry on. */
+async function everything() {
+  if (!localStorage.all) {
+    localStorage.all = 1;
+    await choose('D');
+    await test('#test-all', 150_000);
+    await wait(15_000);
+  } else {
+    say('result', 'the page came back');
+    await choose('D');
+    $('#turn').click();
+    await wait(1000);
+    say('result', 'and its cube |', $('#note').textContent, '|', $('#readout').textContent);
+    await scene('after-everything');
+  }
+  say('finished');
+}
+if (location.search.includes('seconds')) addEventListener('load', () => (location.search.includes('all') ? everything() : run()).catch((error) => say('failed', String(error))));

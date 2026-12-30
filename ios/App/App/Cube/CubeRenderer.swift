@@ -46,7 +46,8 @@ final class CubeRenderer {
         fileprivate var front, depth, soft, sides, shaded, samples, sampleDepth, picture: MTLTexture?
         fileprivate let rows: [MTLBuffer], pieces: [MTLBuffer]
         fileprivate var turn = 0
-        fileprivate let free = DispatchSemaphore(value: CubeRenderer.framesAtOnce)
+        /// How many more frames may be on their way. Starts at 0, because iOS ends an app that lets go of one below its first value.
+        fileprivate let free = DispatchSemaphore(value: 0)
 
         fileprivate init(_ device: MTLDevice) throws {
             func store() throws -> MTLTexture {
@@ -64,6 +65,7 @@ final class CubeRenderer {
             sights = try device.buffer(CubeRenderer.storeSize.width * CubeRenderer.storeSize.height * CubeRenderer.sights * 8, .storageModePrivate)
             rows = try (0..<CubeRenderer.framesAtOnce).map { _ in try device.buffer(1024) }
             pieces = try (0..<CubeRenderer.framesAtOnce).map { _ in try device.buffer(27 * MemoryLayout<PieceRow>.stride) }
+            for _ in 0..<CubeRenderer.framesAtOnce { free.signal() }
         }
     }
 
@@ -152,11 +154,10 @@ final class CubeRenderer {
         try prepare(work, size)
         guard let maps = work.maps, let front = work.front, let depth = work.depth, let soft = work.soft, let sides = work.sides, let shaded = work.shaded,
               let samples = work.samples, let sampleDepth = work.sampleDepth, let picture = work.picture, let commands = queue.makeCommandBuffer() else { throw Problem.noMetal }
-        work.free.wait()
-        commands.addCompletedHandler { [free = work.free] b in
-            free.signal()
-            done?((b.gpuEndTime - b.gpuStartTime) * 1000)
-        }
+        // Never waits for long: a graphics chip that has stopped answering mustn't stop the app too.
+        guard work.free.wait(timeout: .now() + 1) == .success else { throw Problem.failed("earlier frames") }
+        var isSent = false
+        defer { if !isSent { work.free.signal() } }
         work.turn = (work.turn + 1) % Self.framesAtOnce
         let rows = work.rows[work.turn], pieces = work.pieces[work.turn]
         let studioRows = studio.rows(pose, wideColour: wideColour, apart: Self.apart(size), skipClear: skipClear), pieceRows = studio.pieces(pose)
@@ -265,6 +266,11 @@ final class CubeRenderer {
         f.endEncoding()
 
         if let present { commands.present(present) }
+        commands.addCompletedHandler { [free = work.free] b in
+            free.signal()
+            if b.error == nil { done?((b.gpuEndTime - b.gpuStartTime) * 1000) }
+        }
+        isSent = true
         commands.commit()
         return commands
     }

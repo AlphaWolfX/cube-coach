@@ -6,7 +6,7 @@ app, out, name = [*sys.argv[1:], 'page'][:3]
 simctl = ['xcrun', 'simctl']
 run = subprocess.Popen([*simctl, 'launch', '--console-pty', '--terminate-running-process', 'booted', app],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
-limit = threading.Timer(330, run.kill)
+limit = threading.Timer(200, run.kill)
 limit.start()
 film, ended = None, 'never finished'
 log = open(f'{out}/{name}.txt', 'w')
@@ -23,6 +23,9 @@ for line in run.stdout:
     elif words[0] == 'cut' and film:
         film.send_signal(2)
         film.wait()
+    elif words[0] == 'kill':
+        # As iOS does when it's short of memory.
+        subprocess.run(['pkill', '-9', '-f', words[1]])
     elif words[0] in ('finished', 'failed'):
         ended = words[0]
         if ended == 'failed':

@@ -44,6 +44,8 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
     // Only used on the main thread.
     private var views: [Int: CubeView] = [:]
     private var boxes: [Int: Box] = [:]
+    /// The page these cubes are on. Another page starts without any.
+    private var page = 0.0
 
     override func load() {
         starting.async { [self] in
@@ -62,6 +64,7 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
             DispatchQueue.main.async { [self] in
                 do {
                     guard let id = call.getInt("id") else { return call.reject("Which cube?") }
+                    turnTo(call.getDouble("page") ?? 0)
                     let view: CubeView
                     if let known = views[id] {
                         view = known
@@ -76,6 +79,14 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         }
+    }
+
+    private func turnTo(_ newest: Double) {
+        guard newest != page else { return }
+        page = newest
+        views.values.forEach { $0.stop() }
+        views = [:]
+        boxes = [:]
     }
 
     // MARK: Place
@@ -125,6 +136,7 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func remove(_ call: CAPPluginCall) {
         starting.async { [self] in
             DispatchQueue.main.async { [self] in
+                turnTo(call.getDouble("page") ?? 0)
                 let id = call.getInt("id") ?? 0
                 views.removeValue(forKey: id)?.stop()
                 boxes[id] = nil
