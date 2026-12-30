@@ -358,7 +358,7 @@ function checkReason(text: string, done: Turn, before: string): void {
     expect([moved(edge), whereIs(before, edge)[0], canKeep(before, edge, route.turns.length)]).toEqual([true, 'U', true]);
   } else if ((m = match(/^Turning (\w+) left white-(\w+) flipped, so it couldn’t go straight in\.$/))) {
     expect([done.face, isFlipped(before, edgeNamed(m[1])), isFlipped(after, edgeNamed(m[1]))]).toEqual([COLOURS[m[0]], false, true]);
-  } else if ((m = match(/^White-(\w+) was ready (beside|opposite) white-(\w+); the centres can wait\.$/))) {
+  } else if ((m = match(/^White-(\w+) was ready (beside|opposite) white-(\w+); the centers can wait\.$/))) {
     const [edge, by] = [edgeNamed(m[0]), edgeNamed(m[2])];
     // One side turn puts the two in so that white alone could then bring both home.
     const bothFit = (state: string) => ['', 'U', 'U2', "U'"].some((white) =>
@@ -375,7 +375,7 @@ function checkReason(text: string, done: Turn, before: string): void {
     if (how.startsWith('A half')) expect(first.quarters).toBe(2);
     if (how.startsWith('A quarter')) expect(done.quarters).toBe(2);
     if (how.endsWith('way')) expect(first.quarters + done.quarters).toBe(4);
-    if ((m = /^drop white-(\w+) in(| off-centre| beside white-\w+| opposite white-\w+) and (get|unflip) white-(\w+)/.exec(what)?.slice(1))) {
+    if ((m = /^drop white-(\w+) in(| off-center| beside white-\w+| opposite white-\w+) and (get|unflip) white-(\w+)/.exec(what)?.slice(1))) {
       const [placed, helped] = [edgeNamed(m[0]), edgeNamed(m[3])];
       expect([isIn(before, placed, route.turns), isIn(states[1], placed, toCome)]).toEqual([false, true]);
       expect(isHome(states[1], placed)).toBe(m[1] === '');
@@ -388,7 +388,7 @@ function checkReason(text: string, done: Turn, before: string): void {
       expect(what).toMatch(/^match .* to (its|their) centres?$/);
       for (const edge of edgesIn(what)) expect([isHome(before, edge), isHome(states[1], edge)]).toEqual([false, true]);
     }
-  } else if ((m = match(/^White-(\w+) could go (straight in here|in here, off-centre for now|in (?:beside|opposite) white-\w+ here)\.$/))) {
+  } else if ((m = match(/^White-(\w+) could go (straight in here|in here, off-center for now|in (?:beside|opposite) white-\w+ here)\.$/))) {
     const edge = edgeNamed(m[0]);
     expect([isIn(before, edge, route.turns), isIn(states[1], edge, toCome)]).toEqual([false, true]);
     expect(isHome(states[1], edge)).toBe(m[1].startsWith('straight'));
@@ -434,7 +434,7 @@ describe('what a review says', () => {
   it('doesn’t tell people to place edges around each other when that’s what they did', () => {
     const cube = 'UFBFULUUDLBDRRBFFUFBFLFBBDRDLUDDRDFBBLLRLURRRLURDBULDF';
     const attempts = [reviewCross(cube, "L B' U R' L' F L U")];
-    // Someone who never turns white puts every edge at its centre. If the colours were one side further round,
+    // Someone who never turns white puts every edge at its center. If the colours were one side further round,
     // the same turns would put every edge in its place around the others, with one white turn left at the end.
     const next: Record<string, string> = { R: 'F', F: 'L', L: 'B', B: 'R' };
     const random = seeded(8);

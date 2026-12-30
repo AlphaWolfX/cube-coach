@@ -224,7 +224,7 @@ function candidates(review: Parts, level: number): Candidate[] {
         topic: `${kind}-extra`, to: kind, cost, fair: 0, weight: 1, step: step.index, at: Math.max(beginning(step), miss.start - LOOK_BACK_MS),
         say: [kind === 'oll' ? `An extra OLL algorithm cost ${seconds(cost)}: check which way the shape points before you start.`
           : miss.broke ? `PLL went wrong partway and cost ${seconds(cost)}: repeat it slowly until your hands know it.`
-            : `An extra PLL algorithm cost ${seconds(cost)}: match the side colours before you start.`],
+            : `An extra PLL algorithm cost ${seconds(cost)}: match the side colors before you start.`],
       });
     }
     const looks = step.looks.map((look): Stop => ({ step, at: look.start, length: look.thinking }));

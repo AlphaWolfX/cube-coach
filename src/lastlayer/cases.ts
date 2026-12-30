@@ -405,7 +405,7 @@ const PLL_ROWS: Row[] = [
       "R2 B2 R F R' B2 R F' R",
       "x' R U' R D2 R' U R D2 R2 x",
     ] },
-  { id: 'E', shape: 'Across', chance: 2, look: 'No blocks or headlights. The front’s corner colours are on the left and right edges.',
+  { id: 'E', shape: 'Across', chance: 2, look: 'No blocks or headlights. The front’s corner colors are on the left and right edges.',
     idea: "The trick in Aa twice: with R U' R' first, then with R U R'.",
     algs: [
       "x' [R U' R'] D [R U R'] D' [R U R'] D [R U' R'] D' x",
@@ -441,7 +441,7 @@ const PLL_ROWS: Row[] = [
       "[R U R'] U' D [R2 U' R U'] [R' U R' U] R2 D'",
       "R U R' y' R2 u' R U' R' U R' u R2",
     ] },
-  { id: 'H', shape: 'Edges', chance: 1, look: 'Headlights on every side, opposite colour between.',
+  { id: 'H', shape: 'Edges', chance: 1, look: 'Headlights on every side, opposite color between.',
     idea: 'M2 takes two edges down, the top turns, M2 brings them back.',
     algs: [
       'M2 U M2 U2 M2 U M2',

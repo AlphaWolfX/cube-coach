@@ -52,19 +52,19 @@ export const say = {
   },
   double: (side: Face, placed: number, landing: Landing, { edge, ready }: Help) =>
     `Turning ${COLOUR[side]} drops ${edgeName(placed)} in${
-      landing === 'home' ? '' : landing === 'first' ? ', off-centre for now,' : near(landing)} and ${
+      landing === 'home' ? '' : landing === 'first' ? ', off-center for now,' : near(landing)} and ${
       ready ? `gets ${edgeName(edge)} ready` : `unflips ${edgeName(edge)}`}.`,
   two: (side: Face, edges: readonly number[]) => `One ${COLOUR[side]} turn gets ${list(edges)} ready.`,
   linesUp: (side: Face, edges: readonly number[]) => `One ${COLOUR[side]} turn lines up ${list(edges)}.`,
   relative: (anchor: number, lastTurnFixes: boolean) =>
-    `Place the others around ${edgeName(anchor)}${lastTurnFixes ? '; one white turn at the end fixes all four' : '. The centres can wait'}.`,
+    `Place the others around ${edgeName(anchor)}${lastTurnFixes ? '; one white turn at the end fixes all four' : '. The centers can wait'}.`,
   fits: () => 'All four already fit. Just turn white.',
   flip: (edge: number) => `${Edge(edge)} is flipped, so bring it out to the side.`,
   gap: (side: Face, edge: number) => `Turn ${COLOUR[side]} so ${edgeName(edge)} meets its gap.`,
-  match: (edges: readonly number[]) => `Match ${list(edges)} to ${edges.length > 1 ? 'their centres' : 'its centre'} first.`,
+  match: (edges: readonly number[]) => `Match ${list(edges)} to ${edges.length > 1 ? 'their centers' : 'its center'} first.`,
   aside: (edge: number, help: Help) => `${Edge(edge)} steps out to ${helping(help)}, then goes back.`,
   asideAndBack: (edge: number, help: Help) => `${Edge(edge)} steps out, to ${helping(help)} on its way back.`,
-  start: (edge: number, home: boolean) => `Start with ${edgeName(edge)}. ${home ? 'It goes straight in' : 'The centres can wait'}.`,
+  start: (edge: number, home: boolean) => `Start with ${edgeName(edge)}. ${home ? 'It goes straight in' : 'The centers can wait'}.`,
 
   // Why a turn in an attempt was wasted: what it did.
   idle: (side: Face) => `Turning ${COLOUR[side]} here moved no cross edge.`,
@@ -72,18 +72,18 @@ export const say = {
   lifted: (edge: number) => `${Edge(edge)} was already in and could have stayed.`,
   flipped: (side: Face, edge: number) => `Turning ${COLOUR[side]} left ${edgeName(edge)} flipped, so it couldn’t go straight in.`,
   centres: (edge: number, by: number) =>
-    `${Edge(edge)} was ready ${Math.abs(edge - by) === 2 ? 'opposite' : 'beside'} ${edgeName(by)}; the centres can wait.`,
+    `${Edge(edge)} was ready ${Math.abs(edge - by) === 2 ? 'opposite' : 'beside'} ${edgeName(by)}; the centers can wait.`,
 
   // Or what another turn would have done.
   wouldDouble: (turn: Turn, done: Turn, placed: number, landing: Landing, help: Help) =>
     `${instead(turn, done)} would drop ${edgeName(placed)} in${
-      landing === 'home' ? '' : landing === 'first' ? ' off-centre' : near(landing)} and ${helping(help)}.`,
+      landing === 'home' ? '' : landing === 'first' ? ' off-center' : near(landing)} and ${helping(help)}.`,
   wouldReady: (turn: Turn, done: Turn, edges: readonly number[]) => `${instead(turn, done)} would get ${list(edges)} ready.`,
   wouldMatch: (turn: Turn, done: Turn, edges: readonly number[]) =>
-    `${instead(turn, done)} would match ${list(edges)} to ${edges.length > 1 ? 'their centres' : 'its centre'}.`,
+    `${instead(turn, done)} would match ${list(edges)} to ${edges.length > 1 ? 'their centers' : 'its center'}.`,
   couldStepOut: (edge: number, help: Help) => `${Edge(edge)} could step out to ${helping(help)}, then go back.`,
   couldGoIn: (edge: number, landing: Landing) => (landing === 'home' ? `${Edge(edge)} could go straight in here.`
-    : landing === 'first' ? `${Edge(edge)} could go in here, off-centre for now.`
+    : landing === 'first' ? `${Edge(edge)} could go in here, off-center for now.`
       : `${Edge(edge)} could go in${near(landing)} here.`),
   detour: () => 'There’s a shorter way from here.',
 

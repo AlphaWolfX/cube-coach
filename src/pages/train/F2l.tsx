@@ -17,7 +17,7 @@ export function F2lPage() {
   const training = useApp().training.value;
   const [way, setWay] = useState<Way>('one');
   if (!training) return <Page back><CubeStage label="Your cube" /></Page>;
-  const choice = <Segmented options={WAYS} value={way} onChange={setWay} label="What to practise" />;
+  const choice = <Segmented options={WAYS} value={way} onChange={setWay} label="What to practice" />;
   return way === 'one' ? <PairTrainer training={training} choice={choice} />
     : way === 'steady' ? <Steady training={training} choice={choice} />
       : <Page back action={choice}><Ahead training={training} /></Page>;
