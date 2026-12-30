@@ -3,7 +3,7 @@ import { openNativeCube } from '../bluetooth/native';
 import { CubeSession, type SessionEvents } from '../bluetooth/session';
 import type { SimulatedCube } from '../bluetooth/simulated';
 import { openWebCube, webBluetoothAvailable } from '../bluetooth/web';
-import { $ } from '../pages/dom';
+import { $ } from './dom';
 
 export const canConnect = (): boolean => Capacitor.isNativePlatform() || webBluetoothAvailable();
 

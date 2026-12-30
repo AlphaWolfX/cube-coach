@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { $, show } from '../pages/dom';
+import { $, show } from './dom';
 import type { EntryName } from './entries';
 import { keepScreenOn } from './link';
 import { pageRate } from './meter';

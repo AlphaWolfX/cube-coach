@@ -1,0 +1,59 @@
+.app { position: fixed; inset: 0; overflow: hidden; }
+/* Messages stay clear of the tabs and of the main button. */
+.app[data-tabs] { --toast-lift: var(--tabs); }
+.app:has(.page-frame:not([inert]) .page-action) { --toast-lift: var(--button); }
+.app[data-tabs]:has(.page-frame:not([inert]) .page-action) { --toast-lift: calc(var(--tabs) + var(--button) + var(--3)); }
+.pages { position: absolute; inset: 0; }
+.page-frame { position: absolute; inset: 0; background: var(--base); }
+.page-frame:focus { outline: none; }
+/* The studio: just enough light behind the cube for its dark pieces to stand out. */
+.page-frame:has(.cube-stage) {
+  background-image: radial-gradient(420px at 50% calc(var(--top) + var(--spare) * .18 + var(--stage) / 2), #1a1c1f, transparent);
+}
+.back-edge { position: absolute; inset: 0 auto 0 0; z-index: 8; width: 22px; touch-action: none; }
+
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding-bottom: var(--bottom);
+}
+.page[data-tabs] { padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + var(--3)); }
+.page-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--top) var(--6) 0;
+}
+.page[data-scroll] { padding-bottom: 0; }
+.page[data-scroll] .page-body { display: block; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--bottom) + var(--6)); }
+.page[data-scroll][data-tabs] .page-body { padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + var(--6)); }
+/* What scrolls fades out before it reaches the clock, the corners and the tabs. */
+.page[data-scroll]::before, .page[data-scroll][data-tabs]::after { content: ''; position: absolute; z-index: 5; pointer-events: none; }
+.page[data-scroll]::before {
+  inset: 0 0 auto;
+  height: calc(var(--top) + 56px);
+  background: linear-gradient(var(--base) calc(100% - 28px), transparent);
+}
+.page[data-scroll][data-tabs]::after {
+  inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom));
+  height: 28px;
+  background: linear-gradient(transparent, var(--base));
+}
+/* The stage is wider than the text. */
+.page-body > .cube-stage { margin: calc(var(--spare) * .18) calc((100% - var(--stage)) / 2) calc(12px + var(--spare) * .13); }
+/* The bar hangs below the stage and needs its own room on a short screen. */
+.page-body > .cube-stage:has(.cube-stage-bar) { margin-bottom: max(26px, 12px + var(--spare) * .13); }
+.page-action { flex: none; padding: 0 var(--6); text-align: center; }
+.page-back, .page-corner { position: absolute; z-index: 6; top: var(--top); }
+.page-back { left: var(--3); }
+.page-corner { right: var(--4); }
+
+/* What pages are built from. */
+.stack { display: flex; flex-direction: column; gap: var(--4); }
+.centre { text-align: center; }
+.fill { flex: 1; }

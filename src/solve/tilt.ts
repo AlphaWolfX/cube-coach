@@ -1,5 +1,12 @@
 export interface Quat { x: number; y: number; z: number; w: number }
 
+/** Any kind of quaternion as a plain one of its own. Spreading one with getters would copy none of them. */
+export const plain = ({ x, y, z, w }: Quat): Quat => ({ x, y, z, w });
+
+/** Radians between two ways of holding something. */
+export const angleBetween = (a: Quat, b: Quat): number =>
+  2 * Math.acos(Math.min(1, Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)));
+
 const EVERY_MS = 33;
 /** Smaller movements than this (about 1.5 degrees) aren't worth a sample... */
 const STILL = Math.cos((0.75 * Math.PI) / 180);
@@ -17,7 +24,7 @@ export class TiltLog {
       const same = Math.abs(q.x * last.q.x + q.y * last.q.y + q.z * last.q.z + q.w * last.q.w) > STILL;
       if (gap < EVERY_MS || (same && gap < AT_LEAST_EVERY_MS)) return;
     }
-    this.samples.push({ at, q: { x: q.x, y: q.y, z: q.z, w: q.w } });
+    this.samples.push({ at, q: plain(q) });
   }
 
   forgetBefore(at: number): void {

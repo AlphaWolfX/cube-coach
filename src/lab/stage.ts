@@ -1,5 +1,5 @@
 import { type Turn, applyTurn } from '../cube/state';
-import { $, show } from '../pages/dom';
+import { $, show } from './dom';
 import { ENTRY_NAMES, type EntryName, type Loaded, isAvailable, isNative, load } from './entries';
 import { type Pose, REFERENCES, SHOTS, poseOf } from './references';
 

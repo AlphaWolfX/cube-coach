@@ -7,7 +7,7 @@ import { SimulatedCube } from '../bluetooth/simulated';
 import { CubeError } from '../bluetooth/transport';
 import { Orientation } from '../cube/orientation';
 import { FACES, type Turn, formatTurn, parseTurn } from '../cube/state';
-import { $, show } from '../pages/dom';
+import { $, show } from './dom';
 import { randomState } from '../scramble/generate';
 import { ENTRY_NAMES, type EntryName, isAvailable } from './entries';
 import { canConnect, connectCube, keepScreenOn } from './link';

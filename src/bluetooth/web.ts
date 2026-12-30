@@ -16,7 +16,10 @@ export async function openWebCube(askAddress: AskAddress): Promise<CubeTransport
       optionalManufacturerData: GAN_CIC_LIST,
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'NotFoundError') throw new CubeError('No cube chosen.');
+    // The same name is used when the computer's Bluetooth is off.
+    if (error instanceof DOMException && error.name === 'NotFoundError' && !/adapter/i.test(error.message)) {
+      throw new CubeError('No cube chosen. If it wasn’t listed, turn a side to wake it.');
+    }
     throw error;
   }
 
@@ -26,6 +29,10 @@ export async function openWebCube(askAddress: AskAddress): Promise<CubeTransport
     ?? normaliseAddress(await askAddress(name) ?? '');
   if (!address) throw new CubeError('The cube’s address is needed to read its data.');
 
+  return connect(device, name, address);
+}
+
+async function connect(device: BluetoothDevice, name: string, address: string): Promise<CubeTransport> {
   const server = await device.gatt!.connect();
   try {
     const found = (await server.getPrimaryServices())
@@ -50,6 +57,7 @@ export async function openWebCube(askAddress: AskAddress): Promise<CubeTransport
       },
       write: (packet) => command.writeValue(packet as Uint8Array<ArrayBuffer>),
       async close() { server.disconnect(); },
+      reopen: () => connect(device, name, address),
     };
   } catch (error) {
     server.disconnect();

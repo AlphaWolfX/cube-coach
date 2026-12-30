@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import { FACES, NORMALS, type Face } from './state';
 
 export interface RawQuaternion { x: number; y: number; z: number; w: number }
@@ -37,18 +37,24 @@ export class Orientation {
     return this.zero.clone().invert().multiply(this.latest);
   }
 
+  /** The nearest of the 24 ways to hold a cube. */
   grip(): Grip {
     const q = this.current();
-    return { up: facing(q, new Vector3(0, 1, 0)), front: facing(q, new Vector3(0, 0, 1)) };
+    const up = facing(q, new Vector3(0, 1, 0), FACES);
+    // Held at an angle, one side can be nearest to both.
+    return { up, front: facing(q, new Vector3(0, 0, 1), FACES.filter((face) => Math.abs(dot(face, up)) < 0.5)) };
   }
 }
 
-function facing(q: Quaternion, direction: Vector3): Face {
-  let best: Face = 'U';
-  let score = -Infinity;
-  for (const face of FACES) {
-    const s = new Vector3(...NORMALS[face]).applyQuaternion(q).dot(direction);
-    if (s > score) { score = s; best = face; }
-  }
-  return best;
+/** How a cube held exactly this way is drawn. */
+export function drawnAs({ up, front }: Grip): Quaternion {
+  const [y, z] = [new Vector3(...NORMALS[up]), new Vector3(...NORMALS[front])];
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(y.clone().cross(z), y, z).transpose());
+}
+
+const dot = (a: Face, b: Face): number => new Vector3(...NORMALS[a]).dot(new Vector3(...NORMALS[b]));
+
+function facing(q: Quaternion, direction: Vector3, faces: readonly Face[]): Face {
+  const score = (face: Face) => new Vector3(...NORMALS[face]).applyQuaternion(q).dot(direction);
+  return faces.reduce((best, face) => (score(face) > score(best) ? face : best));
 }

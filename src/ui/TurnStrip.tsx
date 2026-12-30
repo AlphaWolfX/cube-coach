@@ -1,0 +1,40 @@
+import './TurnStrip.css';
+import { useRef } from 'preact/hooks';
+
+export interface StripTurn {
+  /** Stays the same while the turn moves up, for example its place in the scramble. */
+  id: string | number;
+  /** As written in notation: R, U', F2. */
+  text: string;
+  /** Undoes a mistake: shown in red. */
+  wrong?: boolean;
+}
+
+const AHEAD = 3;
+
+export const turnText = (text: string): string => text.replaceAll("'", '′');
+export const turnSpoken = (text: string): string => text.replaceAll("'", ' prime').replaceAll('2', ' two');
+
+/** What to do now, said aloud. */
+export const nextSpoken = ([next]: readonly StripTurn[]): string =>
+  (next ? `${next.wrong ? 'Wrong turn. Undo' : 'Next'}: ${turnSpoken(next.text)}` : 'Done');
+
+/** The next turn, large, with the ones after it smaller below. Each moves up as the one before it is done. */
+export function TurnStrip({ turns, onPress }: { turns: readonly StripTurn[]; /** Tapping it, for example to see them all. */ onPress?: () => void }) {
+  const before = useRef<{ next?: StripTurn; gone?: StripTurn }>({});
+  const [next] = turns;
+  if (before.current.next?.id !== next?.id) before.current = { next, gone: before.current.next };
+  const { gone } = before.current;
+  before.current.next = next;
+  // The one just done fades away, and one more than can be seen waits to fade in.
+  const shown = [
+    ...(gone && !turns.some(({ id }) => id === gone.id) ? [{ ...gone, place: 'gone' }] : []),
+    ...turns.slice(0, AHEAD + 2).map((turn, place) => ({ ...turn, place: String(place) })),
+  ];
+  const label = `${nextSpoken(turns)}${turns.slice(1, AHEAD + 1).map(({ text }) => `, ${turnSpoken(text)}`).join('')}`;
+  const inside = shown.map(({ id, text, wrong, place }) => (
+    <span key={id} data-place={place} data-wrong={wrong || undefined}>{turnText(text)}</span>
+  ));
+  return onPress ? <button type="button" class="turn-strip time" aria-label={label} onClick={onPress}>{inside}</button>
+    : <div class="turn-strip time" role="img" aria-label={label}>{inside}</div>;
+}

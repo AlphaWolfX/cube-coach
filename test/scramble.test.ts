@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SOLVED, applyTurn, applyTurns, formatTurns, fromPieces, parseTurn, toPieces } from '../src/cube/state';
+import { SOLVED, applyTurn, applyTurns, formatTurn, formatTurns, fromPieces, parseTurn, toPieces } from '../src/cube/state';
 import { pathBetween, randomScramble, randomState, solveState } from '../src/scramble/generate';
 import { ScrambleGuide } from '../src/scramble/guide';
 
@@ -29,6 +29,19 @@ describe('scrambles', () => {
 });
 
 describe('the scramble guide', () => {
+  it('is done as soon as the cube is right, even after going the wrong way round', () => {
+    const guide = new ScrambleGuide('F B2');
+    const wrongWay = { face: 'F', quarters: 3 } as const;
+    guide.follow(wrongWay);
+    expect(guide.wrong).toBe(1);
+    guide.follow(wrongWay);
+    // One more the same way is now shorter than three back.
+    expect(guide.todo.map(formatTurn)).toEqual(["F'", 'B2']);
+    expect(guide.wrong).toBe(0);
+    guide.follow(wrongWay);
+    expect(guide.todo.map(formatTurn)).toEqual(['B2']);
+  });
+
   const follow = (guide: ScrambleGuide, turns: string) => turns.split(' ').forEach((turn) => guide.follow(parseTurn(turn)));
   const todo = (guide: ScrambleGuide) => formatTurns(guide.todo);
 
@@ -46,6 +59,32 @@ describe('the scramble guide', () => {
     follow(guide, "L F' R");
     expect(todo(guide)).toBe('U');
     expect(guide.wrong).toBe(0);
+  });
+
+  it('counts the right side turned the wrong way as a mistake', () => {
+    const guide = new ScrambleGuide('U R');
+    follow(guide, "U'");
+    expect(todo(guide)).toBe('U U R');
+    expect(guide.wrong).toBe(1);
+    follow(guide, 'U U');
+    expect(todo(guide)).toBe('R');
+
+    const back = new ScrambleGuide("U' R");
+    follow(back, 'U');
+    expect(todo(back)).toBe("U' U' R");
+    expect(back.expects(parseTurn("U'"))).toBe(true);
+    expect(back.expects(parseTurn('U'))).toBe(false);
+  });
+
+  it('notices a half turn being taken back', () => {
+    const guide = new ScrambleGuide('B2 R');
+    follow(guide, 'B');
+    expect(todo(guide)).toBe('B R');
+    follow(guide, "B'");
+    expect(guide.wrong).toBe(1);
+    expect(todo(guide)).toBe('B B R');
+    follow(guide, 'B B');
+    expect(todo(guide)).toBe('R');
   });
 
   it('accepts opposite sides in either order', () => {

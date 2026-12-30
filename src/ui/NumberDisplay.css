@@ -1,0 +1,6 @@
+.number-display { position: relative; display: block; width: 100%; text-align: center; }
+.number-display > span:not(.sr, .number-note) { display: inline-block; }
+/* A long time with its note is centred together, or the note would reach the edge of the screen. */
+.number-display[data-long] { padding-right: 28px; }
+.number-note { position: absolute; margin: 10px 0 0 6px; letter-spacing: 0; }
+button.number-display:active { opacity: .5; }

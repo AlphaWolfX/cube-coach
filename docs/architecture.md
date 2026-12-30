@@ -55,9 +55,16 @@ States are 54 letters in the order U R F D L B (`src/cube/state.ts`). The cross 
 | `src/cues` | Sound, vibration, voice, and controlling the app with the cube | `cube` |
 | `src/view3d` | The realistic 3D cube | `cube` |
 | `src/ui` | Design system: tokens and components | nothing |
+| `src/app` | What every page shares: the router, the one cube on screen, and solving, solves, connection, settings and backup as signals | everything but `pages` |
 | `src/pages` | Screens | everything |
 
-Everything outside `src/view3d`, `src/ui`, `src/pages` and `src/cues` is plain logic: no DOM, no storage, no clocks or randomness that can't be passed in. That's what makes it testable.
+Where separately built parts plug in:
+
+- `App.training` (`src/app/training.ts`): today's session, one step, and a small picture of each step. The Train tab appears once it's set.
+- `Solving`'s options `tracker` and `takeaway`: the live steps of a running solve, and the one thing to say about it.
+- `CubePicture` (`src/app/picture.ts`): whatever draws the cube. It must also show the next turn (`next`).
+
+Everything outside `src/view3d`, `src/ui`, `src/app`, `src/pages` and `src/cues` is plain logic: no DOM, no storage, no clocks or randomness that can't be passed in. That's what makes it testable.
 
 ## Saving
 
@@ -69,7 +76,9 @@ Everything outside `src/view3d`, `src/ui`, `src/pages` and `src/cues` is plain l
 
 - TypeScript, strict. Few dependencies. Preact for screens.
 - Text on screen: plain words, short sentences, contractions, sentence case. Colours before letters.
-- Never lose data. Never block a solve on the network.
+- Never lose data. Never block a solve on the network. Never say something is saved or deleted before it is.
+- Quaternions from three.js have getters, so `{ ...q }` copies nothing useful. Use `plain(q)` (`src/solve/tilt.ts`).
+- Preact 11 doesn't add "px" to numbers in `style`.
 - Nothing about the owner in code, tests or commits.
 - Battery matters: don't draw or compute when nothing changed.
 - Tests check facts with the cube engine, not by repeating the code. The whole suite should stay under about 20 seconds.

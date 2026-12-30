@@ -4,36 +4,43 @@ The base look: near-black studio, the realistic cube large and softly lit, near-
 
 Every screen has the same bones: cube on the top half, a few facts below it, one main action at the bottom within thumb reach. No titles. If a sentence isn't needed to know what to do next, it isn't there.
 
-Three tabs: **Solve**, **Train**, **Progress**. Settings opens from the cube's battery sign, top right. During a solve or drill the tabs disappear.
+Three tabs: **Solve**, **Train**, **Progress**. Train stays hidden until there is something behind it (`App.training`): a tab never leads to an empty page. Settings opens from the cube's battery sign, top right. During a solve or drill the tabs disappear.
+
+Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a screen reader says.
 
 ## Solve
 
 | State | On screen |
 | --- | --- |
-| No cube | The cube, "Connect cube" |
-| Scrambling | Live cube with the next turn shown on it; the next turn large, a few after it fading out |
+| No cube | The cube, "Connect cube". The installed app looks for the last cube by itself, when it opens and when you come back to it |
+| Scrambling | Live cube with the next turn shown on it: the layer leans and an arrow lies over it. The next turn large, a few after it fading out. "White up, green facing you" until the app knows how it's held |
 | Wrong turn | The turn that undoes it, in red |
-| Ready | "0.00", or the inspection countdown |
-| Solving | Cube, its step ring filling, and the time. Nothing else |
-| Just finished | The time, large; how it compares with usual; the one takeaway; "Review". The next scramble starts with the first turn, no tap needed |
+| Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
+| Solving | Cube, its step ring filling, and the time. Nothing else. Tapping the time shows "Stop" for a moment |
+| Cube lost | Nothing changes for 20 seconds while the app reconnects; then it's a DNF with the steps so far |
+| Just finished | The time, large; how much faster or slower than usual; the four step times, the one that cost the most brighter; the one takeaway; "Review". After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
 
-Tapping the time opens penalties and delete. Averages of 5 and 12 are two small numbers.
+Tapping the time opens penalties and delete, with the averages of 5 and 12.
+
+**Letters are held names**: they follow how the cube is held right now, so the layer to turn is where the letter says. The gyro alone can't know that when the cube connects, so two right turns on sides that aren't opposite confirm "white up, green in front". Until then the hint stays.
+
+**Never lose a solve.** A running solve is written down as it goes and comes back as a DNF if the app was closed. Stopping before the cross is done was a slip, so nothing is kept. If saving fails, the screen says so and offers to try again; "Deleted" is only said once it's true.
 
 ### The step ring
 
 A thin ring close around the cube, in sections: cross, the four pairs together as F2L with small gaps between them, OLL, PLL. It fills in real time as the cube is solved.
 
-- Before the solve, each section is as long as that step usually takes this solver, so the ring is their own pace. While solving, the current section fills; a finished one settles to the time it really took. Being ahead or behind must be visible at a glance, without reading.
+- Before the solve, each section is as long as that step usually takes this solver, so the ring is their own pace. While solving, the current section fills; a finished one settles to the time it really took. Being ahead or behind must be visible at a glance, without reading: a small white tick runs along the ring at the usual pace, and the coloured end is ahead of it or behind it.
 - The time stays in exactly the same place and size while solving and when finished; nothing jumps at the end.
 - When the solve ends, the sections show the true split, and each step's time can be read. Tapping a section opens that step in the review.
-- It must not cost space: the cube stays as large as it would be without the ring. The ring sits in the empty corners around the cube's outline, a few points thick, and may pass behind the cube.
+- The cube never covers any of the ring, however it's held or turned (`src/ui/CubeStage.tsx`), and the ring never needs more room than the cube's own square: a few points thick, just outside the cube's furthest corners.
 - Skipped steps, DNFs and a cube held at any angle must still look right.
 
 Also build the same thing as a slim sectioned **bar** directly under the cube, from the same data. The owner wants to compare: ring by default, and one choice in Settings to switch. The review uses the bar for scrubbing.
 
 ## Solve review
 
-The cube replays the solve as it was held. Below it, one bar made of the steps (cross, four pairs, OLL, PLL), as wide as the time they took, pale for thinking and solid for turning. Drag along it to scrub; tap a step to see it. For the chosen step: its time, one sentence, and one way in: "Show a better way" or "Practise this".
+The cube replays the solve, yellow up like the solve itself. Below it, one bar made of the steps (cross, four pairs, OLL, PLL), as wide as the time they took, pale for thinking and solid for turning. Drag along it to scrub; tap a step to see it. For the chosen step: its time, one sentence, and one way in: "Show a better way" or "Practise this". Until the coaches are here the white button plays the chosen step. It opens on the step the takeaway is about.
 
 ## Train
 
@@ -48,11 +55,11 @@ Every coach uses the same drill screen: the cube goes from where it is to the ne
 
 ## Progress
 
-One number (your current average), its trend, and where the time goes by step against the next target. Then every solve. Tapping one opens its review. Swipe to delete, with undo; deleted ones can be brought back for 30 days.
+One number (your current average), its trend, and where the time goes by step against the next target. Then every solve. Tapping one opens its review. Swipe to delete, with undo. Fewer than five solves have no average, so then it's only the list.
 
 ## Settings
 
-Goal, inspection, ring or bar, sound, vibration, voice, backup, cube (recentre, mark as solved), export and import.
+Goal, inspection, ring or bar, sound, vibration, voice, backup (with export and import), cube (recentre, mark as solved, disconnect, details), and deleted solves, which can be brought back for 30 days. A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere.
 
 ## First time
 

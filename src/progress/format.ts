@@ -1,7 +1,7 @@
-import { formatResult, formatTime } from '../solve/stats';
+import { formatTime } from '../solve/stats';
 import { type Dated, dayOf, hasDate } from './days';
 
-export { formatResult, formatTime };
+export { formatTime };
 
 /** The first is faster than, slower than or the same as the second, going by the times as shown. */
 export function formatDifference(ms: number, than: number): string {

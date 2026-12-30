@@ -1,0 +1,2 @@
+.facts { display: flex; justify-content: center; }
+.facts div { display: flex; flex-direction: column-reverse; align-items: center; width: 116px; }

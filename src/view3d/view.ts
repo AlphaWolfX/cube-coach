@@ -33,6 +33,7 @@ export class CubeView {
   private ratio = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private onScreen = true;
+  private resting = false;
   private label = '';
 
   constructor(private readonly host: HTMLElement, { drag = true, ...options }: CubeViewOptions = {}) {
@@ -102,6 +103,9 @@ export class CubeView {
   /** A small second cube in the corner, seen from behind. */
   setRearView(on: boolean): void { this.after(this.director.setRearView(on)); }
 
+  /** Draws nothing while the page knows the cube can't be seen. */
+  rest(resting: boolean): void { this.resting = resting; this.wake(); }
+
   dispose(): void {
     this.stop.abort();
     this.observers.forEach((observer) => observer.disconnect());
@@ -137,7 +141,7 @@ export class CubeView {
     this.wake();
   }
 
-  private get awake(): boolean { return !!this.painter && this.onScreen && !document.hidden; }
+  private get awake(): boolean { return !!this.painter && this.onScreen && !this.resting && !document.hidden; }
 
   /** Asks for one frame. Nothing is drawn while nothing changes, or while the cube can't be seen. */
   private wake(): void {
@@ -154,15 +158,15 @@ export class CubeView {
     const wait = this.director.wakeIn;
     if (wait === 0) { this.wake(); return; }
     if (wait !== null) this.timer = setTimeout(() => this.wake(), wait);
-    if (sharpness.unsure) this.rest();
+    if (sharpness.unsure) this.timeEmpty();
   }
 
   /** Lets a few frames pass without drawing, to see how quick those are. */
-  private rest(): void {
+  private timeEmpty(): void {
     requestAnimationFrame((time) => {
       if (this.frameId || !this.awake) return;
       sharpness.rest(time);
-      if (sharpness.unsure) this.rest();
+      if (sharpness.unsure) this.timeEmpty();
     });
   }
 
