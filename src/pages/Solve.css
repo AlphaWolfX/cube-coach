@@ -15,6 +15,10 @@
   .solve-line.solve-stuck, .solve-line.solve-hint { align-content: center; min-height: 46px; margin-top: 0; }
   .solve-line.solve-stuck:not([data-wrong]):has(+ .solve-hint:not(:empty)), .solve-line.solve-hint:empty { display: none; }
 }
+/* Before the first turn the tabs are still there, and there may be help already: the same goes for that. */
+.app[data-tabs] .solve-line.solve-stuck, .app[data-tabs] .solve-line.solve-hint { align-content: center; min-height: 46px; margin-top: 0; }
+.app[data-tabs] .solve-line.solve-stuck:not([data-wrong]):has(+ .solve-hint:not(:empty)), .app[data-tabs] .solve-line.solve-hint:empty { display: none; }
+.app[data-tabs] .solve-alg { min-height: 96px; }
 /* On a short screen too, a step's time fits between the ring and the clock. */
 .page-body > .cube-stage:has(+ .solve) { margin-bottom: max(32px, 12px + var(--spare) * .13); }
 /* The time stays where it was; what belongs to the result arrives below it. */
