@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Cube test pictures</title>
+<style>body { margin: 0; background: #0b0c0e } canvas { display: block; width: 900px; height: 900px }</style>
+<canvas></canvas>
+<script type="module">
+  // Shows the shots in shots.json, or any shot passed to it. compare.mjs drives this page.
+  import { create } from '/src/view3d/photo/index.ts';
+  import { applyTurns, SOLVED, FACELETS, parseTurns } from '/src/cube/state.ts';
+  import { holdQuat } from '/src/view3d/photo/pieces.ts';
+
+  const DEGREE = Math.PI / 180;
+  const times = (a, b) => ({
+    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+  });
+  const about = (axis, degrees) => {
+    const s = Math.sin(degrees * DEGREE / 2) / Math.hypot(...axis);
+    return { x: axis[0] * s, y: axis[1] * s, z: axis[2] * s, w: Math.cos(degrees * DEGREE / 2) };
+  };
+  const canvas = document.querySelector('canvas');
+  const query = new URLSearchParams(location.search);
+  const size = Number(query.get('size') ?? 900);
+  canvas.style.width = canvas.style.height = `${size}px`;
+  const cube = create(canvas, { density: 1, wide: false, files: '/photo/', flaws: query.has('flaws') });
+  window.cube = cube;
+  window.shoot = async ({ hold: [up, front] = ['U', 'F'], turns = '', turn, tilt = [], lit, litPieces }) => {
+    await cube.ready;
+    const state = applyTurns(SOLVED, turns);
+    const yaw = about([0, 1, 0], -40);
+    let seen = times(yaw, holdQuat({ up, front }));
+    for (const [axis, degrees] of tilt) seen = times(about(axis, degrees), seen);
+    cube.show(state, parseTurns(turns).reduce((n, t) => n + (t.face === 'U' ? t.quarters : 0), 0) % 4);
+    cube.setTurn(turn?.[0] ?? 'U', turn ? turn[1] / 90 : 0);
+    cube.hold(times(about([0, 1, 0], 40), seen), true);
+    const at = (slot) => FACELETS.map(({ position }, i) => (position.join() === slot.join() ? state[i] : '')).join('');
+    cube.highlight(lit || litPieces ? [...(lit ?? []).map(at), ...(litPieces ?? [])] : null, true);
+    cube.resize();
+    return canvas.toDataURL('image/png');
+  };
+</script>

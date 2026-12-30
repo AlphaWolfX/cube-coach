@@ -1,0 +1,76 @@
+import { type Face, type Turn, applyTurn, formatTurn } from '../cube/state';
+import { type Hold, SOLVING_HOLD, cubeFace, readAlg, rotateHold, toHeld } from '../cube/hold';
+import { type Route, back, quarterCount, routeOf, sameRoute, turnsOf, withoutLast } from './route';
+import type { Goal } from './types';
+
+/** The cube's side that's on top while solving. */
+export const TOP: Face = cubeFace(SOLVING_HOLD, 'U');
+
+/** One way to do an algorithm: from one of four sides, after one of four top turns. */
+export interface Line {
+  route: Route;
+  /** Which algorithm in the list. */
+  alg: number;
+  /** Quarter turns of the whole cube, and of the top, before it starts. */
+  angle: number;
+  top: number;
+  /** The algorithm as written, without turns of the whole cube, and how the cube is held at each step. */
+  steps: readonly { text: string; hold: Hold; /** Quarter turns in, once it's done. */ after: number }[];
+}
+
+/** White underneath, from each of the four sides. */
+export const SIDES: readonly Hold[] = [SOLVING_HOLD, ...([1, 2, 3] as const).map((q) => rotateHold(SOLVING_HOLD, 'y', q))];
+
+/** Without the top turns that only line things up, before and after. */
+export const withoutTop = (route: Route): Route => back(withoutLast(back(withoutLast(route, TOP)), TOP));
+
+function lineOf(text: string, alg: number, angle: number, top: number): Line {
+  const turns: Turn[] = top ? [{ face: TOP, quarters: top as Turn['quarters'] }] : [];
+  let hold = SIDES[angle];
+  const steps: Line['steps'][number][] = [];
+  for (const step of readAlg(text, hold)) {
+    turns.push(...step.turns);
+    if (step.turns.length) steps.push({ text: step.text, hold, after: quarterCount(routeOf(turns)) });
+    hold = step.hold;
+  }
+  return { route: routeOf(turns), alg, angle, top, steps };
+}
+
+const known = new Map<string, Line[]>();
+/** Enough for every algorithm there is. Crosses each have their own, so those can't pile up. */
+const MOST_KNOWN = 300;
+
+/** All sixteen ways to start each algorithm, the one we teach first, straight ahead before turned. */
+export function everyLine(algs: readonly string[]): Line[] {
+  return algs.flatMap((text, alg) => {
+    let lines = known.get(text);
+    if (!lines) {
+      lines = [0, 1, 2, 3].flatMap((top) => [0, 1, 2, 3].map((angle) => lineOf(text, 0, angle, top)));
+      if (known.size >= MOST_KNOWN) known.clear();
+      known.set(text, lines);
+    }
+    return lines.map((line) => ({ ...line, alg }));
+  });
+}
+
+export const after = (state: string, route: Route): string => turnsOf(route).reduce(applyTurn, state);
+
+export const works = (line: Line, start: string, goal: Goal): boolean => goal(after(start, line.route));
+
+/** The ways that reach the goal from here. */
+export const linesFrom = (start: string, algs: readonly string[], goal: Goal): Line[] =>
+  everyLine(algs).filter((line) => works(line, start, goal));
+
+/** The step a solver is in after these turns, and how many came before it. Null at the end. */
+export function stepAt(line: Line, done: Route): { step: number; text: string; hold: Hold } | null {
+  const progress = quarterCount(done);
+  const step = line.steps.findIndex(({ after }) => after > progress);
+  return step < 0 ? null : { step, ...line.steps[step] };
+}
+
+/** A turn of the cube as someone holding it would say it. */
+export const heldName = (turn: Turn, hold: Hold): string => formatTurn(toHeld(hold, [turn])[0]);
+
+/** Whether these turns are one whole algorithm, from any side, whatever the top did before and after. */
+export const isWhole = (done: Route, algs: readonly string[]): boolean =>
+  everyLine(algs).some(({ route }) => sameRoute(withoutTop(done), withoutTop(route)));

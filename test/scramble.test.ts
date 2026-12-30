@@ -4,8 +4,9 @@ import { pathBetween, randomScramble, randomState, solveState } from '../src/scr
 import { ScrambleGuide } from '../src/scramble/guide';
 
 describe('scrambles', () => {
-  it('are always reachable, and lead to the state they were made for', () => {
-    for (let i = 0; i < 15; i++) {
+  // Finding a path takes about a second on a busy machine, so the fifteen cubes are split over three tests.
+  it.each([1, 2, 3])('are always reachable, and lead to the state they were made for (%i of 3)', () => {
+    for (let i = 0; i < 5; i++) {
       const state = randomState();
       expect(fromPieces(toPieces(state))).toBe(state);
       expect(applyTurns(state, solveState(state))).toBe(SOLVED);

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0c0e" />
+    <title>Cube lab</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <button id="back" aria-label="Back" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+    </button>
+    <div id="stage" role="img" aria-label="3D cube"><img id="reference" alt="Blender picture of the same cube" hidden /></div>
+
+    <main>
+      <div class="choice" role="group" aria-label="Cube">
+        <button data-entry="A">A</button>
+        <button data-entry="B">B</button>
+        <button data-entry="C">C</button>
+        <button data-entry="D">D</button>
+        <button data-entry="blender" class="wide">Blender</button>
+      </div>
+      <p id="readout"></p>
+      <p id="note" role="status"></p>
+      <div id="controls">
+        <div class="row">
+          <button id="scramble">Scramble</button>
+          <button id="turn">Turn</button>
+          <button id="coach" aria-pressed="false">Coach</button>
+        </div>
+        <div class="row">
+          <button id="connect">Connect cube</button>
+          <button id="test">Test A</button>
+          <button id="test-all">Test all</button>
+        </div>
+      </div>
+      <button id="stop" hidden>Stop</button>
+      <div id="results" hidden>
+        <pre></pre>
+        <button id="copy">Copy</button>
+      </div>
+    </main>
+
+    <dialog id="address-dialog">
+      <form method="dialog">
+        <label for="address">Your cube’s Bluetooth (MAC) address</label>
+        <input id="address" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AB:12:34:56:78:9A" />
+        <div class="row">
+          <button value="cancel">Cancel</button>
+          <button value="save">Continue</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/lab/main.ts"></script>
+  </body>
+</html>
