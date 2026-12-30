@@ -1,5 +1,5 @@
 import { Quaternion } from 'three';
-import { HOLDS, type Hold, SCRAMBLE_HOLD, SOLVING_HOLD, heldFace } from '../cube/hold';
+import { HOLDS, type Hold, WHITE_UP, SOLVING_HOLD, heldFace } from '../cube/hold';
 import { FACES, type Face } from '../cube/state';
 import type { Move } from './moves';
 import { type Naming, namings, rotationText, sameHold } from './naming';
@@ -176,7 +176,7 @@ const USUAL_OFF = 20;
 const SURE = 3;
 /** Few turns can mislead, so then it has to be further ahead: with this, after most of the pairs it can be sure. */
 const aheadBy = (turns: number) => Math.max(SURE, 16 - turns / 4);
-const SCRAMBLED = holdRotation(SCRAMBLE_HOLD);
+const SCRAMBLED = holdRotation(WHITE_UP);
 
 /**
  * Straightening leaves 24 ways round. The right one has yellow up after the cross, turns that
@@ -191,7 +191,7 @@ function whichWayRound(
   const outer = path.filter(({ naming }) => naming.kind === 'outer');
   const later = path.slice(afterCross).filter(({ naming }) => naming.kind === 'outer');
   const telling = later.length >= 4 ? later : outer;
-  const likely = known && !sameHold(known, SCRAMBLE_HOLD) ? [holdRotation(known), SCRAMBLED] : [SCRAMBLED];
+  const likely = known && !sameHold(known, WHITE_UP) ? [holdRotation(known), SCRAMBLED] : [SCRAMBLED];
   const ways = HOLDS.map((hold) => {
     const turn = holdRotation(hold);
     const seen = turnHolds(telling, turn);

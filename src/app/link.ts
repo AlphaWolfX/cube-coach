@@ -1,9 +1,9 @@
-import { batch, signal } from '@preact/signals';
+import { type ReadonlySignal, batch, signal } from '@preact/signals';
 import { isPhone } from '../bluetooth/device';
 import { type CubeInfo, type CubeMove, CubeSession } from '../bluetooth/session';
 import type { AskAddress, CubeTransport } from '../bluetooth/transport';
 import { explain } from '../bluetooth/trouble';
-import { OPPOSITE, SCRAMBLE_HOLD, SOLVING_HOLD, type Hold } from '../cube/hold';
+import { OPPOSITE, SOLVING_HOLD, type Hold } from '../cube/hold';
 import { type Grip, Orientation } from '../cube/orientation';
 import { type Face, SOLVED, isSolved, parseTurn } from '../cube/state';
 import type { Quat } from '../solve/tilt';
@@ -19,8 +19,6 @@ export interface CubeListener {
   cubeCentred?(by: Quat): void;
   /** It disconnected, or something else follows it now. */
   cubeGone(): void;
-  /** How to ask for the cube to be held while that isn't known. `SCRAMBLE_HOLD` if left out. */
-  readonly hold?: Hold;
   /** Whether something is running that a short break in the connection shouldn't end. */
   waits?(): boolean;
 }
@@ -67,7 +65,7 @@ export class CubeLink {
    * a moment. Null while it isn't known which way is up: then ask for `asked`, and name turns as if they do.
    */
   readonly hold = signal<Hold | null>(null);
-  readonly asked = signal<Hold>(SCRAMBLE_HOLD);
+  readonly asked: ReadonlySignal<Hold> = signal(SOLVING_HOLD);
   readonly info = signal<CubeInfo>({});
   /** For the technical details in Settings. */
   readonly turns = signal<readonly string[]>([]);
@@ -90,6 +88,7 @@ export class CubeLink {
   private readonly listeners: CubeListener[] = [];
 
   constructor(private readonly options: LinkOptions) {
+    options.picture.setHold(this.asked.peek());
     if (options.open) return;
     this.status.value = 'unsupported';
     this.problem.value = `Open this page in ${isPhone() ? 'Bluefy' : 'Chrome or Edge'} to connect.`;
@@ -102,14 +101,12 @@ export class CubeLink {
   follow(listener: CubeListener): () => void {
     this.listener?.cubeGone();
     this.listeners.push(listener);
-    this.askFor(listener);
     if (this.session) listener.cubeState(this.session.state, this.name.peek());
     return () => {
       const wasLatest = this.listener === listener;
       this.listeners.splice(this.listeners.indexOf(listener), 1);
       if (!wasLatest) return;
       listener.cubeGone();
-      if (this.listener) this.askFor(this.listener);
       if (this.session) this.listener?.cubeState(this.session.state, this.name.peek());
     };
   }
@@ -234,8 +231,8 @@ export class CubeLink {
     if (waiting) this.tell((listener) => listener.cubeGone());
   }
 
-  /** Call while the cube is held white up, green in front, or another way that's known. */
-  recentre(held = SCRAMBLE_HOLD): void {
+  /** Call while the cube is held the way it's asked for, or another way that's known. */
+  recentre(held = this.asked.peek()): void {
     this.centred = true;
     this.tiltStart++;
     const before = this.orientation.current();
@@ -246,25 +243,10 @@ export class CubeLink {
     this.hold.value = this.grip.peek() && held;
   }
 
-  /**
-   * For the button that's always beside the cube. They hold it with green in front, and white or yellow up: as
-   * this page asks for, or in the middle of a solve, whichever is up. Returns how that is.
-   */
+  /** For the button that's always beside the cube. They hold it as it's asked for, in the middle of a solve too. Returns how that is. */
   straighten(): Hold {
-    const { listener } = this;
-    const isYellowUp = listener?.waits?.() && this.grip.peek()?.up === 'D';
-    const held = isYellowUp ? SOLVING_HOLD : listener?.hold ?? SCRAMBLE_HOLD;
-    this.recentre(held);
-    return held;
-  }
-
-  /** Until it's known how the cube is held, it's shown the way it should be. */
-  private askFor({ hold = SCRAMBLE_HOLD }: CubeListener): void {
-    if (this.centred || same(this.asked.peek(), hold)) return;
-    this.asked.value = hold;
-    this.tiltStart++;
-    this.orientation.recentre(hold);
-    if (this.session) this.showHold();
+    this.recentre();
+    return this.asked.peek();
   }
 
   /**

@@ -157,8 +157,6 @@ export class Simulator {
       connect(): Promise<void>;
       isConnected(): boolean;
       isSolving(): boolean;
-      /** Whether the page wants yellow on top. */
-      wantsYellow(): boolean;
       turnsLeft(): readonly string[] | null;
       turnShown(): NextTurn | null;
       /** How the cube is held, as the letters on screen are meant. */
@@ -291,14 +289,11 @@ export class Simulator {
 
   /** Turns the cube, for example "R U R'", in cube names. */
   turn(text: string): void {
-    this.obey();
     this.cube.turn(text);
   }
 
   /** The same as it's written on screen, for whoever holds the cube as it's drawn there: "f R U R' U' f'", with x, y and z for the whole cube. */
-  async turnAsHeld(text: string): Promise<void> {
-    // How it's held now has to have arrived before anything is said about how it's held next.
-    if (this.obey()) await this.wait(1);
+  turnAsHeld(text: string): void {
     const from = this.app.heldAs();
     const steps = readAlg(text, from);
     this.cube.turn(formatTurns(steps.flatMap(({ turns }) => turns)));
@@ -316,19 +311,9 @@ export class Simulator {
     return true;
   }
 
-  /** Someone who practices turns the whole cube over when they're asked to. In a solve that's part of the solve. True if they just did. */
-  private obey(): boolean {
-    const wanted = this.app.wantsYellow();
-    if (this.app.isSolving() || wanted === this.isOver) return false;
-    this.isOver = wanted;
-    this.cube.tilt(wanted ? YELLOW_UP : WHITE_UP);
-    return true;
-  }
-  private isOver = false;
-
   /** Holds the cube turned to the side by this many degrees more. */
   tilt(degrees = 45): void {
-    const tell = () => this.cube.tilt({ w: Math.cos(this.angle / 2), x: 0, y: 0, z: Math.sin(this.angle / 2) });
+    const tell = () => this.cube.tilt({ x: Math.sin(this.angle / 2), y: -Math.cos(this.angle / 2), z: 0, w: 0 });
     // A real cube never stops saying how it's held, so the app knows where it came from.
     tell();
     this.angle += (degrees * Math.PI) / 180;
@@ -358,14 +343,13 @@ export class Simulator {
 
   /** The one that's due, with the whole cube turned first if it has to be. Null if there's something to choose, false if there's nothing to do. */
   async next(): Promise<boolean | null> {
-    if (this.obey()) await this.wait(1);
     const wanted = this.app.holdWanted?.();
     if (wanted && this.holdLike(this.app.heldAs(), wanted.now)) await this.wait(HELD_MS);
     const known = this.app.turnsKnown();
     if (!known) return null;
     const turn: NextTurn | undefined = this.app.turnShown() ?? known[0];
     if (!turn) return false;
-    if (turn.middle) await this.turnAsHeld(middleText(this.app.heldAs(), turn));
+    if (turn.middle) this.turnAsHeld(middleText(this.app.heldAs(), turn));
     else this.turn(formatTurn(turn));
     await this.wait(1);
     // That was the last one.
@@ -455,6 +439,5 @@ export class Simulator {
 
 /** As the cube's gyro reports it: turned over, with green still in front. */
 const YELLOW_UP = { x: 0, y: -1, z: 0, w: 0 };
-const WHITE_UP = { x: 0, y: 0, z: 0, w: 1 };
 
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, Math.max(0, ms)); });

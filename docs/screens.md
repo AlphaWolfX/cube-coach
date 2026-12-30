@@ -13,7 +13,7 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 | State | On screen |
 | --- | --- |
 | No cube | The cube, "Connect cube". The installed app looks for the last cube by itself, when it opens and when you come back to it |
-| Scrambling | Live cube with the next turn shown on it: the layer leans and an arrow lies over it. The next turn large, a few after it fading out. Primes are violet, on the arrow too, and everything else white: red only ever undoes a mistake. "White up, green facing you" until the app knows how it's held |
+| Scrambling | Live cube with the next turn shown on it: the layer leans and an arrow lies over it. The next turn large, a few after it fading out. Primes are violet, on the arrow too, and everything else white: red only ever undoes a mistake. "Yellow up, green facing you" until the app knows how it's held |
 | Wrong turn | The turn that undoes it, in red |
 | Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
 | Solving | Cube, its step ring filling, and the time. "Cancel" in the top right corner, "Hint" and "Help" at the bottom, all quiet |
@@ -150,4 +150,4 @@ Three groups without titles: solving (goal, inspection, how long today's session
 
 ## First time
 
-"Connect cube", and the first scramble is there with "White up, green facing you". No tour. After five solves the app says what to work on first.
+"Connect cube", and the first scramble is there with "Yellow up, green facing you". No tour. After five solves the app says what to work on first.

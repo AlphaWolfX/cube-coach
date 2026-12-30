@@ -97,7 +97,7 @@ export function SolvePage() {
         {done && <div class="solve-after"><Difference /></div>}
         {screen === 'scrambling' && (
           <>
-            {status === 'on' && !link.hold.value && <p class="body centre solve-hold">White up, green facing you</p>}
+            {status === 'on' && !link.hold.value && <p class="body centre solve-hold">Yellow up, green facing you</p>}
             <TurnStrip turns={turns} onPress={() => setSheet('scramble')} />
           </>
         )}

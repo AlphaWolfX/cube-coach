@@ -9,10 +9,10 @@ import { type Face, NORMALS, type NextTurn, type Turn, type Vec, formatTurn, par
  */
 export interface Hold { up: Face; front: Face }
 
-/** White cross underneath, green in front: the usual way to solve. */
+/** White cross underneath, green in front: how the app asks for the cube to be held, for the scramble as well. */
 export const SOLVING_HOLD: Hold = { up: 'D', front: 'F' };
-/** White on top, green in front: the usual way to scramble. */
-export const SCRAMBLE_HOLD: Hold = { up: 'U', front: 'F' };
+/** White on top, green in front: every turn has the name that the cube itself gives it. */
+export const WHITE_UP: Hold = { up: 'U', front: 'F' };
 
 export const COLOUR: Record<Face, string> = {
   U: 'white', R: 'red', F: 'green', D: 'yellow', L: 'orange', B: 'blue',
