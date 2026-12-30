@@ -10,6 +10,6 @@
   transition: opacity var(--fade), visibility 0s;
 }
 .tab-bar[data-hidden] { opacity: 0; visibility: hidden; transition-delay: 0s, .2s; }
-.tab-bar button { display: grid; flex: 1; max-width: 120px; place-items: center; color: var(--text-2); }
+.tab-bar button { display: grid; flex: 1; max-width: 120px; place-items: center; font-size: var(--size-body); font-weight: 600; color: var(--text-2); }
 .tab-bar [aria-current] { color: var(--text); }
 .tab-bar button:active { opacity: .5; }

@@ -1,8 +1,9 @@
 import './Pages.css';
 import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { IconButton, PageContext, Speed, StagesContext, reducedMotion } from '../ui';
-import { useRouter } from './context';
+import { COLOUR } from '../cube/hold';
+import { IconButton, PageContext, Speed, StagesContext, reducedMotion, toast } from '../ui';
+import { useApp, useRouter } from './context';
 
 /** How far a page moves aside for the one sliding over it. */
 const ASIDE = 0.28;
@@ -124,12 +125,25 @@ export interface PageLayoutProps {
   tabs?: boolean;
 }
 
+/** Wherever the cube is seen, it can be put straight again when it's shown another way than it's held. */
+function Straighten() {
+  const { link } = useApp();
+  if (link.status.value !== 'on') return null;
+  return (
+    <IconButton icon="recentre" label="Reset how the cube is held" onPress={() => {
+      const { up, front } = link.straighten();
+      toast(`Reset: ${COLOUR[up]} up, ${COLOUR[front]} facing you`);
+    }} />
+  );
+}
+
 /** The bones every page shares: margins, corners, and one action at the bottom. */
 export function Page({ children, back, corner, scroll, action, tabs }: PageLayoutProps) {
   const router = useRouter();
   const id = useContext(PageContext);
   const root = useRef<HTMLDivElement>(null);
   const path = router.stack.peek().find((entry) => entry.id === id)?.path ?? '';
+  const hasCube = useContext(StagesContext).slots.value.has(id);
 
   useLayoutEffect(() => {
     const saved = router.scrolled.get(path);
@@ -139,7 +153,10 @@ export function Page({ children, back, corner, scroll, action, tabs }: PageLayou
 
   return (
     <div class="page" data-tabs={tabs || undefined} data-scroll={scroll || undefined}>
-      {back && <div class="page-back"><IconButton icon="back" label="Back" onPress={() => router.back()} /></div>}
+      <div class="page-back">
+        {back && <IconButton icon="back" label="Back" onPress={() => router.back()} />}
+        {hasCube && <Straighten />}
+      </div>
       {corner && <div class="page-corner">{corner}</div>}
       <div ref={root} class="page-body" onScroll={scroll ? (event) => router.scrolled.set(path, event.currentTarget.scrollTop) : undefined}>
         {children}

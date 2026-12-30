@@ -64,7 +64,9 @@
 .page[data-scroll] .page-action > * { pointer-events: auto; }
 .page[data-scroll]:has(.page-action) .page-body { padding-bottom: calc(var(--bottom) + var(--button) + var(--8)); }
 .page-back, .page-corner { position: absolute; z-index: 6; top: var(--top); }
-.page-back { left: var(--3); }
+.page-back { left: var(--3); display: flex; }
+/* There for when it's needed, and quiet until then. */
+.page-back [aria-label^='Reset'] { color: var(--text-2); }
 .page-corner { right: var(--4); }
 
 /* What pages are built from. */

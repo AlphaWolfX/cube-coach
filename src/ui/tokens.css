@@ -39,7 +39,7 @@
   /* 1rem is 17 points, or whatever text size the phone is set to. */
   --font: -apple-system, system-ui, sans-serif;
   --size-time: 88px;
-  --size-turn: 124px;
+  --size-turn: 104px;
   --size-result: 34px;
   --size-number: 22px;
   --size-body: clamp(15px, 1rem, 23px);

@@ -215,7 +215,7 @@ function Controls() {
       <Field value={text} onInput={setText} label="Address" problem="It’s 12 letters and digits, like AB:12:34:56:78:9A." />
       <Field value="" onInput={() => {}} label="Key" hint="github_pat_…" secret />
       <div class="gallery-tabs">
-        <TabBar current={tab} onChange={setTab} tabs={[{ id: 'solve', icon: 'cube', label: 'Solve' }, { id: 'train', icon: 'train', label: 'Train' }, { id: 'progress', icon: 'progress', label: 'Progress' }]} />
+        <TabBar current={tab} onChange={setTab} tabs={[{ id: 'solve', name: 'Solve' }, { id: 'train', name: 'Train' }, { id: 'progress', name: 'Progress' }]} />
       </div>
     </Section>
   );

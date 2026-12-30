@@ -23,7 +23,7 @@ export const turnSpoken = (text: string): string => text.replaceAll("'", ' prime
 export const nextSpoken = ([next]: readonly StripTurn[]): string =>
   (next ? `${next.wrong ? 'Wrong turn. Undo' : 'Next'}: ${turnSpoken(next.text)}` : 'Done');
 
-/** The next turn, large, with the ones after it smaller below. Each moves up as the one before it is done. */
+/** The next turn, large and in the middle, with the ones after it to its right. Done ones leave to the left. */
 export function TurnStrip({ turns, onPress }: { turns: readonly StripTurn[]; /** Tapping it, for example to see them all. */ onPress?: () => void }) {
   const before = useRef<{ next?: StripTurn; gone?: StripTurn }>({});
   const [next] = turns;

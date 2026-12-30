@@ -9,9 +9,9 @@ import type { Router } from './router';
 import { SimulatorPad } from './SimulatorPad';
 
 const TABS: readonly Tab[] = [
-  { id: 'solve', icon: 'cube', label: 'Solve' },
-  { id: 'train', icon: 'train', label: 'Train' },
-  { id: 'progress', icon: 'progress', label: 'Progress' },
+  { id: 'solve', name: 'Solve' },
+  { id: 'train', name: 'Train' },
+  { id: 'progress', name: 'Progress' },
 ];
 
 /** Everything around the pages: the one cube, the tabs, and messages. */
