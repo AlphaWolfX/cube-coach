@@ -159,6 +159,7 @@ function LookBack({ coached, story }: { coached: Coached; story: Story }) {
   const { practice } = coached;
   const player = useMemo(() => new Player((text) => cues.cue('explain', text)), [cues]);
   const walks = coached.walks.value;
+  const isHelped = coached.last.value?.helped;
   usePicture((cube) => {
     cube.highlight({ pieces: coached.pieces.peek() });
     void player.play(walks, cube);
@@ -167,10 +168,10 @@ function LookBack({ coached, story }: { coached: Coached; story: Story }) {
   const walk = player.walk.value;
   return (
     <Page back corner={<IconButton icon="next" label="Next one" onPress={() => practice.skip()} />}
-      action={link.status.value === 'on' ? <Button onPress={() => practice.again()}>{story.fine ? 'Try it alone' : 'Try it again'}</Button> : <ConnectButton />}>
+      action={link.status.value === 'on' ? <Button onPress={() => practice.again()}>{isHelped ? 'Try it alone' : 'Try it again'}</Button> : <ConnectButton />}>
       <CubeStage label="Your cube" />
       <div class="trainer">
-        <Counts story={story} shown={walk} onShow={(one) => void player.play([one])} />
+        <Counts story={story} helped={isHelped} shown={walk} onShow={(one) => void player.play([one])} />
         <Line>{player.text.value}</Line>
         {walk && (
           <TurnRow turns={walk.turns.map((turn, i) => heldText(holdAt(walk, i), turn))} current={player.at.value}
@@ -186,16 +187,16 @@ const chunks = ({ turns, from, ideas }: Walk) => (turns.length - from < ideas.le
 const holdAt = (walk: Walk, at: number) => walk.ideas.find(({ turns }) => turns.some((turn) => turn.at === at))?.hold ?? walk.hold;
 
 /** How many turns it takes and how many it took. Tapping either plays it. The one that's playing is brighter. */
-function Counts({ story, shown, onShow }: { story: Story; shown: Walk | null; onShow: (walk: Walk) => void }) {
+function Counts({ story, helped, shown, onShow }: { story: Story; helped?: boolean; shown: Walk | null; onShow: (walk: Walk) => void }) {
   const { best, used, left, yours, better } = story;
-  const part = (text: string, walk: Walk | null, isBright: boolean) => (
+  const part = (text: string, walk: Walk | null, isBright: boolean) => text && (
     <button type="button" class={isBright ? '' : 'second'} disabled={!walk} onClick={() => onShow(walk!)}>{text}</button>
   );
   const isYours = shown !== null && shown === yours;
   return (
     <p class="counts result centre">
       {part(`${best} ${best === 1 ? 'turn' : 'turns'}.`, better, !isYours)}{' '}
-      {part(left ? `${left} to go.` : used > best ? `You used ${used}.` : 'Spot on.', yours, isYours)}
+      {part(left ? `${left} to go.` : used > best ? `You used ${used}.` : helped ? '' : 'Spot on.', yours, isYours)}
     </p>
   );
 }

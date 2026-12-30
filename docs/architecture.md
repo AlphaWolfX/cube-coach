@@ -63,6 +63,7 @@ Where separately built parts plug in:
 - `App.ask` (`src/app/answers.ts`): every coach question that can take more than a moment, answered in a worker. Add one to the table there; what goes in and out is plain data.
 - `App.reviews` and `App.progress`: the only places that take a stored solve apart, so all screens say the same about it.
 - `App.training` (`src/app/training.ts`): what to practise, today's session, and `practise` for any drill on the cube. The Train tab appears once it's set. `coachFor` (`src/app/coaches.ts`) joins the training engine to the coaches.
+- `src/app/walks.ts`: what the cross and pair coaches say, as turns to play and a sentence for each few of them. Both trainers show it the same way: `Trainer` and `Coached` in `src/pages/train`. While `Practice.stays` is true the last go stays in view and nothing new is set up.
 - `App.cues`: hears the cube by itself; screens only report what happened.
 - `CubePicture` (`src/app/picture.ts`): whatever draws the cube.
 - A page that follows the cube is a `CubeListener`. Its `hold` says how to ask for the cube to be held while that isn't known.

@@ -3,9 +3,10 @@ import { SOLVED, applyTurns, formatTurns, invertTurns } from '../src/cube/state'
 import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
 import {
   type Attempt, type ItemId, type NextTask, type Question, type SessionInput, type SessionPart, type SolveReport, type Spot,
-  LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, Quiz, blindCrosses, blindLevel, crossLevel, movedTo, newCase, newItem, planSession, reviews,
+  LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, Quiz, ask, blindCrosses, blindLevel, crossLevel, movedTo, newCase, newItem, planSession, reviews,
   skillsOf, tasksFor, toTheBeat, weakCases, whereIs,
 } from '../src/training';
+import { randomScramble, seeded } from '../src/review/synthetic';
 import { CATALOGUE, at, go, learned, solve, usual } from './training-bench';
 
 /** Runs a block with someone who gets the goes in `misses` wrong. */
@@ -349,6 +350,16 @@ describe('the quiz', () => {
       const places = Array.from({ length: piece.type === 'corner' ? 8 : 12 }, (_, slot) => whereIs(movedTo(state, piece, slot), piece));
       expect(places).toEqual(places.map((_, slot) => slot));
       expect(movedTo(state, piece, whereIs(state, piece))).toBe(state);
+    }
+  });
+
+  it('only asks about places that can be seen', () => {
+    const random = seeded(3);
+    // Under the back left, with yellow up and green in front: white-red-blue, and white-red, white-blue and red-blue.
+    const hidden = { corner: [3], edge: [0, 3, 11] };
+    for (let i = 0; i < 200; i++) {
+      const question = ask(applyTurns(SOLVED, randomScramble(random)), randomScramble(random), [{ type: 'corner', home: 1 }, { type: 'edge', home: 9 }], 4, random);
+      if (question) expect(question.options.filter((slot) => hidden[question.piece.type].includes(slot))).toEqual([]);
     }
   });
 

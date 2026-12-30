@@ -24,6 +24,6 @@ export { firstTempo, missedBeats, nextTempo, tempoNow, wasTooFast } from './look
 export {
   type Piece, type Question, type QuizOptions, type QuizSource, Quiz, ask, pieceText, placeText, questionText, turnsAhead, whereIs, movedTo, pieceName,
 } from './quiz';
-export { CROSS_LEVELS, type CrossLevel, blindItem, blindLevel, crossLevel, turnsNeeded, wasPlanned } from './blind';
+export { CROSS_LEVELS, type CrossLevel, blindItem, blindLevel, crossLevel, wasPlanned } from './blind';
 export { dayOf, practiceDays, practiceDaysText } from './days';
 export { ownWay } from './say';

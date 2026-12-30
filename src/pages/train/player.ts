@@ -50,6 +50,7 @@ export class Player {
       await this.goBack(walk);
       for (const idea of walk.ideas) {
         if (run !== this.run) return;
+        if (idea.turns.length) this.at.value = idea.turns[0].at;
         await this.explain(idea);
         for (const { turn, at } of idea.turns) {
           if (run !== this.run) return;

@@ -57,8 +57,9 @@ describe('the cross to play', () => {
       expect(story.better!.turns).toHaveLength(best);
       follows(story.better!);
       expect(crossDone(endOf(story.better!))).toBe(true);
+      // Either their own turn is to blame, or there was a better one to make.
       const last = story.yours!.ideas.at(-1)!;
-      expect(last.text).not.toBe('');
+      expect(last.text || story.better!.ideas[0].text).not.toBe('');
       expect(last.instead ?? last.turns[0].turn).toMatch(/^[URFDLB]/);
       expect(story.yours!.turns).toHaveLength(story.used);
     }

@@ -1,5 +1,5 @@
 import { type Face, type Turn, CORNER_SLOTS, EDGE_SLOTS, SOLVED, applyTurn, applyTurns, formatTurns, parseTurns, toPieces } from '../cube/state';
-import { COLOUR, SOLVING_HOLD, type Hold, heldFace, heldText } from '../cube/hold';
+import { COLOUR, SOLVING_HOLD, type Hold, cubeFace, heldFace, heldText } from '../cube/hold';
 import { dayOf } from './days';
 import { shuffled } from './random';
 import type { Attempt } from './types';
@@ -34,18 +34,21 @@ export function whereIs(state: string, { type, home }: Piece): number {
   return (type === 'corner' ? pieces.cp : pieces.ep).indexOf(home);
 }
 
-/** Asks only about a piece the turns move: a piece that stays put teaches nothing. Null if there's none. */
+/** Asks only about a piece the turns move to where it can be seen: one that stays put teaches nothing. Null if there's none. */
 export function ask(state: string, turns: string, pieces: readonly Piece[], ahead: number, random = Math.random): Question | null {
   const coming = parseTurns(turns).slice(0, ahead);
   const states = coming.reduce((list, turn) => [...list, applyTurn(list[list.length - 1], turn)], [state]);
-  const moved = pieces.filter((piece) => whereIs(states[states.length - 1], piece) !== whereIs(state, piece));
+  const moved = pieces.filter((piece) => {
+    const end = whereIs(states[states.length - 1], piece);
+    return end !== whereIs(state, piece) && isInView(piece, end);
+  });
   const piece = moved[Math.floor(random() * moved.length)];
   if (!piece) return null;
   const answer = whereIs(states[states.length - 1], piece);
   // The most tempting wrong answers are where it is now and where it passes on the way.
   const passed = states.map((s) => whereIs(s, piece));
   const others = shuffled(slotsOf(piece).map((_, slot) => slot).filter((slot) => isOnTop(piece, slot)), random);
-  const wrong = [...new Set([...passed, ...others])].filter((slot) => slot !== answer).slice(0, OPTIONS - 1);
+  const wrong = [...new Set([...passed, ...others])].filter((slot) => slot !== answer && isInView(piece, slot)).slice(0, OPTIONS - 1);
   return { piece, turns: coming, answer, options: shuffled([answer, ...wrong], random) };
 }
 
@@ -66,6 +69,9 @@ export function turnsAhead(answers: readonly boolean[], start = 3): number {
 
 const facesOf = (piece: Piece, slot: number) => slotsOf(piece)[slot].map((i) => SOLVED[i] as Face);
 const isOnTop = (piece: Piece, slot: number) => facesOf(piece, slot).includes(SOLVING_HOLD.up);
+/** The cube on screen shows its top, front and right. */
+const IN_VIEW = (['U', 'F', 'R'] as const).map((side) => cubeFace(SOLVING_HOLD, side));
+const isInView = (piece: Piece, slot: number) => facesOf(piece, slot).some((face) => IN_VIEW.includes(face));
 
 /** Such as "Front left, on top", as the solver holds it. */
 export function placeText(piece: Piece, slot: number, hold: Hold = SOLVING_HOLD): string {

@@ -1,9 +1,9 @@
 import type { Hold } from '../cube/hold';
 import { OPPOSITE, cubeFace, heldFace, rotateHold } from '../cube/hold';
-import { CORNER_SLOTS, EDGE_SLOTS, FACES, type Face } from '../cube/state';
+import { CORNER_SLOTS, EDGE_SLOTS, FACES, type Face, SOLVED } from '../cube/state';
 import {
   MOVES, SLOTS, type Slot, type Spot, type Spots, type Stickers, TOP, cornerPlace, cornerSlot, cornerStickers,
-  crossDone, edgePlace, edgeSlot, edgeStickers, facing, homeSpot, isHome, pairName, readSpots, sidesOf, slotIndex,
+  crossDone, edgePlace, edgeSlot, edgeStickers, facing, homeSpot, pairName, readSpots, sidesOf, slotIndex,
   together, touching,
 } from './pieces';
 import { INSERTS } from './search';
@@ -72,9 +72,11 @@ export function readPairs(state: string): PairRead[] | null {
   return SLOTS.map((_, slot) => readPair(spots, slot));
 }
 
-/** True when the cross and this pair are both solved. */
-export const pairSolved = (state: string, slot: Slot): boolean =>
-  crossDone(state) && isHome(readSpots(state), slotIndex(slot));
+/** True when the cross and this pair are both solved. Asked after every turn, so it only looks at their stickers. */
+export const pairSolved = (state: string, slot: Slot): boolean => {
+  const at = slotIndex(slot);
+  return crossDone(state) && [...CORNER_SLOTS[at], ...EDGE_SLOTS[at + 8]].every((i) => state[i] === SOLVED[i]);
+};
 
 /**
  * The same hold, tilted back so yellow is up. Pairs are taught that way round, and the cube

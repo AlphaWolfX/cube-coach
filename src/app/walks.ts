@@ -103,6 +103,16 @@ export function crossStory({ start, turns: made }: Made, hold: Hold): Story {
   const isAboutAnother = takeaway.kind === 'missed' || takeaway.kind === 'centres';
   const at = isAboutAnother ? turnsBy(takeaway.better.from) : takeaway.turn;
   const pieces = crossPieces(takeaway.edges);
+  if (isAboutAnother && at + takeaway.better.route.turns.length === best) {
+    // It says how the best way goes on, so that says it, once they've seen their own.
+    const walk = crossWalk(takeaway.better.route, hold, start, own.slice(0, at));
+    const [first, ...rest] = walk.ideas;
+    return {
+      ...story,
+      yours: { start, hold, turns: own, from: 0, ideas: [{ text: '', pieces: CROSS_PIECES, hold, turns: inPlace(own, 0) }] },
+      better: { ...walk, ideas: [{ ...first, text: takeaway.text, pieces }, ...rest] },
+    };
+  }
   return {
     ...story, better,
     yours: {
