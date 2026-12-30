@@ -57,6 +57,14 @@ describe('how a case stands', () => {
     expect(after(right, bad, bad, ...days(7).map(() => right))).toMatchObject({ standing: 'good', wrong: 2, times: 8 });
   });
 
+  it('counts an algorithm that went wrong, even if it never went right yet', () => {
+    const slip = (day: number) => ({ ...wrong('pll:H', day), slip: true });
+    // Done some other way, it says nothing about the case.
+    expect(records([wrong('pll:H', 0), wrong('pll:H', 1)])('pll:H')).toMatchObject({ times: 0, wrong: 0 });
+    expect(records([slip(0)])('pll:H')).toMatchObject({ standing: 'learning', times: 0, wrong: 1 });
+    expect(records([slip(0), slip(1)])('pll:H')).toMatchObject({ standing: 'messy', wrong: 2 });
+  });
+
   it('is mastered after ten in a row, until it goes wrong again', () => {
     const right = (count: number, from = 0) => days(count, from).map((day) => met('pll:T', day));
     const clean = (goes: Attempt[]) => { const record = records(goes)('pll:T'); return [record.clean, isMastered(record)]; };

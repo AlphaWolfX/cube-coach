@@ -201,7 +201,7 @@ describe('a mistake', () => {
       if (!mistakes(now)[0]?.mistake!.alg) continue;
       seen++;
       const cases = summarise(solve, recording)!.cases.filter(({ step }) => step === 6);
-      expect(cases[0]).toMatchObject({ id: mistakes(now)[0].mistake!.alg!.id, ok: false });
+      expect(cases[0]).toMatchObject({ id: mistakes(now)[0].mistake!.alg!.id, ok: false, slip: true });
       expect(cases.slice(1).every(({ ok }) => ok)).toBe(true);
     }
     expect(seen).toBeGreaterThan(10);

@@ -365,12 +365,13 @@ export class Simulator {
 
   private async play(turns: PretendSolve['turns'], poses: readonly { at: number; q: RawQuaternion }[], seconds: number, until: number): Promise<void> {
     const scale = (seconds * 1_000) / turns[turns.length - 1].at;
-    const began = performance.now();
+    let began = performance.now();
     for (const one of [...poses, ...turns].sort((a, b) => a.at - b.at)) {
       if (one.at * scale > until * 1_000) return;
       const early = one.at * scale - (performance.now() - began);
-      // Behind time, only the turns matter.
+      // Behind time, only the turns matter, and the rest comes later too: catching up would swallow the stops, and those tell the most.
       if (early < -20 && !('turn' in one)) continue;
+      if (early < -20) began -= early;
       await this.wait(early);
       if ('turn' in one) this.cube.turn(one.turn);
       else this.cube.tilt(one.q);

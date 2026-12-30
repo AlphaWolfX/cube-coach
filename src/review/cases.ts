@@ -16,6 +16,8 @@ export interface MetCase {
   id: string;
   /** Done without a mistake, in about as few turns as it takes. */
   ok: boolean;
+  /** Its own algorithm was begun and went wrong, so it isn't one they do in some other way. */
+  slip?: boolean;
   thinking: number;
   turning: number;
   turns: number;
@@ -51,7 +53,7 @@ export function casesMet({ turns, times, states, spans }: Parts, totals: readonl
       if (mistake?.during !== kind) return [];
       const reading = recognise(states[from]);
       const id = mistake.alg ? lookCase(mistake.alg.id) : 'case' in reading ? reading.case.id : null;
-      return id ? [{ step, id, ok: false, ...totals[i] }] : [];
+      return id ? [{ step, id, ok: false, ...totals[i], ...(mistake.alg && { slip: true }) }] : [];
     });
     const at = spans.findIndex((span) => span.kind === kind);
     const { from } = spans[at];

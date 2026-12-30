@@ -64,6 +64,8 @@ export interface Attempt {
   alg?: string;
   /** In a solve: an OLL that was done edges first, in two looks. That says nothing about knowing the case itself. */
   split?: boolean;
+  /** In a solve: the case's own algorithm was begun and went wrong. */
+  slip?: boolean;
   /** Beats a minute, if there was a metronome, and how many beats were missed. */
   bpm?: number;
   missed?: number;
@@ -135,8 +137,8 @@ export interface StepReport {
   seeing: number;
   turning: number;
   turns: number;
-  /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. `split`: an OLL done edges first. */
-  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string; split?: boolean }[];
+  /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. `split`: an OLL done edges first. `slip`: its algorithm went wrong. */
+  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string; split?: boolean; slip?: boolean }[];
 }
 
 /** A finished solve, from the review. Leave out DNFs. */

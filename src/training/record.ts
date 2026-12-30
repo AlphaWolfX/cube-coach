@@ -68,10 +68,10 @@ export function recordsOf(
   }));
 
   return new Map(cases.map(({ id, goes, done }) => {
-    // Before it ever went right they were doing something else, such as PLL in two looks.
+    // Before it ever went right they were doing something else, such as PLL in two looks, unless its own algorithm went wrong.
     const from = knows.has(id) ? 0 : goes.findIndex(isClean);
     const isDone = new Set(done);
-    const all = goes.filter((go, i) => isDone.has(go) || (from >= 0 && i >= from && isWrong(go)));
+    const all = goes.filter((go, i) => isDone.has(go) || (isWrong(go) && (go.slip || (from >= 0 && i >= from))));
     const wrong = all.filter(isWrong).length;
     const last = all.slice(-LATELY);
     const lately = { wrong: last.filter(isWrong).length, of: last.length };
@@ -81,7 +81,7 @@ export function recordsOf(
     const against = averageMs === null ? null : averageMs / usual.get(kindOf(id))!(mean(some.map(({ turns }) => turns)));
     const skill = skills.get(id)!;
     const standing: Standing = lately.wrong >= MESSY ? 'messy'
-      : !isKnown(skill, knows) ? (skill.goes ? 'learning' : 'never')
+      : !isKnown(skill, knows) ? (skill.goes || wrong ? 'learning' : 'never')
         : done.length < JUDGED_FROM ? 'known' : against! > SLOW ? 'slow' : 'good';
     return [id, {
       item: id, standing, times: done.length, wrong, lately, clean: all.length - 1 - all.findLastIndex(isWrong), averageMs,

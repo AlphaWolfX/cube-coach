@@ -384,7 +384,7 @@ export function reportOf({ solve, steps }: Reviewed): SolveReport {
       const edges = met.findIndex(({ id, ok }) => step === 'oll' && ok && EDGES_FIRST.has(id));
       const cases = met.map((one, at) => ({
         item: itemOf(step === 'oll' || step === 'pll' ? step : 'f2l', one.id), ok: one.ok, seeing: one.thinking, turning: one.turning, turns: one.turns,
-        ...(one.alg && { alg: one.alg }), ...(!one.ok && edges >= 0 && at > edges && { split: true }),
+        ...(one.alg && { alg: one.alg }), ...(!one.ok && !one.slip && edges >= 0 && at > edges && { split: true }), ...(one.slip && { slip: true }),
       }));
       return { step, end, seeing: thinking, turning, turns, ...(cases.length && { cases }) };
     }),
