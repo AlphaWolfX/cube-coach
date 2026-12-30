@@ -24,6 +24,7 @@ Tapping the time opens penalties and delete. Averages of 5 and 12 are two small 
 A thin ring close around the cube, in sections: cross, the four pairs together as F2L with small gaps between them, OLL, PLL. It fills in real time as the cube is solved.
 
 - Before the solve, each section is as long as that step usually takes this solver, so the ring is their own pace. While solving, the current section fills; a finished one settles to the time it really took. Being ahead or behind must be visible at a glance, without reading.
+- The time stays in exactly the same place and size while solving and when finished; nothing jumps at the end.
 - When the solve ends, the sections show the true split, and each step's time can be read. Tapping a section opens that step in the review.
 - It must not cost space: the cube stays as large as it would be without the ring. The ring sits in the empty corners around the cube's outline, a few points thick, and may pass behind the cube.
 - Skipped steps, DNFs and a cube held at any angle must still look right.
@@ -36,7 +37,7 @@ The cube replays the solve as it was held. Below it, one bar made of the steps (
 
 ## Train
 
-Today's session first, as the one main button. Below it, four rows with a small cube each: Cross, Pairs, OLL, PLL, each with the one number that matters. Then look-ahead and racing your best.
+Four rows with a small cube each and clear space between them: Cross, Pairs, OLL, PLL, each with the one number that matters. Today's session is the one main button, at the bottom above the tabs like every other main button. Then look-ahead and racing your best.
 
 Every coach uses the same drill screen: the cube goes from where it is to the next exercise in a few guided turns; solve it; see how it went in one sentence; again or next, by button or by turning the cube.
 
