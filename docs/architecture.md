@@ -4,9 +4,19 @@ Read this before changing anything. It keeps separately built parts fitting toge
 
 ## Who it's for
 
-One person: solves CFOP on a GAN16 ui Max, always starts with the white cross, knows 2-look OLL, is learning PLL. Uses an iPhone, in Bluefy or as an installed app. Often has both hands on the cube, so the screen must be readable at arm's length and need few taps.
+One person: averages **about 50 seconds** with CFOP on a GAN16 ui Max, always starts with the white cross, knows 2-look OLL, is learning PLL. The goal is a much faster average, learned by understanding. Uses an iPhone, in Bluefy or as an installed app. Often has both hands on the cube, so the screen must be readable at arm's length and need few taps.
 
 **Teach by understanding, not memorising.** Explain what each turn does to the pieces and why it helps: "Put the white-blue edge on the red side first. When you turn red to place the white-red edge, blue comes along and drops in with one more turn." Show algorithms only where CFOP needs them (OLL and PLL), and even then explain what to look for and what moves.
+
+## What helps at 50 seconds
+
+Turning faster isn't the answer yet, and neither is learning 57 OLL cases. At this level the time usually goes, in this order, to:
+
+1. **F2L pauses**: searching for the next pair after finishing one, solving pairs with extra turns, and turning the whole cube to look. This is most of the solve.
+2. **The cross**: too many turns, and planning it while turning instead of before.
+3. **The last layer in up to four looks**: finish 2-look PLL first (6 cases), then the most common full PLLs. Full OLL comes much later.
+
+So by default, coach slower and smoother turning, planning the whole cross before starting, tracking the next pair while solving this one, and fewer rotations. These are starting assumptions: as soon as there are real solves, what they show decides. Targets should be the next step (45, 40, 35), never a 10-second solver's standards.
 
 ## How it looks
 
