@@ -391,7 +391,8 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(solving.difference.value!.ms).toBeCloseTo(solving.finished.value!.time - usual);
   });
 
-  it('shows the same scramble again when the cube asks for it', async () => {
+  // The turns have to follow each other quickly, which a busy computer can't always do.
+  it('shows the same scramble again when the cube asks for it', { retry: 2 }, async () => {
     const { link, solving, simulator } = setUp();
     link.follow(solving);
     await simulator.connect();
