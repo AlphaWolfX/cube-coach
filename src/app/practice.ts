@@ -3,7 +3,7 @@ import type { CubeMove } from '../bluetooth/session';
 import type { Cues } from '../cues';
 import { formatTurn } from '../cube/state';
 import type { Scrambler } from '../scramble/scrambler';
-import { type Attempt, type Coach, Drill, type DrillOptions, type DrillPhase, type ItemId, type Task, isClean, isLastLayer } from '../training';
+import { type Attempt, type Coach, Drill, type DrillOptions, type DrillPhase, type ItemId, type Task, isClean, isLastLayer, kindOf } from '../training';
 import type { StripTurn } from '../ui';
 import type { AskCoach } from './answers';
 import { coachFor } from './coaches';
@@ -77,8 +77,9 @@ export class Practice implements CubeListener {
   again(): void { this.drill.again(); }
   /** On to the next one. */
   skip(): void { this.drill.skip(); }
-  /** Shows the turns. */
+  /** Shows the turns, if this is something with a right way. */
   async show(): Promise<void> {
+    if (!this.drill.task || kindOf(this.drill.task.item) === 'look') return;
     await this.prepare();
     this.drill.show();
   }
