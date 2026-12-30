@@ -321,10 +321,10 @@ describe('timing', () => {
     // Two looks: each of their cases is known, and the one they stood for isn't.
     const edges = "F R U R' U' F'";
     expect(last(`${edges} R U R' U R U2 R'`, { 6: 900 }).map(([, id, ok]) => [id, ok])).toEqual([['OLL 45', true], ['OLL 27', true], [expect.stringMatching(/^OLL/), false]]);
-    // A pair: its shortest way, a long way round, and put in twice.
+    // A pair put in the shortest way, and one put in twice.
     const pair = (alg: string) => summarise(...entries(doing(alg)))!.cases.map(({ id, ok }) => [id, ok]);
     expect(pair("U R U' R'")).toEqual([['top-front/right-r', true]]);
-    expect(pair("U R U' R' R U R' U' U R U' R'")[0][1]).toBe(false);
+    expect(pair("U R U' R' R U R' R U' R' U' L' U L").map(([, ok]) => ok)).toEqual([false, true]);
     for (const [i, { solve, recording }] of SOLVES.entries()) {
       const { cases, pairs } = summarise(solve, recording)!;
       for (const { step, thinking, turning, turns } of cases.filter(({ step }) => step < 5)) expect({ thinking, turning, turns }).toEqual(pairs[step - 1]);
