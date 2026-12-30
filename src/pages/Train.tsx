@@ -47,7 +47,8 @@ export function TrainPage() {
   // What it starts with, if that isn't where the most is to win.
   const kind = first?.items.length ? kindOf(first.items[0]) : null;
   const other = kind && kind !== 'look' && kind !== worst.step ? `${GROUP_NAMES[kind]} first.` : '';
-  const why = first?.why || other || (worst.over > 0 ? `${GROUP_NAMES[worst.step]} is furthest from your goal.` : '');
+  // Better nothing than a reason that's about to change.
+  const why = !session && !training?.isPlanned ? '' : first?.why || other || (worst.over > 0 ? `${GROUP_NAMES[worst.step]} is furthest from your goal.` : '');
   return (
     <Page tabs corner={<CubeSign />} action={(
       <>

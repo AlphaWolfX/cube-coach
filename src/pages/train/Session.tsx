@@ -10,11 +10,13 @@ import { Trainer } from '../coach/Trainer';
 import { CaseLesson } from './Case';
 import { Dots } from './Dots';
 import { LookAhead } from './LookAhead';
+import { useReady } from './ready';
 
 /** Today's session, one part after another. */
 export function SessionPage() {
   const training = useApp().training.value;
-  const session = useMemo(() => training?.session(), [training]);
+  const isReady = useReady();
+  const session = useMemo(() => (isReady ? training?.session() : undefined), [training, isReady]);
   const router = useRouter();
   const part = session?.part.value;
   useEffect(() => { if (session?.isOver) router.back(); }, [part]);

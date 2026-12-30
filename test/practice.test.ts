@@ -10,7 +10,7 @@ import { pathBetween } from '../src/scramble/generate';
 import { Store } from '../src/storage/store';
 import { LOOK_PAIRS, type NextTask, type Task, reviews } from '../src/training';
 import { ask } from './ask';
-import { HELD, Hands, setUp } from './practice-bench';
+import { HELD, Hands, setUp, addSolves } from './practice-bench';
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
@@ -101,6 +101,26 @@ describe('practice on the cube', () => {
       expect(practice.hint.value.map(({ text }) => text).join(' ')).toBe(formatTurns(algTurns(own, SOLVING_HOLD)));
       practice.cubeGone();
     }
+  });
+
+  it('waits for the latest solves before it says what to work on, and then goes by them at once', { timeout: 30_000 }, async () => {
+    const { training, store, library, progress } = await setUp();
+    expect([progress.ready.value, training.isPlanned]).toEqual([true, true]);
+    expect(training.plan.value[0].part).not.toBe('weak');
+    await addSolves(store, 30);
+    await library.reload();
+    expect([progress.ready.value, training.isPlanned]).toEqual([false, false]);
+    const seen: number[] = [];
+    const stop = progress.ready.subscribe((is) => { if (is) seen.push(progress.reviewed.value.length); });
+    await vi.waitFor(() => { if (!progress.ready.value) throw new Error('Not yet'); }, { timeout: 25_000 });
+    stop();
+    expect(seen[0]).toBeGreaterThanOrEqual(25);
+    // The plan waits for a quiet moment, but whoever starts now gets the right one.
+    expect(training.isPlanned).toBe(false);
+    expect(training.session().part.value).toMatchObject({ part: 'weak' });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(training.isPlanned).toBe(true);
+    expect(training.plan.value[0].part).toBe('weak');
   });
 
   it('lets a page set things up its own way', async () => {

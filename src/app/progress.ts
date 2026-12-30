@@ -1,4 +1,4 @@
-import { computed, effect, signal } from '@preact/signals';
+import { batch, computed, effect, signal } from '@preact/signals';
 import { Averages, type Reviewed, Summaries, TREND_DAYS, level, usualSteps, usualTime } from '../progress';
 import { REVIEW_VERSION } from '../review';
 import type { Store } from '../storage/store';
@@ -10,6 +10,8 @@ import { FIRST_PACE } from './steps';
 
 /** Until there are enough solves to know the steps, the pace is a usual solve's, scaled to the few there are. */
 const LATEST = 12;
+/** Where time goes is judged by about this many. */
+const ENOUGH = 25;
 const DAY_MS = 86_400_000;
 
 /** Averages, the steps of every solve and what's usual, kept up to date with the solves. For everything in src/progress. */
@@ -18,6 +20,8 @@ export class Progress {
   readonly reviewed = signal<readonly Reviewed[]>([]);
   /** False until that has been worked out for the first time. */
   readonly loaded = signal(false);
+  /** The latest solves are worked out, so it's known where time goes now. Older ones may still be to come. */
+  readonly ready = signal(false);
   /** How long each step usually takes. Null under five solves. */
   readonly usual = computed(() => usualSteps(this.reviewed.value));
   /** The same as one time for each of the seven steps, for the ring. Before `usual` is known it's a guess. */
@@ -91,7 +95,9 @@ export class Progress {
       while (running.again) {
         running.again = false;
         const solves = this.library.solves.peek();
-        const publish = () => { this.reviewed.value = this.summaries.reviewed(solves); };
+        const isReady = () => this.summaries.knowsLatest(solves, ENOUGH);
+        const publish = () => batch(() => { this.reviewed.value = this.summaries.reviewed(solves); this.ready.value = isReady(); });
+        this.ready.value = isReady();
         await (this.opened ??= this.summaries.load(solves));
         await this.summaries.catchUp(solves, () => { publish(); return !running.again; });
         if (!running.again) publish();
@@ -101,6 +107,7 @@ export class Progress {
       console.error(error);
     } finally {
       this.running = null;
+      this.ready.value = true;
     }
   }
 }
