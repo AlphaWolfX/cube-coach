@@ -202,7 +202,8 @@ export class Solving implements CubeListener {
       cues?.openControl(SOLVED, { next: () => this.next(), again: () => this.again(solve), more: () => this.review?.(solve) });
     }
     void reviews.justNow(solve).then((review) => {
-      if (!review || this.finished.peek()?.id !== solve.id) return;
+      // With turns missing it can't be taken apart again, and the steps as they were seen are the better ones.
+      if (!review?.steps.length || this.finished.peek()?.id !== solve.id) return;
       this.ended.value = { ...this.ended.peek()!, steps: stepsOf(review, pace), takeaway: review.takeaway };
       if (review.takeaway && !isBest) cues?.cue('explain', review.takeaway.text);
     }, console.error);

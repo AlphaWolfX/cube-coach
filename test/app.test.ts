@@ -180,6 +180,25 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(link.problem.value).toBe('');
   });
 
+  it('keeps the steps it saw when some turns were lost for good, because nothing can be worked out from the rest', async () => {
+    const { link, solving, simulator, library, reviews } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await until(() => solving.phase.value === 'ready');
+    const solve = simulator.solve(1.5);
+    await until(() => solving.steps.value.steps[0].time !== null);
+    await simulator.dropOut(150);
+    await solve;
+    await until(() => solving.screen.value === 'finished');
+    const [ended] = library.current.value;
+    expect(ended).toMatchObject({ complete: false, penalty: '' });
+    await reviews.of(ended);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(solving.steps.value.status).toBe('done');
+    expect(solving.steps.value.steps.every(({ time }) => time !== null)).toBe(true);
+  });
+
   it('brings back a solve that was running when the app was closed, once', async () => {
     const { link, solving, simulator, library, store } = setUp();
     link.follow(solving);
