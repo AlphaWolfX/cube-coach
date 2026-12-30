@@ -37,12 +37,14 @@ struct CubeStudio {
     var colours: [Character: String] = ["U": "eeeeec", "D": "ffec00", "F": "12bf1c", "B": "0063d8", "R": "d8100c", "L": "ff7600"]
     var mark = "0b3fe6"
     var shell = (roughness: Float(0.34), ior: Float(1.49), coat: Float(1), coatIor: Float(1.5))
-    var inner = (colour: "d6d7da", roughness: Float(0.55), coat: Float(0.15), reflected: Float(0.012))
+    var inner = (colour: "dcdad8", roughness: Float(0.55), coat: Float(0.15), reflected: Float(0.012))
     var core = "3a3c40"
     var black = (colour: "232528", edge: "2c2f33", inner: "17181b", roughness: Float(0.36), specular: Float(0.45), coat: Float(0.35))
 
-    /// The hidden walls let light through: how much, and how far in it reaches. Corners also have a faint honeycomb.
-    var frost = (through: Float(0.25), reach: Float(0.25), honeycomb: Float(0.012))
+    /// The hidden walls are frosted white with a little of the piece's own colours, and corners have a honeycomb whose
+    /// lines are this bright. The last two are for the real thing and not in the Blender pictures: the lines stand out a
+    /// little, and light comes through from the coloured sides. 0 leaves them out.
+    var frost = (tint: Float(0.1), lines: Float(0.86), relief: Float(0.12), through: Float(0.12))
     /// No real piece sits perfectly straight. In degrees; 0 for comparing with Blender.
     var crooked: Float = 0.12
 
@@ -216,7 +218,7 @@ extension CubeStudio {
             SIMD4(Self.linear(black.edge), black.coat),
             SIMD4(Self.linear(black.inner), (1 + mirror.squareRoot()) / (1 - mirror.squareRoot())),
             [inner.coat, inner.reflected, blackShine, blackMirror],
-            [frost.through, frost.reach, frost.honeycomb, 0],
+            [frost.tint, frost.lines, frost.relief, frost.through],
             SIMD4(Self.linear(mark), 0),
             [exposure, wideColour ? 1 : 0, 0, softness],
         ]

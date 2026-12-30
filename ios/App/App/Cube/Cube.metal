@@ -40,7 +40,7 @@ struct Studio {
   float4 blackEdge; // colour, coat
   float4 blackInner;// colour, ior
   float4 more;      // coat of the inner plastic, how it looks in reflections, how strongly black pieces reflect, and the lights in their flat sides
-  float4 frost;     // hidden walls: how much of the shell's light comes through, how far, how deep the honeycomb is, 0
+  float4 frost;     // hidden walls: how much of the piece's own colours they take on, the honeycomb's lines, their relief, light coming through
   float4 mark;      // colour
   float4 finish;    // exposure, 1 for Display P3, 0, softness
 };
@@ -191,23 +191,37 @@ static float3 inside(constant Piece &piece, float3 p) {
 
 // MARK: Plastic
 
-/// 1 on the thin raised lines of a honeycomb, 0 inside its cells.
-static float ridge(float2 p) {
+/// 1 on the lines of a honeycomb whose cells are 1 wide, 0 inside them.
+static float ridge(float2 p, float width) {
   const float r3 = 1.7320508;
   float2 a = abs(p - float2(1, r3) * rint(p / float2(1, r3)));
   float2 b = abs(float2(0.5, r3 / 2) - a);
   float d = min(max(a.x * 0.5f + a.y * r3 / 2, a.x), max(b.x * 0.5f + b.y * r3 / 2, b.x));
-  return smoothstep(0.42f, 0.48f, d);
+  return 1 - smoothstep(0.0f, width, 0.5f - d);
 }
 
-/// The same way the surface faces, with the honeycomb that's moulded into the hidden walls. `w` is the size of a pixel.
-static float3 moulded(float3 q, float3 qn, float w, float depth) {
+/// The honeycomb on a flat wall, with the wall's two directions in the piece's own axes. 7 cells to a piece.
+static float2 onWall(float3 q, float3 qn, thread int &side) {
   float3 a = abs(qn);
-  int side = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
-  float2 p = (side == 0 ? q.yz : side == 1 ? q.zx : q.xy) * 7;
-  float e = max(0.02f, 3.5f * w);
-  float2 g = depth * saturate(1.6f - 14 * w) / e * float2(ridge(p + float2(e, 0)) - ridge(p - float2(e, 0)), ridge(p + float2(0, e)) - ridge(p - float2(0, e)));
-  return normalize(qn - (side == 0 ? float3(0, g) : side == 1 ? float3(g.y, 0, g.x) : float3(g, 0)));
+  side = a.x > 0.9f ? 0 : a.y > 0.9f ? 1 : 2;
+  return (side == 0 ? q.yz : side == 1 ? q.zx : q.xy) * 7;
+}
+
+/// Lines get wider and fainter where they'd be finer than a pixel (`w`).
+static float lines(float3 q, float3 qn, float w) {
+  int side;
+  float2 p = onWall(q, qn, side);
+  float width = max(0.05f, 7 * w);
+  return width > 0.4f ? 0.1f : ridge(p, width) * 0.05f / width;
+}
+
+/// How much a wall with the honeycomb moulded into it slopes away from flat, in the piece's own axes.
+static float3 relief(float3 q, float3 qn, float w) {
+  int side;
+  float2 p = onWall(q, qn, side);
+  float e = max(0.03f, 5 * w);
+  float2 g = saturate(1.6f - 14 * w) * float2(ridge(p + float2(e, 0), 0.08) - ridge(p - float2(e, 0), 0.08), ridge(p + float2(0, e), 0.08) - ridge(p - float2(0, e), 0.08));
+  return side == 0 ? float3(0, g) : side == 1 ? float3(g.y, 0, g.x) : float3(g, 0);
 }
 
 struct Plastic { float3 colour; float alpha, ior, coat, skin; };
@@ -228,20 +242,29 @@ static Plastic plastic(constant Studio &s, constant Piece &piece, float3 q, floa
   int kind = int(piece.look.x);
   Plastic m;
   m.colour = piece.x.xyz;
-  float skin;
+  float skin, glow = 0, cell = 0;
+  float3 own = piece.x.xyz;
   if (kind == 0) {
     float3 c = mix(piece.y.xyz, piece.x.xyz, over(q.x - q.y, w));
     float top = max(q.x, q.y);
     m.colour = mix(c, piece.z.xyz, over(q.z - top, w));
     top = max(top, q.z);
     float low = min3(q.x, q.y, q.z), middle = q.x + q.y + q.z - top - low;
-    skin = over(top - mix(H - 0.05f, H - 0.28f, over(-0.36f - middle, w)), w);
+    // The coloured shell reaches deeper down the tips that show in the star openings, as far as the opening beside it is
+    // wide, and the white plastic below keeps some of its colour. So a cube at rest shows no white in there.
+    float deep = min(0.28f, 0.05f + 0.39f * pow(saturate((0.39f - H - middle) / 0.39f), 2.4f));
+    skin = over(top - H + deep, w);
+    glow = 0.85f * (1 - smoothstep(-0.34f, -0.14f, middle)) * smoothstep(H - 0.75f, H - 0.35f, top);
+    own = (piece.x.xyz + piece.y.xyz + piece.z.xyz) / 3;
+    if (skin < 1) cell = lines(q, n, w);
   } else if (kind == 1) {
     m.colour = mix(piece.x.xyz, piece.z.xyz, over(q.z - q.x, w));
-    skin = over(max(q.x, q.z) - mix(H - 0.30f, H - 0.05f, over(abs(q.y) - 0.482f, w)), w);
+    skin = over(max(q.x, q.z) - mix(H - 0.42f, H - 0.05f, over(abs(q.y) - 0.482f, w)), w);
+    own = (piece.x.xyz + piece.z.xyz) / 2;
   } else if (kind == 2) {
     m.colour = mix(piece.z.xyz, s.mark.xyz, mark * piece.look.z * float(q.z > 0.45f));
     skin = over(q.z - (H - 0.30f), w);
+    own = piece.z.xyz;
   } else {
     m.alpha = 0.25; m.ior = 1.45; m.coat = 0; m.skin = 1;
     return m;
@@ -249,7 +272,9 @@ static Plastic plastic(constant Studio &s, constant Piece &piece, float3 q, floa
   float black = piece.look.y;
   float curve = saturate((0.985f - max3(abs(n.x), abs(n.y), abs(n.z))) / 0.185f);
   float3 dark = mix(s.black.xyz, s.blackEdge.xyz, curve);
-  m.colour = mix(mix(s.inner.xyz, s.blackInner.xyz, black), mix(m.colour, dark, black), skin);
+  m.colour = mix(m.colour, dark, black);
+  float3 frosted = mix(mix(mix(s.inner.xyz, own, s.frost.x), s.blackInner.xyz, black), m.colour, glow);
+  m.colour = mix(frosted * mix(1.0f, s.frost.y, cell), m.colour, skin);
   m.skin = skin;
   m.alpha = mix(mix(s.inner.w, s.shell.x, skin), s.black.w, black);
   m.coat = mix(mix(s.more.x, s.shell.z, skin), s.blackEdge.w, black);
@@ -518,16 +543,16 @@ vertex CubeOut cubeVertex(uint id [[vertex_id]], uint instance [[instance_id]], 
 
 /// Light that comes through the frosted plastic of a hidden wall. It has passed the coloured shell on its way in,
 /// so a wall takes on a little of each sticker beside it.
-static float3 through(constant Studio &s, constant Piece &piece, texture2d<float> direct, uint index, float3 q) {
+static float3 through(constant Piece &piece, texture2d<float> direct, uint index, float3 q) {
   float3 sum = float3(0);
   for (int a = 0; a < 3; a++) {
     float3 colour = a == 0 ? piece.x.xyz : a == 1 ? piece.y.xyz : piece.z.xyz;
     if (max3(colour.x, colour.y, colour.z) == 0) continue;
     float3 outside = q * 0.8f;
     outside[a] = H;
-    sum += mix(colour, float3(1), 0.25f) * stored(direct, index, outside) * exp((q[a] - H) / s.frost.y);
+    sum += mix(colour, float3(1), 0.25f) * stored(direct, index, outside) * exp((q[a] - H) * 4);
   }
-  return sum * (s.frost.x / M_PI_F);
+  return sum / M_PI_F;
 }
 
 static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *lights, depth2d<float> maps,
@@ -537,8 +562,6 @@ static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *
   float black = piece.look.y;
   float3 v = normalize(s.eye.xyz - p);
   Plastic m = plastic(s, piece, q, qn, w, mark);
-  // Only corners have the honeycomb.
-  if (m.skin < 1 && piece.look.x < 0.5f) n = (piece.place * float4(moulded(q, qn, w, s.frost.z * (1 - m.skin)), 0)).xyz;
   float nv = clamp(dot(n, v), 0.02f, 1.0f);
 
   float3 r = 2 * dot(n, v) * n - v;
@@ -581,10 +604,11 @@ static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *
     clear = 0;
     softly = 0;
   }
-  if (dent.w > 0 && hit.piece < 0) {
+  if (dent.w > 0) {
     // From inside a dimple, a reflection that misses the opening sees the dimple's own wall.
     float free = intoDimple(p, r, dent, piece.place[2].xyz);
-    mirrored = m.colour * (0.92f / M_PI_F) * (lit.light + soft);
+    float3 own = m.colour * (0.92f / M_PI_F) * (lit.light + soft);
+    mirrored = hit.piece < 0 ? own : mix(own, mirrored, free);
     clear = min(clear, free);
     softly = min(softly, free);
   }
@@ -596,7 +620,13 @@ static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *
   shine += (cover.x * s.strip[0].w * lit.strips.x + cover.y * s.strip[4].w * lit.strips.y);
 
   float3 body = m.colour / M_PI_F * (lit.light + soft);
-  if (m.skin < 1 && black < 1) body += (1 - m.skin) * (1 - black) * through(s, piece, direct, index, q);
+  if (m.skin < 1) {
+    body += (1 - m.skin) * (1 - black) * s.frost.w * through(piece, direct, index, q);
+    // The main light catches one side of the honeycomb's lines and leaves the other darker.
+    if (piece.look.x < 0.5f && s.frost.z > 0) {
+      body *= 1 - s.frost.z * (1 - m.skin) * dot((piece.place * float4(relief(q, qn, w), 0)).xyz, normalize(lights[0].at.xyz));
+    }
+  }
   return strength * coat * shine + (1 - coat) * (strength * (lit.gloss + base * glow) + (1 - base) * body);
 }
 
