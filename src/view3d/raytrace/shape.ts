@@ -4,7 +4,7 @@
  * Every piece is one unit wide and centred on its own origin, in its own axes:
  * a corner points out along +x +y +z, an edge along +x +z, a centre along +z.
  * All three are convex (dimples aside), which is what makes the tracing in
- * `shaders.ts` exact: distance along a ray is then a convex function, so
+ * `trace.ts` exact: distance along a ray is then a convex function, so
  * Newton's method walks straight to the surface without ever overshooting.
  */
 export const HALF = 0.4945;
