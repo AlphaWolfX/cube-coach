@@ -30,8 +30,8 @@ export function SettingsPage() {
           <Row before={<Icon name="goal" />} chevron onPress={() => setSheet('goal')} after={`Under ${formatSeconds(progress.goal.time.value)}`}>Goal</Row>
           <Row before={<Icon name="time" />} after={<Toggle label="Inspection countdown" on={inspection.value} onChange={(on) => { inspection.value = on; }} />}>Inspection</Row>
           <Row before={<Icon name="train" />} after={
-            <Segmented label="Minutes a session takes" value={String(minutes.value)} onChange={(value) => { minutes.value = Number(value); }}
-              options={['5', '10', '20'].map((value) => ({ value, text: `${value} min` }))} />}>Training</Row>
+            <Segmented label="Training minutes" value={String(minutes.value)} onChange={(value) => { minutes.value = Number(value); }}
+              options={['5', '10', '20'].map((value) => ({ value, text: value }))} />}>Training minutes</Row>
           <Row before={<Icon name={steps.value} />} after={
             <Segmented label="Steps of a solve" value={steps.value} onChange={(value) => { steps.value = value; }}
               options={[{ value: 'ring', text: 'Ring' }, { value: 'bar', text: 'Bar' }]} />}>Steps</Row>

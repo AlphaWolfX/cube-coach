@@ -5,7 +5,7 @@ A CFOP coach for the GAN16 ui Max smart cube. One codebase, two ways to run it:
 - **iPhone app**, wrapped with Capacitor, using the phone's own Bluetooth
 - **Web page**, opened in Bluefy on iPhone or in Chrome on a computer
 
-So far it connects to the cube, guides scrambles, times and saves solves, shows each step of CFOP filling in live, and backs everything up.
+It connects to the cube, guides scrambles, times and saves solves, shows each step of CFOP filling in live, replays a solve and shows a better way, trains the cross, F2L, OLL and PLL on the real cube, and backs everything up.
 
 ## Working on it
 
@@ -15,7 +15,7 @@ npm run dev      # add ?simulate to the address to use a pretend cube, or ?galle
 npm test
 ```
 
-With `?simulate`, the three dots at the top open the pretend cube's buttons: scrambles, wrong turns, whole solves, one step the best way or a long way round, dropouts and failed saves. The same things can be called on `simulate` in the console.
+With `?simulate`, the three dots at the top open the pretend cube's buttons: scrambles, wrong turns, whole solves, one step the best way or a long way round, the turns a drill asks for, the next part of today's session, dropouts and failed saves. The same things can be called on `simulate` in the console.
 
 | Folder | What's in it |
 | --- | --- |
@@ -25,6 +25,11 @@ With `?simulate`, the three dots at the top open the pretend cube's buttons: scr
 | `src/scramble` | Random scrambles, and the guide that catches wrong turns. Solver from [cubejs](https://github.com/ldez/cubejs) (MIT) |
 | `src/solve` | Timing, averages and what is recorded for each solve |
 | `src/storage` | Solves on this device, and their backups |
+| `src/cross`, `src/f2l`, `src/lastlayer` | What to teach about each step |
+| `src/review` | Taking a solve apart, and what cost the most |
+| `src/training` | What to practise next, and the rules of a drill |
+| `src/progress` | Averages, trends, charts and csTimer import |
+| `src/cues` | Sound, vibration, voice and gestures |
 | `src/ui` | Design tokens and components, including the step ring and bar |
 | `src/app` | What every page shares: the router, the one cube on screen, and the app's state as signals |
 | `src/pages` | The screens |

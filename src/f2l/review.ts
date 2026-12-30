@@ -257,7 +257,4 @@ function findLoops(codes: readonly TurnCode[], states: readonly string[], spots:
 /** One number for a pair's position however the top layer is turned. */
 const samePlace = (spot: Spot): number => Math.min(...topTurned(spot));
 
-function seconds(ms: number): string {
-  const rounded = ms < 9950 ? (ms / 1000).toFixed(1).replace(/\.0$/, '') : String(Math.round(ms / 1000));
-  return `${rounded} second${rounded === '1' ? '' : 's'}`;
-}
+const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;

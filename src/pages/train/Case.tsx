@@ -45,7 +45,7 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
     onPractise();
     if (link.status.peek() === 'off') void link.connect();
   };
-  const { all, chosen } = choicesFor(item, preferred, training.goesAt(item));
+  const { all, chosen } = useMemo(() => choicesFor(item, preferred, training.goesAt(item)), [item, preferred, goes]);
   return (
     <WalkPage walks={walks} waits action={<Button onPress={practise}>Practise</Button>} corner={(
       <div class="case-corner">

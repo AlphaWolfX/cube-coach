@@ -195,7 +195,7 @@ describe('reviewing a pair', () => {
   it('names only what cost most', () => {
     const search = reviewPair(attempt(joined, "U R U' R'", steady(2300)))!;
     expect(search.costs).toEqual([{ kind: 'search', ms: 2050, from: 0, to: 1 }]);
-    expect(search.say).toBe('Finding this pair took 2.3 seconds. Look for it while the last one closes.');
+    expect(search.say).toBe('Finding this pair took 2.3 s. Look for it while the last one closes.');
     expect(search.better).toBeNull();
 
     const loop = reviewPair(attempt(joined, "U2 F' U2 F R U' R' U R U' R'", steady(500)))!;
@@ -205,7 +205,7 @@ describe('reviewing a pair', () => {
 
     const pause = reviewPair(attempt(from("L D L' D' L D' L' D2"), "R U' R' U2 R U R'", (i) => (i === 3 ? 1700 : 250)))!;
     expect(pause.costs).toEqual([{ kind: 'pause', ms: 1450, from: 3, to: 4 }]);
-    expect(pause.say).toBe('Stopping partway cost 1.4 seconds. The edge showed orange on its side: open orange.');
+    expect(pause.say).toBe('Stopping partway cost 1.4 s. The edge showed orange on its side: open orange.');
   });
 
   it('mentions turning the cube only if it’s known and wasn’t needed', () => {
@@ -243,7 +243,7 @@ describe('reviewing a pair', () => {
 
   it('says what was left to do, if they stopped with a side open', () => {
     const stopped = (held: string, at: number) =>
-      reviewPair(attempt(applyTurns(SOLVED, invertTurns(cube(held))), held, (i) => (i === at ? 2450 : 250)))!.say.replace('Stopping partway cost 2.2 seconds. ', '');
+      reviewPair(attempt(applyTurns(SOLVED, invertTurns(cube(held))), held, (i) => (i === at ? 2450 : 250)))!.say.replace('Stopping partway cost 2.2 s. ', '');
     expect(stopped("U R U' R'", 2)).toBe('They were already together: slide them into the gap and close.');
     expect(stopped("U R U' R'", 3)).toBe('They were already together: only closing was left.');
     // The corner has only just met its edge: there's a second opening to come.
@@ -256,7 +256,7 @@ describe('reviewing a pair', () => {
     const held = "U' R U' R' U R U' R'";
     const evenly = (ms: number) => reviewPair(attempt(applyTurns(SOLVED, invertTurns(cube(held))), held, () => ms))!;
     expect(evenly(1700)).toMatchObject({
-      time: 13600, better: null, say: '8 turns took 14 seconds. Plan the whole way first, then turn without stopping.',
+      time: 13600, better: null, say: '8 turns took 13.6 s. Plan the whole way first, then turn without stopping.',
     });
     for (const ms of [1200, 1700, 2500]) expect(evenly(ms).costs.map(({ kind }) => kind)).toEqual(['slow']);
     expect(evenly(700).say).toBe('Clean.');

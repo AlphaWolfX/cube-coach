@@ -4,7 +4,7 @@ The base look: near-black studio, the realistic cube large and softly lit, near-
 
 Every screen has the same bones: cube on the top half, a few facts below it, one main action at the bottom within thumb reach. No titles. If a sentence isn't needed to know what to do next, it isn't there.
 
-Three tabs: **Solve**, **Train**, **Progress**. Train stays hidden until there is something behind it (`App.training`): a tab never leads to an empty page. Settings opens from the cube's battery sign, top right. During a solve or drill the tabs disappear.
+Three tabs: **Solve**, **Train**, **Progress**. Train appears as soon as it's known what to practise (`App.training`), a moment after the app opens. Settings opens from the cube's battery sign, top right. During a solve or drill the tabs disappear.
 
 Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a screen reader says.
 
@@ -22,7 +22,7 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 
 Tapping the time opens penalties and delete, with the averages of 5 and 12.
 
-**The same scramble again** is measured against the last try instead of the usual pace: the ring, the difference and the four step times. It's never a new record.
+**The same scramble again** is measured against the last try instead of the usual pace: the ring, the difference and the four step times. It's kept and can be reviewed, but it says nothing about how fast someone is, so it never counts: not as a record, not in an average or a chart, not for what to train.
 
 **Letters are held names**: they follow how the cube is held right now, so the layer to turn is where the letter says. The gyro alone can't know that when the cube connects, so two right turns on sides that aren't opposite confirm "white up, green in front". Until then the hint stays.
 
@@ -46,33 +46,36 @@ The cube replays the solve as fast as it was and held as it was, waiting include
 
 It opens at the moment the takeaway is about, or on the step that was tapped. For the chosen step: its time, one sentence about what happened, and one white button. That's "Show a better way" if there is one worth showing, otherwise "Next step", so pressing it goes through the whole solve. The other button plays and pauses.
 
-**A better way** starts from exactly the cube as it was, with only the pieces that matter in colour, and goes one idea at a time: a sentence, its few turns on the cube and written out, "Next". Tap a turn to see it from there.
+**A better way** starts from exactly the cube as it was and says how many turns it takes and how many were used. It plays by itself, one idea at a time: a sentence, the pieces it's about in colour, its few turns on the cube and marked where they're written out. Tap a turn to see it from there.
 
 | Step | Better way |
 | --- | --- |
 | Cross | The easiest of the shortest routes, if theirs took longer |
 | Pair, found late | The end of the step before once more, with this pair's pieces in colour and the rest faint, then how it goes in |
 | Pair, anything else | A shorter or smoother way in |
-| PLL | In one look, piece by piece, if it took more |
+| PLL | In one look if it took more: what to see, then the algorithm in the pieces it's learned in |
 | OLL | In two looks if it took more. In one look only for a case they know, or once every PLL is known |
 
-"Try it" at the end brings the real cube there in a few turns: the same cross, the same pair where it was, or the same case. Turns appear only when they get stuck.
+"Try it" brings the real cube there in a few turns: the same cross, the same pair where it was, or the same case. It's the drill screen from Train, coach included. After a good one it's back to the review, where the button now says "Next step".
 
-The corner has the date, a few facts, the scramble with "Solve it again", penalties and delete.
+The corner has the date, a few facts, the scramble with "Solve it again", penalties and delete. What an imported solve doesn't have isn't mentioned.
 
 ## Train
 
-Four rows with a small cube each and clear space between them: Cross, Pairs, OLL, PLL, each with the one number that matters. Today's session is the one main button, at the bottom above the tabs like every other main button. Then look-ahead and racing your best.
+Four rows with a small cube each and clear space between them: Cross, F2L, OLL, PLL, each with the one number that matters. Today's session is the one main button, at the bottom above the tabs like every other main button.
 
-**Today's session** runs its parts one after another. Between two parts nothing has to be tapped, and leaving it keeps the place: the button then says "Carry on".
+**Today's session** takes 5, 10 or 20 minutes and runs its parts one after another, with real solves at the end. Between two parts nothing has to be tapped, and leaving it keeps the place: the button then says "Carry on".
 
-Every coach uses the same drill screen: the cube goes from where it is to the next exercise in a few guided turns; solve it; see how it went in one sentence; again or next, by button or by turning the cube.
+There are two kinds of screen for all teaching, in `src/pages/coach`, and both look the same wherever they're opened from, a review, a session, a step or a case. One line under the cube, the turns or empty places for them in the middle, one button at the bottom.
+
+- **Watching** (`WalkPage`): a better way, the look back after a go, and a case that's new.
+- **Doing** (`Trainer`): the cube goes from where it is to the next exercise in a few guided turns, naming the hold until it's right; solve it; see how it went; on to the next, without touching the screen.
 
 - **Cross**: everything black but the cross edges and their centres. How many turns away it is follows how it goes, or is chosen along the bottom. Plan as long as you like: an empty place shows for every turn it takes, and fills as you turn. "Hint" gives away one thing at a time: which edge to look at, the idea, the turns. The eye, top right, is from memory: the cube goes dark at the first turn. It switches itself on once a length goes well three times, and a dark one that goes well three times brings the next length.
-- **Pairs**: one pair in colour, the cases that cost the most time first. "Look ahead" hides a piece of the next pair while the one before it is solved, and asks where it went. "Steady" is all four pairs to a beat slow enough to never stop.
-- **Afterwards**, for both: "4 turns. You used 8." If that was good, one turn over included, the first turn of the next one shows at once. Otherwise the cube plays your way, says in one sentence what cost the most, and then plays the better way idea by idea. Tapping either half plays it again, tapping a turn stops there. "Try it again" starts from the same place.
+- **F2L**: one pair in colour, the cases that cost the most time first. "Look ahead" hides a piece of the next pair while the one before it is solved, and asks where it went. "Steady" is all four pairs to a beat slow enough to never stop.
+- **Afterwards**, for both: "4 turns. You used 8." A cross forgives a turn that's taken straight back. If it was good, one turn over included, the first turn of the next one shows at once. Otherwise the cube plays your way, says in one sentence what cost the most, and then plays the better way idea by idea. Tapping either half plays it again, tapping a turn stops there. "Try it again" starts from the same place.
 - **OLL, PLL**: every case as a small cube, the most useful first. A known case is bright, a new one dim, and one that's being learned has a short line under it. The button teaches the next case until two are known or begun; from then on it practises those, mixed, for as long as you like.
-- **Case page**: the cube shows only what the case is known by, with one line that says it. The algorithm is in chunks: play it all, or tap one. Under ⋯ are the other algorithms, and the one chosen there is taught everywhere. "I know it" is believed until a go shows otherwise.
+- **Case page**: the cube shows only what the case is known by, with one line that says it. The algorithm is in chunks: play it all, or tap one. While it plays, the pieces it moves are in colour, with one line on why it works or what it's made of. Where the top has to be turned before it, that's said and done first. Under ⋯ are the other algorithms, and the one chosen there is taught everywhere. "I know it" is believed until a go shows otherwise.
 - **Practising a case**: shown twice, once with help at hand, then from memory until it's gone right three times in a row (the three dots). Seeing it and turning it are timed apart. During the setup turns nothing says which case is coming, unless it's the one being learned.
 
 ## Progress
@@ -92,7 +95,7 @@ What takes more than a moment is worked out by `overview` in the worker.
 
 ## Settings
 
-Three groups without titles: the solve (goal, inspection, ring or bar), what it says and hears (sounds, vibration, voice, gestures), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
+Three groups without titles: solving (goal, inspection, how long today's session takes, ring or bar), what it says and hears (sounds, vibration, voice, gestures), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
 
 **Gestures** are off at first. Their page shows one at a time on the cube, and the person does it on theirs; what they do is shown instead while they try. Once all three have worked, they're on.
 
