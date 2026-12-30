@@ -20,13 +20,15 @@ function GoalChoice() {
   useEffect(() => { progress.lookBack().catch(console.error); }, [progress, time]);
   const average = level(averages);
   const pace = overview.value?.pace;
-  const about = [towardsTarget(averages, time)?.text, average !== null && pace && paceText(pace, average)].filter(Boolean).join(' ');
   return (
     <div class="goal">
       <IconButton filled icon="minus" label="A faster goal" disabled={time <= LEAST_MS} onPress={() => goal.choose(time - STEP_MS)} />
       <NumberDisplay size="result" read={() => `Under ${formatSeconds(time)}`} />
       <IconButton filled icon="plus" label="An easier goal" disabled={time >= goal.nearest} onPress={() => goal.choose(time + STEP_MS)} />
-      <p class="body second centre" role="status">{about}</p>
+      <p class="body second centre" role="status">
+        <span>{towardsTarget(averages, time)?.text}</span>
+        <span>{average !== null && pace && paceText(pace, average)}</span>
+      </p>
     </div>
   );
 }

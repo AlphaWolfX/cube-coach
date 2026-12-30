@@ -93,7 +93,7 @@ describe('importing', () => {
     await from.files.export();
     expect(from.files.outcome.value).toEqual({ asked: 'export', text: 'Saved.' });
     const to = await phone();
-    expect(await to.bring(`${from.shared[0]}\nnonsense`)).toBe('3 solves added. 1 line left out, not being a 3×3 solve.');
+    expect(await to.bring(`${from.shared[0]}\nnonsense`)).toBe('3 solves added. 1 line wasn’t a 3×3 solve.');
     expect(await to.library.recording('solve-2')).toEqual(await from.library.recording('solve-2'));
     expect(await to.bring(from.shared[0])).toBe('You already have every solve in it.');
   });

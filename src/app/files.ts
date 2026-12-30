@@ -67,7 +67,7 @@ export class SolveFiles {
     const added = library.solves.peek().length - before;
     return [
       added ? `${plural(added, 'solve')} added.` : changed ? 'Up to date.' : 'You already have every solve in it.',
-      this.skipped && `${plural(this.skipped, 'line')} left out, not being ${this.skipped === 1 ? 'a 3×3 solve' : '3×3 solves'}.`,
+      this.skipped && `${plural(this.skipped, 'line')} ${this.skipped === 1 ? 'wasn’t a 3×3 solve' : 'weren’t 3×3 solves'}.`,
     ].filter(Boolean).join(' ');
   }
 

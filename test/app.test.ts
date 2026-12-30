@@ -433,6 +433,29 @@ describe('looking back', () => {
     expect(seen.slice(seen.findIndex((count) => count > 0)).every((count) => count >= steps - 1)).toBe(true);
   });
 
+  it('draws the chart again only when something in it changed', async () => {
+    const { library, store } = await solved();
+    let asked = 0;
+    const progress = new Progress(library, store, ((name, ...args) => { asked += Number(name === 'overview'); return ask(name, ...args); }) as typeof ask);
+    await until(() => progress.loaded.value);
+    await progress.lookBack();
+    const { chart, pace } = progress.overview.value!;
+    // Slower ones may lie outside, but the goal is always in it.
+    expect(chart!.points).toHaveLength(library.current.value.filter(({ penalty }) => penalty !== 'DNF').length);
+    expect(chart!.y.from).toBeLessThanOrEqual(progress.goal.time.value);
+    expect(pace.kind).toBe('early');
+    await progress.lookBack();
+    expect(asked).toBe(1);
+    await progress.lookBack(5);
+    expect(progress.overview.value!.chart!.points.length).toBeLessThanOrEqual(5);
+    progress.goal.choose(20_000);
+    // It still shows as many solves.
+    await progress.lookBack();
+    expect(asked).toBe(3);
+    expect(progress.overview.value!.chart!.points.length).toBeLessThanOrEqual(5);
+    expect(progress.overview.value!.chart!.y.from).toBeLessThanOrEqual(20_000);
+  });
+
   it('works a solve out once, and tells it the same way after the app was closed', async () => {
     const { library, store, reviews, link } = await solved();
     const asked: string[] = [];

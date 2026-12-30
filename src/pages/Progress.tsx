@@ -112,6 +112,8 @@ function Overview() {
 
 /** Only one phone has them. That's worth saying once there's something to lose. */
 const WORTH_KEEPING = 25;
+/** Being offline for a while is no reason to worry. */
+const PATIENCE_MS = 86_400_000;
 
 /** What stands between the solves and being safe, if anything, with the way to put it right. */
 function Notice() {
@@ -119,7 +121,7 @@ function Notice() {
   const [opened, setOpened] = useState(false);
   const seen = settings.of('backupSeen', false);
   const problem = library.problem.value;
-  const failing = backup?.problem.value;
+  const failing = backup && Date.now() - (backup.lastAt.value ?? 0) > PATIENCE_MS ? backup.problem.value : '';
   const missing = backup?.state.value === 'off' && !seen.value && library.current.value.length >= WORTH_KEEPING;
   const say = (text: string, act: string, onPress: () => void) => (
     <button type="button" class="body centre progress-note" onClick={onPress}>{text} <span class="strong">{act}</span></button>

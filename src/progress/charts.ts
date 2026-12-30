@@ -81,7 +81,8 @@ function dateScale(solves: readonly (Dated & { x: number })[], locale?: string):
     const newYear = isNewYear(one, i);
     return { at: one.x, newYear, label: formatDate(one.date, labels[newYear ? 'year' : by], locale) };
   });
-  const room = (to - from) / 8;
+  // “12 Dec” takes more room than “Dec”.
+  const room = (to - from) / (by === 'day' ? 4 : 8);
   const ticks: Tick[] = [];
   // Years go first: without them, the same month could appear twice.
   for (const { at, label } of [...marks.filter(({ newYear }) => newYear), ...marks.filter(({ newYear }) => !newYear)]) {

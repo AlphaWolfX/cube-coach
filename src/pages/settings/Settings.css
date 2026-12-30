@@ -1,6 +1,7 @@
 .settings { display: grid; gap: var(--8); padding: calc(var(--touch) + var(--2)) 0 var(--4); }
 .settings-step { display: grid; place-items: center; width: 24px; height: 24px; color: var(--text-2); }
-.settings-link { text-decoration: underline; text-decoration-color: var(--text-2); text-underline-offset: 3px; }
+.settings-name { white-space: nowrap; }
+.settings-status { text-wrap: balance; }
 .settings-details { display: grid; gap: 6px; padding: var(--2) 0; }
 .settings-details > span { display: flex; justify-content: space-between; gap: var(--4); }
 .settings-details > span > :last-child { color: var(--text); text-align: right; }

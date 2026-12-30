@@ -370,6 +370,10 @@ describe('charts', () => {
       x.ticks.slice(1).forEach((tick, i) => expect(tick.at - x.ticks[i].at).toBeGreaterThanOrEqual((x.to - x.from) / 8));
     }
     expect(timeChart(averages, { locale: 'en-GB' })!.x.ticks.map(({ label }) => label)).toEqual(['Oct', 'Nov', 'Dec']);
+    // A day and its month take more room.
+    const days = timeChart(plain(1, 300, 21), { locale: 'en-GB' })!.x;
+    expect(days.ticks.length).toBeGreaterThanOrEqual(3);
+    days.ticks.slice(1).forEach((tick, i) => expect(tick.at - days.ticks[i].at).toBeGreaterThanOrEqual((days.to - days.from) / 4));
     expect(timeChart(averages, { last: 200 })!.band).toEqual([]);
     expect(timeChart(new Averages())).toBeNull();
   });

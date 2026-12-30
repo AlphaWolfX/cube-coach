@@ -39,10 +39,13 @@ export function TrendChart({ data, goal, describe, height = 220, label }: TrendC
   const [touched, setTouched] = useState<Dot | null>(null);
   const right = width - RIGHT;
 
-  const { x, y } = useMemo(() => {
+  const { x, y, bests } = useMemo(() => {
     const across = data.x.to - data.x.from;
+    const x = (at: number) => 4 + (across ? (at - data.x.from) / across : 0.5) * (right - 8);
     return {
-      x: (at: number) => 4 + (across ? (at - data.x.from) / across : 0.5) * (right - 8),
+      x,
+      // One that was soon beaten makes way for the one that beat it.
+      bests: data.bests.filter((dot, i, all) => i === all.length - 1 || x(all[i + 1].x) - x(dot.x) > NEAR),
       y: (at: number) => TOP + (1 - (Math.min(at, data.y.to) - data.y.from) / (data.y.to - data.y.from)) * (height - TOP - BOTTOM),
     };
   }, [data, right, height]);
@@ -65,7 +68,7 @@ export function TrendChart({ data, goal, describe, height = 220, label }: TrendC
       )}
       {data.points.map((dot) => <circle key={dot.id} class="trend-dot" cx={x(dot.x)} cy={y(dot.y)} r={data.line.length ? 1.75 : 2.75} />)}
       {data.line.length > 0 && <polyline class="trend-values" points={data.line.map((one) => `${x(one.x).toFixed(1)},${y(one.y).toFixed(1)}`).join(' ')} />}
-      {data.bests.map((dot) => <circle key={dot.id} class="trend-best" cx={x(dot.x)} cy={y(dot.y)} r="3.5" />)}
+      {bests.map((dot) => <circle key={dot.id} class="trend-best" cx={x(dot.x)} cy={y(dot.y)} r="3.5" />)}
       {goal && <line class="trend-goal" x1="0" x2={right} y1={y(goal.at)} y2={y(goal.at)} />}
     </>
   ), [data, goal?.at, width, height]);
@@ -76,7 +79,7 @@ export function TrendChart({ data, goal, describe, height = 220, label }: TrendC
     const [across, down] = [event.clientX - left, event.clientY - top];
     const away = (dot: Dot) => Math.abs(x(dot.x) - across);
     const nearest = (dots: readonly Dot[], by: (dot: Dot) => number) => dots.reduce<Dot | null>((best, dot) => (!best || by(dot) < by(best) ? dot : best), null);
-    const record = nearest(data.bests, (dot) => Math.hypot(away(dot), y(dot.y) - down));
+    const record = nearest(bests, (dot) => Math.hypot(away(dot), y(dot.y) - down));
     setTouched(record && away(record) < NEAR && Math.abs(y(record.y) - down) < 3 * NEAR ? record : nearest(data.points, away));
   };
   const over = () => setTouched(null);

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../../app/context';
 import { plural } from '../../app/words';
@@ -42,23 +43,23 @@ function SetUp({ problem }: { problem: string }) {
     if (text === null) setTyped('');
     else connect(text);
   };
-  const page = (url: string, name: string, detail: string) => (
+  const page = (url: string, name: string, detail: ComponentChildren) => (
     <Row before={<span class="settings-step">{visited.includes(url) ? <Icon name="check" /> : url === NEW_REPO_URL ? 1 : 2}</span>} chevron detail={detail}
       onPress={() => { visit(url); setVisited([...visited, url]); }}>{name}</Row>
   );
   const wrong = notKey ? 'That isn’t a key. Copy it on GitHub, then come back.' : outcome?.failed ? outcome.text : problem;
   return (
     <div class="stack">
-      <p class="body">Keeps every solve in your own private GitHub.</p>
+      <p class="body">A copy of every solve, in your own private GitHub.</p>
       <List>
         {page(NEW_REPO_URL, 'Make a repository', 'It’s filled in. Press Create repository.')}
-        {page(NEW_KEY_URL, 'Make its key', `Choose Only select repositories, then ${BACKUP_REPO}. Generate the key and copy it.`)}
+        {page(NEW_KEY_URL, 'Make its key', <>Under Only select repositories, pick <span class="settings-name">{BACKUP_REPO}</span>. Generate it and copy it.</>)}
       </List>
       {typed !== null && (
         <Field secret value={typed} label="Key" hint="Paste the key here" onEnter={() => connect(typed)}
           onInput={(text) => { setTyped(text); if (isKey(text)) connect(text); }} />
       )}
-      {wrong && !busy && <p class="body" role="alert">{wrong}</p>}
+      {wrong && !busy && <p class="body settings-status" role="alert">{wrong}</p>}
       {outcome && !outcome.failed && <p class="body second" role="status">{outcome.text}</p>}
       {(typed === null || busy) && <Button busy={!!busy} onPress={() => void paste()}>{busy || 'Paste the key'}</Button>}
     </div>
@@ -74,15 +75,15 @@ function Running({ problem }: { problem: string }) {
   const status = problem || (waiting ? `${plural(waiting, 'change')} still to back up.` : 'Everything is backed up.');
   return (
     <div class="stack">
-      <div>
-        <p class="body centre" role="status">{outcome?.asked === 'connect' ? outcome.text : status}</p>
-        {last && <p class="small second centre">{when(new Date(last).toISOString())}</p>}
+      <div class="centre">
+        <p class="body settings-status" role="status">{outcome?.asked === 'connect' ? outcome.text : status}</p>
+        {last && <p class="small second">Last backup {when(new Date(last).toISOString())}</p>}
       </div>
-      {(problem || waiting > 0 || busy) && <Button busy={!!busy} onPress={() => void backup.now()}>{busy || 'Back up now'}</Button>}
       <List>
         <Row onPress={() => void backup.restore()} detail={outcome?.asked === 'restore' && <span role="status">{outcome.text}</span>}>Bring back from GitHub</Row>
         <Row onPress={() => void backup.forget()}>Turn off</Row>
       </List>
+      {(problem || waiting > 0 || busy) && <Button busy={!!busy} onPress={() => void backup.now()}>{busy || 'Back up now'}</Button>}
     </div>
   );
 }
