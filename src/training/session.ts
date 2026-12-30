@@ -112,7 +112,7 @@ export function planSession(input: SessionInput): SessionPart[] {
   const stops = isOpen('crosses') && weak?.spot !== 'cross' ? crossStops(reports) : 0;
   const crossesIn = stops > CROSS_STOPS_MS ? crossItem(crossLevel(attempts).turns) : null;
   if (crossesIn && left >= FIRST_CROSSES * perGo(crossesIn)) {
-    plan({ part: 'crosses', items: [crossesIn], goes: FIRST_CROSSES, seconds: Math.round(FIRST_CROSSES * perGo(crossesIn)), why: `You stop for ${(stops / 1_000).toFixed(1)} s in your crosses.` });
+    plan({ part: 'crosses', items: [crossesIn], goes: FIRST_CROSSES, seconds: Math.round(FIRST_CROSSES * perGo(crossesIn)), why: `You stop for ${(stops / 1_000).toFixed(1)} s in each cross.` });
   }
   // Half for reviews, unless the other half is too short for anything else.
   const half = left / 2 >= WEAK_SECONDS.least && (fresh || weak) ? left / 2 : left;

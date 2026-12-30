@@ -6,7 +6,7 @@ import { pairPieces } from '../src/app/walks';
 import { SOLVING_HOLD } from '../src/cube/hold';
 import { SOLVED, type Turn, applyTurn, applyTurns, formatTurn, formatTurns, parseTurns } from '../src/cube/state';
 import { chooseNext, crossDone, waysToSolve, whereNext } from '../src/f2l';
-import { seeded } from '../src/review/synthetic';
+import { type Manner, perform, randomScramble, seeded, solution } from '../src/review/synthetic';
 import { ask } from './ask';
 import { HELD, setUp } from './practice-bench';
 
@@ -157,5 +157,33 @@ describe('looking ahead', () => {
     await wait(2_300);
     expect(ahead.missed.value).toMatch(/^(Corner|Edge|Both) /);
     ahead.cubeGone();
+  });
+});
+
+describe('what to practise on the pairs', () => {
+  /** An app with eight solves of someone who solves like this. */
+  const after = async (manner: Manner) => {
+    const { store, library, progress, training } = await setUp();
+    const random = seeded(7);
+    for (let i = 0; i < 8; i++) {
+      const start = applyTurns(SOLVED, randomScramble(random));
+      const { solve, recording } = perform(start, solution(start, random), random, manner);
+      await store.add({ ...solve, id: `solve-${i}`, at: new Date(Date.now() - (8 - i) * 3_600_000).toISOString() }, { ...recording, id: `solve-${i}` });
+    }
+    await library.reload();
+    await vi.waitFor(() => { if (!progress.ready.value) throw new Error('Not yet'); }, { timeout: 25_000 });
+    return training;
+  };
+
+  it('is looking ahead for whoever takes long to find them, and one at a time for whoever turns too much', async () => {
+    const searching = await after({ thinking: { pair: [4_000, 6_000] } });
+    expect(searching.isFindingSlow).toBe(true);
+    const turning = await after({ speed: 1.6, stuck: 0, thinking: { pair: [300, 700] } });
+    expect(turning.isFindingSlow).toBe(false);
+    for (const training of [searching, turning]) {
+      const aims = training.run('f2l')?.aims ?? [];
+      expect(aims.filter(({ why }) => !/^You (use \d+ turns for this one\. \d+ are enough|turn for )/.test(why))).toEqual([]);
+    }
+    expect(turning.run('f2l')!.aims.length).toBeGreaterThan(0);
   });
 });

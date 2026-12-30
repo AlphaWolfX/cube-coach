@@ -296,7 +296,7 @@ describe('today’s session', () => {
 
     it('begins with four crosses if they stop in theirs', () => {
       const [first, second] = plan({ catalogue, attempts, reports: stopping(1.8) });
-      expect(first).toMatchObject({ part: 'crosses', items: ['cross:4'], goes: 4, why: 'You stop for 1.8 s in your crosses.' });
+      expect(first).toMatchObject({ part: 'crosses', items: ['cross:4'], goes: 4, why: 'You stop for 1.8 s in each cross.' });
       expect(play(tasksFor(first, facts(attempts))).map(({ item }) => item)).toEqual(['cross:4', 'cross:4', 'cross:4', 'cross:4']);
       expect(second.items).toEqual([LOOK_AHEAD]);
       expect(find(plan({ catalogue, attempts, reports: stopping(0.8) }), 'crosses')).toBeUndefined();
