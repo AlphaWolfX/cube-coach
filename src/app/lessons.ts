@@ -327,12 +327,12 @@ function pair(review: Review, step: StepReview, search: Search | null): Partial<
   if (cost && cost.kind !== 'turns' && cost.kind !== 'rotation') {
     // Where it happened, and what there was to see there.
     const at = from + (cost.kind === 'slow' ? 0 : cost.from);
-    const [fact, line] = cost.told;
+    const [fact, line] = found.told[found.costs.indexOf(cost)];
     return { ...rows, fact: cost.kind === 'pause' ? `You stopped for ${seconds(cost.ms)} here.` : fact, line, saves, stand: { turns: at, hold: held(review, at, hold), lit }, better: redo };
   }
   if (!walk || !shared) return { ...rows, fine: true };
   return {
-    ...rows, line: cost?.kind === 'rotation' ? cost.told[0] : walk.recap ?? tipAt(walk, shared.next), saves, better: redo,
+    ...rows, line: cost?.kind === 'rotation' ? found.told[found.costs.indexOf(cost)][0] : walk.recap ?? tipAt(walk, shared.next), saves, better: redo,
     stand: { turns: made[shared.turns]?.at ?? from, hold: shared.hold, lit, next: plainTurn(shared.next) },
   };
 }
