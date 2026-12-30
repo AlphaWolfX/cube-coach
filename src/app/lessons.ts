@@ -57,6 +57,8 @@ const seconds = (ms: number) => `${(ms / 1_000).toFixed(1)} s`;
 const used = (turns: number) => `You used ${turns}.`;
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 const stops = ({ pauses }: StepReview) => pauses.reduce((sum, { length }) => sum + length, 0);
+/** Turning the whole cube doesn't count. */
+const countOf = (ideas: readonly Idea[]) => ideas.reduce((sum, { turns }) => sum + turns.filter((turn) => turn.turns.length).length, 0);
 const inHands = (hold: Hold, turns: string) => readAlg(heldText(hold, turns), hold);
 
 /** One lesson for each step. `knows` are the last layer cases they do in one look, or are learning to. */
@@ -76,7 +78,7 @@ function cross(review: Review, step: StepReview): Lesson {
   const { used: count, best, verdict } = reviewCross(step.state, turnsIn(review, step), step.hold);
   if (verdict === 'longer') {
     const better = crossWay(step, count);
-    const enough = better.ideas.reduce((sum, { turns }) => sum + turns.length, 0);
+    const enough = countOf(better.ideas);
     return { text: `${plural(count, 'turn')}; ${enough} ${enough === 1 ? 'was' : 'were'} enough.`, better };
   }
   const stopped = stops(step);
@@ -130,7 +132,7 @@ function pair(review: Review, index: number): Lesson {
   const better = cost.kind === 'search' ? seenSooner(review, index) : null;
   return {
     text: say,
-    better: better ?? (way && { headline: [`${way.count} turns.`, used(turns)], ideas: wayIdeas(way, hold), ...aPair(state, hold, slot) }),
+    better: better ?? (way && { headline: [`${plural(way.count, 'turn')}.`, used(turns)], ideas: wayIdeas(way, hold), ...aPair(state, hold, slot) }),
   };
 }
 
@@ -158,7 +160,7 @@ function seenSooner({ steps, turns, states }: Review, index: number): Better | n
 function nextPair({ state, hold: held }: StepReview): Better | null {
   const hold = upright(held);
   const choice = crossDone(state) ? chooseNext(state, hold) : null;
-  return choice && { headline: [`${choice.way.count} turns.`, ''], ideas: wayIdeas(choice.way, hold), ...aPair(state, hold, choice.slot) };
+  return choice && { headline: [`${plural(choice.way.count, 'turn')}.`, ''], ideas: wayIdeas(choice.way, hold), ...aPair(state, hold, choice.slot) };
 }
 
 function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[]): Lesson {
@@ -182,11 +184,10 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[]): 
 
   // PLL in one look comes first, and until that's known, OLL in two is the right way.
   const whole = kind === 'pll' || knows.includes(itemOf(kind, look.case)) || PLL.every(({ id }) => knows.includes(itemOf('pll', id)));
-  const better = lastLayerWay(step, whole);
-  return { text, better: better && (whole || miss || look.turns > countOf(better) + EXTRA_TURNS) ? { ...better, headline: [better.headline[0], used(look.turns)] } : null };
+  const way = lastLayerWay(step, whole);
+  const isBetter = way && (whole || miss || look.turns > countOf(way.ideas) + EXTRA_TURNS);
+  return { text, better: isBetter ? { ...way, headline: [way.headline[0], used(look.turns)] } : null };
 }
-
-const countOf = ({ ideas }: Better) => ideas.reduce((sum, { turns }) => sum + turns.filter((turn) => turn.turns.length).length, 0);
 
 /** In one look, or in two. Null if there's nothing left but to turn the top. */
 function lastLayerWay({ state, hold }: StepReview, whole: boolean): Better | null {
@@ -202,8 +203,10 @@ function lastLayerWay({ state, hold }: StepReview, whole: boolean): Better | nul
     now = own.findLast(({ turns }) => turns.length)?.turns.at(-1)?.hold ?? now;
     return own;
   });
-  const better: Better = { headline: ['', ''], state, hold: reading.hold, ideas, lit, practice: { items: looks.map(({ id }) => itemOf(step, lookCase(id))), state } };
-  return { ...better, headline: [`${countOf(better)} turns.`, ''] };
+  return {
+    headline: [`${plural(countOf(ideas), 'turn')}.`, ''],
+    state, hold: reading.hold, ideas, lit, practice: { items: looks.map(({ id }) => itemOf(step, lookCase(id))), state },
+  };
 }
 
 const TOPS = ['', 'U', 'U2', "U'"];

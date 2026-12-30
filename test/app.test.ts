@@ -405,6 +405,20 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(solving.scramble.value.done).toBe(0);
   });
 
+  it('can also be solved clumsily, with something to say about it', async () => {
+    const { link, solving, simulator, reviews } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await until(() => solving.screen.value === 'ready');
+    await simulator.solveClumsily(0.5);
+    await until(() => solving.screen.value === 'finished');
+    const review = (await reviews.of(solving.finished.value!))!;
+    expect(review.finished).toBe(true);
+    expect(review.steps.at(-1)!.kind).toBe('pll');
+    expect(await reviews.lessons(review, [])).toHaveLength(7);
+  });
+
   it('compares another try at the same scramble with the last one, and never calls it a record', async () => {
     const { link, solving, simulator, progress, cues } = setUp();
     const heard = vi.spyOn(cues, 'cue');

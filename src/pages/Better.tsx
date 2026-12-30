@@ -134,8 +134,8 @@ function Try({ better, training }: { better: Better; training: Training }) {
         {setup.length > 0 && !link.hold.value && <p class="body better-hold">Yellow up, green facing you</p>}
         {setup.length > 0 ? <TurnStrip turns={setup} />
           : phase === 'ready' || phase === 'turning' ? <p class="result better-line">Your turn.</p>
-            : over && <p class="result">{last.ok ? <>{plural(last.turns, 'turn')}. <span class="second">{better.headline[1]}</span></> : 'Not yet.'}</p>}
-        <p class="body better-line" role="status">{practice.problem.value || (over ? practice.remark.value : '')}</p>
+            : over && <p class="result">{last.ok ? <>{plural(last.turns, 'turn')}. {items.length === 1 && <span class="second">{better.headline[1]}</span>}</> : 'Not yet.'}</p>}
+        <p class="body better-line" role="status">{status !== 'on' ? link.problem.value : practice.problem.value || (over ? practice.remark.value : '')}</p>
       </div>
       <p class="sr" role="status">{setup.length > 0 ? nextSpoken(setup) : ''}</p>
     </Page>
