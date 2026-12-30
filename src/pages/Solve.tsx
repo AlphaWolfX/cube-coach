@@ -11,7 +11,7 @@ import {
 } from '../ui';
 import { CubeSign } from './CubeSign';
 import { averages, resultSpoken, resultText } from './numbers';
-import { useReviewed } from './reviewed';
+import { useReviewed } from './review/reviewed';
 import { SolveSheet } from './SolveSheet';
 
 /** Hundredths can't be read while they run. */

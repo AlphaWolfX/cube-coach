@@ -41,7 +41,8 @@ const LEAD_OUT_MS = 500;
 /** Turns that arrived in one bunch still get this long each, so that all can be seen. */
 const SHORTEST_MS = 50;
 
-export function makeReplay(review: Review): Replay {
+/** `turnMs` is how long a turn takes on screen, if there's that much time before it ends. */
+export function makeReplay(review: Review, turnMs = TURN_MS): Replay {
   const { moves, turns, times } = review;
   const to = [...times];
   const from = new Array<number>(times.length);
@@ -56,7 +57,7 @@ export function makeReplay(review: Review): Replay {
   for (const move of moves) {
     for (let i = move.from; i < move.to; i++) {
       const last = turns.findLastIndex((turn, j) => j < i && (j < move.from || turn.face === turns[i].face));
-      from[i] = Math.max(last < 0 ? -Infinity : to[last], to[i] - TURN_MS);
+      from[i] = Math.max(last < 0 ? -Infinity : to[last], to[i] - turnMs);
     }
   }
   return { review, start: Math.min(BEFORE_START_MS, ...from.slice(0, 1)), end: review.time + LEAD_OUT_MS, from, to, pose: poseOf(moves, review.holds.tilt) };

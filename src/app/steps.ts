@@ -27,7 +27,7 @@ export interface Part { step: number; start: number; end: number; place: number 
 /** All of them, in the order of the bar. */
 export function partsOf({ steps }: Pick<Review, 'steps'>): Part[] {
   let place = 0;
-  return steps.flatMap((one, step) => stretchesOf(one).filter(({ start, end }) => end > start).map(({ start, end }) => {
+  return steps.flatMap((one, step) => stretchesOf(one).map(({ start, end }) => {
     const part = { step, start, end, place };
     place += end - start;
     return part;

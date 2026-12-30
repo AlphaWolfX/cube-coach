@@ -11,7 +11,7 @@ import { plural } from '../app/words';
 import { type AlgStep, type Hold, SOLVING_HOLD } from '../cube/hold';
 import { applyTurn } from '../cube/state';
 import { Button, CubeStage, IconButton, TurnRow, TurnStrip, nextSpoken } from '../ui';
-import { useReviewed } from './reviewed';
+import { useReviewed } from './review/reviewed';
 
 /** Slow enough to follow, and a little time to see where things are before the first turn. */
 const TURN_MS = 420;
@@ -40,6 +40,7 @@ function scenes({ state, hold, ideas }: Better): (Idea & { state: string; hold: 
 }
 
 function Show({ better, onDone }: { better: Better; onDone: () => void }) {
+  const { cues } = useApp();
   const all = useMemo(() => scenes(better), [better]);
   const [at, setAt] = useState(0);
   /** The turn being shown, and when it was asked for: asking again shows it again. */
@@ -55,6 +56,8 @@ function Show({ better, onDone }: { better: Better; onDone: () => void }) {
     picture.setHold(turns[from.turn - 1]?.hold ?? hold);
     return play(picture, turns, from.turn, setCurrent);
   }, [at, from]);
+
+  useEffect(() => { if (text) cues.cue('explain', text); }, [at]);
 
   const [now, before] = better.headline;
   const next = () => {

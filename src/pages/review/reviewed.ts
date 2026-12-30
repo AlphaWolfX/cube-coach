@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
-import { useApp } from '../app/context';
-import type { Lesson } from '../app/lessons';
-import type { Review } from '../review';
-import type { Solve } from '../solve/solve';
+import { useApp } from '../../app/context';
+import type { Lesson } from '../../app/lessons';
+import type { Review } from '../../review';
+import type { Solve } from '../../solve/solve';
 
 /**
  * A stored solve, taken apart, and what there is to say about each of its steps. Both are undefined

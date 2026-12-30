@@ -47,6 +47,7 @@ const LAST_LAYER = ['D', 'F', 'R', 'B', 'L', 'DF', 'DR', 'DB', 'DL', 'DFR', 'DRB
 /** Stops shorter than this in one step aren't worth a word. */
 const LONG_STOP_MS = 1_000;
 const LONG_LOOK_MS = 2_000;
+const LOOKS = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
 /** More turns than the way that's taught, before it's worth showing. */
 const EXTRA_TURNS = 3;
 /** Nobody has eyes for anything else before these. */
@@ -170,9 +171,10 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[]): 
   const [miss] = step.misses;
   const inOne = look.looks.length === 1 && !miss;
   const extra = look.turns - look.best.turns;
+  const looks = `${LOOKS[look.looks.length] ?? 'Many'} looks`;
   const text = miss ? `One algorithm didn’t help, and cost ${seconds(miss.end - miss.start)}.`
-    : !inOne && kind === 'pll' ? `Two looks. In one, this is the ${name} perm.`
-      : !inOne ? `${look.looks.map(({ id }) => (id ? nameOf(id) : 'your own way')).map((one, i) => (i ? one : capital(one))).join(', then ')}.`
+    : !inOne && kind === 'pll' ? `${looks}. In one, this is the ${name} perm.`
+      : !inOne ? `${looks}: ${look.looks.map(({ id }) => (id ? nameOf(id) : 'your own way')).join(', then ')}.`
         : extra > EXTRA_TURNS ? `${plural(look.turns, 'turn')}; ${look.best.turns} are enough.`
           : step.thinking > LONG_LOOK_MS ? `You looked for ${seconds(step.thinking)}. ${see}`
             : `One look, ${plural(look.turns, 'turn')}.`;
@@ -228,6 +230,6 @@ function algIdeas({ chunks }: Alg, before: number, after: number, see: string, h
   };
   return [
     idea(see, TOPS[before]),
-    ...parts.map(({ names, alg, known }) => idea(known ? `${capital(names.join(', '))}.` : '', alg.join(' '))),
+    ...parts.map(({ names, alg, known }) => idea(known ? `${capital(names.join(', ')).replaceAll("'", '′')}.` : '', alg.join(' '))),
   ];
 }

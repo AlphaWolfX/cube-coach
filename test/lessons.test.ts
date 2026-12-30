@@ -85,8 +85,18 @@ describe('what a teacher says about each step', () => {
   it('leaves a good two-look OLL alone until every PLL is known', () => {
     const line = doing("F R U R' U' F' U R U R' U R U2 R'");
     const oll = (knows: readonly ItemId[]) => lessonsOf(reviewSolve(line.solve, line.recording)!, knows)[5];
-    expect(oll([])).toEqual({ text: 'Line, then Sune.', better: null });
+    expect(oll([])).toEqual({ text: 'Two looks: Line, then Sune.', better: null });
     expect(oll(EVERY_PLL).better!.practice.items).toHaveLength(1);
+  });
+
+  it('shows OLL in two looks when it took more', () => {
+    const { solve, recording } = doing("F R U R' U' F' U R U R' U R U2 R' U R U R' U R U2 R'");
+    const review = reviewSolve(solve, recording)!;
+    const { text, better } = lessonsOf(review, [])[5];
+    expect(text).toBe('Three looks: Line, then Sune, then Sune.');
+    expect(better!.practice.items).toEqual(['oll:45', 'oll:22']);
+    expect(oriented(after(better!)) && f2lSolved(after(better!))).toBe(true);
+    expect(better!.ideas[1].text).toBe('F, sexy move, F′.');
   });
 });
 

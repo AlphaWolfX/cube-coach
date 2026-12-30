@@ -18,9 +18,11 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 | Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
 | Solving | Cube, its step ring filling, and the time. Nothing else. Tapping the time shows "Stop" for a moment |
 | Cube lost | Nothing changes for 20 seconds while the app reconnects; then it's a DNF with the steps so far |
-| Just finished | The time, large; how much faster or slower than usual; the four step times, the one that cost the most brighter; the one takeaway; "Review". After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
+| Just finished | The time, large; how much faster or slower than usual; the four step times, the one that cost the most brighter; the one takeaway; "Review", and beside it the same scramble once more. After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
 
 Tapping the time opens penalties and delete, with the averages of 5 and 12.
+
+**The same scramble again** is measured against the last try instead of the usual pace: the ring, the difference and the four step times. It's never a new record.
 
 **Letters are held names**: they follow how the cube is held right now, so the layer to turn is where the letter says. The gyro alone can't know that when the cube connects, so two right turns on sides that aren't opposite confirm "white up, green in front". Until then the hint stays.
 
@@ -40,7 +42,23 @@ Also build the same thing as a slim sectioned **bar** directly under the cube, f
 
 ## Solve review
 
-The cube replays the solve, yellow up like the solve itself. Below it, one bar made of the steps (cross, four pairs, OLL, PLL), as wide as the time they took, pale for thinking and solid for turning. Drag along it to scrub; tap a step to see it. For the chosen step: its time, one sentence, and one way in: "Show a better way" or "Practise this". Until the coaches are here the white button plays the chosen step. It opens on the step the takeaway is about.
+The cube replays the solve as fast as it was and held as it was, waiting included. Below it, one bar made of the steps (cross, four pairs, OLL, PLL), as wide as the time they took, pale for thinking and solid for turning. Drag along it and a layer turns part of the way under the finger, then falls into place; tap a step to play it, or the same one again for the whole solve.
+
+It opens at the moment the takeaway is about, or on the step that was tapped. For the chosen step: its time, one sentence about what happened, and one white button. That's "Show a better way" if there is one worth showing, otherwise "Next step", so pressing it goes through the whole solve. The other button plays and pauses.
+
+**A better way** starts from exactly the cube as it was, with only the pieces that matter in colour, and goes one idea at a time: a sentence, its few turns on the cube and written out, "Next". Tap a turn to see it from there.
+
+| Step | Better way |
+| --- | --- |
+| Cross | The easiest of the shortest routes, if theirs took longer |
+| Pair, found late | The end of the step before once more, with this pair's pieces in colour and the rest faint, then how it goes in |
+| Pair, anything else | A shorter or smoother way in |
+| PLL | In one look, piece by piece, if it took more |
+| OLL | In two looks if it took more. In one look only for a case they know, or once every PLL is known |
+
+"Try it" at the end brings the real cube there in a few turns: the same cross, the same pair where it was, or the same case. Turns appear only when they get stuck.
+
+The corner has the date, a few facts, the scramble with "Solve it again", penalties and delete.
 
 ## Train
 
