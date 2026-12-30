@@ -1,0 +1,40 @@
+/* Plain on purpose: the real design comes after the features work. */
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 480px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  font: 16px/1.45 -apple-system, system-ui, sans-serif;
+  color: #111;
+  background: #fff;
+}
+h1 { margin: 0; font-size: 22px; }
+header p { margin: 2px 0 0; color: #555; }
+#cube { height: 340px; }
+#cube canvas { display: block; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+button {
+  min-height: 44px;
+  padding: 0 16px;
+  font: inherit;
+  color: #111;
+  background: #fff;
+  border: 1px solid #999;
+  border-radius: 8px;
+}
+button:disabled { color: #999; border-color: #ddd; }
+#connect, #address-save { color: #fff; background: #111; border-color: #111; }
+#connect:disabled { color: #fff; background: #777; border-color: #777; }
+#simulator { margin-top: 12px; }
+#simulator[hidden] { display: none; }
+#simulator button { min-width: 48px; padding: 0 10px; }
+.hint { margin: 8px 0 0; font-size: 14px; color: #555; }
+dl { margin: 16px 0 0; }
+dl div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid #e5e5e5; }
+dt { color: #555; }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+dialog { width: min(420px, calc(100vw - 32px)); border: 1px solid #999; border-radius: 12px; }
+dialog label { font-weight: 600; }
+dialog input { width: 100%; min-height: 44px; padding: 0 12px; font: inherit; }
+#address-error:empty { display: none; }
+#address-error { color: #b00020; }

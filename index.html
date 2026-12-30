@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <title>Cube Coach</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <h1>Cube connection</h1>
+      <p id="status" role="status">Not connected</p>
+    </header>
+
+    <div id="cube" role="img" aria-label="Live 3D cube"></div>
+
+    <div class="buttons">
+      <button id="connect">Connect cube</button>
+      <button id="recentre" disabled>Recentre</button>
+      <button id="solved" disabled>Mark as solved</button>
+    </div>
+    <p class="hint">Recentre: hold the cube white up, green facing you, then tap.</p>
+
+    <div id="simulator" class="buttons" hidden></div>
+
+    <dl>
+      <div><dt>Last turns</dt><dd id="turns">–</dd></div>
+      <div><dt>Holding</dt><dd id="grip">–</dd></div>
+      <div><dt>Solved</dt><dd id="is-solved">–</dd></div>
+      <div><dt>Turns read</dt><dd id="count">0</dd></div>
+      <div><dt>Turns recovered</dt><dd id="recovered">0</dd></div>
+      <div><dt>Corrections</dt><dd id="corrections">0</dd></div>
+      <div><dt>Gyro readings a second</dt><dd id="gyro">–</dd></div>
+      <div><dt>Battery</dt><dd id="battery">–</dd></div>
+      <div><dt>Cube</dt><dd id="model">–</dd></div>
+    </dl>
+
+    <dialog id="address-dialog">
+      <form method="dialog">
+        <label for="address">Your cube’s Bluetooth (MAC) address</label>
+        <p>It couldn’t be read automatically. The GAN app shows it in the cube’s settings.</p>
+        <input id="address" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AB:12:34:56:78:9A" />
+        <p id="address-error" role="alert"></p>
+        <div class="buttons">
+          <button value="cancel">Cancel</button>
+          <button id="address-save" value="save">Continue</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
