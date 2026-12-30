@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COLOUR, HOLDS, SCRAMBLE_HOLD, SOLVING_HOLD, algTurns, cubeFace, heldFace, heldText, readAlg, rotateHold,
+  COLOUR, HOLDS, WHITE_UP, SOLVING_HOLD, algTurns, cubeFace, heldFace, heldText, middleOf, middleText, readAlg, rotateHold,
 } from '../src/cube/hold';
-import { SOLVED, applyTurn, applyTurns } from '../src/cube/state';
+import { SOLVED, applyTurn, applyTurns, parseTurns } from '../src/cube/state';
 
-const run = (alg: string, hold = SCRAMBLE_HOLD, state = SOLVED) => algTurns(alg, hold).reduce(applyTurn, state);
+const run = (alg: string, hold = WHITE_UP, state = SOLVED) => algTurns(alg, hold).reduce(applyTurn, state);
 
 describe('holding the cube', () => {
   it('knows which colour is where', () => {
@@ -17,9 +17,9 @@ describe('holding the cube', () => {
 
   it('turns the whole cube the usual way round', () => {
     // White up, green front, red right. y brings the right side to the front; x brings the front up.
-    expect(rotateHold(SCRAMBLE_HOLD, 'y', 1)).toEqual({ up: 'U', front: 'R' });
-    expect(rotateHold(SCRAMBLE_HOLD, 'x', 1)).toEqual({ up: 'F', front: 'D' });
-    expect(rotateHold(SCRAMBLE_HOLD, 'z', 1)).toEqual({ up: 'L', front: 'F' });
+    expect(rotateHold(WHITE_UP, 'y', 1)).toEqual({ up: 'U', front: 'R' });
+    expect(rotateHold(WHITE_UP, 'x', 1)).toEqual({ up: 'F', front: 'D' });
+    expect(rotateHold(WHITE_UP, 'z', 1)).toEqual({ up: 'L', front: 'F' });
     for (const axis of ['x', 'y', 'z'] as const) {
       expect(rotateHold(rotateHold(SOLVING_HOLD, axis, 1), axis, 3)).toEqual(SOLVING_HOLD);
     }
@@ -27,7 +27,7 @@ describe('holding the cube', () => {
 
   it('names the cube’s own turns as they are held', () => {
     expect(heldText(SOLVING_HOLD, "R U' F2")).toBe("L D' F2");
-    expect(heldText(SCRAMBLE_HOLD, "R U' F2")).toBe("R U' F2");
+    expect(heldText(WHITE_UP, "R U' F2")).toBe("R U' F2");
   });
 });
 
@@ -44,7 +44,7 @@ describe('reading algorithms', () => {
   it('gets the same H and Z permutations from slices and from face turns', () => {
     const h = run('M2 U M2 U2 M2 U M2');
     expect(h).not.toBe(SOLVED);
-    expect(run('M2 U M2 U2 M2 U M2', SCRAMBLE_HOLD, h)).toBe(SOLVED);
+    expect(run('M2 U M2 U2 M2 U M2', WHITE_UP, h)).toBe(SOLVED);
     // An H permutation only swaps opposite edges of the top layer.
     expect(h.slice(0, 9)).toBe('U'.repeat(9));
     expect(h.slice(9, 18)).toBe('RLRRRRRRR');
@@ -58,6 +58,27 @@ describe('reading algorithms', () => {
       expect(run(`${sexy} `.repeat(6), hold)).toBe(SOLVED);
       const last = readAlg("x y' M z2", hold).at(-1)!;
       expect(HOLDS).toContainEqual(last.hold);
+    }
+  });
+});
+
+describe('the middle layer', () => {
+  const [m2] = readAlg('M2', WHITE_UP);
+  const due = (ahead: string) => { const turn = middleOf(m2, parseTurns(ahead)); return turn && middleText(WHITE_UP, turn); };
+
+  it('is due as long as both sides have as much left', () => {
+    expect([due('R2 L2 U'), due('L2 R2 U'), due("R L'"), due("L' R U")]).toEqual(['M2', 'M2', 'M', 'M']);
+    // One side came first, or there's nothing left of it.
+    expect([due('L2 U'), due('R L2'), due("L' U"), due('U R2'), due('')]).toEqual([null, null, null, null, null]);
+    expect(middleOf(readAlg('R', WHITE_UP)[0], parseTurns('R'))).toBeNull();
+  });
+
+  it('is written as whoever holds the cube names it', () => {
+    for (const hold of HOLDS) {
+      for (const text of ['M', "M'", 'M2', 'E', "S'"]) {
+        const [step] = readAlg(text, hold);
+        expect(middleText(hold, middleOf(step, step.turns)!)).toBe(text);
+      }
     }
   });
 });

@@ -3,7 +3,7 @@ import {
   BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NoToneMapping,
   PerspectiveCamera, Scene, ShaderMaterial, SRGBColorSpace, SphereGeometry, Vector3, Vector4, WebGLRenderer, type Texture,
 } from 'three';
-import { FACES } from '../cube/state';
+import { FACES, type Face } from '../cube/state';
 import { arrowGeometry, arrowMaterial } from './arrow';
 import { logoTexture } from './logo';
 import { type Band, DISTANCE, FIELD, rearSize } from './look';
@@ -11,10 +11,11 @@ import { type PieceData, read } from './model/file';
 import modelUrl from './model/pieces.bin?url';
 import { axisVector, turnedPose } from './motion';
 import { ARROW_COLOURS, type Painter, type Picture } from './painter';
+import { Paths } from './path';
 import { PIECES, PIECE_GAPS, modelTurn } from './pieces';
 import { type Quat, rotate } from './quat';
 import { FRAGMENT, VERTEX } from './shader';
-import { PLASTIC, light } from './studio';
+import { PLASTIC } from './studio';
 
 const KIND_ORDER = ['corner', 'edge', 'centre'] as const;
 /** A layer has to turn this far, in radians, before the light stored for the closed gap is fully gone. */
@@ -22,6 +23,7 @@ const OPEN_AT = 0.14;
 /** The arrow's own shader writes these as they are. */
 const colourOf = (hex: string) => new Vector3(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
 const COLOURS = { regular: colourOf(ARROW_COLOURS.regular), prime: colourOf(ARROW_COLOURS.prime), wrong: colourOf(ARROW_COLOURS.wrong) };
+const SIDE_COLOURS = Object.fromEntries(FACES.map((face) => [face, colourOf(PLASTIC[face])])) as Record<Face, Vector3>;
 /** Which pieces a pass draws. */
 const PASS = { all: 0, solid: 1, ghosts: 2 };
 
@@ -50,6 +52,7 @@ export class Stage implements Painter {
   private readonly camera = new PerspectiveCamera(FIELD, 1, 1, 30);
   private readonly batches: Batch[] = [];
   private readonly arrow: Mesh<BufferGeometry, ShaderMaterial>;
+  private readonly paths: Paths;
   private band: Band | null = null;
   private size = { width: 1, height: 1 };
   private readonly shared = {
@@ -59,7 +62,6 @@ export class Stage implements Painter {
     uFocus: { value: 0 },
     uSolid: { value: 1 },
     uPass: { value: PASS.all },
-    uOutline: { value: new Vector3() },
     uLogo: { value: null as Texture | null },
   };
 
@@ -78,7 +80,8 @@ export class Stage implements Painter {
     this.arrow = new Mesh(new BufferGeometry(), arrowMaterial(this.shared));
     this.arrow.frustumCulled = false;
     this.arrow.renderOrder = 1;
-    this.scene.add(this.arrow);
+    this.paths = new Paths(this.shared, SIDE_COLOURS);
+    this.scene.add(this.arrow, this.paths.group);
     this.renderer.autoClear = false;
   }
 
@@ -98,13 +101,13 @@ export class Stage implements Painter {
     this.shared.uAngles.value.set(turning.angles[0], 0, turning.angles[1]);
     this.shared.uFocus.value = focus;
     this.shared.uSolid.value = solid;
-    if (picture.outline) this.shared.uOutline.value.set(...light(PLASTIC[picture.outline.colour]));
     const straight = !turning.angles[0] && !turning.angles[1] && solid === 1;
     for (const batch of this.batches) {
       this.fill(batch, picture);
       batch.geometry.setDrawRange(0, straight ? batch.seen : batch.all);
     }
     this.placeArrow(picture);
+    this.paths.show(picture.paths, toCamera);
 
     this.renderer.setViewport(0, 0, this.size.width, this.size.height);
     // Set each time, because three.js forgets it when the graphics card was taken away for a while.
@@ -116,7 +119,7 @@ export class Stage implements Painter {
       this.renderer.setViewport(this.size.width - size, this.size.height - size, size, size);
       // It lies in front of the big cube wherever the two meet.
       this.renderer.clearDepth();
-      this.arrow.visible = false;
+      this.arrow.visible = this.paths.group.visible = false;
       const { aspect, fov } = this.camera;
       this.lens(1);
       this.render(behind, solid < 1);
@@ -134,11 +137,12 @@ export class Stage implements Painter {
       this.renderer.render(this.scene, this.camera);
     };
     if (!ghosts) { pass(PASS.all, false, true); return; }
-    const arrow = this.arrow.visible;
-    this.arrow.visible = false;
+    const [arrow, paths] = [this.arrow.visible, this.paths.group.visible];
+    this.arrow.visible = this.paths.group.visible = false;
     pass(PASS.solid, false, true);
     pass(PASS.ghosts, false, false);
     this.arrow.visible = arrow;
+    this.paths.group.visible = paths;
     pass(PASS.ghosts, true, true);
   }
 
@@ -167,6 +171,7 @@ export class Stage implements Painter {
 
   dispose(): void {
     for (const { geometry, material } of [...this.batches, this.arrow]) { geometry.dispose(); material.dispose(); }
+    this.paths.dispose();
     this.shared.uLogo.value?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
@@ -181,7 +186,7 @@ export class Stage implements Painter {
       geometry.setAttribute(name, attribute);
       return attribute;
     };
-    add('iAt', 3); add('iTurned', 4); add('iLit', 3); add('iGaps', 4); add('iOutline', 3);
+    add('iAt', 3); add('iTurned', 4); add('iLit', 3); add('iGaps', 4); add('iGhost', 3); add('iGhostColours', 3);
     const colours = add('iColours', 3);
     const info = add('iInfo', 3);
     who.forEach((i, n) => {
@@ -198,12 +203,13 @@ export class Stage implements Painter {
     return { who, seen: seen ?? all, all, geometry, material };
   }
 
-  private fill({ who, geometry }: Batch, { pieces, turning, lit, outline }: Picture): void {
+  private fill({ who, geometry }: Batch, { pieces, turning, lit, ghosts }: Picture): void {
     const at = geometry.getAttribute('iAt') as InstancedBufferAttribute;
     const turned = geometry.getAttribute('iTurned') as InstancedBufferAttribute;
     const shine = geometry.getAttribute('iLit') as InstancedBufferAttribute;
     const gaps = geometry.getAttribute('iGaps') as InstancedBufferAttribute;
-    const lines = geometry.getAttribute('iOutline') as InstancedBufferAttribute;
+    const places = geometry.getAttribute('iGhost') as InstancedBufferAttribute;
+    const own = geometry.getAttribute('iGhostColours') as InstancedBufferAttribute;
     who.forEach((i, n) => {
       if (i < 0) {
         turned.setXYZW(n, 0, 0, 0, 1);
@@ -216,8 +222,9 @@ export class Stage implements Painter {
       at.setXYZ(n, ...(now.at as [number, number, number]));
       turned.setXYZW(n, q.x, q.y, q.z, q.w);
       shine.setXYZ(n, lit[i * 3], lit[i * 3 + 1], lit[i * 3 + 2]);
-      const line = (axis: number) => (outline?.piece === i && outline.axis === axis ? outline.strength : 0);
-      lines.setXYZ(n, line(0), line(1), line(2));
+      const here = [0, 1, 2].map((axis) => ghosts.find((ghost) => ghost.piece === i && ghost.axis === axis));
+      places.setXYZ(n, ...(here.map((ghost) => ghost?.strength ?? 0) as [number, number, number]));
+      own.setXYZ(n, ...(here.map((ghost) => (ghost ? FACES.indexOf(ghost.colour) : 0)) as [number, number, number]));
       const still = modelTurn(i, pose);
       const angle = (layer: number) => (layer ? turning.angles[layer > 0 ? 1 : 0] : 0);
       const open = PIECE_GAPS[PIECES[i].kind].map((gap) => {
@@ -230,7 +237,7 @@ export class Stage implements Painter {
       });
       gaps.setXYZW(n, open[0], open[1], open[2], open[3] ?? 0);
     });
-    for (const attribute of [at, turned, shine, gaps, lines]) attribute.needsUpdate = true;
+    for (const attribute of [at, turned, shine, gaps, places, own]) attribute.needsUpdate = true;
   }
 }
 

@@ -1,6 +1,6 @@
 /** The cube on a page. It shows what it's told; the true state lives in the session. */
 import { COLOUR, type Hold } from '../cube/hold';
-import type { Face, Turn } from '../cube/state';
+import type { Face, NextTurn, Turn } from '../cube/state';
 import { Director, type DirectorOptions, type Highlight } from './director';
 import { FlatPainter } from './flat';
 import type { Look } from './look';
@@ -80,7 +80,7 @@ export class CubeView {
   highlight(highlight: Highlight | null): void { this.after(this.director.highlight(highlight, performance.now())); }
 
   /** Shows the turn to make next, in cube names. A real turn clears it. Primes have their own colour, and wrong makes the arrow red, for undoing a mistake. */
-  showNext(turn: Turn | null, { wrong = false } = {}): void {
+  showNext(turn: NextTurn | null, { wrong = false } = {}): void {
     this.after(this.director.showNext(turn, performance.now(), wrong));
   }
 

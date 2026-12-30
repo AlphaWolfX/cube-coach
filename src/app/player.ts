@@ -2,7 +2,7 @@ import { batch, signal } from '@preact/signals';
 import type { AlgStep, Hold } from '../cube/hold';
 import { type Turn, applyTurn, invertTurn } from '../cube/state';
 import type { BorrowedPicture, CubePicture } from './picture';
-import { type Idea, type Walk, countIn, turnsIn } from './walks';
+import { type Idea, type Walk, arrowFor, countIn, turnsIn } from './walks';
 
 /** A few turns, slow enough to think along. More of them are one movement. */
 const TURN_MS = 750;
@@ -71,8 +71,6 @@ function momentsOf(walk: Walk, flows = false): Moment[] {
   });
 }
 
-/** What an arrow can show: one side, turned on its own. */
-const plainTurn = (step?: AlgStep): Turn | null => (step?.turns.length === 1 && /^[URFDLB]/.test(step.text) ? step.turns[0] : null);
 
 const isSame = (a: Turn, b: Turn) => a.face === b.face && a.quarters === b.quarters;
 
@@ -208,7 +206,7 @@ export class Player {
     this.enter(moment);
     // The parts of an algorithm share a sentence. Anything else that has none isn't what the last one was about.
     if (!text && lit !== this.moments[next - 1]?.idea.lit) this.text.value = '';
-    this.point(instead ?? (walk === this.own ? null : plainTurn(turns[0])));
+    this.point(instead ?? (walk === this.own ? null : arrowFor(turns[0])));
     void showPieces(this.cube, about, lit.colour);
   }
 

@@ -38,7 +38,7 @@ export function LookAhead({ training, start, was = 0, coached: given, choice, wh
   const isRunning = phase === 'ready' || phase === 'turning';
   useCube(ahead);
   // No arrow for the turns to begin with: the eyes are on the pair.
-  useNextTurn(() => (['ready', 'turning'].includes(practice.phase.value) ? { turn: ahead.left.value.find(({ wrong }) => wrong) } : coached.next.value));
+  useNextTurn(() => (['ready', 'turning'].includes(practice.phase.value) ? { turn: ahead.left.value.find(({ wrong }) => wrong), wait: 0 } : coached.next.value));
   useHighlight(ahead.lit.value);
   useImmersive(phase === 'turning');
   useEffect(() => { if (phase === 'finished') onOver?.(); }, [phase]);

@@ -1,5 +1,6 @@
-import { type AlgStep, type Hold, heldText, readAlg } from '../cube/hold';
-import { type Turn, applyTurn } from '../cube/state';
+import { type AlgStep, type Hold, heldText, middleOf, readAlg } from '../cube/hold';
+import { type NextTurn, type Turn, applyTurn } from '../cube/state';
+import type { StripTurn } from '../ui';
 import type { Highlight } from '../view3d';
 
 /**
@@ -76,5 +77,30 @@ export function holdAt(walk: Walk, done: number): Hold {
 /** How many of these turns are done after this many quarter turns. */
 export function doneOf(steps: readonly AlgStep[], quarters: number): number {
   let sum = 0;
-  return steps.filter(({ turns }) => (sum += turns.reduce((all, turn) => all + (turn.quarters === 2 ? 2 : 1), 0)) <= quarters).length;
+  return steps.filter(({ turns }) => (sum += quartersIn(turns)) <= quarters).length;
 }
+
+/** What an arrow can show of a step: one layer, turned on its own. */
+export const arrowFor = (step?: AlgStep): NextTurn | null =>
+  (step?.middle ? { ...step.middle, middle: true } : step?.turns.length === 1 && /^[URFDLB]/.test(step.text) ? step.turns[0] : null);
+
+/** The second half of a double turn, or of a slice, usually follows at once, so what's shown for it can wait. */
+const HALF_MS = 500;
+
+/** What's to be shown on the cube, for `useNextTurn`: the next turn, or the middle layer where that's what is due. */
+export interface NextOnCube { turn?: StripTurn; middle?: NextTurn | null; wait: number }
+
+/** `steps` are the algorithm that's being followed, `quarters` how many quarter turns of it are done, and `ahead` is what's left. */
+export function nextOnCube(turn: StripTurn | undefined, ahead: readonly Turn[], steps: readonly AlgStep[] = [], quarters = 0): NextOnCube {
+  let left = quarters;
+  const due = turn?.wrong ? undefined : steps.find(({ turns }) => {
+    const all = quartersIn(turns);
+    if (left < all) return true;
+    left -= all;
+    return false;
+  });
+  return { turn, middle: due && middleOf(due, ahead), wait: turn?.whole || (due?.middle && left) ? HALF_MS : 0 };
+}
+
+/** Quarter turns, counting a half turn as two. */
+export const quartersIn = (turns: readonly Pick<Turn, 'quarters'>[]): number => turns.reduce((sum, { quarters }) => sum + (quarters === 2 ? 2 : 1), 0);

@@ -1,7 +1,7 @@
 import { type Signal, batch, effect, signal } from '@preact/signals';
 import type { Best, Lesson, Stand } from '../../app/lessons';
 import type { CubePicture } from '../../app/picture';
-import { CROSS_PIECES, type Walk, pairPieces, stateAfter, turnsIn } from '../../app/walks';
+import { CROSS_PIECES, type Walk, arrowFor, pairPieces, stateAfter, turnsIn } from '../../app/walks';
 import type { AlgStep, Hold } from '../../cube/hold';
 import { type Face, type Turn, invertTurn } from '../../cube/state';
 import { type Replay, type Review, frameAt, makeReplay, moveStart, pairSlot, slipMoment } from '../../review';
@@ -19,8 +19,6 @@ const MOVING = 0.62;
 /** Part of a solve, from when to when, and the moment to open it at. */
 interface Part { start: number; end: number; opens: number }
 
-/** What an arrow can show: one side, turned on its own. */
-const plainTurn = (step?: AlgStep): Turn | null => (step?.turns.length === 1 && /^[URFDLB]/.test(step.text) ? step.turns[0] : null);
 
 /**
  * A solve on the cube, held as it was: played as fast as it was, or moved by a finger. A step on its own first
@@ -242,7 +240,7 @@ export class Film {
       marked = marks;
       const lit = stand ? stand.lit : usual;
       picture.highlight(lit);
-      picture.next(stand ? stand.next ?? null : best !== null && !playing ? plainTurn(turnsIn(this.walk!)[best]) : null);
+      picture.next(stand ? stand.next ?? null : best !== null && !playing ? arrowFor(turnsIn(this.walk!)[best]) : null);
       // While it plays, it's seen the way they saw it.
       picture.lookAt(playing ? null : lit?.pieces?.filter((piece) => piece.length > 1) ?? null, playing ? undefined : lit?.colour);
     });

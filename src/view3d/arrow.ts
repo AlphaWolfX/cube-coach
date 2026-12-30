@@ -32,10 +32,10 @@ function path(reach: number): { steps: Step[]; at: number[] } {
 }
 
 /** The strip for a band, with distances along and across it for the shader to draw the arrow in. */
-export function arrowGeometry({ axis, from, to, half }: Band): BufferGeometry {
+export function arrowGeometry({ axis, from, to, half, middle }: Band): BufferGeometry {
   const { steps, at } = path(half ? HALF_TURN_REACH : 0);
   const point = ({ out, along }: Step, side: number): Vec =>
-    [0, 1, 2].map((k) => from[k] * out + to[k] * along + axis[k] * (1 + side * HALF_WIDTH)) as unknown as Vec;
+    [0, 1, 2].map((k) => from[k] * out + to[k] * along + axis[k] * ((middle ? 0 : 1) + side * HALF_WIDTH)) as unknown as Vec;
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(steps.flatMap((s) => [...point(s, -1), ...point(s, 1)])), 3));
   geometry.setAttribute('along', new BufferAttribute(new Float32Array(at.flatMap((v) => [v, -HALF_WIDTH, v, HALF_WIDTH])), 2));
@@ -47,7 +47,7 @@ export function arrowGeometry({ axis, from, to, half }: Band): BufferGeometry {
 export function arrowMaterial(shared: Record<string, { value: unknown }>): ShaderMaterial {
   return new ShaderMaterial({
     transparent: true, depthWrite: false, side: 2, premultipliedAlpha: true,
-    uniforms: { ...shared, uLean: { value: new Vector4(0, 0, 0, 1) }, uColour: { value: new Vector3(1, 1, 1) }, uLength: { value: 1 }, uTwo: { value: 0 } },
+    uniforms: { ...shared, uLean: { value: new Vector4(0, 0, 0, 1) }, uColour: { value: new Vector3(1, 1, 1) }, uLength: { value: 1 }, uTwo: { value: 0 }, uAlpha: { value: 1 } },
     vertexShader: /* glsl */ `
 attribute vec2 along;
 uniform vec4 uView;
@@ -62,6 +62,7 @@ void main() {
 uniform vec3 uColour;
 uniform float uLength;
 uniform float uTwo;
+uniform float uAlpha;
 varying vec2 vAlong;
 /* Distance to a rounded triangle with its point at the origin, opening backwards. */
 float head(vec2 p) {
@@ -88,7 +89,7 @@ void main() {
   // A shadow round it, so that it shows on any sticker.
   float shade = 0.6 * (1.0 - smoothstep(0.0, 0.11, shape)) * min(1.0, tail * 1.4);
   float alpha = fill + shade * (1.0 - fill);
-  gl_FragColor = vec4(uColour * fill, alpha);
+  gl_FragColor = vec4(uColour * fill, alpha) * uAlpha;
 }`,
   });
 }

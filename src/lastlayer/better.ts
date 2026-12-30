@@ -1,4 +1,4 @@
-import { SOLVING_HOLD, algTurns } from '../cube/hold';
+import { OPPOSITE, SOLVING_HOLD, algTurns } from '../cube/hold';
 import type { Turn } from '../cube/state';
 import { type Written, readChunks } from './algs';
 import type { Case } from './cases';
@@ -68,6 +68,14 @@ export function suggestion(it: Case, theirs: string, turningMs = 0): Suggestion 
   const saves = used.effort - best.ease.effort;
   if (saves < WORTH_TURNS || saves < WORTH * used.effort) return null;
   return { alg: best.alg.text, why: reasons(used, best.ease, (turningMs * saves) / used.effort) };
+}
+
+const SLICE = /[MES]/;
+/** They turn two opposite sides, such as `F B'`, where the algorithm we teach first turns the middle layer: that's what to learn, whatever else is easier. */
+export function lacksMiddle({ algs: [first] }: Case, theirs: string): boolean {
+  if (!SLICE.test(first.text) || SLICE.test(theirs)) return false;
+  const turns = algTurns(theirs, SOLVING_HOLD);
+  return turns.some(({ face }, i) => turns[i + 1]?.face === OPPOSITE[face]);
 }
 
 /** "13 turns", and what makes it hard or easy, for choosing between a few. */

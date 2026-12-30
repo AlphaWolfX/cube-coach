@@ -67,7 +67,6 @@ function setUp() {
     connect: () => link.connect(),
     isConnected: () => link.status.peek() === 'on',
     isSolving: () => solving.phase.peek() === 'solving',
-    wantsYellow: () => link.asked.peek().up === 'D',
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
     turnShown: () => onScreen.live.coming,
     turnsKnown: () => [],
@@ -97,9 +96,9 @@ describe('the buttons of the pretend cube', () => {
 
   it('turn the cube as it’s drawn, with wide turns, slices and the whole cube', async () => {
     const { link, cube, simulator } = setUp();
-    link.follow(new Proxy({ hold: SOLVING_HOLD }, { get: (parts, name) => Reflect.get(parts, name) ?? (() => {}) }) as unknown as CubeListener);
+    link.follow(new Proxy({}, { get: () => () => {} }) as unknown as CubeListener);
     await link.connect();
-    simulator.turnAsHeld('R');
+    await simulator.turnAsHeld('R');
     // Yellow is up and green in front, so that's orange.
     expect(cube.state).toBe(applyTurns(SOLVED, 'L'));
     cube.turn("L'");
@@ -109,7 +108,7 @@ describe('the buttons of the pretend cube', () => {
       // However the one before it ended.
       const [before, hold] = [cube.state, link.grip.peek()!];
       for (const step of readAlg(text, hold)) {
-        simulator.turnAsHeld(step.text);
+        await simulator.turnAsHeld(step.text);
         await until(() => link.state.value === cube.state && link.grip.peek()?.up === step.hold.up && link.grip.peek()?.front === step.hold.front);
       }
       expect(cube.state, id).toBe(applyTurns(before, formatTurns(algTurns(text, hold))));
@@ -514,25 +513,24 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     stop();
   });
 
-  it('puts the cube straight at any time, the way this page asks for it or the way it is up in a solve', async () => {
+  it('is held with yellow up and green in front, and put straight that way at any time', async () => {
     const { link, solving, simulator } = setUp();
-    const stop = link.follow(solving);
+    link.follow(solving);
     await simulator.connect();
+    const usual = { up: 'D', front: 'F' };
+    await until(() => link.grip.value !== null);
+    expect([link.asked.value, link.grip.value, link.hold.value]).toEqual([usual, usual, null]);
     simulator.tilt(90);
-    expect(link.straighten()).toEqual({ up: 'U', front: 'F' });
-    expect(link.grip.value).toEqual({ up: 'U', front: 'F' });
-    stop();
-    const nothing = () => {};
-    let isRunning = false;
-    link.follow({ hold: { up: 'D', front: 'F' }, waits: () => isRunning, cubeState: nothing, cubeTurn: nothing, cubeTilt: nothing, cubeGone: nothing });
-    expect(link.straighten()).toEqual({ up: 'D', front: 'F' });
-    expect(link.grip.value).toEqual({ up: 'D', front: 'F' });
-    // In the middle of a solve on a page that asks for white up, yellow up stays yellow up.
-    link.follow({ waits: () => isRunning, cubeState: nothing, cubeTurn: nothing, cubeTilt: nothing, cubeGone: nothing });
-    isRunning = true;
-    expect(link.straighten()).toEqual({ up: 'D', front: 'F' });
-    isRunning = false;
-    expect(link.straighten()).toEqual({ up: 'U', front: 'F' });
+    await until(() => link.grip.value!.front !== 'F');
+    expect(link.straighten()).toEqual(usual);
+    expect([link.grip.value, link.hold.value]).toEqual([usual, usual]);
+    await simulator.scramble(0);
+    await until(() => solving.phase.value === 'ready');
+    simulator.turn('R');
+    await until(() => solving.phase.value === 'solving');
+    simulator.tilt(90);
+    await until(() => link.grip.value!.front !== 'F');
+    expect(link.straighten()).toEqual(usual);
   });
 
   it('takes a reset in the middle of a solve for neither a rotation nor picking it up', async () => {
@@ -582,38 +580,17 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     link.turnedAsAsked('L');
     expect(link.hold.value).toBeNull();
     link.turnedAsAsked('U');
-    expect(link.hold.value).toEqual({ up: 'U', front: 'F' });
-    expect(link.grip.value).toEqual({ up: 'U', front: 'F' });
+    expect(link.hold.value).toEqual(SOLVING_HOLD);
+    expect(link.grip.value).toEqual(SOLVING_HOLD);
     // Once it's known, turning the whole cube is just that, and the names follow a moment later.
     simulator.tilt(90);
     await until(() => link.grip.value!.front !== 'F');
-    expect(link.hold.value).toEqual({ up: 'U', front: 'F' });
+    expect(link.hold.value).toEqual(SOLVING_HOLD);
     await until(() => link.hold.value!.front !== 'F');
     expect(link.hold.value).toEqual(link.grip.value);
     link.turnedAsAsked('R');
     link.turnedAsAsked('U');
     expect(link.hold.value).toEqual(link.grip.value);
-  });
-
-  it('asks for the cube the way whatever follows it needs it, until it’s known', async () => {
-    const { link, simulator } = setUp();
-    const nothing = { cubeState: () => {}, cubeTurn: () => {}, cubeTilt: () => {}, cubeGone: () => {} };
-    const yellowUp = { up: 'D', front: 'F' } as const;
-    link.follow(nothing);
-    await simulator.connect();
-    simulator.tilt(0);
-    const leave = link.follow({ ...nothing, hold: yellowUp });
-    expect([link.asked.value, link.grip.value, link.hold.value]).toEqual([yellowUp, yellowUp, null]);
-    leave();
-    expect([link.asked.value, link.grip.value]).toEqual([{ up: 'U', front: 'F' }, { up: 'U', front: 'F' }]);
-    link.follow({ ...nothing, hold: yellowUp });
-    link.turnedAsAsked('R');
-    link.turnedAsAsked('U');
-    expect(link.hold.value).toEqual(yellowUp);
-    // Known now, so nothing asks again.
-    const over = link.follow(nothing);
-    expect([link.asked.value, link.hold.value, link.grip.value]).toEqual([yellowUp, yellowUp, yellowUp]);
-    over();
   });
 
   it('learns the solver’s own pace', async () => {

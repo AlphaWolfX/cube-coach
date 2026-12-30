@@ -46,8 +46,8 @@ export const storyOf = (item: ItemId, made: Made, hold: Hold): Story | null =>
 const about = (edges: readonly string[]) => edges.map((edge) => `U${edge}`);
 const crossLight = (edges: readonly string[]): Highlight =>
   (edges.length ? { pieces: [...CENTRES, ...about(edges)], quiet: CROSS_PIECES } : { pieces: CROSS_PIECES });
-/** Not only which edge, but also where it goes. */
-const withGap = (lit: Highlight, { gap }: TurnHint): Highlight => (gap ? { ...lit, gap } : lit);
+/** Not only which edges, but also where they go. */
+const withGoals = (lit: Highlight, { goals }: TurnHint): Highlight => (goals.length ? { ...lit, goals } : lit);
 const crossIdea = (text: string, edges: readonly CrossEdge[], turns: readonly AlgStep[]): Idea => ({ text, turns, lit: crossLight(edges), about: about(edges) });
 
 /** `before` are turns that were already made from `start`. */
@@ -75,7 +75,7 @@ export function crossPlan(state: string, hold: Hold): Plan | null {
   const walk = crossWalk(route, hold, state);
   const [first] = walk.ideas;
   const [told] = turnHints(state, route);
-  return { walk, hints: [crossIdea(text!, edges, []), told.idea === first.text ? { ...first, lit: withGap(first.lit, told) } : first] };
+  return { walk, hints: [crossIdea(text!, edges, []), told.idea === first.text ? { ...first, lit: withGoals(first.lit, told) } : first] };
 }
 
 /** The same for the cube in their hands: a hint and an idea for every turn, so that both change with each one they make. Turns that bring in an edge together are written together. */
@@ -87,7 +87,7 @@ function crossLesson(state: string, hold: Hold): Plan | null {
   const placing = route.jobs.map(({ places }) => !!places);
   const ideas = written(hold, formatTurns(route.turns)).map((turn, i): Idea => (
     // Lining the centers up at the end belongs to the last edge.
-    { ...crossIdea(told[i].idea, told[i].edges, [turn]), lit: withGap(crossLight(told[i].edges), told[i]), look: told[i].look, joins: i > 0 && (!placing[i - 1] || !placing.slice(i).some((places) => places)) }));
+    { ...crossIdea(told[i].idea, told[i].edges, [turn]), lit: withGoals(crossLight(told[i].edges), told[i]), look: told[i].look, joins: i > 0 && (!placing[i - 1] || !placing.slice(i).some((places) => places)) }));
   return { ...plan, walk: { ...plan.walk, ideas } };
 }
 
@@ -179,13 +179,15 @@ export interface NextUp {
 /** For someone who's stuck. `hadCross`: the white cross was done before, so if it isn't now, that's a side they opened for a pair. */
 export function nextUp(state: string, hold: Hold, hadCross: boolean): NextUp | null {
   const cross = crossLesson(state, hold)?.walk;
-  if (cross && !hadCross) return { step: 'cross', name: named(`${COLOUR[cross.ideas[0].about[0][1] as Face]} edge`), walk: cross };
+  if (cross && !hadCross) return { step: 'cross', name: edgeName(cross.ideas[0]), walk: cross };
   const between = cross ? endOf(cross).state : state;
   const choice = chooseNext(between, hold);
   const pair = choice && pairLesson(between, choice.slot, hold);
   if (!pair) return cross ? { step: 'cross', name: 'White cross', walk: cross } : null;
   return { step: 'f2l', name: named(`${pairName(choice.slot)} pair`), walk: { ...pair.walk, start: state, ideas: [...cross?.ideas ?? [], ...pair.walk.ideas] } };
 }
+/** Which edge it's mostly about. With all of them, it's the cross. */
+export const edgeName = ({ about }: Idea): string => (about.length > 3 || !about.length ? 'White cross' : named(`${COLOUR[about[0][1] as Face]} edge`));
 const named = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
 
 /** Null if no pair went in. */

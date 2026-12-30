@@ -19,12 +19,12 @@
 .coach-words .headline { min-height: 0; }
 .coach-thought { font-size: var(--size-number); font-weight: 600; line-height: 28px; font-variant-numeric: tabular-nums; }
 .coach-thought[data-long] { font-size: var(--size-body); line-height: 1.25; }
-.coach-thought[data-wrong] { color: var(--red); }
+.coach-words > [data-wrong] { color: var(--red); }
 /* The pattern that's due stands where the turns of the set-up were, and all of them below it. */
 .coach-alg { display: grid; flex: 1; justify-items: center; margin-inline: calc(-1 * var(--3)); }
 .coach-alg:not([data-step]) { align-content: center; }
 .coach-alg[data-step] { grid-template-rows: minmax(0, 1fr) 80px minmax(0, 1fr); }
-.coach-alg[data-step] > .pattern-row { grid-row: 2; }
+.coach-alg[data-step] > :is(.pattern-row, .turn-strip) { grid-row: 2; }
 .coach-alg[data-step] > .patterns { grid-row: 3; align-self: start; }
 .coach-keep { position: relative; margin-block: auto; }
 .coach-keep > p { min-height: 22px; margin-top: var(--2); }

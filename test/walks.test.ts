@@ -41,8 +41,8 @@ describe('the cross to play', () => {
     expect(crossPlan(SOLVED, SOLVING_HOLD)).toBeNull();
   });
 
-  it('shows where the edge goes that a turn is about, but only with a hint', () => {
-    let gaps = 0;
+  it('shows where the edges go that a turn is about, but only with a hint', () => {
+    let goals = 0;
     for (let i = 0; i < 40; i++) {
       const start = crossed();
       if (crossDone(start)) continue;
@@ -51,24 +51,21 @@ describe('the cross to play', () => {
       let state = start;
       walk.ideas.forEach(({ lit, about, text }, at) => {
         const next = applyTurns(state, formatTurns([turns[at]]));
-        const { gap } = lit;
-        // Once every white turn that's still to come is made, that place is where the edge belongs.
-        const place = gap && turns.slice(at).filter(({ face }) => face === 'U').reduce((side, { quarters }) => 'FLBR'[('FLBR'.indexOf(side) + quarters) % 4], gap.place[1]);
-        if (gap) expect([place, about.includes(`U${gap.colour}`), gap.place[0]]).toEqual([gap.colour, true, 'U']);
+        for (const { piece } of lit.goals ?? []) expect(about).toContain(piece);
         // An edge that goes in always has one, and it's in there after the turn.
         if (/(drops in|goes in)/.test(text)) {
-          gaps++;
-          const [top, side] = [gap!.place[0], gap!.place[1]];
+          goals++;
+          const { piece, place: [top, side] } = lit.goals![0];
           expect(next[{ F: 7, L: 3, B: 1, R: 5 }[side as 'F']]).toBe(top);
-          expect(next[9 * 'URFDLB'.indexOf(side) + 1]).toBe(gap!.colour);
+          expect(next[9 * 'URFDLB'.indexOf(side) + 1]).toBe(piece[1]);
         }
         state = next;
       });
-      expect(hints[0].lit.gap).toBeUndefined();
-      if (hints[1].lit.gap) expect(hints[1].lit.gap).toEqual(walk.ideas[0].lit.gap);
+      expect(hints[0].lit.goals).toBeUndefined();
+      if (hints[1].lit.goals) expect(hints[1].lit.goals).toEqual(walk.ideas[0].lit.goals);
     }
-    expect(gaps).toBeGreaterThan(60);
-    expect(litFor('cross:4', SOLVED)!.gap).toBeUndefined();
+    expect(goals).toBeGreaterThan(60);
+    expect(litFor('cross:4', SOLVED)!.goals).toBeUndefined();
   });
 
   it('has nothing to teach about the shortest way, or one more turn than that', () => {

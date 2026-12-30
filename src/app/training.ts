@@ -1,5 +1,5 @@
 import { type ReadonlySignal, batch, computed, effect, signal, untracked } from '@preact/signals';
-import { DOT_MOVE, LINE_MOVE, L_MOVE, TWO_LOOK_OLL } from '../lastlayer';
+import { DOT_MOVE, LINE_MOVE, L_MOVE, TWO_LOOK_OLL, caseOf, lacksMiddle } from '../lastlayer';
 import type { Reviewed } from '../progress';
 import type { Solve } from '../solve/solve';
 import {
@@ -9,7 +9,7 @@ import {
 import type { Highlight } from '../view3d';
 import { type AheadStart, aheadCoach } from './ahead';
 import { type Aim, aimOf } from './aim';
-import { type Preferred, itemOf } from './coaches';
+import { caseIn, type Preferred, itemOf } from './coaches';
 import { Coached } from './coached';
 import type { CubeLink } from './link';
 import type { Practice, PracticeOptions } from './practice';
@@ -155,7 +155,7 @@ export class Training {
         }
         this.theirs.value = Object.fromEntries([...goes].flatMap(([item, some]) => {
           const { theirs } = waysOf(item, some);
-          return theirs ? [[item, theirs]] : [];
+          return theirs && !lacksMiddle(caseOf(caseIn(item)), theirs) ? [[item, theirs]] : [];
         }));
         this.known.value = skills;
         this.basis.value = reviewed;

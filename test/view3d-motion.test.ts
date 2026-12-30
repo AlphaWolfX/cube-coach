@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCRAMBLE_HOLD, SOLVING_HOLD, readAlg } from '../src/cube/hold';
+import { WHITE_UP, SOLVING_HOLD, readAlg } from '../src/cube/hold';
 import { FACELETS, FACES, SOLVED, type Turn, applyTurn, applyTurns, parseTurn } from '../src/cube/state';
 import { holdTurn } from '../src/view3d/look';
 import { Motion, turnedPose } from '../src/view3d/motion';
@@ -211,7 +211,7 @@ describe('the centres', () => {
 });
 
 describe('tilting', () => {
-  const [solving, scrambling] = [holdTurn(SOLVING_HOLD), holdTurn(SCRAMBLE_HOLD)];
+  const [solving, scrambling] = [holdTurn(SOLVING_HOLD), holdTurn(WHITE_UP)];
   /** Two turns waiting, with a new hold joined to the last one. */
   const waiting = () => {
     const motion = new Motion();

@@ -15,7 +15,7 @@ import type { Highlight } from '../view3d';
 import type { AheadStart } from './ahead';
 import { type Bite, bitesFor, bitesOf } from './bites';
 import { type Preferred, itemOf } from './coaches';
-import { CROSS_PIECES, type Walk, countOf, crossPlan, crossStory, lookByLook, pairPieces, pairWalk, stateAfter, turnsIn, wholeLook, written } from './walks';
+import { CROSS_PIECES, type Walk, countOf, crossPlan, crossStory, lookByLook, pairPieces, pairWalk, quartersIn, stateAfter, turnsIn, wholeLook, written } from './walks';
 import { plural } from './words';
 
 /** A better way through one step, from the cube as it was. */
@@ -102,7 +102,6 @@ const LAST_CROSS_TURNS = 4;
 const stops = ({ pauses }: StepReview) => pauses.reduce((sum, { length }) => sum + length, 0);
 const madeIn = ({ turns }: Review, { from, to }: Span) => turns.slice(from, to);
 const count = (walks: readonly Walk[]) => walks.reduce((sum, walk) => sum + countOf(walk), 0);
-const quartersIn = (turns: readonly Turn[]) => turns.reduce((sum, { quarters }) => sum + (quarters === 2 ? 2 : 1), 0);
 const usedText = (turns: number) => `You used ${turns}.`;
 /** What an arrow can show: one side, turned on its own. */
 const plainTurn = (step?: AlgStep): Turn | undefined => (step?.turns.length === 1 && /^[URFDLB]/.test(step.text) ? step.turns[0] : undefined);

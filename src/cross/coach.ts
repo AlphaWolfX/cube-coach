@@ -3,7 +3,7 @@ import type { Turn } from '../cube/state';
 import { Choices } from './choose';
 import { type Code, type Cross, CROSS_EDGES, type CrossEdge, TURNS, codeOf, codesText, readCross, turnAll } from './edges';
 import { explain } from './explain';
-import { type Gap, type Idea, aboutFirst, gapFor } from './ideas';
+import { type Goal, type Idea, aboutFirst, goalsFor } from './ideas';
 import { type Reading, readRoute } from './reading';
 import { say } from './words';
 
@@ -164,8 +164,8 @@ export interface TurnHint {
   /** What the turn does with them. */
   idea: string;
   edges: CrossEdge[];
-  /** Where the edge belongs that it's about. Null if it's about several. */
-  gap: Gap | null;
+  /** Where it takes them. */
+  goals: Goal[];
 }
 
 /** For someone who's being led through a route: before every turn, what it's about. `state` is where the route begins. */
@@ -177,7 +177,7 @@ export function turnHints(state: string, { turns, opening }: Route): TurnHint[] 
     // The same sentence as in the hints before it, unless that's about several turns.
     const about = i || !opening || opening.kind === 'chain' ? aboutFirst(reading) : opening;
     const { text, edges } = about;
-    return { look: say.look(edges.map((edge) => CROSS_EDGES.indexOf(edge))), idea: text, edges, gap: gapFor(reading, about) };
+    return { look: say.look(edges.map((edge) => CROSS_EDGES.indexOf(edge))), idea: text, edges, goals: goalsFor(reading, about) };
   });
 }
 

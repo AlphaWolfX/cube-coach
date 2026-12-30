@@ -101,10 +101,10 @@ describe('a run', () => {
   });
 
   it('shows the turns first where there’s something to learn, and again after a mistake', () => {
-    expect(play([focus('pll:T', 'new')], () => ({ turnMs: 20_000 }))).toBe('T learn, T learn, T help, T test, T test');
+    expect(play([focus('pll:T', 'new')], () => ({ turnMs: 20_000 }))).toBe('T learn, T learn, T learn');
     expect(play([focus('pll:T', 'wrong')])).toBe('T learn, T test, T test, T test');
     expect(play([focus(EASY, 'seeing')]).split(', ')).toHaveLength(4);
-    expect(play([focus('pll:T')], (i) => ({ ok: i !== 1 }))).toBe('T test, T test, T help, T test, T test');
+    expect(play([focus('pll:T')], (i) => ({ ok: i !== 1 }))).toBe('T test, T test, T learn, T test, T test, T test');
   });
 
   it('goes on to the next case when one is skipped', () => {
@@ -130,7 +130,7 @@ describe('a run', () => {
       expect(mixed([focus('pll:T')], ['pll:T', 'pll:Ja', 'pll:Ra', 'oll:27'])).toBe('T test, Ra test, T test, Ra test, T test');
       expect(mixed([focus('pll:T')], ['pll:Ra', 'pll:Rb'])).toBe('T test, Ra test, T test, Rb test, T test');
       expect(mixed([focus('pll:T')], ['pll:H', 'oll:27'])).toBe('T test, H test, T test, H test, T test');
-      expect(mixed([focus('oll:26', 'new')], ['oll:27', 'oll:21'])).toBe('26 learn, 26 learn, 26 help, 27 test, 26 test, 27 test, 26 test');
+      expect(mixed([focus('oll:26', 'new')], ['oll:27', 'oll:21'])).toBe('26 learn, 26 learn, 26 learn');
       // Pairs are looked for all the time anyway.
       expect(mixed([focus(EASY)], [OTHER])).toMatch(/^(\S+ test, ){2}\S+ test$/);
     });
@@ -140,7 +140,7 @@ describe('a run', () => {
     });
 
     it('waits until it goes right alone, and goes on with it when the other is skipped', () => {
-      expect(mixed([focus('pll:T')], ['pll:Ra'], (i) => ({ ok: i > 0 }))).toBe('T test, T help, Ra test, T test, Ra test, T test');
+      expect(mixed([focus('pll:T')], ['pll:Ra'], (i) => ({ ok: i > 0 }))).toBe('T test, T learn, T test, Ra test, T test, Ra test, T test');
       const next = focusRun([focus('pll:T')], () => 0, ['pll:Ra']);
       const done = [go('pll:T', 0, 0)];
       expect([next(done), next(done, { item: 'pll:Ra', mode: 'test' })]).toMatchObject([{ item: 'pll:Ra' }, { item: 'pll:T' }]);
@@ -149,7 +149,7 @@ describe('a run', () => {
     it('sets up the case it was taken for, and then the same one again without help', () => {
       const took = (item: ItemId) => (i: number): Partial<Attempt> => (i === 0 ? { ok: false, mistake: { kind: 'other', item, name: item.slice(4) } } : {});
       expect(mixed([focus('pll:Jb')], ['pll:Ja'], took('pll:Ja'))).toMatch(/^Jb test, Ja test, Jb test, /);
-      expect(mixed([focus('pll:Jb')], ['pll:H'], took('pll:Ja'))).toMatch(/^Jb test, Ja help, Jb test, /);
+      expect(mixed([focus('pll:Jb')], ['pll:H'], took('pll:Ja'))).toMatch(/^Jb test, Ja learn, Jb test, /);
     });
 
     it('counts how long they looked only if they couldn’t know what was coming', () => {

@@ -6,7 +6,7 @@ import {
   CASES, type CaseId, type Chunk, type EdgeShape, OLL, TWO_LOOK_OLL, algorithms, caseOf, edgeLook, edgeShape, edgesFor, edgesOriented, f2lSolved, fromBracket, habitIn, learningOrder, lookCase, matchAlg, nameOf, oriented,
   readyState, recognise, twins, twoLook,
 } from '../lastlayer';
-import { type Attempt, type CatalogueItem, type Coach, IN_A_ROW, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, type NextTask, algCoach, isClean, isLastLayer, kindOf } from '../training';
+import { type Attempt, type CatalogueItem, type Coach, IN_A_ROW, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, type NextTask, algCoach, isClean, isLastLayer, isRight, kindOf } from '../training';
 import { shuffled } from '../training/random';
 
 /** The names practice uses for cases: `f2l:top-front/right-r`, `oll:27`, `pll:T`. */
@@ -107,9 +107,8 @@ export function partFirst(part: ItemId, next: NextTask): NextTask {
   let isOver = false;
   return (done, skipped) => {
     const goes = done.filter(({ item }) => item === part);
-    const isRight = goes.length >= IN_A_ROW && goes.slice(-IN_A_ROW).every(isClean);
-    isOver ||= isRight || goes.length >= RECENT_GOES || skipped?.item === part;
-    if (!isOver) return { item: part, mode: goes.length && isClean(goes.at(-1)!) ? 'test' : 'help' };
+    isOver ||= goes.slice(-IN_A_ROW).filter(isRight).length === IN_A_ROW || goes.length >= RECENT_GOES || skipped?.item === part;
+    if (!isOver) return { item: part, mode: goes.length && isRight(goes.at(-1)!) ? 'test' : 'learn' };
     return next(done.filter((go) => !goes.includes(go)), skipped?.item === part ? undefined : skipped);
   };
 }
@@ -129,7 +128,7 @@ export function withCorners(next: NextTask, made: () => Made | null, isKnown: (i
     const item = start && caseOn(start);
     if (item && kindOf(item) === 'oll') {
       along = item;
-      return { item, start, mode: isKnown(item) ? 'test' : 'help' };
+      return { item, start, mode: isKnown(item) ? 'test' : 'learn' };
     }
     return next(done.filter((go) => !added.has(go)), skipped?.item === came ? undefined : skipped);
   };

@@ -83,6 +83,8 @@ export interface Task {
   start?: string;
   /** Start from the same cube as the last go. */
   again?: boolean;
+  /** They know which one it is: it's the one they're learning, only without the turns. */
+  named?: boolean;
 }
 
 /** The next go, given the goes so far and the task that was just skipped, if one was. Null when there's nothing left to do. */

@@ -328,8 +328,8 @@ describe('an algorithm with a coach', () => {
     for (const id of ['E', 'F', 'H', 'Ja', 'Jb', 'Na', 'Nb', 'Ra', 'Rb', 'T', 'Y', 'Z', 'V', 'Aa', 'Ga', 'Ua']) {
       const { coached, practice, hands } = await begin(tasks({ item: `pll:${id}`, mode: 'learn' }));
       const { value: twice } = coached.twice;
-      // V turns the whole cube, and the others need more than two.
-      expect(twice !== null, id).toBe(!['V', 'Aa', 'Ga', 'Ua'].includes(id));
+      // V turns the whole cube.
+      expect(twice?.of ?? 0, id).toBe({ V: 0, Ga: 3, Aa: 3, Ua: 3 }[id] ?? 2);
       if (twice) {
         expect(due(coached, twice)).toBe(twice.patterns[0][0]);
         const [first] = practice.setup.value;
@@ -341,7 +341,7 @@ describe('an algorithm with a coach', () => {
       expect(coached.twice.value).toBeNull();
       const { patterns } = coached.alg.value!;
       if (twice) expect(twice.patterns.slice(0, patterns.length), id).toEqual(patterns);
-      if (twice) expect(twice.patterns.length - patterns.length, id).toBe(['Jb', 'Ra', 'Rb'].includes(id) ? 1 : 0);
+      if (twice) expect(twice.patterns.length - patterns.length, id).toBe(['Jb', 'Ra', 'Rb', 'Ga'].includes(id) ? 1 : 0);
       await hands.followHints();
       expect(['', 'D', 'D2', "D'"].some((top) => isSolved(applyTurns(hands.state, top))), id).toBe(true);
     }

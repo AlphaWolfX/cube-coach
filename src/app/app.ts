@@ -101,7 +101,6 @@ export function createApp({ simulate = false } = {}): App {
     connect: () => link.connect(),
     isConnected: () => link.status.peek() === 'on',
     isSolving: () => solving.phase.peek() === 'solving',
-    wantsYellow: () => link.asked.peek().up === 'D',
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
     turnShown: () => picture.live.coming,
     heldAs: () => (link.hold.peek() && link.grip.peek()) ?? link.asked.peek(),

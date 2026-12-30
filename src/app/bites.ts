@@ -85,6 +85,12 @@ export function hintIn({ ideas, before, recap }: Walk, done: number): Pick<Idea,
   return idea;
 }
 
+/** What the very next turn does, where every turn has its own idea. */
+export function ideaAt({ ideas, before }: Walk, done: number): Idea {
+  let count = before.length;
+  return ideas.find(({ turns }) => (count += turns.length) > done) ?? ideas.at(-1)!;
+}
+
 /** Turning the whole cube. */
 const WHOLE: Record<string, string> = {
   x: 'roll it away', "x'": 'roll it toward you', x2: 'roll it over',

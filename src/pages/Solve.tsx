@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
 import { useCube, useHeld, useHighlight, useImmersive, useListening, useNextTurn } from '../app/hooks';
 import { Page } from '../app/Pages';
+import { nextOnCube } from '../app/walks';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
@@ -18,8 +19,6 @@ import { SolveSheet } from './SolveSheet';
 
 /** The solved cube is only a solved cube for this long. Then it shows how the next scramble begins. */
 const NEXT_AFTER_MS = 3_000;
-/** The second half of a double turn usually follows at once, so the arrow for it can wait. */
-const HALF_MS = 500;
 
 /** One page for everything around a solve. What's on it follows what the cube does. */
 export function SolvePage() {
@@ -32,9 +31,10 @@ export function SolvePage() {
   useCube(solving);
   useHighlight(stuck.lit.value);
   useNextTurn(() => {
-    if (stuck.next.value) return { turn: stuck.next.value, wait: stuck.next.value.whole ? HALF_MS : 0 };
+    if (stuck.next.value) return stuck.onCube();
     const [turn] = solving.turns.value;
-    return { turn, wait: solving.screen.value === 'finished' ? NEXT_AFTER_MS : turn?.whole ? HALF_MS : 0 };
+    const next = nextOnCube(turn, []);
+    return solving.screen.value === 'finished' ? { ...next, wait: NEXT_AFTER_MS } : next;
   });
   const { steps } = solving;
   const screen = solving.screen.value;
@@ -69,9 +69,10 @@ export function SolvePage() {
   };
 
   let action: ComponentChildren = null;
+  const helping = stuck.helping.value;
   if (canAsk) {
-    const helping = stuck.helping.value;
-    action = (
+    // In the cross, all there is to see is in view by then.
+    action = helping && stuck.byIdea.value ? <Button kind="quiet" onPress={() => stuck.hide()}>Hide</Button> : (
       <>
         <Button kind="quiet" onPress={() => void stuck.giveHint()}>Hint</Button>
         <Button kind="quiet" onPress={() => (helping ? stuck.stopHelp() : stuck.help())}>{helping ? 'Whole alg' : 'Help'}</Button>
@@ -102,7 +103,7 @@ export function SolvePage() {
         {done && <div class="solve-after"><Difference /></div>}
         {screen === 'scrambling' && (
           <>
-            {status === 'on' && !link.hold.value && <p class="body centre solve-hold">White up, green facing you</p>}
+            {status === 'on' && !link.hold.value && <p class="body centre solve-hold">Yellow up, green facing you</p>}
             <TurnStrip turns={turns} onPress={() => setSheet('scramble')} />
           </>
         )}
@@ -137,12 +138,14 @@ function countdown(left: number | null, inspection: boolean): string {
 function WayOut() {
   const { stuck } = useApp();
   const held = useHeld();
-  const [next, alg] = [stuck.next.value, stuck.alg.value];
+  const [next, alg, hint, byIdea] = [stuck.next.value, stuck.alg.value, stuck.hint.value, stuck.byIdea.value];
+  // In the cross, the idea says which edge it's about.
+  const name = byIdea && hint ? '' : stuck.name.value;
   return (
     <>
-      <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : stuck.name.value}</p>
-      <p class="solve-line solve-hint body second centre" role="status">{next?.wrong ? '' : turnText(stuck.hint.value)}</p>
-      {alg && <div class="solve-alg"><AlgTurns {...alg} step={stuck.helping.value} /></div>}
+      <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : name}</p>
+      <p class={`solve-line solve-hint body centre ${byIdea ? '' : 'second'}`} role="status">{next?.wrong ? '' : turnText(hint)}</p>
+      {alg && <div class="solve-alg"><AlgTurns {...alg} step={stuck.helping.value && !byIdea} /></div>}
     </>
   );
 }
