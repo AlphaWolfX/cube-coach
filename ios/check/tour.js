@@ -84,10 +84,10 @@
     await at('settings');
     await wait(800);
     await seen('Settings');
-    // Which voice it has. The simulated phone may have nothing to play it on, so it's only written down.
+    // Which voices it has. The simulated phone may have nothing to play it on, so it's only written down.
     const speech = (name, options) => Promise.race([window.Capacitor?.nativePromise?.('Speech', name, options), wait(12_000).then(() => 'no answer')]).catch((error) => String(error.message ?? error));
     const plain = (answer) => JSON.stringify(answer ?? 'none').replace(/\W+/g, ' ').trim();
-    await note(`Voice ${plain(await speech('voice', {}))}`);
+    await note(`Voice ${plain(await speech('voices', {}))}`);
     await note(`Speech ${plain(await speech('say', { words: 'U B perm.' }))}`);
     await backTo(/^Solve$/);
     if (failed) throw new Error(failed);
