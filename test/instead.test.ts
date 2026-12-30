@@ -3,7 +3,8 @@ import { SOLVING_HOLD } from '../src/cube/hold';
 import { SOLVED, applyTurn, applyTurns, formatTurns, parseTurns } from '../src/cube/state';
 import { SLOTS, crossDone, reviewPair, waysToSolve } from '../src/f2l';
 import { INSERTS } from '../src/f2l/search';
-import { isHome, readSpots, turnOf } from '../src/f2l/pieces';
+import { insteadOf } from '../src/f2l/instead';
+import { isHome, readSpots, turnCode, turnOf } from '../src/f2l/pieces';
 import { stripOf } from '../src/app/solving';
 import { ScrambleGuide } from '../src/scramble/guide';
 import { seeded } from '../src/review/synthetic';
@@ -45,6 +46,27 @@ describe('what to try instead', () => {
   it('says nothing when their way was as short', () => {
     for (const { review, best } of all) if (review.turns - best.count < 2 && !review.better) expect(review.instead).toBeNull();
   });
+});
+
+it('sees that a half turn closes a side and opens it again', () => {
+  // The edge comes out, and the turn that closes that is already the next opening.
+  let joined = 0;
+  for (const corner of INSERTS) for (const edge of INSERTS) for (const top of ['', 'D', "D'", 'D2']) {
+    const start = applyTurns(edge.turns.map(turnOf).reduce(applyTurn, applyTurns(corner.turns.map(turnOf).reduce(applyTurn, SOLVED), top)), top);
+    if (!crossDone(start)) continue;
+    for (const way of SLOTS.flatMap((slot) => (isHome(readSpots(start), SLOTS.indexOf(slot)) ? [] : waysToSolve(start, slot, SOLVING_HOLD)))) {
+      const turns = parseTurns(way.turns);
+      const states = turns.reduce((all, turn) => [...all, applyTurn(all.at(-1)!, turn)], [start]);
+      if (!turns.some((turn, i) => turn.quarters === 2 && turn.face !== 'D' && !crossDone(states[i]) && !crossDone(states[i + 1]))) continue;
+      joined++;
+      const quarters = turns.flatMap((turn) => (turn.quarters === 2 ? [{ ...turn, quarters: 1 }, { ...turn, quarters: 1 }] as const : [turn]));
+      const codes = quarters.map(turnCode);
+      // The same turns are the same idea.
+      expect(insteadOf(start, codes, way)).toBeNull();
+      expect(way.steps.map((step) => step.lines.length)).toEqual(way.steps.map((step) => parseTurns(step.turns).length));
+    }
+  }
+  expect(joined).toBeGreaterThan(20);
 });
 
 describe('a double turn that is half done', () => {

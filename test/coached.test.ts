@@ -147,7 +147,7 @@ describe('a cross with a coach', () => {
     const said: string[] = [];
     while (practice.hint.value.length) {
       const { look, text } = coached.idea.value!;
-      expect(look).toMatch(/^Look at white-/);
+      expect(look).toMatch(/^Look at the /);
       expect(text).not.toBe('');
       said.push(text);
       // Something else first: that's taken back, and then it goes on where it was.
@@ -283,10 +283,10 @@ it('leads through a pair by what each turn is for: hide one, bring the other ove
     said.push(coached.idea.value!);
     await hands.turn(practice.hint.value[0].text);
   }
-  expect(said.at(-1)).toMatchObject({ look: 'Easy insert.', text: expect.stringMatching(/^Close \w+: the pair drops in\.$/) });
+  expect(said.at(-1)).toMatchObject({ look: 'Easy insert.', text: 'The pair drops in.' });
   said.forEach(({ look, text }, i) => {
-    if (!i && !look) return expect(text).toMatch(/^Turn the cube so /);
-    expect(look).toMatch(/^(Free them up|Pair them up|Easy insert)\.$/);
+    if (!i && !look) return expect(text).toMatch(/^Turn the cube: /);
+    expect(look).toMatch(/^(Free them up|Pair them up|Easy insert|White’s up|They don’t match|They’re apart|(The corner’s|The edge is) stuck in a slot)\.$/);
     expect(text).not.toBe(said[i - 1]?.text);
   });
 });

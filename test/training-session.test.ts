@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { SOLVED, applyTurns, formatTurns, invertTurns } from '../src/cube/state';
-import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
 import {
-  type Attempt, type ItemId, type NextTask, type Question, type SessionInput, type SessionPart, type SolveReport, type Spot,
-  LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, Quiz, ask, crossLevel, crosses, howTo, mixed, movedTo, newCase, newItem, planSession, reviews,
-  skillsOf, tasksFor, toTheBeat, weakCases, whereIs,
+  type Attempt, type ItemId, type NextTask, type SessionInput, type SessionPart, type SolveReport, type Spot,
+  LOOK_AHEAD, LOOK_PAIRS, crossLevel, crosses, howTo, mixed, newCase, newItem, planSession, reviews,
+  skillsOf, tasksFor, toTheBeat, weakCases,
 } from '../src/training';
-import { randomScramble, seeded } from '../src/review/synthetic';
 import { CATALOGUE, at, go, learned, solve, usual } from './training-bench';
 
 /** Runs a block with someone who gets the goes in `misses` wrong. */
@@ -156,7 +153,8 @@ describe('today’s session', () => {
 
   it('begins with the weak spot, goes over what’s due, adds one new case, and ends with solves', () => {
     expect(plan({ attempts: two }).map(({ part, items, goes, why }) => [part, items.join(' '), goes, why])).toEqual([
-      ['weak', LOOK_FIRST, 7, 'Finding the first pair costs you 4 seconds.'],
+      ['weak', LOOK_AHEAD, 2, 'Finding the first pair costs you 4 seconds.'],
+      ['weak', LOOK_PAIRS, 2, ''],
       ['review', 'pll:T', 1, 'Last seen 16 days ago.'],
       ['new', 'pll:Jb', 8, 'Ja is solid, so here’s Jb.'],
       ['solves', '', 2, ''],
@@ -268,19 +266,55 @@ describe('today’s session', () => {
 
   it('works on two weak spots in turn, unless nothing else comes close', () => {
     const weak = (more: Partial<SessionInput>) => find(plan(more), 'weak')?.spot;
-    expect([weak({}), weak({ spots: spots(['finding', 19]) }), weak({ spots: spots(['finding', 18], ['cross', 19]) })]).toEqual(['finding', 'cross', 'finding']);
-    const reports = Array.from({ length: 5 }, (_, i) => solve(i, 19, 5, [6, 4, 4, 4], [4, 4, 4, 4], 6.5, 8));
-    expect(weak({ reports, spots: spots(['finding', 19]) })).toBe('finding');
+    const crossFirst = (cross: number) => Array.from({ length: 5 }, (_, i) => solve(i, 19, cross, [3, 2.5, 2, 2], [4, 4, 4, 4], 6.5, 8));
+    const after = (cross: number, ...earlier: (readonly [Spot, number])[]) => weak({ reports: crossFirst(cross), spots: spots(...earlier) });
+    expect([after(8), after(8, ['cross', 19]), after(8, ['cross', 18], ['finding', 19])]).toEqual(['cross', 'finding', 'cross']);
+    expect(after(20, ['cross', 19])).toBe('cross');
+    // Finding the pairs comes in two halves that take turns, so it stays as long as it costs the most.
+    expect(weak({ spots: spots(['finding', 19]) })).toBe('finding');
   });
 
-  it('trains the pair it says is slow, in more than one way', () => {
-    const weak = (reports: SolveReport[], times = 0) =>
-      find(plan({ reports, spots: spots(...Array.from({ length: times }, (_, i) => [['finding', 10 + i], ['cross', 10 + i]] as const).flat()) }), 'weak')!;
-    expect(weak(usual(19))).toMatchObject({ items: [LOOK_FIRST], why: 'Finding the first pair costs you 4 seconds.' });
-    const third = Array.from({ length: 5 }, (_, i) => solve(i, 19, 5, [3, 3, 5, 3], [4, 4, 4, 4], 6.5, 8));
-    expect(weak(third)).toMatchObject({ items: [LOOK_PAIRS], why: 'Finding the third pair costs you 5 seconds.' });
-    expect(weak(usual(19), 1).items).toEqual([LOOK_QUIZ]);
-    expect(weak(usual(19), 2).items).toEqual([LOOK_FIRST]);
+  describe('when finding the pairs costs the most', () => {
+    const pairs = [1, 2, 3].map((n) => ({ id: `f2l:${n}` as ItemId, name: '', share: 0.1 }));
+    const catalogue = [...CATALOGUE, ...pairs];
+    /** They know the pairs, but each is due and slow. */
+    const attempts = [...two, ...pairs.flatMap(({ id }) => [go(id, 1, 0, { source: 'solve', turnMs: 9_000 }), go(id, 2, 0, { source: 'solve', turnMs: 9_000 })])];
+    const reports = Array.from({ length: 5 }, (_, i) => solve(i, 19, 5, [4, 4, 4, 4], [4, 4, 4, 4], 6.5, 8));
+    /** The same with this many seconds of stops inside the cross. */
+    const stopping = (seconds: number) => reports.map((report) => ({ ...report, steps: report.steps.map((step) => (step.step === 'cross' ? { ...step, seeing: seconds * 1_000 } : step)) }));
+
+    it('looks ahead and then does all four without stopping, never single pairs, and ends with a solve', () => {
+      const parts = plan({ catalogue, attempts, reports });
+      expect(parts.filter(({ part }) => part === 'weak')).toMatchObject([{ items: [LOOK_AHEAD], spot: 'finding' }, { items: [LOOK_PAIRS], spot: 'finding' }]);
+      expect(parts.flatMap(({ items }) => items).filter((item) => item.startsWith('f2l:'))).toEqual([]);
+      expect(parts.at(-1)).toMatchObject({ part: 'solves' });
+      expect(parts.at(-1)!.goes).toBeGreaterThanOrEqual(1);
+      // Together they may take four minutes, however long the session is.
+      expect(seconds(plan({ catalogue, attempts, reports, minutes: 30 }).filter(({ part }) => part === 'weak'))).toBeGreaterThan(180);
+      expect(seconds(plan({ catalogue, attempts, reports, minutes: 30 }).filter(({ part }) => part === 'weak'))).toBeLessThanOrEqual(240);
+    });
+
+    it('begins with four crosses if they stop in theirs', () => {
+      const [first, second] = plan({ catalogue, attempts, reports: stopping(1.8) });
+      expect(first).toMatchObject({ part: 'crosses', items: ['cross:4'], goes: 4, why: 'You stop for 1.8 s in each cross.' });
+      expect(play(tasksFor(first, facts(attempts))).map(({ item }) => item)).toEqual(['cross:4', 'cross:4', 'cross:4', 'cross:4']);
+      expect(second.items).toEqual([LOOK_AHEAD]);
+      expect(find(plan({ catalogue, attempts, reports: stopping(0.8) }), 'crosses')).toBeUndefined();
+      expect(find(plan({ catalogue, attempts, reports: stopping(1.8), spent: 2, done: ['crosses'] }), 'crosses')).toBeUndefined();
+    });
+
+    it('goes on to the other half after one, and begins with that where there’s only time for one', () => {
+      const after = (item: ItemId, more: Partial<SessionInput>) =>
+        plan({ catalogue, reports, attempts: [...attempts, go(item, 20, -5)], ...more }).filter(({ part }) => part === 'weak').map(({ items }) => items[0]);
+      const begun = { spent: 2, done: ['weak'] as const, spots: spots(['finding', 20]) };
+      expect(after(LOOK_AHEAD, begun)).toEqual([LOOK_PAIRS]);
+      expect(after(LOOK_PAIRS, begun)).toEqual([LOOK_AHEAD]);
+      expect(after(LOOK_AHEAD, { ...begun, done: ['weak', 'weak'] })).toEqual([]);
+      // Nothing else to learn, and no time for both.
+      const short = { minutes: 4, catalogue: pairs };
+      expect(after(LOOK_AHEAD, { ...short, attempts: [go(LOOK_AHEAD, 19)] })).toEqual([LOOK_PAIRS]);
+      expect(after(LOOK_AHEAD, { ...short, attempts: [go(LOOK_PAIRS, 19)] })).toEqual([LOOK_AHEAD]);
+    });
   });
 
   it('gives the reason the first time, then only what got better', () => {
@@ -298,7 +332,7 @@ describe('today’s session', () => {
     it('learns a new case if too few are known, instead of drilling those', () => {
       const parts = plan({ reports, attempts: [...learned('pll:T', 1), go('pll:T', 19)] });
       expect(find(parts, 'new')).toMatchObject({ items: ['pll:Ja'], why: 'PLL takes you 14 seconds, so here’s Ja.' });
-      expect(parts.map(({ part }) => part)).toEqual(['new', 'weak', 'solves']);
+      expect(parts.map(({ part }) => part)).toEqual(['new', 'weak', 'weak', 'solves']);
       expect(find(parts, 'weak')!.spot).toBe('finding');
     });
 
@@ -350,63 +384,3 @@ describe('today’s session', () => {
     expect(plan({ attempts: two, spent: 4, done: ['review', 'solves'] }).map(({ part }) => part)).toEqual(['solves']);
   });
 });
-
-describe('the quiz', () => {
-  it('can show a piece in every other place', () => {
-    const state = applyTurns(SOLVED, "R D2 F' L U B");
-    for (const piece of [{ type: 'corner', home: 1 }, { type: 'edge', home: 9 }] as const) {
-      const places = Array.from({ length: piece.type === 'corner' ? 8 : 12 }, (_, slot) => whereIs(movedTo(state, piece, slot), piece));
-      expect(places).toEqual(places.map((_, slot) => slot));
-      expect(movedTo(state, piece, whereIs(state, piece))).toBe(state);
-    }
-  });
-
-  it('only asks about places that can be seen', () => {
-    const random = seeded(3);
-    // Under the back left, with yellow up and green in front: white-red-blue, and white-red, white-blue and red-blue.
-    const hidden = { corner: [3], edge: [0, 3, 11] };
-    for (let i = 0; i < 200; i++) {
-      const question = ask(applyTurns(SOLVED, randomScramble(random)), randomScramble(random), [{ type: 'corner', home: 1 }, { type: 'edge', home: 9 }], 4, random);
-      if (question) expect(question.options.filter((slot) => hidden[question.piece.type].includes(slot))).toEqual([]);
-    }
-  });
-
-  /** Every pair is a sexy move from done, and pairs never run out. */
-  const TURNS = formatTurns(algTurns("R U R' U'", SOLVING_HOLD));
-  const START = applyTurns(SOLVED, invertTurns(TURNS));
-  const open = (goes: number, before: Attempt[] = []) => {
-    const saved: Attempt[] = [];
-    let time = 0;
-    const quiz = new Quiz({
-      goes, before, save: (attempt) => saved.push(attempt), now: () => time, today: () => new Date(at(3)), random: () => 0,
-      source: { start: () => START, next: (state) => (state === SOLVED ? null : { turns: TURNS, pieces: [{ type: 'corner', home: 1 }, { type: 'edge', home: 9 }] }) },
-    });
-    return { quiz, saved, wait: (ms: number) => { time += ms; } };
-  };
-  const wrong = ({ options, answer }: Question) => options.find((slot) => slot !== answer)!;
-
-  it('asks, says whether that’s right, and saves it', () => {
-    const { quiz, saved, wait } = open(2);
-    expect(quiz.state).toBe(START);
-    expect(quiz.question!.turns).toHaveLength(3);
-    wait(2_500);
-    expect(quiz.answer(quiz.question!.answer)).toBe(true);
-    expect(quiz.chosen).toBe(quiz.question!.answer);
-    // Tapping again changes nothing.
-    expect(quiz.answer(wrong(quiz.question!))).toBe(false);
-    expect(saved).toMatchObject([{ item: LOOK_QUIZ, ok: true, firstMs: 2_500, turns: 3 }]);
-
-    quiz.next();
-    expect(quiz.chosen).toBeNull();
-    expect(quiz.answer(wrong(quiz.question!))).toBe(false);
-    quiz.next();
-    expect(quiz.question).toBeNull();
-    expect(saved.map(({ ok }) => ok)).toEqual([true, false]);
-  });
-
-  it('carries on at the distance reached last time', () => {
-    const before = Array.from({ length: 2 }, (_, i) => go(LOOK_QUIZ, 1, i));
-    expect(open(5, before).quiz.question!.turns).toHaveLength(4);
-  });
-});
-

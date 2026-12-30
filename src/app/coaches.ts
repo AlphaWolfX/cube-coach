@@ -1,11 +1,11 @@
 import { SOLVING_HOLD, heldText } from '../cube/hold';
 import { SOLVED, applyTurns } from '../cube/state';
 import { nextCross, planCross } from '../cross';
-import { SLOTS, type Slot, caseOf as pairCaseOf, chooseNext, crossDone, pairCases, pairSolved, practiceAll, practicePair, waysToSolve } from '../f2l';
+import { SLOTS, type Slot, caseOf as pairCaseOf, crossDone, pairCases, pairSolved, practiceAll, practicePair, waysToSolve } from '../f2l';
 import {
   CASES, type CaseId, TWO_LOOK_OLL, algorithms, caseOf, f2lSolved, learningOrder, lookCase, nameOf, oriented, readyState, twins, twoLook,
 } from '../lastlayer';
-import { type CatalogueItem, type Coach, type ItemId, LOOK_FIRST, LOOK_PAIRS, type QuizSource, algCoach, isLastLayer, kindOf } from '../training';
+import { type CatalogueItem, type Coach, type ItemId, LOOK_FIRST, LOOK_PAIRS, algCoach, isLastLayer, kindOf } from '../training';
 
 /** The names practice uses for cases: `f2l:top-front/right-r`, `oll:27`, `pll:T`. */
 export const itemOf = (step: 'f2l' | 'oll' | 'pll', id: string): ItemId => `${step}:${step === 'oll' ? id.slice(4) : id}`;
@@ -102,22 +102,6 @@ const firstPair: DirectCoach = {
 /** Teaches, sets up and judges one thing to practise. All but `goal` can be slow, so on screen `practiceCoach` asks the worker for those. */
 export const coachFor = (item: ItemId, preferred: Preferred = {}): DirectCoach =>
   (isLastLayer(item) ? lastLayer(preferred) : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : kindOf(item) === 'cross' ? crosses : pairs);
-
-type QuizPair = { state: string } & NonNullable<ReturnType<QuizSource['next']>>;
-/** Cubes for the quiz, each solved pair by pair, with the pieces of the pair after it to look for. */
-export const quizCubes = (count: number): QuizPair[][] => Array.from({ length: count }, () => {
-  let { state } = practiceAll(SOLVED, SOLVING_HOLD, true, Math.random);
-  const cube: QuizPair[] = [];
-  for (let choice = chooseNext(state, SOLVING_HOLD); choice;) {
-    const { turns } = choice.way;
-    const after = applyTurns(state, turns);
-    const next = chooseNext(after, SOLVING_HOLD);
-    const home = next && SLOTS.indexOf(next.slot);
-    cube.push({ state, turns, pieces: home === null ? [] : [{ type: 'corner', home }, { type: 'edge', home: home + 8 }] });
-    [state, choice] = [after, next];
-  }
-  return cube;
-});
 
 /** Of the 149 ways a pair can lie, all about as likely, how many are each case. Only two pieces in their own slot can't be turned with the top. */
 const waysToLie = (id: string) => (/^in.*\/in/.test(id) ? 1 : 4) / 149;

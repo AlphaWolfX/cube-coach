@@ -1,4 +1,5 @@
 import { NEW_GOES } from './blocks';
+import { crossItem, crossLevel } from './crosses';
 import { dayOf } from './days';
 import { dueItems } from './due';
 import type { Focus } from './focus';
@@ -6,11 +7,11 @@ import { count } from './say';
 import { type Skill, inOrder, isSolid, skillsOf } from './skill';
 import { ENOUGH_SOLVES, type Spot, median, weakSpots } from './targets';
 import { type Attempt, type CatalogueItem, type ItemId, type Kind, type SolveReport, isLastLayer, kindOf } from './types';
-import { LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, weakSpot } from './weak';
+import { LOOK_AHEAD, LOOK_FIRST, LOOK_PAIRS, weakSpot } from './weak';
 
 /** One part of a session: what to do, for how long, and one sentence on why, or none. */
 export interface SessionPart {
-  part: 'review' | 'weak' | 'new' | 'solves';
+  part: 'crosses' | 'review' | 'weak' | 'new' | 'solves';
   /** In the order they come, some more than once. If there's only one, all the goes are about that. */
   items: readonly ItemId[];
   goes: number;
@@ -53,7 +54,7 @@ export interface Facts extends SessionInput {
 export const SESSION_MINUTES = 10;
 /** Guesses until a few goes have been timed. */
 const SECONDS: Record<Exclude<Kind, 'look'>, number> = { cross: 30, f2l: 20, oll: 20, pll: 20 };
-const LOOK_SECONDS: Record<ItemId, number> = { [LOOK_FIRST]: 25, [LOOK_PAIRS]: 45, [LOOK_QUIZ]: 12 };
+const LOOK_SECONDS: Record<ItemId, number> = { [LOOK_FIRST]: 25, [LOOK_PAIRS]: 45, [LOOK_AHEAD]: 55 };
 const SOLVE_SECONDS = 90;
 /** Following a scramble and looking the cube over. */
 const SCRAMBLE_SECONDS = 40;
@@ -62,13 +63,17 @@ const BREAK_SECONDS = 180;
 const ENOUGH_GAPS = 5;
 /** Enough to see a new case twice, do it with help and try it alone, or to get a started one to three in a row. */
 const LEAST_NEW = 4;
-const WEAK_SECONDS = { least: 90, most: 180 };
+const WEAK_SECONDS = { least: 90, most: 240 };
+/** Whoever stops for longer than this inside their crosses starts turning before they know the way. A few to begin with help against that. */
+const CROSS_STOPS_MS = 1_000;
+const FIRST_CROSSES = 4;
+const RECENT = 25;
 
 /**
  * What to do in the time there is. Goes take longer or shorter than expected, and how they go
  * changes what's best next. So ask again before each part, with `spent` and `done`, and run the
- * first one of the answer, until it's empty. It begins with what costs the most, and ends with real solves: ask after each one, and it
- * says whether there's time for another.
+ * first one of the answer, until it's empty. It begins with a few crosses for whoever stops in them, and then what costs the most.
+ * It ends with real solves: ask after each one, and it says whether there's time for another.
  */
 export function planSession(input: SessionInput): SessionPart[] {
   const { minutes, now, catalogue, reports, goalMs, spent = 0, done = [] } = input;
@@ -94,9 +99,21 @@ export function planSession(input: SessionInput): SessionPart[] {
   const isOpen = (part: SessionPart['part']) => !done.includes(part) && !done.includes('solves');
   const [worst] = weakSpots(reports, goalMs);
   const wanted = overTarget(reports, goalMs);
+  const isFinding = worst?.spot === 'finding' && worst.over > 0;
+  if (isFinding) {
+    // One pair alone has nothing to look for after it.
+    wanted.delete('f2l');
+    facts.catalogue = catalogue.filter(({ id }) => kindOf(id) !== 'f2l');
+  }
   const fresh = isOpen('new') ? newItem(catalogue.filter(({ id }) => wanted.has(kindOf(id))), skills, knows) : null;
-  const weak = isOpen('weak') ? weakSpot(facts) : null;
+  const weakDone = done.filter((part) => part === 'weak').length;
+  const weak = done.includes('solves') || weakDone > 1 ? null : weakSpot(facts, weakDone > 0);
   const reviewing = isOpen('review');
+  const stops = isOpen('crosses') && weak?.spot !== 'cross' ? crossStops(reports) : 0;
+  const crossesIn = stops > CROSS_STOPS_MS ? crossItem(crossLevel(attempts).turns) : null;
+  if (crossesIn && left >= FIRST_CROSSES * perGo(crossesIn)) {
+    plan({ part: 'crosses', items: [crossesIn], goes: FIRST_CROSSES, seconds: Math.round(FIRST_CROSSES * perGo(crossesIn)), why: `You stop for ${(stops / 1_000).toFixed(1)} s in each cross.` });
+  }
   // Half for reviews, unless the other half is too short for anything else.
   const half = left / 2 >= WEAK_SECONDS.least && (fresh || weak) ? left / 2 : left;
   let due = reviewing ? dueItems(facts, half, fresh?.item) : { items: [], why: '' };
@@ -121,21 +138,33 @@ export function planSession(input: SessionInput): SessionPart[] {
     plan({ part: 'new', items: [fresh.item], goes, why, seconds: Math.round(goes * perGo(fresh.item)) });
   }
   if (weak && (both || !newNow) && left >= WEAK_SECONDS.least) {
-    const goes = Math.min(weak.most, Math.floor(Math.min(WEAK_SECONDS.most, left) / perGo(weak.first)));
-    const items = weak.items(goes);
-    plan({ part: 'weak', items, goes, spot: weak.spot, why: weak.why, seconds: Math.round(goes * perGo(weak.first)), ...(weak.focus && { focus: weak.focus }) });
+    const { spot, focus, then } = weak;
+    const room = Math.min(WEAK_SECONDS.most / (weakDone ? 2 : 1), left);
+    const isTwo = !!then && room >= 2 * WEAK_SECONDS.least;
+    const goesIn = (item: ItemId) => Math.min(weak.most, Math.floor(room / (isTwo ? 2 : 1) / perGo(item)));
+    const add = (items: readonly ItemId[], goes: number, why: string) =>
+      plan({ part: 'weak', items, goes, spot, why, seconds: Math.round(goes * perGo(items[0])), ...(focus && { focus }) });
+    add(weak.items(goesIn(weak.first)), goesIn(weak.first), weak.why);
+    if (isTwo) add([then], goesIn(then), '');
   }
   // First what costs the most: a new case, if knowing so few is why the last layer takes so long.
   const first = fresh && kindOf(fresh.item) === worst?.spot && weak?.spot !== worst.spot ? 'new' : 'weak';
-  parts.sort((a, b) => Number(b.part === first) - Number(a.part === first));
+  const place = ({ part }: SessionPart) => (part === 'crosses' ? 0 : part === first ? 1 : 2);
+  parts.sort((a, b) => place(a) - place(b));
 
   const solves = 1 + Math.max(0, Math.floor(left / perSolve));
   plan({ part: 'solves', items: [], goes: solves, why: whySolves(reports.length, solves), seconds: Math.round(solves * perSolve) });
   return parts;
 }
 
+/** How long they usually stop inside a cross, or 0 as long as there are too few solves to say. */
+function crossStops(reports: readonly SolveReport[]): number {
+  const recent = reports.toSorted((a, b) => (a.at < b.at ? -1 : 1)).slice(-RECENT);
+  return recent.length < ENOUGH_SOLVES ? 0 : median(recent.map(({ steps }) => steps.find(({ step }) => step === 'cross')?.seeing ?? 0));
+}
+
 /** The kinds of cases where time is lost against the target. All of them, if nobody knows yet or it's none. */
-function overTarget(reports: readonly SolveReport[], goalMs: number): ReadonlySet<Kind> {
+function overTarget(reports: readonly SolveReport[], goalMs: number): Set<Kind> {
   const over = weakSpots(reports, goalMs).filter((spot) => spot.over > 0).map(({ spot }): Kind => (spot === 'finding' || spot === 'pairs' ? 'f2l' : spot));
   const kinds = over.filter((kind) => kind !== 'cross');
   return new Set(kinds.length ? kinds : ['f2l', 'oll', 'pll']);

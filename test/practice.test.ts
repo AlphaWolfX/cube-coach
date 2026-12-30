@@ -196,21 +196,19 @@ describe('today’s session', () => {
     const parts: string[] = [];
     while (session.part.value && session.part.value.part !== 'solves') {
       parts.push(session.part.value.part);
-      if (session.coached.value) {
-        const { practice } = session.coached.value;
-        const hands = new Hands(session.coached.value);
-        await hands.setUp();
-        await practice.show();
-        if (practice.hint.value.length) await hands.followHints();
-        else await hands.turn('R');
-      } else expect(session.quiz.value!.question).not.toBeNull();
+      const { practice } = session.coached.value!;
+      const hands = new Hands(session.coached.value!);
+      await hands.setUp();
+      await practice.show();
+      if (practice.hint.value.length) await hands.followHints();
+      else await hands.turn('R');
       await session.next();
     }
     expect(parts.length).toBeGreaterThan(0);
     // Real solves are done on another page.
     expect(training.session()).toBe(session);
     expect(training.isUnderWay).toBe(true);
-    expect([session.coached.value, session.quiz.value]).toEqual([null, null]);
+    expect(session.coached.value).toBeNull();
     const drilled = training.attempts.filter(({ source }) => source === 'drill');
     expect(drilled.length).toBeGreaterThan(0);
     // There's time for more of them until the ten minutes are over.

@@ -41,6 +41,36 @@ describe('the cross to play', () => {
     expect(crossPlan(SOLVED, SOLVING_HOLD)).toBeNull();
   });
 
+  it('shows where the edge goes that a turn is about, but only with a hint', () => {
+    let gaps = 0;
+    for (let i = 0; i < 40; i++) {
+      const start = crossed();
+      if (crossDone(start)) continue;
+      const { walk, hints } = planFor('cross:5', start, start, SOLVING_HOLD, {})!;
+      const turns = turnsIn(walk).flatMap((step) => step.turns);
+      let state = start;
+      walk.ideas.forEach(({ lit, about, text }, at) => {
+        const next = applyTurns(state, formatTurns([turns[at]]));
+        const { gap } = lit;
+        // Once every white turn that's still to come is made, that place is where the edge belongs.
+        const place = gap && turns.slice(at).filter(({ face }) => face === 'U').reduce((side, { quarters }) => 'FLBR'[('FLBR'.indexOf(side) + quarters) % 4], gap.place[1]);
+        if (gap) expect([place, about.includes(`U${gap.colour}`), gap.place[0]]).toEqual([gap.colour, true, 'U']);
+        // An edge that goes in always has one, and it's in there after the turn.
+        if (/(drops in|goes in)/.test(text)) {
+          gaps++;
+          const [top, side] = [gap!.place[0], gap!.place[1]];
+          expect(next[{ F: 7, L: 3, B: 1, R: 5 }[side as 'F']]).toBe(top);
+          expect(next[9 * 'URFDLB'.indexOf(side) + 1]).toBe(gap!.colour);
+        }
+        state = next;
+      });
+      expect(hints[0].lit.gap).toBeUndefined();
+      if (hints[1].lit.gap) expect(hints[1].lit.gap).toEqual(walk.ideas[0].lit.gap);
+    }
+    expect(gaps).toBeGreaterThan(60);
+    expect(litFor('cross:4', SOLVED)!.gap).toBeUndefined();
+  });
+
   it('has nothing to teach about the shortest way, or one more turn than that', () => {
     const start = applyTurns(SOLVED, "R U F2 L'");
     const { walk } = crossPlan(start, SOLVING_HOLD)!;
@@ -102,6 +132,30 @@ describe('a pair to play', () => {
     expect(pairStory(made(start, cubeTurns(walk)), SOLVING_HOLD)).toMatchObject({ fine: true, used: countOf(walk), best: countOf(walk), yours: null });
   });
 
+  it('is as good with one turn more', () => {
+    const { start, slot } = pair();
+    const turns = `D ${cubeTurns(pairPlan(applyTurns(start, 'D'), slot, SOLVING_HOLD)!.walk)}`;
+    const best = countOf(pairPlan(start, slot, SOLVING_HOLD)!.walk);
+    const story = pairStory(made(start, turns), SOLVING_HOLD)!;
+    if (story.used <= best + 1) expect(story).toMatchObject({ best: story.used, fine: true, better: null });
+  });
+
+  it('has one breath to remember it by, and a line for every turn', () => {
+    for (let i = 0; i < 40; i++) {
+      const { start, slot } = pair();
+      const { recap } = pairPlan(start, slot, SOLVING_HOLD)!.walk;
+      expect(recap).toMatch(/^[A-Z].*easy insert\.$/);
+      const { walk, hints: [hint] } = planFor(`f2l:${pairCaseOf(start, slot)}` as 'f2l:elsewhere', start, start, SOLVING_HOLD, {})!;
+      expect(walk.recap).toBe(recap);
+      expect(hint).toEqual(walk.ideas[0]);
+      for (const { look, text, turns } of walk.ideas) {
+        expect(turns.length).toBeLessThanOrEqual(1);
+        // What's wrong and what to do about it are two things.
+        if (look) expect(text).not.toContain(look.slice(0, -1));
+      }
+    }
+  });
+
   it('compares a long way with a good one, without repeating the numbers above it', () => {
     let long = 0;
     for (let i = 0; i < 12; i++) {
@@ -113,7 +167,7 @@ describe('a pair to play', () => {
       if (!story.better) continue;
       long++;
       expect(countOf(story.better)).toBe(story.best);
-      expect(story.used).toBeGreaterThan(story.best);
+      expect(story.used).toBeGreaterThan(story.best + 1);
     }
     expect(long).toBeGreaterThan(5);
   });

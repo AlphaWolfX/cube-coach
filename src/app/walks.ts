@@ -1,7 +1,7 @@
-import { type CrossEdge, type Route, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
+import { type CrossEdge, type Route, type TurnHint, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
 import { type AlgStep, COLOUR, type Hold, readAlg } from '../cube/hold';
 import { type Face, type Turn, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
-import { EXTRA_TURNS, type Idea as PairIdea, SLOTS, type Slot, type Way, chooseNext, crossDone, pairName, pairSolved, reviewPair, tellTurns, waysToSolve } from '../f2l';
+import { EXTRA_TURNS, SLOTS, type Slot, type Step, type Way, chooseNext, crossDone, pairName, pairSolved, recapOf, reviewPair, waysToSolve } from '../f2l';
 import { type ItemId, LOOK_FIRST, type Made, kindOf } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, wanted } from './coaches';
@@ -46,6 +46,8 @@ export const storyOf = (item: ItemId, made: Made, hold: Hold): Story | null =>
 const about = (edges: readonly string[]) => edges.map((edge) => `U${edge}`);
 const crossLight = (edges: readonly string[]): Highlight =>
   (edges.length ? { pieces: [...CENTRES, ...about(edges)], quiet: CROSS_PIECES } : { pieces: CROSS_PIECES });
+/** Not only which edge, but also where it goes. */
+const withGap = (lit: Highlight, { gap }: TurnHint): Highlight => (gap ? { ...lit, gap } : lit);
 const crossIdea = (text: string, edges: readonly CrossEdge[], turns: readonly AlgStep[]): Idea => ({ text, turns, lit: crossLight(edges), about: about(edges) });
 
 /** `before` are turns that were already made from `start`. */
@@ -71,7 +73,9 @@ export function crossPlan(state: string, hold: Hold): Plan | null {
   if (!route.turns.length) return null;
   const [{ text, edges }] = crossHints(route);
   const walk = crossWalk(route, hold, state);
-  return { walk, hints: [crossIdea(text!, edges, []), walk.ideas[0]] };
+  const [first] = walk.ideas;
+  const [told] = turnHints(state, route);
+  return { walk, hints: [crossIdea(text!, edges, []), told.idea === first.text ? { ...first, lit: withGap(first.lit, told) } : first] };
 }
 
 /** The same for the cube in their hands: a hint and an idea for every turn, so that both change with each one they make. Turns that bring in an edge together are written together. */
@@ -83,7 +87,7 @@ function crossLesson(state: string, hold: Hold): Plan | null {
   const placing = route.jobs.map(({ places }) => !!places);
   const ideas = written(hold, formatTurns(route.turns)).map((turn, i): Idea => (
     // Lining the centers up at the end belongs to the last edge.
-    { ...crossIdea(told[i].idea, told[i].edges, [turn]), look: told[i].look, joins: i > 0 && (!placing[i - 1] || !placing.slice(i).some((places) => places)) }));
+    { ...crossIdea(told[i].idea, told[i].edges, [turn]), lit: withGap(crossLight(told[i].edges), told[i]), look: told[i].look, joins: i > 0 && (!placing[i - 1] || !placing.slice(i).some((places) => places)) }));
   return { ...plan, walk: { ...plan.walk, ideas } };
 }
 
@@ -123,11 +127,14 @@ export function crossStory({ start, turns: made }: Made, hold: Hold): Story {
   };
 }
 
-export function pairWalk({ slot, rotation, hold, steps }: Way, start: string, held: Hold): Walk {
-  const idea = (text: string, turns: readonly AlgStep[]) => pairIdea(slot, text, turns);
+/** A way as something to play, a step at a time. */
+export function pairWalk(way: Way, start: string, held: Hold): Walk {
+  return wayWalk(way, start, held, ({ say, turns }) => [pairIdea(way.slot, say, written(way.hold, turns))]);
+}
+function wayWalk({ slot, rotation, steps }: Way, start: string, held: Hold, ideasOf: (step: Step) => Idea[]): Walk {
   return {
-    start, hold: held, before: [],
-    ideas: [...(rotation ? [idea(rotation.say, readAlg(rotation.text, held))] : []), ...steps.map(({ say, turns }) => idea(say, written(hold, turns)))],
+    start, hold: held, before: [], recap: recapOf(steps.map(({ key }) => key)),
+    ideas: [...(rotation ? [{ ...pairIdea(slot, rotation.say, readAlg(rotation.text, held)), look: '' }] : []), ...steps.flatMap(ideasOf)],
   };
 }
 export const pairIdea = (slot: Slot, text: string, turns: readonly AlgStep[]): Idea => ({ text, turns, lit: { pieces: pairPieces(slot) }, about: [slot, `U${slot}`] });
@@ -140,20 +147,13 @@ export function pairPlan(state: string, slot: Slot, hold: Hold): Plan | null {
   return { walk, hints: [walk.ideas[0]] };
 }
 
-/** What every step is for. */
-const PAIR_GOALS: Record<PairIdea, string> = { separate: 'Free them up.', pair: 'Pair them up.', insert: 'Easy insert.' };
-
-/** The same for the cube in their hands, turn by turn: why first, and then what each turn does to the two pieces. */
+/** The same for the cube in their hands: for every turn what's wrong, and what it does with the two pieces. */
 function pairLesson(state: string, slot: Slot, hold: Hold): Plan | null {
-  const plan = pairPlan(state, slot, hold);
-  if (!plan) return null;
-  const [{ steps }] = waysToSolve(state, slot, hold);
-  const told = tellTurns(state, { slot, steps });
-  const { walk } = plan;
-  const whole = walk.ideas.slice(0, -steps.length).map((idea) => ({ ...idea, look: '' }));
-  const ideas = walk.ideas.slice(-steps.length).flatMap((step, i) => step.turns.map((turn, k): Idea => (
-    { ...step, look: PAIR_GOALS[steps[i].idea], text: k ? told[i][k] : step.text, turns: [turn], joins: k > 0 })));
-  return { ...plan, walk: { ...walk, ideas: [...whole, ...ideas] } };
+  const [way] = waysToSolve(state, slot, hold);
+  if (!way) return null;
+  const walk = wayWalk(way, state, hold, ({ lines, turns }) => written(way.hold, turns).map((turn, i): Idea => (
+    { ...pairIdea(slot, lines[i].text, [turn]), look: lines[i].look, joins: i > 0 })));
+  return { walk, hints: [walk.ideas[0]] };
 }
 
 /** For someone who got lost with a side open. */
@@ -163,15 +163,15 @@ const crossBack = (state: string, hold: Hold): Plan => ({ walk: crossPlan(state,
 function nextPairPlan(state: string, hold: Hold): Plan | null {
   const choice = chooseNext(state, hold);
   if (!choice) return null;
-  const { slot, way } = choice;
-  const walk = pairWalk(way, state, hold);
+  const { slot } = choice;
+  const { walk } = pairPlan(state, slot, hold)!;
   return { walk, hints: [pairIdea(slot, `Go for the ${pairName(slot)} pair.`, []), walk.ideas[0]] };
 }
 
 /** What comes next in a solve, before the last layer: which pieces, and the way. */
 export interface NextUp {
   step: 'cross' | 'f2l';
-  /** What to look for: "White-red", "Green-red pair". */
+  /** What to look for: "Red edge", "Green-red pair". */
   name: string;
   walk: Walk;
 }
@@ -179,7 +179,7 @@ export interface NextUp {
 /** For someone who's stuck. `hadCross`: the white cross was done before, so if it isn't now, that's a side they opened for a pair. */
 export function nextUp(state: string, hold: Hold, hadCross: boolean): NextUp | null {
   const cross = crossLesson(state, hold)?.walk;
-  if (cross && !hadCross) return { step: 'cross', name: named(`white-${COLOUR[cross.ideas[0].about[0][1] as Face]}`), walk: cross };
+  if (cross && !hadCross) return { step: 'cross', name: named(`${COLOUR[cross.ideas[0].about[0][1] as Face]} edge`), walk: cross };
   const between = cross ? endOf(cross).state : state;
   const choice = chooseNext(between, hold);
   const pair = choice && pairLesson(between, choice.slot, hold);
@@ -195,9 +195,11 @@ export function pairStory({ start, turns: made, times }: Made, hold: Hold): Stor
   if (!review) return null;
   const { slot, turns: used, costs: [cost] } = review;
   const [best] = waysToSolve(start, slot, hold);
-  const way = review.better ?? (used > best.count ? best : null);
+  // One turn more is as good: it may be the one that keeps the way the same however the top is turned.
+  const isLonger = used > best.count + 1;
+  const way = review.better ?? (isLonger ? best : null);
   // Quick hands make up for detours in a solve, but a practice go is about the turns.
-  const story = { best: Math.min(best.count, used), used, left: 0, fine: !cost && used < best.count + EXTRA_TURNS, better: way && pairWalk(way, start, hold) };
+  const story = { best: isLonger ? best.count : used, used, left: 0, fine: !cost && used < best.count + EXTRA_TURNS, better: way && pairWalk(way, start, hold) };
   if (!cost) return { ...story, yours: null };
 
   const { turns, at } = counted(parseTurns(made));

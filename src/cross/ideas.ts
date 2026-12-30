@@ -45,6 +45,9 @@ export interface Idea {
   saves: number;
 }
 
+/** An empty place on the white side, and the edge that belongs there. */
+export interface Gap { place: string; colour: CrossEdge }
+
 function idea(kind: IdeaKind, text: string, [from, to]: readonly [number, number], edges: readonly number[], saves = 0): Idea {
   return { kind, text, from, to, edges: edges.map((edge) => CROSS_EDGES[edge]), saves };
 }
@@ -118,10 +121,10 @@ function doubleJob(reading: Reading, i: number, carry: Carry | null): Idea[] {
   const placed = steps[i].places!;
   const edges = [placed, carry.edge];
   if (carry.ready && !offsets[i] && crosses[i][carry.edge] >> 1 === placed) {
-    return [idea('swap', say.swap(face, placed, carry.edge), turn(i), edges, carry.saves)];
+    return [idea('swap', say.swap(placed, carry.edge), turn(i), edges, carry.saves)];
   }
   const landing = landingOf(reading, placed, i + 1);
-  return [idea('double', say.double(face, placed, landing, carry), turn(i), [...edges, ...edgeNear(landing)], carry.saves)];
+  return [idea('double', say.double(placed, landing, carry), turn(i), [...edges, ...edgeNear(landing)], carry.saves)];
 }
 
 /** How to say where an edge is, once it's in. */
@@ -143,26 +146,36 @@ export function aboutFirst(reading: Reading): Idea {
   const own = [...doubleJob(reading, 0, carriedBy(reading, 0)), ...findIdeas(reading)]
     .find(({ kind, from }) => from === 0 && kind !== 'chain' && kind !== 'relative');
   if (own) return own;
-  const face = faceOf(reading.steps[0].code);
-  if (places !== null) return idea('start', say.drops(face, places, landingOf(reading, places, 1)), turn(0), [places]);
+  if (places !== null) {
+    const landing = landingOf(reading, places, 1);
+    return idea('start', say.drops(places, landing), turn(0), [places, ...edgeNear(landing)]);
+  }
   // Now and then a turn only gets an edge a little nearer.
   const edge = moves.find((moved) => reading.placedAt[moved] > 0) ?? moves[0];
-  return idea('gap', say.along(face, edge), turn(0), [edge]);
+  return idea('gap', say.along(edge), turn(0), [edge]);
+}
+
+/** Kinds that are about one edge, and where that goes. The others are about several, or about something to do before that. */
+const ABOUT_ONE: readonly IdeaKind[] = ['swap', 'relative', 'double', 'start', 'flip', 'gap'];
+/** Where the edge that's said to go somewhere on the first turn belongs, just before that turn: it moves along with white. */
+export function gapFor({ steps: [{ places }], offsets }: Reading, { kind, edges }: Idea): Gap | null {
+  const edge = places ?? (edges.length === 1 ? CROSS_EDGES.indexOf(edges[0]) : -1);
+  if (edge < 0 || !ABOUT_ONE.includes(kind)) return null;
+  return { place: `U${CROSS_EDGES[targetOf(edge, offsets[0]) >> 1]}`, colour: CROSS_EDGES[edge] };
 }
 
 function findParking(reading: Reading): Idea[] {
   return reading.steps.flatMap(({ parks }, i) => {
     if (!parks) return [];
     const { edge, carriedBy: next } = parks;
-    const text = parkText(reading, i, { again: false, reason: true });
-    return [idea('park', text, turn(i), [reading.steps[next].places!, edge], savedByCarrying(reading, edge, next))];
+    return [idea('park', parkText(reading, i), turn(i), [reading.steps[next].places!, edge], savedByCarrying(reading, edge, next))];
   });
 }
 
-/** What to say about the edge that turn i parks. It depends on what's said before and after. */
-export function parkText({ steps }: Reading, i: number, said: { again: boolean; reason: boolean }): string {
+/** What to say about the edge that turn i parks. `again`: another one was put somewhere before it. */
+export function parkText({ steps }: Reading, i: number, again = false): string {
   const { edge, carriedBy: next } = steps[i].parks!;
-  return say.park(faceOf(steps[next].code), { edge, ready: steps[next].readies.includes(edge) }, said);
+  return say.park(faceOf(steps[next].code), edge, again);
 }
 
 /** The first edge that goes in while white is off its centres, and what the others go around. */
@@ -178,7 +191,7 @@ function findRelative({ steps, crosses, offsets, placedAt }: Reading): Idea[] {
   const lastTurnFixes = nextWhite === steps.length - 1;
   // Matching white first would cost this much more. If white has to turn again anyway, that's one less.
   const saves = 1 + crossDistance(matched) - crossDistance(crosses[now]) - (lastTurnFixes ? 0 : 1);
-  return [idea('relative', say.relative(anchor, already !== undefined, lastTurnFixes), turn(i), [anchor], saves)];
+  return [idea('relative', say.relative(anchor, already !== undefined), turn(i), [anchor], saves)];
 }
 
 /** What a turn does for later ones, if it drops nothing in, and which edge it takes out for a moment. */
@@ -194,12 +207,11 @@ function preparation(reading: Reading, i: number): Idea[] {
     return later ? idea('aside', say.asideAndBack(edge, later), turn(i), [later.edge, edge], 1) : [];
   });
   const hasGap = (edge: number) => crosses[i + 1].every((spot) => spot >> 1 !== targetOf(edge, offsets[i + 1]) >> 1);
-  const lineUp = !isSide(code) && readies.every(hasGap);
   if (readies.length > 1) {
-    ideas.push(idea('two', (lineUp ? say.linesUp : say.two)(face, readies), turn(i), readies, readies.length - 1));
+    ideas.push(idea('two', say.two(readies), turn(i), readies, readies.length - 1));
   } else if (tipsOut.length && isSide(code)) ideas.push(idea('flip', say.flip(tipsOut[0]), turn(i), [tipsOut[0]]));
   else if (readies.length) {
-    ideas.push(idea('gap', hasGap(readies[0]) ? say.gap(face, readies[0]) : say.two(face, readies), turn(i), readies));
+    ideas.push(idea('gap', hasGap(readies[0]) ? say.gap(face, readies[0]) : say.two(readies), turn(i), readies));
   } else if (face === 'U' && !offsets[i + 1] && i < steps.length - 1 && steps.slice(0, i).every((step) => step.places === null)) {
     const matched = [0, 1, 2, 3].filter((edge) => isInPlace(reading, edge, i));
     if (matched.length) ideas.push(idea('match', say.match(matched), turn(i), matched));

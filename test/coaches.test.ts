@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { answers, warmUps } from '../src/app/answers';
-import { catalogue, caseIn, coachFor, itemOf, quizCubes } from '../src/app/coaches';
+import { catalogue, caseIn, coachFor, itemOf } from '../src/app/coaches';
 import { crossTurnsLeft } from '../src/cross';
-import { SOLVED, applyTurns, formatTurns } from '../src/cube/state';
+import { SOLVED, applyTurns } from '../src/cube/state';
 import { SLOTS, caseOf, crossDone, pairSolved, waysToSolve } from '../src/f2l';
 import { SOLVING_HOLD } from '../src/cube/hold';
 import { CASES, TWO_LOOK_OLL, TWO_LOOK_PLL } from '../src/lastlayer';
-import { type ItemId, LOOK_FIRST, LOOK_PAIRS, Quiz, isLastLayer, whereIs } from '../src/training';
+import { type ItemId, LOOK_FIRST, LOOK_PAIRS, isLastLayer } from '../src/training';
 import { run } from './training-bench';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -86,32 +86,13 @@ describe('setting things up', () => {
   });
 });
 
-describe('the quiz', () => {
-  it('asks where the next pair’s pieces go, and knows', () => {
-    const cubes = quizCubes(3);
-    const next = new Map(cubes.flat().map(({ state, ...pair }) => [state, pair]));
-    let cube = 0;
-    const quiz = new Quiz({ source: { start: () => cubes[cube++ % 3][0].state, next: (state) => next.get(state) ?? null }, goes: 5, before: [], save: () => {} });
-    for (let i = 0; i < 5; i++) {
-      const { question, state } = quiz;
-      const there = whereIs(applyTurns(state, formatTurns(question!.turns)), question!.piece);
-      expect(quiz.answer(there)).toBe(true);
-      quiz.next();
-    }
-    expect(quiz.question).toBeNull();
-    expect(cubes[0].map(({ state }) => open(state).length)).toEqual([4, 3, 2, 1]);
-    expect(cubes[0].map(({ pieces }) => pieces.length)).toEqual([2, 2, 2, 0]);
-    expect(caseOf(cubes[0][0].state, 'FR')).not.toBeNull();
-  });
-});
-
 describe('answers from the worker', () => {
   it('can all be sent', () => {
     warmUps.forEach((warmUp) => warmUp());
     const { state, setup } = answers.practicePair(SOLVED);
     const start = applyTurns(SOLVED, "R U F2 L' D");
     const sent = [
-      answers.planCross(start), answers.chooseNext(state, SOLVING_HOLD), setup, answers.catalogue(), answers.quizCubes(1),
+      answers.planCross(start), answers.chooseNext(state, SOLVING_HOLD), setup, answers.catalogue(),
       answers.planFor('cross:5', start, start, SOLVING_HOLD, {}), answers.storyOf('cross:5', { start, turns: 'R L F', times: [0, 300, 600] }, SOLVING_HOLD),
     ];
     for (const answer of sent) expect(structuredClone(answer)).toEqual(answer);
