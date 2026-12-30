@@ -64,7 +64,8 @@
       await press(new RegExp(`^${step}`));
       await at(`train/${step.toLowerCase()}`);
       await wait(1_500);
-      await simulate.follow(200, 1_500);
+      // Practice goes on for as long as they like, so only a few of its turns.
+      for (const end = Date.now() + 6_000; Date.now() < end && await simulate.next() !== null;) await wait(200);
       await seen(step);
       await press(/^Back$/);
     }
