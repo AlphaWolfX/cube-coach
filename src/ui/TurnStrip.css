@@ -13,6 +13,7 @@
 }
 .turn-strip i { font-style: normal; transition: opacity var(--fade); }
 .turn-strip [data-place='0'] [data-done] { opacity: .3; }
+.turn-strip [data-prime] { color: var(--prime); }
 .turn-strip [data-wrong] { color: var(--red); }
 .turn-strip [data-place='gone'] { --y: -20px; --size: .8; transition-duration: .2s; }
 .turn-strip [data-place='0'] { --y: 0px; --size: 1; opacity: 1; }

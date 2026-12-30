@@ -7,7 +7,7 @@ import { Page } from '../app/Pages';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, IconButton, NumberDisplay, Sheet, StepBar, StepRing, StepTimes, type StepGroup, TurnStrip, nextSpoken, turnText,
+  Button, CubeStage, Facts, IconButton, NumberDisplay, Sheet, StepBar, StepRing, StepTimes, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
 } from '../ui';
 import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
@@ -147,7 +147,9 @@ function WholeScramble() {
   const held = useHeld();
   return (
     <p class="solve-scramble number">
-      {turns.map((turn, i) => <span key={i} data-turn={i < done ? 'done' : i === done ? 'next' : undefined}>{turnText(held(turn))}</span>)}
+      {turns.map((turn, i) => (
+        <span key={i} data-turn={i < done ? 'done' : i === done ? 'next' : undefined} data-prime={isPrime(turn) || undefined}>{turnText(held(turn))}</span>
+      ))}
     </p>
   );
 }

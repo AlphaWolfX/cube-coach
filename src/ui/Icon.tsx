@@ -41,6 +41,7 @@ const DRAWINGS = {
   delete: <path d="M4.5 6.8h15M9.3 6.5V4.2h5.4v2.3M6.5 6.8l.8 12.2a1.2 1.2 0 0 0 1.2 1.1h7a1.2 1.2 0 0 0 1.2-1.1l.8-12.2M10.2 10.5v6M13.8 10.5v6" />,
   ring: <path d="M13.5 3.6a8.5 8.5 0 0 1 5.3 13.5M16.7 19.1A8.5 8.5 0 0 1 4.1 9M5.5 6.5a8.5 8.5 0 0 1 5-2.9" />,
   bar: <path d="M3.5 12h4M11 12h5M19.5 12h1" />,
+  arrow: <path d="M4.5 18.5c0-7 4-11 13.5-11M14 3.6l4.2 3.9-4.2 3.9" />,
 } satisfies Record<string, ComponentChildren>;
 
 export type IconName = keyof typeof DRAWINGS;

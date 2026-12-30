@@ -2,7 +2,7 @@
 import { type Vec } from '../cube/state';
 import { DISTANCE, FIELD, type Band } from './look';
 import { turnedPose } from './motion';
-import type { Painter, Picture } from './painter';
+import { ARROW_COLOURS, type Painter, type Picture } from './painter';
 import { PIECES } from './pieces';
 import { type Quat, cross, dot, multiply, rotate } from './quat';
 import { PLASTIC } from './studio';
@@ -33,12 +33,11 @@ function side(toCamera: Quat, at: Vec, out: Vec, up: Vec, colour: string): { dep
   };
 }
 
-function arrow(toCamera: Quat, { axis, from, to, half }: Band, wrong: boolean): string {
+function arrow(toCamera: Quat, { axis, from, to, half }: Band, colour: string): string {
   const at = (a: Vec, by: number, b: Vec, along: number) => onPaper(rotate(toCamera, add(add(axis, a, by), b, along)));
   const [out, tip] = [1.52, half ? -1.1 : 0];
   const start = half ? at(from, out, to, -1.1) : onPaper(rotate(toCamera, add(axis, from, out)));
   const head = (across: number) => onPaper(rotate(toCamera, add(add(add(axis, to, out), from, tip + 0.35), axis, across)));
-  const colour = wrong ? '#ff453a' : '#fff';
   const line = `M${start}L${at(from, out, to, out)}L${at(to, out, from, tip)}M${head(0.3)}L${at(to, out, from, tip)}L${head(-0.3)}`;
   return ['#000', colour].map((c, i) =>
     `<path d="${line}" fill="none" stroke="${c}" stroke-width="${i ? 3.5 : 6}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
@@ -56,7 +55,7 @@ export function flatDrawing({ toCamera, pieces, turning, lit, focus, arrow: next
     }));
   });
   sides.sort((a, b) => a.depth - b.depth);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="100%" height="100%" stroke-width="1.5" stroke-linejoin="round">${sides.map(({ path }) => path).join('')}${next ? arrow(toCamera, next.band, next.wrong) : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="100%" height="100%" stroke-width="1.5" stroke-linejoin="round">${sides.map(({ path }) => path).join('')}${next ? arrow(toCamera, next.band, ARROW_COLOURS[next.colour]) : ''}</svg>`;
 }
 
 export class FlatPainter implements Painter {

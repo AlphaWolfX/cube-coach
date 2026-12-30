@@ -10,7 +10,7 @@ import {
   type Band, type Look, USUAL_LOOK, arrowBand, clearerSide, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers, readable,
 } from './look';
 import { Motion, axisOf, axisVector, glide, settle } from './motion';
-import type { Picture } from './painter';
+import { ARROW_STYLES, type ArrowStyle, type Picture } from './painter';
 import { PIECES, pieceIndex, posesOf, stickersOf } from './pieces';
 import { type Quat, STILL, around, multiply } from './quat';
 
@@ -29,6 +29,7 @@ export interface Highlight {
 export interface DirectorOptions {
   hold?: Hold;
   look?: Look;
+  arrow?: ArrowStyle;
   /** For people who asked their phone for less movement: turns stay, swings and nudges go. */
   calm?: boolean;
 }
@@ -47,6 +48,9 @@ const NUDGE_EVERY_MS = 1_600;
 const NUDGE_MS = 760;
 const NUDGES = 4;
 const NUDGE_WAIT_MS = 350;
+/** In these, something runs along the arrow each time the layer leans, and a little longer. */
+const FLOWING: readonly ArrowStyle[] = ['chevrons', 'comet'];
+const FLOW_MS = 1_150;
 
 interface Glide<T> { from: T; to: T; start: number; ms: number; ease: (p: number) => number }
 const progress = ({ start, ms }: { start: number; ms: number }, now: number) => (ms <= 0 ? 1 : Math.min(1, Math.max(0, (now - start) / ms)));
@@ -84,13 +88,15 @@ export class Director {
   private lightsGlide: Glide<Lights> | null = null;
   private highlighted = 'null';
 
+  private arrow: ArrowStyle;
   private next: { turn: Turn; wrong: boolean; since: number } | null = null;
   private band: Band | null = null;
   private rear = false;
   private wakeAt: number | null = null;
 
-  constructor({ hold, look = USUAL_LOOK, calm = false }: DirectorOptions = {}) {
+  constructor({ hold, look = USUAL_LOOK, arrow = ARROW_STYLES[0], calm = false }: DirectorOptions = {}) {
     this.look = look;
+    this.arrow = arrow;
     this.calm = calm;
     if (hold) this.motion.holdAt(holdTurn(hold), true);
   }
@@ -140,6 +146,14 @@ export class Director {
     this.next = turn && { turn, wrong, since: now + NUDGE_WAIT_MS };
     this.band = null;
     return true;
+  }
+
+  /** Another look for the arrow. If there's one, it nudges again to show it. */
+  setArrow(style: ArrowStyle, now: number): boolean {
+    if (style === this.arrow) return false;
+    this.arrow = style;
+    if (this.next) this.next.since = now;
+    return this.next !== null;
   }
 
   setRearView(on: boolean): boolean {
@@ -235,13 +249,19 @@ export class Director {
       const band = this.band = arrowBand(turn, toCamera, this.band);
       const axis = axisOf(turn.face);
       const end = band.axis[axis] > 0 ? 1 : 0;
-      const { lean, wait } = this.nudge(now - since);
+      const { lean, flow, wait } = this.nudge(now - since);
       if (wait !== null) wake(wait);
       if (lean && !turning.angles[0] && !turning.angles[1]) {
         const angle = (turn.quarters === 3 ? -1 : 1) * lean * (Math.PI / 2) * (end ? -1 : 1);
         turning = { axis, angles: end ? [0, angle] : [angle, 0] };
       }
-      arrow = { band, wrong, lean: turning.axis === axis ? around(axisVector(axis), turning.angles[end]) : STILL };
+      arrow = {
+        band,
+        colour: wrong ? 'wrong' : turn.quarters === 3 ? 'prime' : 'regular',
+        lean: turning.axis === axis ? around(axisVector(axis), turning.angles[end]) : STILL,
+        style: this.arrow,
+        flow,
+      };
     }
     this.wakeAt = wakeAt;
     return {
@@ -256,12 +276,15 @@ export class Director {
     };
   }
 
-  private nudge(t: number): { lean: number; wait: number | null } {
-    if (this.calm || t >= NUDGES * NUDGE_EVERY_MS) return { lean: 0, wait: null };
-    if (t < 0) return { lean: 0, wait: -t };
+  /** How far the next turn's layer leans and the arrow has run, and when either moves again. */
+  private nudge(t: number): { lean: number; flow: number | null; wait: number | null } {
+    const still = { lean: 0, flow: null };
+    if (this.calm || t >= NUDGES * NUDGE_EVERY_MS) return { ...still, wait: null };
+    if (t < 0) return { ...still, wait: -t };
     const into = t % NUDGE_EVERY_MS;
-    if (into >= NUDGE_MS) return { lean: 0, wait: t + NUDGE_EVERY_MS - into < NUDGES * NUDGE_EVERY_MS ? NUDGE_EVERY_MS - into : null };
-    return { lean: NUDGE * Math.sin((into / NUDGE_MS) * Math.PI) ** 2, wait: 0 };
+    const flows = FLOWING.includes(this.arrow);
+    if (into >= (flows ? FLOW_MS : NUDGE_MS)) return { ...still, wait: t + NUDGE_EVERY_MS - into < NUDGES * NUDGE_EVERY_MS ? NUDGE_EVERY_MS - into : null };
+    return { lean: into < NUDGE_MS ? NUDGE * Math.sin((into / NUDGE_MS) * Math.PI) ** 2 : 0, flow: flows ? into / FLOW_MS : null, wait: 0 };
   }
 
   /** The stickers of these pieces, where they'll be once every turn has finished. */
