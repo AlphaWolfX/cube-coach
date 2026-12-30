@@ -1,4 +1,4 @@
-import { batch, computed, signal } from '@preact/signals';
+import { type Signal, batch, computed, signal } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
 import type { Cues } from '../cues';
 import { type Face, SOLVED, type Turn, formatTurn, parseTurn } from '../cube/state';
@@ -34,6 +34,8 @@ export interface SolvingOptions {
   asAsked?: (face: Face) => void;
   /** How the cube is held. */
   side?: () => Side | null;
+  /** The coach is there. */
+  isCoached?: Signal<boolean>;
   now?: () => number;
 }
 
@@ -67,6 +69,10 @@ export class Solving implements CubeListener {
     (this.finished.value && !['own', 'ready', 'solving'].includes(this.phase.value) ? 'finished' : this.phase.value));
   /** They don't follow the scramble: they scramble the cube themselves, or solve it as it was. */
   readonly own = signal<'' | 'scramble' | 'solve'>('');
+  /** With the coach nothing is timed, counted or kept. */
+  readonly isCoached: Signal<boolean>;
+  /** Counts the cubes that were solved with it. */
+  readonly coached = signal(0);
   /** Set if there's no scramble to show. */
   readonly problem = signal('');
   /** What's left of the scramble in cube names, the next turn first. Turns that undo a mistake are marked wrong. */
@@ -109,6 +115,7 @@ export class Solving implements CubeListener {
   private readyFor = '';
 
   constructor(private readonly options: SolvingOptions) {
+    this.isCoached = options.isCoached ?? signal(false);
     this.flow = new SolveFlow({
       scrambler: options.scrambler,
       now: options.now,
@@ -117,7 +124,7 @@ export class Solving implements CubeListener {
       began: () => this.beganBefore(),
       side: options.side,
       save: (solve, recording) => this.save(solve, recording),
-      keep: (entry) => options.library.keepUnfinished(entry),
+      keep: (entry) => { if (!entry || !this.isCoached.peek()) options.library.keepUnfinished(entry); },
     });
   }
 
@@ -129,6 +136,20 @@ export class Solving implements CubeListener {
     this.options.cues?.inspection(left);
     return left;
   };
+
+  /** With the coach from here on, or without it. A solve that was begun with it is over then. */
+  coach(isCoached: boolean): void {
+    if (this.phase.peek() === 'solving') {
+      // Their own time can't become one that doesn't count.
+      if (isCoached) return;
+      this.stop();
+    }
+    batch(() => {
+      this.next();
+      this.lastTry.value = null;
+      this.isCoached.value = isCoached;
+    });
+  }
 
   /** Another scramble instead of this one. */
   skip(): void {
@@ -156,7 +177,7 @@ export class Solving implements CubeListener {
   stop(): Solve | null {
     if (this.phase.peek() !== 'solving') return null;
     this.options.cues?.talk('');
-    if (this.running.peek().steps[0].time !== null) {
+    if (this.running.peek().steps[0].time !== null && !this.isCoached.peek()) {
       this.flow.stop();
       return this.finished.peek();
     }
@@ -219,6 +240,12 @@ export class Solving implements CubeListener {
 
   private save(solved: Solve, recording: Recording): void {
     const { library, progress, reviews, cues, stuck } = this.options;
+    if (this.isCoached.peek()) {
+      this.forgetSteps();
+      if (solved.penalty === 'DNF') return;
+      this.coached.value++;
+      return cues?.feel('solved');
+    }
     const helped = stuck?.helpedWith ?? [];
     const solve: Solve = helped.length ? { ...solved, helped } : solved;
     const pace = this.pace.peek();

@@ -32,6 +32,7 @@ const DRAWINGS = {
 
   // Settings
   goal: <path d="M5.5 20.5V4.2M5.5 5c4-2 7 2 13 0v8.6c-6 2-9-2-13 0" />,
+  mute: <path d="M4 9.6v4.8h3.2l4.3 3.6V6L7.2 9.6zM15.6 9.6l4.8 4.8m0-4.8-4.8 4.8" />,
   sound: <><path d="M4 9.6v4.8h3.2l4.3 3.6V6L7.2 9.6z" /><path d="M15 9.2a4 4 0 0 1 0 5.6M17.7 6.5a7.8 7.8 0 0 1 0 11" /></>,
   vibration: <><rect x="8" y="4" width="8" height="16" rx="2" /><path d="M4.6 9v6M19.4 9v6" /></>,
   microphone: <><rect x="9" y="3.5" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" /></>,

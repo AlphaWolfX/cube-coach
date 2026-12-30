@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { type Signal, effect, signal } from '@preact/signals';
+import { type Signal, computed, effect, signal } from '@preact/signals';
 import { askWorker } from '../background';
 import { openKnownCube, openNativeCube } from '../bluetooth/native';
 import { SimulatedCube } from '../bluetooth/simulated';
@@ -129,10 +129,11 @@ export function createApp({ simulate = false } = {}): App {
   }
   const real = startScrambler();
   const asAsked = (face: Face) => link.turnedAsAsked(face);
-  const stuck = new Stuck({ ask, cues, link, training: () => training.peek(), helper: settings.helper });
+  const isCoached = signal(false);
+  const stuck = new Stuck({ ask, cues, link, training: () => training.peek(), helper: computed(() => ({ on: isCoached.value, when: settings.coaching.value })) });
   const solving: Solving = new Solving({
     scrambler: simulator?.scrambler(real) ?? real,
-    library, settings, progress, reviews, cues, stuck, asAsked, side: () => { const { grip, hold } = link; return grip.peek() && { up: grip.peek()!.up, sure: hold.peek() !== null }; },
+    library, settings, progress, reviews, cues, stuck, asAsked, isCoached, side: () => { const { grip, hold } = link; return grip.peek() && { up: grip.peek()!.up, sure: hold.peek() !== null }; },
   });
 
   const training = signal<Training | null>(null);

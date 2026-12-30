@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals';
+import { type Signal, signal } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answers } from '../src/app/answers';
 import type { AskCoach } from '../src/app/answers';
@@ -19,7 +19,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 const ask = (async (name: keyof typeof answers, ...args: never[]) => (answers[name] as (...args: never[]) => unknown)(...args)) as AskCoach;
 
-interface Someone { stands?: Record<string, Standing>; voice?: boolean; hold?: Hold; helper?: Helper }
+interface Someone { stands?: Record<string, Standing>; voice?: boolean; hold?: Hold; helper?: Helper | Signal<Helper> }
 
 /** Someone with a cube, and the app beside it. */
 function someone({ stands = {}, voice = true, hold = SOLVING_HOLD, helper = { on: false, when: 'next' } }: Someone = {}) {
@@ -40,7 +40,7 @@ function someone({ stands = {}, voice = true, hold = SOLVING_HOLD, helper = { on
       listen: (listener) => { heard = voice ? listener : null; },
     },
     link: { hold: held, asked: signal(SOLVING_HOLD) },
-    helper: signal<Helper>(helper),
+    helper: 'peek' in helper ? helper : signal<Helper>(helper),
     training: () => ({ records: signal<ReadonlyMap<ItemId, CaseRecord>>(records), taught: signal({}) }),
   });
   const cube = { state: SOLVED };
@@ -636,6 +636,37 @@ describe('with the helper on', () => {
     expect(known.said).toEqual([]);
     await known.wait(200);
     expect(known.said).toEqual(['J B perm.']);
+  });
+
+  it('for every step, shows and says the way from before the first turn to the last, and another way as soon as that is chosen', async () => {
+    const helper = signal<Helper>({ on: true, when: 'every' });
+    const { stuck, said, cube, obey, wait } = someone({ helper });
+    cube.state = scrambled(7);
+    stuck.ready(cube.state);
+    await wait(10);
+    expect([stuck.helping.value, stuck.asked.value, stuck.next.value !== undefined, said.length]).toEqual([true, false, true, 1]);
+    const names = new Set<string>();
+    for (let i = 0; i < 40 && !isSolved(cube.state); i++) {
+      names.add(stuck.name.value);
+      obey();
+      await wait(10);
+    }
+    // The last layer follows the last pair without a wait.
+    expect([isSolved(cube.state), [...names].filter((name) => name.endsWith('pair')).length, said.length > 8]).toEqual([true, 4, true]);
+    expect(stuck.asked.value).toBe(false);
+    // In the middle of the next one they'd rather only be told when they're stuck.
+    stuck.over();
+    cube.state = scrambled(8);
+    stuck.ready(cube.state);
+    await wait(10);
+    expect(stuck.helping.value).toBe(true);
+    helper.value = { on: true, when: 'stuck' };
+    expect([stuck.helping.value, stuck.name.value, stuck.next.value]).toEqual([false, '', undefined]);
+    helper.value = { on: true, when: 'every' };
+    await wait(10);
+    expect([stuck.helping.value, stuck.next.value !== undefined]).toEqual([true, true]);
+    helper.value = { on: false, when: 'every' };
+    expect([stuck.helping.value, stuck.name.value]).toEqual([false, '']);
   });
 
   it('for when they are stuck, waits longer while they look for a pair, and never speaks before the first turn', async () => {

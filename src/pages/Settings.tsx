@@ -34,7 +34,6 @@ export function SettingsPage() {
             <Segmented label="Training minutes" value={String(minutes.value)} onChange={(value) => { minutes.value = Number(value); }}
               options={['5', '10', '20'].map((value) => ({ value, text: value }))} />}>Training minutes</Row>
         </List>
-        <CoachRows />
         <List>
           <VoiceRows onChoose={() => setSheet('voice')} />
           {Capacitor.isNativePlatform() && <VibrationRow />}
@@ -122,24 +121,6 @@ function VibrationRow() {
         if (touch) cues.feel('solved');
       }} />
     }>Vibration</Row>
-  );
-}
-
-const WHEN = [{ value: 'next', text: 'What’s next' }, { value: 'stuck', text: 'When stuck' }] as const;
-const WHAT = { next: 'Says what to look for just before a step is done', stuck: 'Says what’s next after a few seconds without a turn' };
-
-/** Whether the app speaks first in a solve. Without it, only hint and help do anything. */
-function CoachRows() {
-  const { helper } = useApp().settings;
-  const { on, when } = helper.value;
-  return (
-    <List>
-      <Row before={<Icon name="hint" />} detail={on ? WHAT[when] : 'Quiet in a solve until you ask'}
-        after={<Toggle label="Coach" on={on} onChange={(next) => { helper.value = { on: next, when }; }} />}>Coach</Row>
-      {on && (
-        <Row after={<Segmented label="When the coach speaks" options={WHEN} value={when} onChange={(next) => { helper.value = { on, when: next }; }} />}>Tells me</Row>
-      )}
-    </List>
   );
 }
 
