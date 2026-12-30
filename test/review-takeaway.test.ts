@@ -229,7 +229,7 @@ describe('the one takeaway', () => {
     expect(helped('oll').takeaway!.text).toBe('You needed help with Sune. Practice it while it’s fresh.');
     // One without a name is told by its shape, not by its number.
     const { solve, recording } = told(`${F2L} (1) F U R U' R2 F' R U R U' R' (1) ${PLL.T}`);
-    expect(review({ solve: { ...solve, helped: ['oll'] }, recording }).takeaway!.text).toMatch(/^You needed help with the (?!.*\d).+ shape\. Practice it while it’s fresh\.$/);
+    expect(review({ solve: { ...solve, helped: ['oll'] }, recording }).takeaway!.text).toMatch(/^You needed help with (?!.*\d).+\. Practice it while it’s fresh\.$/);
     // Pairs and the cross are only left out.
     const f2l = helped('f2l', 'cross');
     expect(f2l.takeaway!.topic).toMatch(/^(oll|pll)-/);

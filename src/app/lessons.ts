@@ -135,7 +135,8 @@ export function lessonsOf(review: Review, knows: readonly ItemId[], preferred: P
 function asSaid(review: Review, { topic, text, at, saving }: Takeaway, lesson: Lesson, preferred: Preferred): Partial<Lesson> | null {
   const step = review.steps[review.takeaway!.step];
   const { fact, line } = apart(text);
-  const isSaid = lesson.fact === fact || lesson.line === fact;
+  // One look at a pair is told by the pair, whatever the others took.
+  const isSaid = lesson.fact === fact || lesson.line === fact || !!lesson.better?.ahead;
   if (isSaid || SHOWN_ANYWAY.has(topic) && lesson.line) return null;
   const said = { fine: false, saves: Math.max(lesson.saves, saving), better: lesson.better ?? againFor(step, topic, preferred) };
   // What they looked at is what there is to see.
@@ -274,7 +275,7 @@ function unfinished(step: StepReview, better: Better | null, line?: string): Par
   const first = walk?.ideas.find(({ text, turns }) => text && turns.length);
   const isLast = kind === 'oll' || kind === 'pll';
   return {
-    fact: `You stopped here after ${seconds(step.end - step.start)}.`, line: line ?? walk?.recap ?? first?.text, best: walk && bestOf(kind, walk), better,
+    fact: 'You stopped here.', line: line ?? walk?.recap ?? first?.text, best: walk && bestOf(kind, walk), better,
     ...(walk && { stand: { turns: step.from, hold: walk.hold, lit: isLast ? seen(walk) : first?.lit ?? litFor(step), ...(!isLast && { next: plainTurn(turnsIn(walk).find(({ turns }) => turns.length)) }) } }),
     saves: step.end - step.start,
   };
@@ -484,9 +485,12 @@ function easierWay(review: Review, step: StepReview, { from, to, turning }: Look
   if (!tip || !way) return null;
   // Without the top turns around them: those are another matter each time.
   const [now, before] = [tip.alg, theirs].map((text) => readChunks(text).moves);
+  // How much shorter it is stands beside it.
+  const why = tip.why.split(', ').filter((reason) => !/ shorter$/.test(reason)).join(', ');
+  const best = bestOf(it.step, way.walk);
   return {
-    line: `Try this ${called(it)}: ${tip.why[0].toLowerCase()}${tip.why.slice(1)}.`,
-    best: bestOf(it.step, way.walk), stand: { turns: step.from + from, hold, lit: seen(way.walk) },
+    line: `Try this ${called(it)}${why && `: ${why[0].toLowerCase()}${why.slice(1)}`}.`,
+    best: { ...best, count: best.count! < handTurns(made) ? best.count : undefined }, stand: { turns: step.from + from, hold, lit: seen(way.walk) },
     saves: Math.max(0, ((turning ?? 0) * (before - now)) / before),
     better: {
       redo: 'Try this one', headline: now < before ? [`${plural(now, 'turn')}.`, `Yours has ${before}.`] : [`${tip.why}.`, ''], walks: [way.walk],

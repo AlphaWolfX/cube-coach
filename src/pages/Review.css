@@ -1,5 +1,5 @@
 /* Everything below the cube has its own height, so that nothing moves from step to step. */
-.page:has(.review) { --stage: min(100vw - 16px, 460px, 100dvh - var(--top) - var(--bottom) - 430px); }
+.page:has(.review) { --stage: min(100vw - 16px, 460px, 100dvh - var(--top) - var(--bottom) - 436px); }
 @media (max-height: 780px) { .page:has(.review) { --stage: min(100vw - 16px, 460px, 100dvh - var(--top) - var(--bottom) - 386px); } }
 .review { display: flex; flex: 1; flex-direction: column; align-items: center; min-height: 0; text-align: center; }
 .review-time { flex: none; margin-top: calc(var(--spare) * .04); }
@@ -11,7 +11,7 @@
 .review-split b { font-weight: 600; color: var(--text); }
 
 /* What happened, and the one thing to take from it. */
-.review-said { display: flex; flex: none; flex-direction: column; justify-content: center; height: 72px; text-wrap: balance; animation: review-in .25s ease-out; }
+.review-said { display: flex; flex: none; flex-direction: column; justify-content: center; height: 78px; text-wrap: balance; animation: review-in .25s ease-out; }
 .review-line { font-size: var(--size-number); font-weight: 600; line-height: 1.2; }
 .review-line[data-long] { font-size: var(--size-body); line-height: 1.3; }
 .review-line[data-long='very'] { font-size: calc(var(--size-body) * .9); }

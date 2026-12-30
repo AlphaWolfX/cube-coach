@@ -214,37 +214,38 @@ export class Film {
 
   /** Shows it on the cube until the returned function is called. */
   on(picture: CubePicture): () => void {
-    const stopMarks = effect(() => {
-      const [stand, best, playing] = [this.stand.value, this.best.value, this.playing.value];
-      const lit = stand ? stand.lit : this.lit.value;
-      picture.highlight(lit);
-      if (best === null) picture.next(stand?.next ?? null);
-      // While it plays, it's seen the way they saw it.
-      picture.lookAt(playing ? null : lit?.pieces?.filter((piece) => piece.length > 1) ?? null, playing ? undefined : lit?.colour);
-    });
+    let marked: unknown[] = [];
     let before = '';
     let moving: Face[] = [];
     let shown: number | null = null;
-    const stopTurns = effect(() => {
-      const [best, stand, { replay, moment }] = [this.best.value, this.stand.value, this.shown.value];
+    return effect(() => {
+      const { stand: { value: stand }, best: { value: best }, playing: { value: playing }, lit: { value: usual } } = this;
+      const { replay, moment } = this.shown.value;
       if (best !== null) {
         if (best !== shown) this.showBest(picture, best, shown);
-        picture.next(this.playing.value ? null : plainTurn(turnsIn(this.walk!)[best]));
-        [shown, before] = [best, ''];
-        return;
+        before = '';
+      } else {
+        const { state, turning, orientation } = frameAt(replay, moment);
+        const faces = turning.map(({ turn }) => turn.face);
+        if (state !== before || moving.some((face) => !faces.includes(face))) picture.show(state);
+        for (const { turn, progress } of turning) picture.setTurn(turn.face, turn.quarters === 3 ? -progress : progress);
+        // Standing still, it's held straight, as its turns are written.
+        if (stand) picture.setHold(stand.hold);
+        else picture.hold(orientation);
+        [before, moving] = [state, faces];
       }
-      shown = null;
-      const { state, turning, orientation } = frameAt(replay, moment);
-      const faces = turning.map(({ turn }) => turn.face);
-      if (state !== before || moving.some((face) => !faces.includes(face))) picture.show(state);
-      for (const { turn, progress } of turning) picture.setTurn(turn.face, turn.quarters === 3 ? -progress : progress);
-      // Standing still, it's held straight, as its turns are written.
-      if (stand) picture.setHold(stand.hold);
-      else picture.hold(orientation);
-      before = state;
-      moving = faces;
+      shown = best;
+
+      // Which way it's best seen from depends on where everything is by now.
+      const marks = [stand, best, playing, usual];
+      if (marks.every((one, i) => one === marked[i]) && marked.length) return;
+      marked = marks;
+      const lit = stand ? stand.lit : usual;
+      picture.highlight(lit);
+      picture.next(stand ? stand.next ?? null : best !== null && !playing ? plainTurn(turnsIn(this.walk!)[best]) : null);
+      // While it plays, it's seen the way they saw it.
+      picture.lookAt(playing ? null : lit?.pieces?.filter((piece) => piece.length > 1) ?? null, playing ? undefined : lit?.colour);
     });
-    return () => { stopTurns(); stopMarks(); };
   }
 
   /** The best way after so many turns. One more or less than was `shown` is turned, not jumped to. */
