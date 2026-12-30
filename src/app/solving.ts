@@ -34,14 +34,25 @@ export interface SolvingOptions {
 /** A new record means little before there are this many solves to beat. */
 const RECORD_FROM = 5;
 
-/** The turns that are left, for the strip. Those that undo a mistake are marked wrong. */
-export const stripOf = ({ todo, wrong, steps }: SolveFlow['guide']): StripTurn[] =>
+/** This turn with its `whole`, if it was a double one in `before` and half of it has been done since. */
+export function halfOf(turn: StripTurn, before: readonly StripTurn[]): StripTurn {
+  const was = before.find(({ id }) => id === turn.id);
+  const whole = was?.whole ?? was?.text ?? '';
+  return whole.endsWith('2') && whole !== turn.text && whole[0] === turn.text[0] ? { ...turn, whole } : turn;
+}
+
+/** The turns that are left, for the strip. Those that undo a mistake are marked wrong. `before` is what it was until now. */
+export const stripOf = ({ todo, wrong, steps }: SolveFlow['guide'], before: readonly StripTurn[] = []): StripTurn[] =>
   todo.map((turn, i) => {
     const text = formatTurn(turn);
-    const whole = turn.step === null ? text : formatTurn(steps[turn.step]);
+    if (turn.step === null) return halfOf({ id: `undo ${wrong - i}`, text, wrong: true }, before);
+    const whole = formatTurn(steps[turn.step]);
     // Only a double turn can be half done. Any other that's changed was made up for on the way back from a mistake.
-    return { id: turn.step ?? `undo ${wrong - i}`, text, ...(whole !== text && whole.endsWith('2') && { whole }), wrong: turn.step === null };
+    return { id: turn.step, text, ...(whole !== text && whole.endsWith('2') && { whole }), wrong: false };
   });
+
+/** Always the same one, so that nothing is drawn again for it. */
+const NO_TURNS: readonly StripTurn[] = [];
 
 /** Runs solves and exposes what's happening. The rules are in SolveFlow; this only makes it visible. */
 export class Solving implements CubeListener {
@@ -51,7 +62,7 @@ export class Solving implements CubeListener {
   /** Set if there's no scramble to show. */
   readonly problem = signal('');
   /** What's left of the scramble in cube names, the next turn first. Turns that undo a mistake are marked wrong. */
-  readonly turns = signal<readonly StripTurn[]>([]);
+  readonly turns = signal<readonly StripTurn[]>(NO_TURNS);
   /** The whole scramble as it's being followed, in cube names, and how many of its turns are done. */
   readonly scramble = signal<{ turns: readonly string[]; done: number }>({ turns: [], done: 0 });
   /** The steps of the solve that's running or just finished, and before that how long each usually takes. */
@@ -219,7 +230,7 @@ export class Solving implements CubeListener {
       const { steps, todo } = flow.guide;
       const next = todo.find(({ step }) => step !== null)?.step ?? steps.length;
       this.scramble.value = { turns: steps.map(formatTurn), done: next };
-      this.turns.value = flow.phase !== 'scrambling' ? [] : stripOf(flow.guide);
+      this.turns.value = flow.phase !== 'scrambling' ? NO_TURNS : stripOf(flow.guide, this.turns.peek());
     });
     if (flow.phase === 'scrambling' || flow.phase === 'ready') this.options.cues?.follow(flow.guide);
   }

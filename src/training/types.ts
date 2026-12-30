@@ -62,6 +62,8 @@ export interface Attempt {
   own?: string;
   /** In a solve: the last-layer algorithm that did it in one look, as it's listed or as those turns are best held. */
   alg?: string;
+  /** In a solve: an OLL that was done edges first, in two looks. That says nothing about knowing the case itself. */
+  split?: boolean;
   /** Beats a minute, if there was a metronome, and how many beats were missed. */
   bpm?: number;
   missed?: number;
@@ -113,6 +115,8 @@ export interface CatalogueItem {
   share: number;
   /** How many of these the step is made of: 2 for a 2-look OLL, 4 for a pair. */
   looks?: number;
+  /** Turns the way we teach takes, for a pair. */
+  turns?: number;
   twin?: ItemId;
 }
 
@@ -131,8 +135,8 @@ export interface StepReport {
   seeing: number;
   turning: number;
   turns: number;
-  /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. */
-  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string }[];
+  /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. `split`: an OLL done edges first. */
+  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string; split?: boolean }[];
 }
 
 /** A finished solve, from the review. Leave out DNFs. */

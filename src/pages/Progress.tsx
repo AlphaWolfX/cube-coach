@@ -11,6 +11,7 @@ import { remove } from './changes';
 import { CubeSign } from './CubeSign';
 import { GoalSheet } from './GoalSheet';
 import { resultSpoken, resultText, when } from './numbers';
+import { AlgorithmsRow } from './progress/Algorithms';
 import { AveragesSheet } from './progress/Averages';
 import { StepSheet } from './progress/Step';
 import { BackupSheet } from './settings/Backup';
@@ -80,7 +81,7 @@ function Overview() {
   const groups = Object.keys(GROUP_NAMES) as StepGroup[];
   const size = levelSize(averages);
   // Too few for an average: the list says it all.
-  if (!size) return <div class="progress-few" />;
+  if (!size) return <div class="progress-few"><AlgorithmsRow /></div>;
   const now = formatTime(averages.at(size));
   const line = overview && (overview.changed ?? towardsTarget(averages, goal))?.text;
   const weeks = overview && weeksText(overview.pace);
@@ -103,6 +104,7 @@ function Overview() {
           <SplitChart rows={groups.map((kind) => ({ kind, name: GROUP_NAMES[kind], ...(steps?.[kind] ?? NOTHING) }))} onRow={(i) => setSheet(groups[i])} />
         </div>
       )}
+      <AlgorithmsRow />
       <div class="progress-chart">
         {overview?.chart && (
           <TrendChart data={overview.chart} label="Your solves over time" goal={{ at: goal, text: weeks ? `${formatSeconds(goal)} in ${weeks}` : `Goal ${formatSeconds(goal)}`, onPress: () => setSheet('goal') }}

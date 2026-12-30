@@ -3,7 +3,7 @@ import { type CatalogueItem, type SolveReport, type Step, type StepReport, kindO
 /** Each step's part of a solve. It hardly changes between slow and fast solvers, so one set will do. */
 export const SHARES: Record<Step, number> = { cross: 0.12, f2l: 0.54, oll: 0.16, pll: 0.18 };
 /** How much of a pair or a last-layer case should be looking. The rest is turning. */
-const SEEING = 1 / 3;
+export const SEEING = 1 / 3;
 const PAIRS = 4;
 /** Solves that count as recent, and how few are too few to judge by. */
 const RECENT = 25;

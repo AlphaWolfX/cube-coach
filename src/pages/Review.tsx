@@ -63,28 +63,25 @@ export function ReviewPage({ params }: PageProps) {
   const active = useActive().value;
   const [id, asked] = params.solve.split(':');
   const { solve, review, lessons } = useReviewed(id);
-  /** The steps being looked at. Null is the whole solve. */
-  const [chosen, setChosen] = useState<readonly number[] | null>(null);
   /** They've tried it, so it's on to the next step. */
   const [seen, setSeen] = useState(false);
   const [editing, setEditing] = useState(false);
   const speed = settings.of('replaySpeed', 1, readSpeed);
   const [steps, film] = useMemo(() => (review?.steps.length ? [stepsOf(review, progress.pace.peek()), new Film(review, () => speed.peek())] : [null, null]), [review]);
+  /** The steps being looked at. Null is the whole solve. */
+  const chosen = film?.steps.value ?? null;
   usePicture((picture) => film?.on(picture), [film]);
   useEffect(() => (active ? undefined : film?.pause()), [film, active]);
   const now = useComputed(() => (steps ? stepAt(steps, film.position.value) : -1));
 
-  /** They've moved on to this step by themselves. The whole solve stays the whole solve. */
+  /** They've moved on to this step by themselves. */
   const reach = (step: number) => {
-    if (!chosen || chosen.includes(step)) return;
+    if (!film!.reach(step)) return;
     cues.cue('tap');
-    setChosen([step]);
     setSeen(false);
-    film!.choose([step]);
   };
   /** Shows these steps from the start or another moment, or the whole solve. */
   const look = (which: readonly number[] | null, from?: number) => {
-    setChosen(which);
     setSeen(false);
     film!.choose(which);
     film!.go(from);
@@ -107,6 +104,8 @@ export function ReviewPage({ params }: PageProps) {
   const takeaway = review?.takeaway;
   const lesson = chosen?.length === 1 ? lessons?.[first] : undefined;
   const text = takeaway && chosen?.includes(takeaway.step) ? takeaway.text : lesson?.text;
+  /** The takeaway may have named it already. */
+  const instead = text?.startsWith('This was ') && lesson?.instead?.startsWith('This was ') ? undefined : lesson?.instead;
   /** After one step comes the next. The whole solve, or all four pairs, is gone through from its first. */
   const next = chosen?.length === 1 ? first + 1 : first ?? 0;
 
@@ -149,9 +148,9 @@ export function ReviewPage({ params }: PageProps) {
           </p>
         )}
         {!chosen && hasDate(solve) && <p class="body second review-line">{when(solve.at)}</p>}
-        {text && <p key={text} class={classes('body review-line', lesson?.instead && 'second review-fact')}>{text}</p>}
-        {lesson?.instead && <p key={lesson.instead} class="body review-instead">{lesson.instead}</p>}
-        {lesson?.better && <Algorithms better={lesson.better} said={lesson.instead} />}
+        {text && <p key={text} class={classes('body review-line', instead && 'second review-fact')}>{text}</p>}
+        {instead && <p key={instead} class="body review-instead">{instead}</p>}
+        {lesson?.better && <Algorithms better={lesson.better} said={instead ?? text} />}
         {solve.turns > 0 && (review === null || review?.steps.length === 0) && <p class="body second review-line">Some of its turns are missing, so it can’t be played.</p>}
         {steps && lessons && <SpeedSlider speed={speed} onTick={() => cues.cue('tap')} />}
       </div>

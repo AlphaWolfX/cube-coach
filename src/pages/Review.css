@@ -15,7 +15,11 @@
 .review-instead { margin-top: var(--2); font-weight: 600; text-wrap: balance; animation: review-in .25s ease-out; }
 /* As wide as the page, and its text in line with it. */
 .review-algs { align-self: stretch; margin-top: var(--1); text-align: left; animation: review-in .25s ease-out; }
+.review-algs .row-face { min-height: var(--touch); text-wrap: balance; }
 .review .speed-slider { align-self: stretch; }
 /* On a short screen there's only room for what to do about it. */
-@media (max-height: 700px) { .review-fact { display: none; } }
+@media (max-height: 780px) {
+  .review-fact, .review-algs .row-text .small { display: none; }
+  .review .speed-slider { margin-bottom: 0; }
+}
 @keyframes review-in { from { opacity: 0; } }

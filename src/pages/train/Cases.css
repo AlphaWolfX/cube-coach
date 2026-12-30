@@ -1,12 +1,17 @@
-.cases { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--4) var(--3); padding-top: 60px; }
+.cases-page { display: grid; gap: var(--8); padding-top: 60px; }
+.cases-page h2 { margin-bottom: var(--3); }
+.cases { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--4) var(--3); }
 .cases[data-step='oll'] { grid-template-columns: repeat(4, 1fr); gap: var(--3) var(--2); }
 .cases button { position: relative; display: grid; justify-items: center; align-content: start; gap: 2px; }
 .cases button:active { opacity: .5; }
 .cases .still-cube { width: 100%; aspect-ratio: 1; }
 .cases [data-stands='new'] { color: var(--text-2); }
-.cases [data-stands='new'] .still-cube[data-ready] { opacity: .5; }
+
 /* On its way: the line it fills in the ring has begun. */
 .cases [data-stands='learning']::after { content: ''; width: 24px; height: 3px; border-radius: 2px; background: var(--tone); }
 /* At a glance: a tick is known. */
 .cases-known { position: absolute; top: 0; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--base); background: var(--tone); }
 .cases-known path { stroke-width: 2.75; }
+/* Nothing left to do here. */
+.cases [data-done] { color: var(--text-2); }
+.cases [data-done] .still-cube[data-ready] { filter: grayscale(1); opacity: .28; }

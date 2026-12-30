@@ -103,6 +103,23 @@ describe('the film of a solve', () => {
     expect(slowest).toBeLessThan(usual + 10 * turning);
   });
 
+  it('begins every turn as slowly as it goes on', () => {
+    const film = new Film(review, () => 0.1);
+    const parts: { turn: string; progress: number }[] = [];
+    let states = 0;
+    film.on({
+      show: () => { states++; }, setTurn: (face, progress) => { parts.push({ turn: `${face} ${states}`, progress: Math.abs(progress) }); }, hold: () => {}, highlight: () => {},
+    } as Partial<CubePicture> as CubePicture);
+    film.choose(null);
+    film.go();
+    film.play();
+    draw();
+    const first = parts.filter(({ turn }, i) => turn !== parts[i - 1]?.turn);
+    expect(first.length).toBeGreaterThanOrEqual(review.moves.length);
+    // Sixteen milliseconds at a tenth of the speed, of a turn that may be as short as fifty.
+    for (const { progress } of first) expect(progress).toBeLessThan(0.04);
+  });
+
   it('listens to the speed while it plays', () => {
     const lasts = (later: number) => {
       let speed = 1;
@@ -142,6 +159,15 @@ describe('the film of a solve', () => {
     expect(film.step(-1)).toBeNull();
     film.go(solve.time);
     expect(film.step(1)).toBeNull();
+  });
+
+  it('goes along with a finger from step to step and back, and says so once for each', () => {
+    const film = new Film(review);
+    film.choose([put]);
+    expect([put, put + 1, put + 1, put, put].map((step) => film.reach(step))).toEqual([false, true, false, true, false]);
+    expect(film.steps.value).toEqual([put]);
+    film.choose(null);
+    expect([film.reach(put), film.steps.value]).toEqual([false, null]);
   });
 
   it('keeps only the pieces in colour that a step on its own is about', () => {

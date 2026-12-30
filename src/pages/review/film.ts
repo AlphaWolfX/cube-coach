@@ -17,6 +17,8 @@ export class Film {
   readonly playing = signal(false);
   /** Milliseconds along the bar. */
   readonly position = signal(0);
+  /** The steps being looked at. Null is the whole solve. */
+  readonly steps = signal<readonly number[] | null>(null);
   /** The pieces a step on its own is about. The others are black, as when it's practised, so it's clear which corner is meant. */
   private readonly lit = signal<Highlight | null>(null);
 
@@ -39,6 +41,7 @@ export class Film {
 
   /** From here on, only these steps are played, or everything. */
   choose(steps: readonly number[] | null): void {
+    this.steps.value = steps;
     this.chosen = this.review.steps.flatMap(({ start, end, mistake }, i): Part[] => {
       if (steps && !steps.includes(i)) return [];
       // The first moment of all is a little earlier, so that the first turn can be seen.
@@ -48,6 +51,14 @@ export class Film {
       return [{ start: Math.min(from, opens), end, opens }];
     });
     this.lit.value = steps?.length === 1 ? this.piecesOf(steps[0]) : null;
+  }
+
+  /** A finger or a turn has moved on to this step. The whole solve stays the whole solve. Says whether that's another one than before. */
+  reach(step: number): boolean {
+    const steps = this.steps.peek();
+    if (!steps || steps.includes(step)) return false;
+    this.choose([step]);
+    return true;
   }
 
   /** Goes to a moment, or to where what's chosen begins. */
@@ -65,10 +76,20 @@ export class Film {
     this.stop = onFrame((seconds) => {
       const part = partAt(this.moment);
       if (!part) return this.pause();
-      // Slower is for seeing the turns. Waiting for the next one needn't take longer than it did.
-      const pace = frameAt(this.replay, this.moment).turning.length ? this.speed() : Math.max(1, this.speed());
-      this.to(Math.min(part.end, Math.max(part.start, this.moment + seconds * 1_000 * pace)));
+      this.to(Math.min(part.end, Math.max(part.start, this.after(seconds * 1_000))));
     });
+  }
+
+  /** The moment to show this many milliseconds from now. Slower is for seeing the turns: waiting for the next one needn't take longer than it did. */
+  private after(ms: number): number {
+    const { moment, replay } = this;
+    const speed = this.speed();
+    const { turning, done } = frameAt(replay, moment);
+    if (turning.length) return moment + ms * speed;
+    const pace = Math.max(1, speed);
+    // A turn is slow from its very beginning, or its layer would jump before it creeps.
+    const wait = ((replay.from[done] ?? Infinity) - moment) / pace;
+    return ms <= wait ? moment + ms * pace : replay.from[done] + (ms - wait) * speed;
   }
 
   pause(): void {

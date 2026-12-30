@@ -8,6 +8,7 @@ import { type ItemId, LOOK_PAIRS, type Quiz, toTheBeat, weakCases } from '../../
 import { CubeStage, Segmented } from '../../ui';
 import { Trainer } from '../coach/Trainer';
 import { LookAhead } from './LookAhead';
+import { RunPage } from './Run';
 
 type Way = 'one' | 'ahead' | 'steady';
 const WAYS = [{ value: 'one', text: 'One pair' }, { value: 'ahead', text: 'Look ahead' }, { value: 'steady', text: 'Steady' }] as const;
@@ -18,7 +19,7 @@ export function F2lPage() {
   const [way, setWay] = useState<Way>('one');
   if (!training) return <Page back><CubeStage label="Your cube" /></Page>;
   const choice = <Segmented options={WAYS} value={way} onChange={setWay} label="What to practice" />;
-  return way === 'one' ? <PairTrainer training={training} choice={choice} />
+  return way === 'one' ? <RunPage training={training} step="f2l" choice={choice} otherwise={() => <PairTrainer training={training} choice={choice} />} />
     : way === 'steady' ? <Steady training={training} choice={choice} />
       : <Page back action={choice}><Ahead training={training} /></Page>;
 }

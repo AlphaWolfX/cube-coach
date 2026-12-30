@@ -9,7 +9,7 @@ import type { StripTurn } from '../ui';
 import type { AskCoach } from './answers';
 import { type Preferred, coachFor } from './coaches';
 import type { CubeListener } from './link';
-import { stripOf } from './solving';
+import { halfOf, stripOf } from './solving';
 
 export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'earlier'> {
   ask: AskCoach;
@@ -152,9 +152,10 @@ export class Practice implements CubeListener {
       this.phase.value = drill.phase;
       this.task.value = drill.task;
       if (['setup', 'ready'].includes(drill.phase)) this.start.value = drill.target;
-      this.setup.value = drill.phase === 'setup' ? stripOf(drill.guide) : [];
+      this.setup.value = drill.phase === 'setup' ? stripOf(drill.guide, this.setup.peek()) : [];
       const { hint, wrong } = drill;
-      this.hint.value = hint.map((turn, i) => ({ id: `hint ${hint.length - i}`, text: formatTurn(turn), wrong: wrong && i === 0 }));
+      const before = this.hint.peek();
+      this.hint.value = hint.map((turn, i) => halfOf({ id: `hint ${hint.length - i}`, text: formatTurn(turn), wrong: wrong && i === 0 }, before));
       this.way.value = drill.way;
       this.hidden.value = drill.hidden;
       this.last.value = drill.last;

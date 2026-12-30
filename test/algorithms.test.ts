@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Preferred } from '../src/app/coaches';
+import { type Preferred, itemOf } from '../src/app/coaches';
 import { type Lesson, lessonsOf } from '../src/app/lessons';
 import { reportOf } from '../src/app/training';
 import { choicesFor, endOf } from '../src/app/walks';
 import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
-import { SOLVED, applyTurns, formatTurns, isSolved } from '../src/cube/state';
-import { CASES, caseOf, describe as about, easeOf, easiestWay, f2lSolved, handTurns, nameOfWay, nameWay, oriented, readChunks, readyState, suggestion, turnsOf } from '../src/lastlayer';
+import { SOLVED, applyTurns, formatTurns, invertTurns, isSolved } from '../src/cube/state';
+import { CASES, type CaseId, caseOf, describe as about, easeOf, easiestWay, f2lSolved, handTurns, nameOfWay, nameWay, oriented, readChunks, readyState, suggestion, turnsOf } from '../src/lastlayer';
 import { FRONTS } from '../src/lastlayer/top';
 import { signature } from '../src/lastlayer/turns';
 import { reviewSolve, summarise } from '../src/review';
 import { type Manner, type Part, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
+import type { Recording, Solve } from '../src/solve/solve';
 import { type ItemId, fromSolves, usualWay } from '../src/training';
 import { setUp } from './practice-bench';
 
@@ -29,6 +30,14 @@ function solveWith(seed: number, oll: readonly string[], pll: readonly string[],
     ...oll.map((alg): Part => ({ kind: 'oll', alg })), ...pll.map((alg): Part => ({ kind: 'pll', alg })),
   ];
   return perform(solvedBy(parts.map(({ alg }) => alg).join(' ')), parts, random, manner);
+}
+/** The cross and pairs of `front`, and then only this algorithm. */
+function lastLayerOnly(front: Recording, alg: string) {
+  const last = perform(solvedBy(alg), [{ kind: 'pll', alg }], seeded(3), { ...QUICK, gyro: null }).recording;
+  const times = [...front.times, ...last.times.map((time) => front.times.at(-1)! + 1_000 + time)];
+  const recording: Recording = { ...front, start: applyTurns(last.start, invertTurns(front.turns)), turns: `${front.turns} ${last.turns}`, times, tilt: [] };
+  const solve: Solve = { id: recording.id, at: '2026-01-01T12:00:00.000Z', time: times.at(-1)!, penalty: '', scramble: '', turns: times.length, thinking: 0, complete: true, updatedAt: 0, deletedAt: null };
+  return { solve, recording };
 }
 const casesIn = ({ solve, recording }: ReturnType<typeof solveWith>) => summarise(solve, recording)!.cases.filter(({ step }) => step > 4);
 const lessonIn = ({ solve, recording }: ReturnType<typeof solveWith>, preferred: Preferred = {}, knows: ItemId[] = []) => {
@@ -119,6 +128,20 @@ describe('the algorithm that was used', () => {
     expect(casesIn(solveWith(2, [SUNE], [own]))[1]).toMatchObject({ id: 'T', ok: true, alg: nameOfWay(own) });
   });
 
+  // The whole way from a cube's turns to what a page says about a case.
+  it('is told for every algorithm there is, from all four sides', () => {
+    const missed: string[] = [];
+    const front = solveWith(1, [], []).recording;
+    for (const c of CASES) for (const { text } of c.algs) for (const [side, turn] of ['', 'y ', "U y' ", 'y2 '].entries()) {
+      const { solve, recording } = lastLayerOnly(front, turn + text);
+      const [go, ...more] = fromSolves([reportOf({ solve, steps: summarise(solve, recording)! })]).filter(({ item }) => !item.startsWith('f2l'));
+      // Some are listed twice, written for another side in front. Those count as the first.
+      const isIt = go?.item === itemOf(c.step, c.id) && go.ok && FRONTS.some((hold) => signature(algTurns(go.alg!, hold)) === signature(algTurns(text, SOLVING_HOLD)));
+      if (!isIt || more.length) missed.push(`${c.id}, side ${side}: ${text} was taken for ${go?.item} ${go?.alg}`);
+    }
+    expect(missed).toEqual([]);
+  }, 60_000);
+
   it('is none for a case that took two looks', () => {
     const cases = casesIn(solveWith(3, [SUNE], [T, "U M2 U M U2 M' U M2"]));
     expect(cases.slice(1, 3)).toMatchObject([{ id: 'T', ok: true, alg: T }, { id: 'Ua', ok: true }]);
@@ -196,20 +219,66 @@ describe('what the app makes of it', () => {
     return all;
   }
 
-  it('knows what they know, not what went right once, and teaches it their way', async () => {
+  it('knows whatever was done in a solve, and teaches it their way', async () => {
     const { training } = await withSolves(LEFT_JA, T, LEFT_JA);
-    expect(training.knows.value).toContain('pll:Ja');
-    expect(training.knows.value).not.toContain('pll:T');
-    expect(training.skills.value.get('pll:T')).toMatchObject({ hunch: true });
+    expect(training.knows.value).toEqual(expect.arrayContaining(['pll:Ja', 'pll:T']));
+    expect(training.knows.value).not.toContain('pll:Jb');
+    // Once may have been luck, so a session still has a look at it.
+    expect(training.skills.value.get('pll:T')).toMatchObject({ hunch: true, times: 1 });
     // What they said they know stays, solves or not.
     expect(training.knows.value).toEqual(expect.arrayContaining(training.says.value as ItemId[]));
     expect(training.taught.value['pll:Ja']).toBe(LEFT_JA);
-    // Then it's not something new to learn. The lucky one is checked.
+    // Then it's not something new to learn.
     const parts = training.plan.value.flatMap(({ part, items }) => items.map((item) => `${part} ${item}`));
-    expect(parts).not.toContain('new pll:Ja');
+    for (const item of ['pll:Ja', 'pll:T']) expect(parts).not.toContain(`new ${item}`);
     await training.know('pll:T', true);
     expect(training.knows.value).toContain('pll:T');
     expect(training.skills.value.get('pll:T')).toMatchObject({ state: 'known' });
+  });
+
+  it('counts every solve with a case, and how long it took, as soon as it’s done', async () => {
+    const { training, store, library, progress } = await withSolves(LEFT_JA);
+    const record = (item: ItemId) => training.records.value.get(item)!;
+    expect(record('pll:T')).toMatchObject({ standing: 'never', times: 0, averageMs: null });
+    const took: number[] = [];
+    const add = async (pll: string) => {
+      const { solve, recording } = solveWith(20 + took.length, [SUNE], [pll]);
+      const id = `new-${took.length}`;
+      await store.add({ ...solve, id, at: new Date(Date.now()).toISOString() }, { ...recording, id });
+      await library.reload();
+      await vi.waitFor(() => { if (progress.reviewed.value.length < took.length + 2) throw new Error('Not yet'); });
+      await vi.advanceTimersByTimeAsync(1_500);
+      const { pll: step } = summarise(solve, recording)!;
+      took.push(step.thinking + step.turning);
+    };
+    await add(T);
+    expect(record('pll:T')).toMatchObject({ standing: 'known', times: 1, wrong: 0, averageMs: took[0] });
+    expect(training.knows.value).toContain('pll:T');
+    for (let i = 0; i < 10; i++) await add(T);
+    const middle = took.toSorted((a, b) => a - b).slice(1, -1);
+    expect(record('pll:T')).toMatchObject({ standing: 'good', times: 11 });
+    expect(record('pll:T').averageMs).toBeCloseTo(middle.reduce((a, b) => a + b) / 9);
+    expect(record('pll:T').seeMs! + record('pll:T').turnMs!).toBeCloseTo(record('pll:T').averageMs!);
+    expect(record('oll:27').times).toBe(12);
+    // From when the store is opened again, too.
+    await training.reload();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(record('pll:T').times).toBe(11);
+  });
+
+  it('counts an OLL in two looks for the two it’s made of', async () => {
+    const all = await setUp();
+    const made = solveWith(5, ["F R U R' U' F' U", SUNE], [T, "U M2 U M U2 M' U M2"]);
+    const [line, sune, whole] = casesIn(made);
+    expect([line.id, sune.id]).toEqual(['OLL 45', 'OLL 27']);
+    await all.store.add({ ...made.solve, at: new Date(Date.now()).toISOString() }, made.recording);
+    await all.library.reload();
+    await vi.waitFor(() => { if (!all.progress.reviewed.value.length) throw new Error('Not yet'); });
+    await vi.advanceTimersByTimeAsync(1_500);
+    const record = (item: ItemId) => all.training.records.value.get(item)!;
+    expect([record('oll:45').times, record('oll:27').times]).toEqual([1, 1]);
+    expect(record(itemOf('oll', whole.id as CaseId))).toMatchObject({ standing: 'never', times: 0, wrong: 0 });
+    expect([record('pll:T').times, record('pll:Ua').times]).toEqual([1, 1]);
   });
 
   it('suggests an easier one until they’ve chosen, and never again', async () => {

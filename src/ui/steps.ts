@@ -43,7 +43,7 @@ export function stepName(steps: readonly StepTime[], index: number): string {
 export const currentStep = ({ status, steps }: SolveSteps): number =>
   status === 'solving' || status === 'stopped' ? steps.findIndex(({ time }) => time === null) : -1;
 
-/** The step being done at a moment of a finished solve. Skipped steps are never it. */
+/** The step being done at a moment of a solve that's over, also the one it was given up in. Skipped steps are never it. */
 export function stepAt({ steps }: Pick<SolveSteps, 'steps'>, ms: number): number {
   let end = 0;
   let latest = 0;
@@ -53,7 +53,8 @@ export function stepAt({ steps }: Pick<SolveSteps, 'steps'>, ms: number): number
     end += time;
     if (time > 0 && ms < end) return i;
   }
-  return latest;
+  const cut = steps.findIndex(({ time }) => time === null);
+  return cut >= 0 ? cut : latest;
 }
 
 export const stepStart = ({ steps }: Pick<SolveSteps, 'steps'>, index: number): number =>
