@@ -84,6 +84,10 @@ describe('setting a case up', () => {
     await bench.setUp();
     expect(solvedButTop(run(bench.state, PLL.T[0]))).toBe(true);
     await bench.followHints();
+    // There's more time to look at turns that were shown.
+    await bench.wait(1_900);
+    expect(bench.drill.phase).toBe('done');
+    await bench.wait(200);
     await bench.setUp();
     expect(solvedButTop(run(bench.state, PLL.Jb[0]))).toBe(true);
     await bench.do(PLL.Jb[0]);
@@ -236,8 +240,9 @@ describe('a go', () => {
     expect(held()).toBe("F R2 U' R' U' R U R' F'");
     await bench.do("F'");
     expect(bench.drill.wrong).toBe(true);
-    expect(held()).toBe("F2 R2 U' R' U' R U R' F'");
-    await bench.do('F F');
+    // One turn takes it back, and then comes the right one.
+    expect(held()).toBe("F F R2 U' R' U' R U R' F'");
+    await bench.do('F');
     expect(bench.drill.wrong).toBe(false);
     await bench.wait(60_000);
     expect(bench.drill.phase).toBe('turning');
@@ -282,8 +287,8 @@ describe('a go', () => {
     await bench.do('R', 100);
     await bench.wait(400);
     expect(bench.drill.spent).toEqual({ seeing: 1_300, turning: 400 });
-    // A test shows nothing, but knows the rest.
-    expect([bench.drill.hint, bench.drill.way]).toEqual([[], null]);
+    // A test shows nothing, but knows where they are and the rest.
+    expect([bench.drill.hint, bench.drill.way]).toMatchObject([[], { alg: 0, done: 1 }]);
     expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.ahead))).toBe("U R' U' R' F R2 U' R' U' R U R' F'");
     await bench.turn(bench.drill.ahead);
     const { seeMs, turnMs } = bench.saved[0];
@@ -291,20 +296,21 @@ describe('a go', () => {
     expect(seeMs).toBe(1_300);
   });
 
-  it('leaves time to recall a case before it helps, and less once the turning has started', async () => {
+  it('leaves time to recall a case before it helps, again after they went on alone', async () => {
     const bench = await ready('pll:T', 'help');
     await bench.wait(4_800);
     expect(bench.drill.hint).toEqual([]);
     await bench.do('R');
-    await bench.wait(2_900);
+    await bench.wait(4_900);
     expect(bench.drill.hint).toEqual([]);
     await bench.wait(200);
     expect(bench.drill.hint[0]).toEqual({ face: 'D', quarters: 1 });
     await bench.do('U');
+    expect(bench.drill.hint).not.toEqual([]);
+    bench.drill.hide();
     expect(bench.drill.hint).toEqual([]);
     await bench.do("R'");
-    // The second time it's needed, it stays.
-    await bench.wait(3_100);
+    await bench.wait(5_100);
     await bench.do("U' R'");
     expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))).toBe("F R2 U' R' U' R U R' F'");
     await bench.followHints();
@@ -328,19 +334,35 @@ describe('a go', () => {
     expect(bench.saved[0]).toMatchObject({ ok: true, mode: 'learn', firstMs: null, seeMs: null });
   });
 
+  it('says how to take back a wrong turn, and then the go continues', async () => {
+    const bench = await ready('pll:T');
+    await bench.do("R U R' U' R' F'");
+    await bench.wait(1_900);
+    expect(bench.drill.showing).toBe('nothing');
+    await bench.wait(200);
+    expect([bench.drill.showing, bench.drill.wrong, heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))]).toEqual(['back', true, 'F']);
+    // Another one on top: both are taken back, the last one first.
+    await bench.do('U');
+    expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))).toBe("U' F");
+    await bench.do("U' F");
+    expect([bench.drill.showing, bench.drill.phase]).toEqual(['nothing', 'turning']);
+    await bench.do("F R2 U' R' U' R U R' F'");
+    expect(bench.saved[0]).toMatchObject({ ok: true, helped: true, slips: 1 });
+  });
+
   it('gives up on a broken case, and leads back by undoing it', async () => {
     const setup = undoing(PLL.T[0]);
     const bench = new Bench(queue(['pll:T', 'test'], ['pll:T', 'help']), SOLVED, alwaysFrom(setup));
     await bench.connect();
     await bench.setUp();
     const start = bench.state;
-    await bench.do("R U R' U' R' F'");
+    await bench.do("R U R' U' R' F' L U R F");
     await bench.wait(5_100);
     expect(bench.saved[0]).toMatchObject({ ok: false, mistake: { kind: 'turn', due: 'F', did: "F'" } });
     expect(bench.drill.remark).toBe('');
     bench.drill.again();
     await settle();
-    expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.guide.todo))).toBe("F R U R U' R'");
+    expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.guide.todo))).toBe("F' R' U' L' F R U R U' R'");
     await bench.setUp();
     expect(bench.state).toBe(start);
   });

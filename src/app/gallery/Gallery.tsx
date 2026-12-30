@@ -9,7 +9,7 @@ import { formatTime } from '../../solve/stats';
 import {
   Battery, Button, CubeLayer, CubeStage, Facts, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, RingTimes, Row, Segmented, Sheet,
   SpeedSlider, SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTabs, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
-  PatternRow, Patterns, TurnRow, TurnStrip, stepAt, toast,
+  PatternRow, Patterns, TurnStrip, stepAt, toast,
 } from '../../ui';
 import { createPicture } from '../cube';
 import { repeatable } from '../pretend';
@@ -187,8 +187,7 @@ function Turns() {
         <Button kind="quiet" danger onPress={() => setTurns([{ id: `undo ${turns.length}`, text: "F'", wrong: true }, ...turns])}>Wrong turn</Button>
       </div>
       <TurnStrip turns={[{ id: 'undo', text: 'B2', wrong: true }, ...SCRAMBLE.slice(4)]} />
-      <TurnRow chunks={[['U'], ["L'", 'B']]} current={current} onTurn={setCurrent} />
-      <TurnRow chunks={T_PERM} current={5} />
+      <Patterns groups={T_PERM} size={28} at={current} onTurn={setCurrent} />
       <PatternRow turns={T_PERM[0]} done={1} />
       <Patterns groups={T_PERM} size={24} at={5} />
       <Patterns groups={T_PERM} size={17} marks={T_PERM.flat().map((_, i) => ({ mark: i === 6 ? 'wrong' : i > 6 ? 'wasted' : undefined, dot: i % 4 === 3 ? 'var(--cube-red, #e33)' : undefined }))} />
