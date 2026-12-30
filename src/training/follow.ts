@@ -1,7 +1,7 @@
 import { type Face, type Turn, applyTurn, formatTurns, invertTurn } from '../cube/state';
 import { heldText } from '../cube/hold';
-import { type Line, SIDES, TOP, after, heldName, isWhole, linesFrom, stepAt, withoutTop } from './lines';
-import { type Route, add, back, begins, join, quarterCount, turnCount, turnsOf } from './route';
+import { type Line, SIDES, TOP, after, heldName, isWhole, left, linesFrom, stepAt, withoutTop } from './lines';
+import { type Route, add, begins, quarterCount, turnCount, turnsOf } from './route';
 import { type Coach, type Goal, type ItemId, type Mistake, isLastLayer } from './types';
 
 /** One of the coach's ways, as it goes from where the cube is. */
@@ -61,7 +61,7 @@ export class Follower {
   get isOff(): boolean { return this.off !== null; }
 
   /** What's left to do, starting with taking back what doesn't fit. */
-  get ahead(): Turn[] { return this.line ? turnsOf(join(back(this.done), this.line.route)) : []; }
+  get ahead(): Turn[] { return this.line ? left(this.line, this.done) : []; }
 
   /** Which way is being followed, and how far along it is, or was before a wrong turn. */
   get way(): ShownWay | null {

@@ -1,6 +1,6 @@
 import { type Face, type Turn, applyTurn, formatTurn } from '../cube/state';
 import { type Hold, SOLVING_HOLD, cubeFace, readAlg, rotateHold, toHeld } from '../cube/hold';
-import { type Route, back, quarterCount, routeOf, sameRoute, turnsOf, withoutLast } from './route';
+import { type Route, add, back, join, quarterCount, routeOf, sameRoute, turnsOf, withoutLast } from './route';
 import type { Goal } from './types';
 
 /** The cube's side that's on top while solving. */
@@ -9,6 +9,8 @@ export const TOP: Face = cubeFace(SOLVING_HOLD, 'U');
 /** One way to do an algorithm: from one of four sides, after one of four top turns. */
 export interface Line {
   route: Route;
+  /** For each part of the route, the side that's written first. */
+  firsts: readonly Face[];
   /** Which algorithm in the list. */
   alg: number;
   /** Quarter turns of the whole cube, and of the top, before it starts. */
@@ -33,7 +35,24 @@ function lineOf(text: string, alg: number, angle: number, top: number): Line {
     if (step.turns.length) steps.push({ text: step.text, hold, after: quarterCount(routeOf(turns)) });
     hold = step.hold;
   }
-  return { route: routeOf(turns), alg, angle, top, steps };
+  let route: Route = [];
+  const firsts: Face[] = [];
+  for (const turn of turns) {
+    route = add(route, turn);
+    firsts.length = Math.min(firsts.length, route.length);
+    if (route.length) firsts[route.length - 1] ??= turn.face;
+  }
+  return { route, firsts, alg, angle, top, steps };
+}
+
+/** What's left of a line, after what has to be taken back. Turns that could change places come as they're written. */
+export function left(line: Line, done: Route): Turn[] {
+  const parts = join(back(done), line.route);
+  const gone = line.route.length - parts.length;
+  return parts.flatMap((part, i) => {
+    const turns = turnsOf([part]);
+    return turns[1]?.face === line.firsts[i + gone] ? turns.reverse() : turns;
+  });
 }
 
 const known = new Map<string, Line[]>();

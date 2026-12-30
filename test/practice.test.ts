@@ -6,7 +6,8 @@ import type { Practice } from '../src/app/practice';
 import { Progress } from '../src/app/progress';
 import { Settings } from '../src/app/settings';
 import { Training } from '../src/app/training';
-import { SOLVED, applyTurn, applyTurns, formatTurn, parseTurns } from '../src/cube/state';
+import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
+import { SOLVED, applyTurn, applyTurns, formatTurn, formatTurns, parseTurns } from '../src/cube/state';
 import { Cues } from '../src/cues';
 import { perform, randomScramble, seeded, solution } from '../src/review/synthetic';
 import { pathBetween } from '../src/scramble/generate';
@@ -120,6 +121,23 @@ describe('practice on the cube', () => {
     expect([practice.phase.value, hands.state]).toEqual(['ready', start]);
   });
 
+  it('teaches the algorithm someone chose, also next time', async () => {
+    const { training, store, saved, progress } = await setUp();
+    const own = "R2 U R2 U' R2 U' D R2 U' R2 U R2 D'";
+    await training.prefer('pll:T', own);
+    expect(saved).toHaveBeenCalledTimes(1);
+    const again = await Training.open({ ask, path: async (from, to) => pathBetween(from, to), settings: new Settings(store), progress, notes: store, cues: new Cues() });
+    expect(again.preferred.value).toEqual({ 'pll:T': own });
+    for (const each of [training, again]) {
+      const practice = each.learn('pll:T');
+      const hands = new Hands(practice);
+      await hands.setUp();
+      expect(practice.way.value).toMatchObject({ alg: 0, done: 0 });
+      expect(practice.hint.value.map(({ text }) => text).join(' ')).toBe(formatTurns(algTurns(own, SOLVING_HOLD)));
+      practice.cubeGone();
+    }
+  });
+
   it('lets a page set things up its own way', async () => {
     const { training } = await setUp();
     const practice = training.practise({
@@ -185,6 +203,8 @@ describe('today’s session', () => {
     const { training, name } = await setUp(12);
     const session = training.session();
     await vi.advanceTimersByTimeAsync(1);
+    // Looking at it isn't training yet.
+    expect(training.isUnderWay).toBe(false);
     const parts: string[] = [];
     while (session.part.value && session.part.value.part !== 'solves') {
       parts.push(session.part.value.part);
@@ -200,6 +220,7 @@ describe('today’s session', () => {
     expect(parts.length).toBeGreaterThan(0);
     // Real solves are done on another page.
     expect(training.session()).toBe(session);
+    expect(training.isUnderWay).toBe(true);
     expect([session.practice.value, session.quiz.value]).toEqual([null, null]);
     const drilled = training.attempts.filter(({ source }) => source === 'drill');
     expect(drilled.length).toBeGreaterThan(0);
@@ -209,6 +230,7 @@ describe('today’s session', () => {
     await vi.advanceTimersByTimeAsync(600_000);
     await session.next();
     expect(session.part.value).toBeNull();
+    expect(training.isUnderWay).toBe(false);
     expect(training.session()).not.toBe(session);
     vi.useRealTimers();
     await new Promise((done) => setTimeout(done, 50));

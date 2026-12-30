@@ -11,5 +11,5 @@
 }
 .quiz button:not(:disabled):active { opacity: .5; }
 .quiz [data-mark='right'] { box-shadow: inset 0 0 0 1.5px var(--text); }
-.quiz [data-mark='other'], .quiz [data-mark='wrong'] { opacity: .4; }
-.quiz [data-mark='wrong'] { color: var(--red); opacity: 1; }
+.quiz [data-mark='other'] { opacity: .4; }
+.quiz [data-mark='wrong'] { color: var(--red); }

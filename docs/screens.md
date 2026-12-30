@@ -46,12 +46,15 @@ The cube replays the solve, yellow up like the solve itself. Below it, one bar m
 
 Four rows with a small cube each and clear space between them: Cross, Pairs, OLL, PLL, each with the one number that matters. Today's session is the one main button, at the bottom above the tabs like every other main button. Then look-ahead and racing your best.
 
+**Today's session** runs its parts one after another. Between two parts nothing has to be tapped, and leaving it keeps the place: the button then says "Carry on".
+
 Every coach uses the same drill screen: the cube goes from where it is to the next exercise in a few guided turns; solve it; see how it went in one sentence; again or next, by button or by turning the cube.
 
 - **Cross**: plan, solve, then your route against a better one, replayed on the cube with only the cross pieces and their centres in colour and everything else matte black. Hints come in steps: which edge, the idea, the turns.
 - **Pairs**: hide, pair up, insert, one idea at a time.
-- **OLL, PLL**: what to look for, then the algorithm in its natural chunks, then from memory, then from any angle.
-- **Case page**: the cube, the algorithm, other algorithms, your typical and best time.
+- **OLL, PLL**: every case as a small cube, the most useful first. A known case is bright, a new one dim, and one that's being learned has a short line under it. The button teaches the next case until two are known or begun; from then on it practises those, mixed, for as long as you like.
+- **Case page**: the cube shows only what the case is known by, with one line that says it. The algorithm is in chunks: play it all, or tap one. Under ⋯ are the other algorithms, and the one chosen there is taught everywhere. "I know it" is believed until a go shows otherwise.
+- **Practising a case**: shown twice, once with help at hand, then from memory until it's gone right three times in a row (the three dots). Seeing it and turning it are timed apart. During the setup turns nothing says which case is coming, unless it's the one being learned.
 
 ## Progress
 

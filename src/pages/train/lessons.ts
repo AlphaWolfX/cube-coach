@@ -35,7 +35,8 @@ export function caseLesson(item: ItemId, preferred: Preferred): Lesson {
     start: readyState(it), name: it.name === it.id && it.step === 'oll' ? '' : it.name, look: it.look, beats: beats(alg),
     why: it.idea && alg.text === it.algs[0].text ? [it.idea] : [],
     spot: it.step === 'oll' ? { colour: 'D' } : { pieces: telling(it) },
-    lit: { pieces: moving(alg) },
+    // Not needed until it plays, and too slow for while the page slides in.
+    get lit() { return { pieces: moving(alg) }; },
     goal: null,
   };
 }
