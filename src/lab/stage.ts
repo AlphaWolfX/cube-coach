@@ -53,7 +53,6 @@ export class Stage {
       this.live = name;
       // Something may have changed while it was settling.
       this.bringUpToDate(target);
-      if (target.loaded!.standIn) show('note', 'Not finished yet. This is the app’s current cube.');
     } catch (error) {
       console.error(error);
       if (this.chosen !== name) return;

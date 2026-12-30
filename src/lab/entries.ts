@@ -1,8 +1,7 @@
 import { Capacitor } from '@capacitor/core';
-import { MeshStandardMaterial, type Quaternion } from 'three';
+import type { Quaternion } from 'three';
 import type { Hold } from '../cube/hold';
-import { CORNER_SLOTS, EDGE_SLOTS, SOLVED, type Face, type Turn, applyTurn } from '../cube/state';
-import { CubeView } from '../cube/view';
+import type { Face, Turn } from '../cube/state';
 
 /** What an entry may report about itself. All optional: the page measures web entries on its own. */
 export interface EntryStats {
@@ -52,24 +51,18 @@ const PATHS: Record<EntryName, string> = {
 
 /** D is drawn by the phone itself, behind the page. */
 export const isNative = (name: EntryName): boolean => name === 'D';
-export const isBuilt = (name: EntryName): boolean => PATHS[name] in FILES;
-export const isAvailable = (name: EntryName): boolean => !isNative(name) || (Capacitor.isNativePlatform() && isBuilt(name));
+export const isAvailable = (name: EntryName): boolean => PATHS[name] in FILES && (!isNative(name) || Capacitor.isNativePlatform());
 
-export interface Loaded { entry: CubeEntry; canvas: HTMLCanvasElement; native: boolean; standIn: boolean }
+export interface Loaded { entry: CubeEntry; canvas: HTMLCanvasElement; native: boolean }
 
-/** Starts an entry in this box, or today's cube if the entry isn't there yet. */
+/** Starts an entry in this box. */
 export async function load(name: EntryName, box: HTMLElement): Promise<Loaded> {
-  const native = isNative(name);
   const module = await FILES[PATHS[name]]?.();
   const create = module?.create as Create | undefined;
-  if (!create) {
-    if (native) throw new Error('it isn’t in this build');
-    const entry = standIn(box);
-    return { entry, canvas: box.querySelector('canvas')!, native, standIn: true };
-  }
+  if (!create) throw new Error('it isn’t in this build');
   const canvas = document.createElement('canvas');
   box.append(canvas);
-  return { entry: forgiving(await create(canvas)), canvas, native, standIn: false };
+  return { entry: forgiving(await create(canvas)), canvas, native: isNative(name) };
 }
 
 /** An unfinished entry may lack some of its functions. The rest should still work. */
@@ -81,46 +74,4 @@ function forgiving(entry: CubeEntry): CubeEntry {
       return value ?? (() => (key === 'stats' ? {} : undefined));
     },
   });
-}
-
-/** The same piece whatever order its letters come in. */
-const pieceKey = (faces: string): string => faces.split('').sort().join('');
-
-/** For each of the 54 places, the piece that's there now. */
-function piecesIn(state: string): string[] {
-  return state.split('').map((colour, i) => {
-    const slot = [...CORNER_SLOTS, ...EDGE_SLOTS].find((facelets) => facelets.includes(i));
-    return slot ? pieceKey(slot.map((facelet) => state[facelet]).join('')) : colour;
-  });
-}
-
-/** Today's cube, behind the same functions. It can't hold a half-turned layer. */
-function standIn(box: HTMLElement): CubeEntry {
-  const view = new CubeView(box);
-  const renderer = view['renderer'];
-  const black = new MeshStandardMaterial({ color: '#17181a', roughness: 0.6 });
-  let state = SOLVED;
-  let lit: Set<string> | null = null;
-
-  const paint = () => {
-    const pieces = piecesIn(state);
-    view.show(state);
-    view['stickers'].forEach((sticker, i) => { if (lit && !lit.has(pieces[i])) sticker.material = black; });
-  };
-  return {
-    show(next) { state = next; paint(); },
-    turn(turn) { state = applyTurn(state, turn); view.turn(turn); },
-    setTurn() {},
-    hold: (orientation) => view.hold(orientation),
-    setHold() {},
-    highlight(pieces) { lit = pieces && new Set(pieces.map(pieceKey)); paint(); },
-    resize: () => view['resize'](),
-    dispose() {
-      renderer.setAnimationLoop(null);
-      renderer.dispose();
-      renderer.forceContextLoss();
-      renderer.domElement.remove();
-    },
-    stats: () => ({}),
-  };
 }

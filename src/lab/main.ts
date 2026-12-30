@@ -9,7 +9,7 @@ import { Orientation } from '../cube/orientation';
 import { FACES, type Turn, formatTurn, parseTurn } from '../cube/state';
 import { $, show } from '../pages/dom';
 import { randomState } from '../scramble/generate';
-import { ENTRY_NAMES, type EntryName, isAvailable, isBuilt } from './entries';
+import { ENTRY_NAMES, type EntryName, isAvailable } from './entries';
 import { canConnect, connectCube, keepScreenOn } from './link';
 import { REFERENCES, YAW } from './references';
 import { Stage } from './stage';
@@ -175,7 +175,7 @@ requestAnimationFrame(frame);
 $('test').addEventListener('click', () => void tests.run([stage.live]));
 $('test-all').addEventListener('click', () => {
   // Starting with the one on screen makes it easy to run them in another order and compare.
-  const finished = ENTRY_NAMES.filter((name) => isAvailable(name) && isBuilt(name));
+  const finished = ENTRY_NAMES.filter(isAvailable);
   const first = Math.max(0, finished.indexOf(stage.live));
   void tests.run(finished.length ? [...finished.slice(first), ...finished.slice(0, first)] : [stage.live]);
 });
@@ -190,4 +190,5 @@ back.addEventListener('click', async () => {
 });
 
 addEventListener('resize', () => stage.resize());
-void stage.choose((ENTRY_NAMES.find((name) => name === options.get('entry')?.toUpperCase() && isAvailable(name))) ?? 'A');
+const usable = ENTRY_NAMES.filter(isAvailable);
+void stage.choose(usable.find((name) => name === options.get('entry')?.toUpperCase()) ?? usable[0]);

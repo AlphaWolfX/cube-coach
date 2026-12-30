@@ -55,7 +55,7 @@ export class Tests {
         this.finishedAt = performance.now();
         if (signal.aborted) break;
         this.results.push(result
-          ? describe(`${this.results.length + 1}. ${name}${loaded.standIn ? ' (current cube)' : ''}${rest}`, result)
+          ? describe(`${this.results.length + 1}. ${name}${rest}`, result)
           : `${this.results.length + 1}. ${name}: it reported nothing`);
         this.showResults(`${this.rate}\n\n${this.results.join('\n\n')}`);
       }
