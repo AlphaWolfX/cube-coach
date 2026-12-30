@@ -1,6 +1,6 @@
 import './settings/Settings.css';
 import { Capacitor } from '@capacitor/core';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useListening } from '../app/hooks';
 import { useApp, useRouter } from '../app/context';
 import { Page } from '../app/Pages';
@@ -36,7 +36,7 @@ export function SettingsPage() {
         </List>
         <HelperRows />
         <List>
-          <CueRow name="Voice" icon="voice" cue="voice" onOn={() => cues.talk('Your coach sounds like this.')} detail="Answers when you ask for help" />
+          <VoiceRow />
           {chosen.value.voice && <HelpRow />}
           {Capacitor.isNativePlatform() && <CueRow name="Vibration" icon="vibration" cue="touch" onOn={() => cues.feel('solved')} />}
         </List>
@@ -57,6 +57,21 @@ export function SettingsPage() {
       <SessionChoice />
     </Page>
   );
+}
+
+/** In the installed app it also says where the natural voices are, until there's one. */
+function VoiceRow() {
+  const { settings, cues } = useApp();
+  const [isPlain, setPlain] = useState(false);
+  useEffect(() => {
+    // They come back from the phone's settings with a new one.
+    const look = () => { if (!document.hidden) void cues.speaksNaturally().then((natural) => setPlain(natural === false)); };
+    look();
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [cues]);
+  return <CueRow name="Voice" icon="voice" cue="voice" onOn={() => cues.talk('Your coach sounds like this.')}
+    detail={isPlain && settings.cues.value.voice ? 'More natural ones: iPhone Settings, Accessibility, Read & Speak, Voices' : 'Answers when you ask for help'} />;
 }
 
 interface CueRowProps { name: string; icon: IconName; cue: keyof CueSettings; /** An example, which also shows whether the phone lets it through. */ onOn: () => void; /** What it's good for, if that isn't clear. */ detail?: string }

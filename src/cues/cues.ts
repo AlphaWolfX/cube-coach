@@ -3,6 +3,7 @@ import { Ear, type Word } from './ear';
 import { Metronome } from './metronome';
 import { safely } from './safely';
 import { CUE_SETTINGS, type CueSettings } from './settings';
+import { speaker } from './speaker';
 import { type Felt, vibrate } from './touch';
 import { Voice } from './voice';
 
@@ -47,6 +48,11 @@ export class Cues {
       else if (this.current.voice && this.voice.ready) this.voice.say(words, over);
       else over?.();
     });
+  }
+
+  /** Whether it speaks with a natural voice. Null in a browser, where nobody can change that. */
+  async speaksNaturally(): Promise<boolean | null> {
+    return await speaker()?.voice().then(({ natural }) => natural).catch(() => null) ?? null;
   }
 
   /** Whether this phone or browser may be able to listen. Only trying shows whether it's allowed to. */

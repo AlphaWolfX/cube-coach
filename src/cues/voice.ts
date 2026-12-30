@@ -1,4 +1,5 @@
 import { safely } from './safely';
+import { type Speaker, speaker } from './speaker';
 
 /** Some phones lose a line that starts right after another was cut off. */
 const AFTER_CANCEL_MS = 60;
@@ -46,13 +47,15 @@ interface Line {
 export class Voice {
   private line: Line | null = null;
   private unlocked = false;
+  /** The installed app speaks by itself, everything else through the browser. */
+  private readonly native = speaker();
 
   /** Whether the phone has voices. The list can be empty at first, so asking also makes it load. */
-  get ready(): boolean { return supported() && speechSynthesis.getVoices().length > 0; }
+  get ready(): boolean { return !!this.native || supported() && speechSynthesis.getVoices().length > 0; }
 
   /** iPhone browsers only allow speech once some has started in a real tap, so call this in every one. */
   unlock(): void {
-    if (this.unlocked || !supported() || this.line) return;
+    if (this.native || this.unlocked || !supported() || this.line) return;
     const silence = new SpeechSynthesisUtterance(' ');
     silence.volume = 0;
     silence.onerror = ({ error }) => { if (error === 'not-allowed') this.unlocked = false; };
@@ -62,6 +65,7 @@ export class Voice {
 
   /** Replaces whatever is being said. */
   say(words: string, over?: () => void): void {
+    if (this.native) return this.sayNatively(this.native, words, over);
     if (!supported()) return;
     const wait = this.stop() ? AFTER_CANCEL_MS : 0;
     const line: Line = { words, over, timer: undefined, utterance: null };
@@ -72,10 +76,30 @@ export class Voice {
   /** Stops talking. True if something was being said. */
   stop(): boolean {
     clearTimeout(this.line?.timer);
+    if (this.native) {
+      const talking = !!this.line;
+      this.line = null;
+      if (talking) this.native.stop().catch(console.error);
+      return talking;
+    }
     this.line = null;
     const talking = supported() && (speechSynthesis.speaking || speechSynthesis.pending);
     if (talking) speechSynthesis.cancel();
     return talking;
+  }
+
+  private sayNatively(native: Speaker, words: string, over?: () => void): void {
+    const line: Line = { words, over, timer: undefined, utterance: null };
+    this.line = line;
+    const done = () => safely(() => {
+      clearTimeout(line.timer);
+      if (this.line !== line) return;
+      this.line = null;
+      line.over?.();
+    });
+    // A phone call ends it without a word.
+    line.timer = setTimeout(done, GIVE_UP_AFTER_MS);
+    native.say({ words }).catch(console.error).then(done);
   }
 
   private speak(line: Line): void {
