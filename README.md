@@ -5,13 +5,13 @@ A CFOP coach for the GAN16 ui Max smart cube. One codebase, two ways to run it:
 - **iPhone app**, wrapped with Capacitor, using the phone's own Bluetooth
 - **Web page**, opened in Bluefy on iPhone or in Chrome on a computer
 
-So far it connects to the cube, guides scrambles, times and saves solves, and backs them up, on plain screens.
+So far it connects to the cube, guides scrambles, times and saves solves, shows each step of CFOP filling in live, and backs everything up.
 
 ## Working on it
 
 ```sh
 npm install
-npm run dev      # add ?simulate to the address to use a pretend cube
+npm run dev      # add ?simulate to the address to use a pretend cube, or ?gallery to see every component
 npm test
 ```
 
@@ -23,6 +23,8 @@ npm test
 | `src/scramble` | Random scrambles, and the guide that catches wrong turns. Solver from [cubejs](https://github.com/ldez/cubejs) (MIT) |
 | `src/solve` | Timing, averages and what is recorded for each solve |
 | `src/storage` | Solves on this device, and their backups |
+| `src/ui` | Design tokens and components, including the step ring and bar |
+| `src/app` | What every page shares: the router, the one cube on screen, and the app's state as signals |
 | `src/pages` | The screens |
 | `ios` | The iPhone project |
 

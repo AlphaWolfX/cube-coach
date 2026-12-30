@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CubeMove } from '../src/bluetooth/session';
 import { SimulatedCube } from '../src/bluetooth/simulated';
 import { CubeError } from '../src/bluetooth/transport';
+import { OnlineBackup } from '../src/app/backup';
 import { Library } from '../src/app/library';
 import { type CubeListener, CubeLink } from '../src/app/link';
 import { type DrawnCube, Picture } from '../src/app/picture';
@@ -13,6 +14,7 @@ import { startTracker, stepsDone } from '../src/app/tracker';
 import { SOLVED, applyTurns, isSolved, parseTurn } from '../src/cube/state';
 import { pathBetween } from '../src/scramble/generate';
 import { Store } from '../src/storage/store';
+import { github } from './github';
 
 // The scrambles need tables that take a moment to work out, once.
 beforeAll(() => { pathBetween(SOLVED, applyTurns(SOLVED, 'R')); }, 60_000);
@@ -252,5 +254,106 @@ describe('settings', () => {
     await later.loaded();
     expect([later.inspection.value, goal.value, later.steps.value]).toEqual([true, 40, 'ring']);
     expect(later.of('goal', 1)).toBe(goal);
+  });
+});
+
+describe('online backup', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  async function withSolves(count: number, store = newStore()) {
+    const { start, turns } = pretendSolve(50, repeatable(1));
+    for (let i = 0; i < count; i++) {
+      const id = `solve-${i}`;
+      await store.add(
+        { id, at: new Date(i).toISOString(), time: 50_000, penalty: '', scramble: '', turns: 60, thinking: 0, complete: true, updatedAt: 1, deletedAt: null },
+        { id, start, turns: turns.map(({ turn }) => turn).join(' '), times: turns.map(({ at }) => at), tilt: [], cube: 'GAN' },
+      );
+    }
+    const library = new Library(store, () => {});
+    await library.reload();
+    const shared: string[] = [];
+    const backup = new OnlineBackup(store, library, async (_, text) => { shared.push(text); return 'Exported.'; });
+    return { store, library, backup, shared };
+  }
+  /** The parts of a page that say it's online or in front again. */
+  function page() {
+    const target = new EventTarget();
+    vi.stubGlobal('document', new EventTarget());
+    vi.stubGlobal('addEventListener', target.addEventListener.bind(target));
+    vi.stubGlobal('removeEventListener', target.removeEventListener.bind(target));
+    return target;
+  }
+
+  it('starts with a key, and then everything is safe', async () => {
+    page();
+    const { files } = github({ private: true });
+    const { backup } = await withSolves(3);
+    await backup.start();
+    expect([backup.state.value, backup.waiting.value, backup.safe.value]).toEqual(['off', 3, false]);
+    expect(await backup.connect(' good ')).toBe(true);
+    await until(() => backup.safe.value);
+    expect(files.size).toBe(1);
+    expect(backup.outcome.value).toEqual({ text: 'Connected. Everything is backed up.', failed: false });
+    expect(backup.busy.value).toBe('');
+  });
+
+  it('says so when the key is wrong, and keeps it out', async () => {
+    page();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    github({ private: true });
+    const { backup, store } = await withSolves(1);
+    await backup.start();
+    expect(await backup.connect('bad')).toBe(false);
+    expect(backup.outcome.value).toMatchObject({ failed: true });
+    expect(await store.setting('githubKey')).toBeUndefined();
+    expect([backup.state.value, backup.safe.value]).toEqual(['off', false]);
+  });
+
+  it('only says everything is backed up once it is, also after opening offline', async () => {
+    const window = page();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { backup, store } = await withSolves(2);
+    await store.set('githubKey', 'good');
+    vi.stubGlobal('fetch', async () => { throw new TypeError('offline'); });
+    await backup.start();
+    expect([backup.state.value, backup.safe.value]).toEqual(['on', false]);
+    expect(backup.problem.value).toContain('GitHub');
+    expect(await backup.now()).toBe(false);
+    expect(backup.outcome.value).toMatchObject({ failed: true });
+
+    const { files } = github({ private: true });
+    expect(await backup.now()).toBe(true);
+    expect(files.size).toBe(1);
+    expect([backup.waiting.value, backup.problem.value, backup.safe.value]).toEqual([0, '', true]);
+    // Being online again changes nothing: it's already running.
+    window.dispatchEvent(new Event('online'));
+    await until(() => backup.safe.value);
+    expect(files.size).toBe(1);
+  });
+
+  it('brings everything back on a new phone', async () => {
+    page();
+    github({ private: true });
+    const old = await withSolves(4);
+    await old.backup.connect('good');
+    const phone = await withSolves(0);
+    expect(await phone.backup.connect('good')).toBe(true);
+    expect(phone.backup.outcome.value!.text).toBe('Connected. 4 solves added or updated.');
+    expect(phone.library.current.value).toHaveLength(4);
+    expect(await phone.library.recording('solve-2')).toEqual(await old.library.recording('solve-2'));
+    expect(await phone.backup.restore()).toBe(true);
+    expect(phone.backup.outcome.value!.text).toContain('Nothing new');
+    await phone.backup.forget();
+    expect(phone.backup.state.value).toBe('off');
+    expect(phone.library.current.value).toHaveLength(4);
+  });
+
+  it('exports a file that can be imported somewhere else', async () => {
+    const from = await withSolves(3);
+    expect(await from.backup.export()).toBe(true);
+    const to = await withSolves(0);
+    expect(await to.backup.import({ text: async () => `${from.shared[0]}\nnonsense` })).toBe(true);
+    expect(to.library.current.value).toHaveLength(3);
+    expect(to.backup.outcome.value!.text).toBe('3 solves added or updated. 1 line couldn’t be read.');
   });
 });

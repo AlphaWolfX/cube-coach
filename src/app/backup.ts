@@ -9,6 +9,7 @@ import { plural } from './words';
 
 const KEY = 'githubKey';
 const LAST = 'lastBackup';
+const OFF = 'Online backup is off.';
 
 export type ShareFile = (name: string, text: string) => Promise<string>;
 
@@ -28,19 +29,22 @@ export class OnlineBackup {
   readonly safe = computed(() => this.state.value === 'on' && !this.problem.value && this.waiting.value === 0);
 
   private auto: AutoBackup | null = null;
+  private readonly retry = () => { if (!this.auto) void this.start(); };
 
   /** `share` gives a file to the person and says where it went. */
   constructor(private readonly store: Store, private readonly library: Library, private readonly share: ShareFile) {}
 
   /** Turns the online backup back on when the app opens. */
   async start(): Promise<void> {
+    // First, so it never looks safe before that's known.
+    await this.count();
     this.lastAt.value = (await this.store.setting<number>(LAST)) ?? null;
     const key = await this.store.setting<string>(KEY);
     if (key) {
       await this.turnOn(key).catch((error: Error) => {
         this.problem.value = error.message;
         // Most likely offline. Try again when that changes.
-        addEventListener('online', () => void this.start(), { once: true });
+        addEventListener('online', this.retry, { once: true });
       });
     }
     this.state.value = this.auto || key ? 'on' : 'off';
@@ -58,16 +62,16 @@ export class OnlineBackup {
   now(): Promise<boolean> {
     return this.work('Backing up…', async () => {
       // Without a connection when the app opened, it hasn't started yet.
-      if (this.auto) await this.auto.now();
-      else await this.start();
-      if (this.problem.peek()) throw new BackupError(this.problem.peek());
+      if (!this.auto) await this.start();
+      await this.auto?.now();
+      if (!this.auto || this.problem.peek()) throw new BackupError(this.problem.peek() || OFF);
       return 'Everything is backed up.';
     });
   }
 
   restore(): Promise<boolean> {
     return this.work('Restoring…', async () => {
-      if (!this.auto) throw new BackupError(this.problem.peek());
+      if (!this.auto) throw new BackupError(this.problem.peek() || OFF);
       const restored = await this.auto.backup.restore((done, total) => { this.busy.value = `Restoring file ${done} of ${total}…`; });
       await this.library.reload();
       return report(restored);
@@ -151,7 +155,7 @@ export class OnlineBackup {
   }
 
   private async count(): Promise<void> {
-    this.waiting.value = (await this.store.waiting('github').catch(() => [])).length;
+    await this.store.waiting('github').then((list) => { this.waiting.value = list.length; }, console.error);
   }
 }
 

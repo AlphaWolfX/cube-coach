@@ -55,9 +55,10 @@ States are 54 letters in the order U R F D L B (`src/cube/state.ts`). The cross 
 | `src/cues` | Sound, vibration, voice, and controlling the app with the cube | `cube` |
 | `src/view3d` | The realistic 3D cube | `cube` |
 | `src/ui` | Design system: tokens and components | nothing |
+| `src/app` | What every page shares: the router, the one cube on screen, and solving, solves, connection, settings and backup as signals | everything but `pages` |
 | `src/pages` | Screens | everything |
 
-Everything outside `src/view3d`, `src/ui`, `src/pages` and `src/cues` is plain logic: no DOM, no storage, no clocks or randomness that can't be passed in. That's what makes it testable.
+Everything outside `src/view3d`, `src/ui`, `src/app`, `src/pages` and `src/cues` is plain logic: no DOM, no storage, no clocks or randomness that can't be passed in. That's what makes it testable.
 
 ## Saving
 

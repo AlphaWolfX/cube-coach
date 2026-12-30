@@ -28,4 +28,3 @@
 .split-target { fill: var(--text); stroke: var(--base); stroke-width: 2.5; }
 .split-worst { color: var(--text); }
 .split-worst b { font-weight: 600; }
-.split-worst .split-bar { fill: var(--text); }

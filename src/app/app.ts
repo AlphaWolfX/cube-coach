@@ -17,7 +17,6 @@ import { Settings } from './settings';
 import { shareFile } from './share';
 import { Solving } from './solving';
 
-
 /** Everything the app knows and can do. Pages read its signals and call its methods. */
 export interface App {
   /** The connection: `link.status.value`, `link.connect()`, `link.follow(listener)`. */
@@ -81,7 +80,8 @@ export function createApp({ simulate = false } = {}): App {
       }
       files.run().catch(console.error);
     }
-    await solving.learnPace();
+    // Nice to know, but nothing that matters should wait for it.
+    solving.learnPace().catch(console.error);
     await store.clearOldDeleted();
     await backup?.start();
   }

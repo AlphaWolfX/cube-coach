@@ -38,6 +38,7 @@ function BackupChoices() {
   const file = useRef<HTMLInputElement>(null);
   const busy = backup.busy.value;
   const outcome = backup.outcome.value;
+  const turnOn = () => void backup.connect(key).then((worked) => { if (worked) setKey(''); });
   const last = backup.lastAt.value;
   const on = backup.state.value === 'on';
   const status = backup.problem.value
@@ -56,8 +57,8 @@ function BackupChoices() {
             Your solves stay in your own private GitHub. <a class="strong" href={NEW_KEY_URL} target="_blank" rel="noopener">Make a key</a> for
             only the repository cube-coach-data, then paste it here.
           </p>
-          <Field secret value={key} onInput={setKey} label="Backup key" hint="github_pat_…" />
-          <Button busy={!!busy} disabled={!key.trim()} onPress={() => void backup.connect(key).then((worked) => { if (worked) setKey(''); })}>
+          <Field secret value={key} onInput={setKey} label="Backup key" hint="github_pat_…" onEnter={turnOn} />
+          <Button busy={!!busy} disabled={!key.trim()} onPress={turnOn}>
             {busy || 'Turn on backup'}
           </Button>
         </>
