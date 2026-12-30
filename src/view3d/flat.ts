@@ -1,0 +1,67 @@
+/** A plain drawing of the cube, for when 3D graphics aren't available. Same places, same colours. */
+import { type Vec } from '../cube/state';
+import { DISTANCE, FIELD, type Band } from './look';
+import { turnedPose } from './motion';
+import type { Painter, Picture } from './painter';
+import { PIECES } from './pieces';
+import { type Quat, cross, dot, multiply, rotate } from './quat';
+import { PLASTIC } from './studio';
+
+const BLACK = '#1b1c1f';
+const INSIDE = '#8f9194';
+const HALF = 0.47;
+
+const add = (a: Vec, b: Vec, by = 1): Vec => [a[0] + b[0] * by, a[1] + b[1] * by, a[2] + b[2] * by];
+const AXES: readonly Vec[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+/** To the middle of a drawing 200 wide. */
+function onPaper([x, y, z]: Vec): string {
+  const scale = 100 / Math.tan((FIELD * Math.PI) / 360) / (DISTANCE - z);
+  return `${(x * scale).toFixed(1)} ${(-y * scale).toFixed(1)}`;
+}
+
+function side(toCamera: Quat, at: Vec, out: Vec, up: Vec, colour: string): { depth: number; path: string } | null {
+  const n = rotate(toCamera, out);
+  const middle = rotate(toCamera, add(at, out, 0.5));
+  if (dot(n, add([0, 0, DISTANCE], middle, -1)) <= 0) return null;
+  const u = rotate(toCamera, up);
+  const v = cross(n, u);
+  const corner = (a: number, b: number) => onPaper(add(add(middle, u, a * HALF), v, b * HALF));
+  return {
+    depth: middle[2],
+    path: `<path d="M${corner(-1, -1)}L${corner(1, -1)}L${corner(1, 1)}L${corner(-1, 1)}Z" fill="${colour}" stroke="${colour}"/>`,
+  };
+}
+
+function arrow(toCamera: Quat, { axis, from, to, half }: Band, wrong: boolean): string {
+  const at = (a: Vec, by: number, b: Vec, along: number) => onPaper(rotate(toCamera, add(add(axis, a, by), b, along)));
+  const [out, tip] = [1.52, half ? -1.1 : 0];
+  const start = half ? at(from, out, to, -1.1) : onPaper(rotate(toCamera, add(axis, from, out)));
+  const head = (across: number) => onPaper(rotate(toCamera, add(add(add(axis, to, out), from, tip + 0.35), axis, across)));
+  const colour = wrong ? '#ff453a' : '#fff';
+  const line = `M${start}L${at(from, out, to, out)}L${at(to, out, from, tip)}M${head(0.3)}L${at(to, out, from, tip)}L${head(-0.3)}`;
+  return ['#000', colour].map((c, i) =>
+    `<path d="${line}" fill="none" stroke="${c}" stroke-width="${i ? 3.5 : 6}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+}
+
+export function flatDrawing({ toCamera, pieces, turning, lit, focus, arrow: next }: Picture): string {
+  const sides = PIECES.flatMap((piece, i) => {
+    const { at, turned } = turnedPose(pieces[i], turning);
+    const whole = multiply(turned, piece.placed);
+    return AXES.flatMap((own, axis) => [1, -1].flatMap((sign) => {
+      const colour = sign > 0 ? piece.sides[axis] : null;
+      const out = rotate(whole, [own[0] * sign, own[1] * sign, own[2] * sign]);
+      const fill = colour ? (lit[i * 3 + axis] > 0.5 ? PLASTIC[colour] : BLACK) : focus > 0.5 ? BLACK : INSIDE;
+      return side(toCamera, at, out, rotate(whole, AXES[(axis + 1) % 3]), fill) ?? [];
+    }));
+  });
+  sides.sort((a, b) => a.depth - b.depth);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="100%" height="100%" stroke-width="1.5" stroke-linejoin="round">${sides.map(({ path }) => path).join('')}${next ? arrow(toCamera, next.band, next.wrong) : ''}</svg>`;
+}
+
+export class FlatPainter implements Painter {
+  constructor(private readonly host: HTMLElement) {}
+  resize(): void {}
+  draw(picture: Picture): void { this.host.innerHTML = flatDrawing(picture); }
+  dispose(): void { this.host.remove(); }
+}

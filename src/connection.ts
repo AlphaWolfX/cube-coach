@@ -6,9 +6,9 @@ import { CubeError, type CubeTransport, normaliseAddress } from './bluetooth/tra
 import { openWebCube, webBluetoothAvailable } from './bluetooth/web';
 import { Orientation } from './cube/orientation';
 import { type Face, isSolved, parseTurn } from './cube/state';
-import { CubeView } from './cube/view';
 import { $, show } from './pages/dom';
 import type { Quat } from './solve/tilt';
+import { CubeView } from './view3d';
 
 const COLOUR_NAMES: Record<Face, string> = {
   U: 'white', R: 'red', F: 'green', D: 'yellow', L: 'orange', B: 'blue',
