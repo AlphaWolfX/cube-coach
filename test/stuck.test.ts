@@ -9,7 +9,7 @@ import { Stuck } from '../src/app/stuck';
 import { type Walk, handLesson, nextUp, turnsIn } from '../src/app/walks';
 import type { Word } from '../src/cues';
 import { type Hold, SOLVING_HOLD, algTurns, rotateHold } from '../src/cube/hold';
-import { SOLVED, applyTurn, applyTurns, formatTurn, formatTurns, invertTurns, isSolved, parseTurn, parseTurns } from '../src/cube/state';
+import { SOLVED, afterWhite, applyTurn, applyTurns, formatTurn, formatTurns, invertTurns, isSolved, parseTurn, parseTurns } from '../src/cube/state';
 import { crossDone, pairName, practiceAll, waysToSolve } from '../src/f2l';
 import { type CaseId, CASES, HANDLES, caseOf, f2lSolved, oriented, readChunks, readyState } from '../src/lastlayer';
 import type { CaseRecord, ItemId, Standing } from '../src/training';
@@ -30,7 +30,13 @@ function someone({ stands = {}, voice = true, hold = SOLVING_HOLD, helper = { on
   const stuck = new Stuck({
     ask,
     cues: {
-      talk: (words, over) => { if (words && voice) said.push(words); over?.(); },
+      talk: (words, over) => {
+        const now = typeof words === 'string' ? words : words();
+        if (now && voice) said.push(now);
+        over?.();
+      },
+      finish: () => {},
+      isTalking: false,
       listen: (listener) => { heard = voice ? listener : null; },
     },
     link: { hold: held, asked: signal(SOLVING_HOLD) },
@@ -434,6 +440,50 @@ describe('being stuck before the last layer', () => {
         expect(spokenText(hint)).not.toMatch(/['’]\s|\(|\d/);
       });
     }
+  });
+
+  it('marks where the edges of the cross go at any moment, also halfway through a turn and after a wrong one', async () => {
+    let [waits, halves] = [0, 0];
+    for (let seed = 1; seed < 40; seed++) for (const asks of ['help', 'hint'] as const) {
+      const { stuck, cube, turn, wait } = someone();
+      cube.state = scrambled(seed);
+      if (crossDone(cube.state)) continue;
+      stuck.ready(cube.state);
+      const quarters = nextUp(cube.state, SOLVING_HOLD, false)!.walk.ideas.flatMap(({ turns }, i) => turns.flatMap((step) => step.turns)
+        .flatMap((one) => (one.quarters === 2 ? [1, 2].map((half) => ({ ...one, quarters: 1 as const, i, half })) : [{ ...one, i, half: 0 }])));
+      for (const [at, { half, i, ...one }] of quarters.entries()) {
+        if (asks === 'help') stuck.help(); else await stuck.giveHint();
+        await wait(10);
+        const goals = stuck.lit.value?.goals ?? [];
+        // White still has this far to go before the cross fits.
+        const left = quarters.slice(at).reduce((sum, { face, quarters: by }) => sum + (face === 'U' ? by : 0), 0);
+        for (const { piece, place, comesTo } of goals.filter((goal) => goal.comesTo)) {
+          expect([seed, at, afterWhite(place, left)]).toEqual([seed, at, piece]);
+          const due = quarters.slice(at).filter((other) => other.i === i).reduce((sum, { quarters: by }) => sum + by, 0);
+          expect(afterWhite(place, due)).toBe(comesTo);
+          waits++;
+          if (half === 2) halves++;
+        }
+        if (at === 1 && one.face !== 'D') {
+          // Someone else turns something else here. Then it's either told from there, or not at all.
+          const other = someone();
+          other.cube.state = scrambled(seed);
+          other.stuck.ready(other.cube.state);
+          other.turn(formatTurn(quarters[0]));
+          for (const wrong of ['', 'D']) {
+            other.turn(wrong);
+            if (asks === 'help') other.stuck.help(); else await other.stuck.giveHint();
+            await other.wait(10);
+          }
+          const marked = other.stuck.lit.value?.goals;
+          if (marked) expect(marked).toEqual(nextUp(other.cube.state, SOLVING_HOLD, false)!.walk.ideas[0].lit.goals);
+        }
+        turn(formatTurn(one));
+      }
+      expect(crossDone(cube.state)).toBe(true);
+    }
+    expect(waits).toBeGreaterThan(20);
+    expect(halves).toBeGreaterThan(3);
   });
 
   it('goes on from wherever they are: with a side open, and after turns of their own', async () => {

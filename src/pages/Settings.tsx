@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useListening } from '../app/hooks';
 import { useApp, useRouter } from '../app/context';
 import { Page } from '../app/Pages';
-import type { CueSettings } from '../cues';
+import { type OfferedVoice, voiceInUse, watchVoices } from '../cues';
 import { formatSeconds } from '../progress';
 import { Button, Icon, type IconName, List, Row, Segmented, Sheet, Toggle } from '../ui';
 import { bringBack } from './changes';
@@ -16,11 +16,11 @@ import { SessionChoice } from './settings/Sessions';
 
 /** Everything that can be chosen, one line each. */
 export function SettingsPage() {
-  const { settings, cues, link, backup, library, progress } = useApp();
+  const { settings, link, backup, library, progress } = useApp();
   const router = useRouter();
-  const [sheet, setSheet] = useState<'goal' | 'backup' | 'cube' | 'deleted' | null>(null);
+  const [sheet, setSheet] = useState<'goal' | 'voice' | 'backup' | 'cube' | 'deleted' | null>(null);
   const close = () => setSheet(null);
-  const { inspection, minutes, cues: chosen } = settings;
+  const { inspection, minutes } = settings;
   const deleted = library.deleted.value;
   // The last one brought back leaves nothing to show.
   const showsDeleted = sheet === 'deleted' && deleted.length > 0;
@@ -34,11 +34,10 @@ export function SettingsPage() {
             <Segmented label="Training minutes" value={String(minutes.value)} onChange={(value) => { minutes.value = Number(value); }}
               options={['5', '10', '20'].map((value) => ({ value, text: value }))} />}>Training minutes</Row>
         </List>
-        <HelperRows />
+        <CoachRows />
         <List>
-          <VoiceRow />
-          {chosen.value.voice && <HelpRow />}
-          {Capacitor.isNativePlatform() && <CueRow name="Vibration" icon="vibration" cue="touch" onOn={() => cues.feel('solved')} />}
+          <VoiceRows onChoose={() => setSheet('voice')} />
+          {Capacitor.isNativePlatform() && <VibrationRow />}
         </List>
         <List>
           <Row before={<Icon name="cube" />} chevron onPress={() => setSheet('cube')} after={link.status.value === 'on' ? link.name.value : 'Not connected'}>Cube</Row>
@@ -52,6 +51,7 @@ export function SettingsPage() {
       </div>
       <GoalSheet open={sheet === 'goal'} onClose={close} />
       {backup && <BackupSheet open={sheet === 'backup'} onClose={close} />}
+      <Sheet open={sheet === 'voice'} onClose={close} label="Voices"><VoiceChoice /></Sheet>
       <Sheet open={sheet === 'cube'} onClose={close} label="Cube"><CubeChoices /></Sheet>
       <Sheet open={showsDeleted} onClose={close} label="Deleted solves"><DeletedSolves /></Sheet>
       <SessionChoice />
@@ -59,32 +59,69 @@ export function SettingsPage() {
   );
 }
 
-/** In the installed app it also says where the natural voices are, until there's one. */
-function VoiceRow() {
+const SAMPLE = 'Your coach sounds like this.';
+
+/** It speaks and listens. The microphone is asked for in the tap that turns it on. */
+function VoiceRows({ onChoose }: { onChoose: () => void }) {
   const { settings, cues } = useApp();
-  const [isPlain, setPlain] = useState(false);
-  useEffect(() => {
-    // They come back from the phone's settings with a new one.
-    const look = () => { if (!document.hidden) void cues.speaksNaturally().then((natural) => setPlain(natural === false)); };
-    look();
-    document.addEventListener('visibilitychange', look);
-    return () => document.removeEventListener('visibilitychange', look);
-  }, [cues]);
-  return <CueRow name="Voice" icon="voice" cue="voice" onOn={() => cues.talk('Your coach sounds like this.')}
-    detail={isPlain && settings.cues.value.voice ? 'More natural ones: iPhone Settings, Accessibility, Read & Speak, Voices' : 'Answers when you ask for help'} />;
+  const { voice: isOn, speaksWith } = settings.cues.value;
+  const { on: listens, problem, set } = useListening();
+  const inUse = voiceInUse(useVoices(), speaksWith);
+  return (
+    <>
+      <Row before={<Icon name="voice" />} detail={isOn && listens ? 'Say “help” or “hint” in a solve' : 'Answers when you ask for help'}
+        after={<Toggle label="Voice" on={isOn} onChange={(on) => void set(on).then(() => { if (on) cues.talk(SAMPLE); })} />}>Voice</Row>
+      {isOn && !listens && cues.canListen && (
+        <Row before={<Icon name="microphone" />} onPress={() => void set(true)}
+          detail={<span role="status">{problem || 'Allow the microphone'}</span>}>Say “help” or “hint”</Row>
+      )}
+      {isOn && inUse && (
+        <Row before={<Icon name="sound" />} chevron onPress={onChoose} after={inUse.name}
+          detail={Capacitor.isNativePlatform() && inUse.isPlain && MORE}>Sounds like</Row>
+      )}
+    </>
+  );
 }
 
-interface CueRowProps { name: string; icon: IconName; cue: keyof CueSettings; /** An example, which also shows whether the phone lets it through. */ onOn: () => void; /** What it's good for, if that isn't clear. */ detail?: string }
+const MORE = 'More natural ones: iPhone Settings, Accessibility, Read & Speak, Voices';
 
-function CueRow({ name, icon, cue, onOn, detail }: CueRowProps) {
-  const { settings } = useApp();
+/** The voices there are, as soon as that's known and whenever it changes. */
+function useVoices(): readonly OfferedVoice[] {
+  const [voices, setVoices] = useState<readonly OfferedVoice[]>([]);
+  useEffect(() => watchVoices(setVoices), []);
+  return voices;
+}
+
+/** Tapping one lets it speak, and keeps it. */
+function VoiceChoice() {
+  const { settings, cues } = useApp();
+  const voices = useVoices();
+  const inUse = voiceInUse(voices, settings.cues.value.speaksWith);
   return (
-    <Row before={<Icon name={icon} />} detail={detail} after={
-      <Toggle label={name} on={settings.cues.value[cue]} onChange={(on) => {
-        settings.cues.value = { ...settings.cues.value, [cue]: on };
-        if (on) onOn();
+    <div class="stack">
+      <List>
+        {voices.map((voice) => (
+          <Row key={voice.id} detail={voice.about} after={voice === inUse && <><Icon name="check" size={20} /><span class="sr">In use</span></>}
+            onPress={() => {
+              settings.cues.value = { ...settings.cues.value, speaksWith: voice.id };
+              cues.interrupt(SAMPLE);
+            }}>{voice.name}</Row>
+        ))}
+      </List>
+      {Capacitor.isNativePlatform() && <p class="small second centre">{MORE}. Apps can’t use Siri’s voices.</p>}
+    </div>
+  );
+}
+
+function VibrationRow() {
+  const { settings, cues } = useApp();
+  return (
+    <Row before={<Icon name="vibration" />} after={
+      <Toggle label="Vibration" on={settings.cues.value.touch} onChange={(touch) => {
+        settings.cues.value = { ...settings.cues.value, touch };
+        if (touch) cues.feel('solved');
       }} />
-    }>{name}</Row>
+    }>Vibration</Row>
   );
 }
 
@@ -92,27 +129,17 @@ const WHEN = [{ value: 'next', text: 'What’s next' }, { value: 'stuck', text: 
 const WHAT = { next: 'Says what to look for just before a step is done', stuck: 'Says what’s next after a few seconds without a turn' };
 
 /** Whether the app speaks first in a solve. Without it, only hint and help do anything. */
-function HelperRows() {
+function CoachRows() {
   const { helper } = useApp().settings;
   const { on, when } = helper.value;
   return (
     <List>
       <Row before={<Icon name="hint" />} detail={on ? WHAT[when] : 'Quiet in a solve until you ask'}
-        after={<Toggle label="Helper" on={on} onChange={(next) => { helper.value = { on: next, when }; }} />}>Helper</Row>
+        after={<Toggle label="Coach" on={on} onChange={(next) => { helper.value = { on: next, when }; }} />}>Coach</Row>
       {on && (
-        <Row after={<Segmented label="When it helps" options={WHEN} value={when} onChange={(next) => { helper.value = { on, when: next }; }} />}>Tells me</Row>
+        <Row after={<Segmented label="When the coach speaks" options={WHEN} value={when} onChange={(next) => { helper.value = { on, when: next }; }} />}>Tells me</Row>
       )}
     </List>
-  );
-}
-
-function HelpRow() {
-  const { cues } = useApp();
-  const { on, problem, set } = useListening();
-  if (!cues.canListen) return null;
-  return (
-    <Row before={<Icon name="microphone" />} detail={<span role="status">{problem || 'Help reads the turns, hint gives an idea'}</span>}
-      after={<Toggle label="Listen for “help” and “hint” in a solve" on={on} onChange={(on) => void set(on)} />}>Listen for “help” and “hint”</Row>
   );
 }
 

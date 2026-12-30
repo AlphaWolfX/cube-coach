@@ -5,7 +5,7 @@
  * Commands return whether anything changed, so the view can stay asleep when nothing did.
  */
 import type { Hold } from '../cube/hold';
-import { type Face, NORMALS, type NextTurn, type Turn, type Vec } from '../cube/state';
+import { type Face, NORMALS, type NextTurn, type Turn, type Vec, afterWhite } from '../cube/state';
 import {
   type Band, type Look, type Placed, USUAL_LOOK, arrowBand, clearerSide, facing, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers,
   readable,
@@ -97,10 +97,6 @@ function lightsFor(highlight: Highlight | null): Lights {
   }
   return { stickers, focus: 1, solid: others === 'ghost' ? GHOST : 1, goals };
 }
-
-/** Where a turn of the white side takes a place on it. */
-const ROUND = 'FLBR';
-const afterWhite = (place: string, quarters: number) => place.replace(/[FLBR]/g, (side) => ROUND[(ROUND.indexOf(side) + quarters) % 4]);
 
 export class Director {
   private readonly motion = new Motion();

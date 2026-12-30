@@ -248,12 +248,14 @@ export class Drill {
     this.options.changed();
   }
 
-  /** They'd rather try without the turns in view. It only counts as done alone if that's before the first one. */
+  /** They'd rather try without the turns in view. What they're learning only counts as done alone if that's before the first one, and whoever asked for the turns has seen them. */
   hide(): void {
-    if (this.task?.mode !== 'learn') return;
-    this.task = { ...this.task, mode: 'test', named: true };
+    if (!this.task) return;
     this.isShown = false;
-    if (this.phase !== 'turning') this.helped = false;
+    if (this.task.mode === 'learn') {
+      this.task = { ...this.task, mode: 'test', named: true };
+      if (this.phase !== 'turning') this.helped = false;
+    }
     this.options.changed();
   }
 

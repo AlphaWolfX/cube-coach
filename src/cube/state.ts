@@ -79,6 +79,11 @@ export function applyTurn(state: string, { face, quarters }: Turn): string {
 
 export const applyTurns = (state: string, text: string): string => parseTurns(text).reduce(applyTurn, state);
 
+const ROUND_WHITE = 'FLBR';
+/** Where this many quarter turns of the white side take a place on it, such as UF. */
+export const afterWhite = (place: string, quarters: number): string =>
+  place.replace(/[FLBR]/g, (side) => ROUND_WHITE[(ROUND_WHITE.indexOf(side) + quarters) % 4]);
+
 export const isSolved = (state: string): boolean => state === SOLVED;
 
 /** Piece view of a state: which piece is in each slot, and how it is twisted or flipped. */

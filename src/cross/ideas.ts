@@ -1,4 +1,4 @@
-import { EDGE_SLOTS, FACES, type Turn } from '../cube/state';
+import { EDGE_SLOTS, FACES, type Face, type Turn } from '../cube/state';
 import { type Cross, CROSS_EDGES, type CrossEdge, MOVES, codeOf, faceOf, isSide, quartersOf, turnCross } from './edges';
 import { crossDistance } from './distance';
 import { type Reading, type Step, isInPlace, targetOf } from './reading';
@@ -144,6 +144,12 @@ export function landingOf(reading: Reading, edge: number, i: number): Landing {
   return away ? { edge: (edge + away) % 4, where: away === 2 ? 'opposite' : 'beside' } : 'first';
 }
 
+/** A place by its two sides: the one that white faces there, and the other. */
+const placeName = (spot: number): string => {
+  const [first, second] = EDGE_SLOTS[spot >> 1].map((facelet) => FACES[Math.floor(facelet / 9)]);
+  return spot % 2 ? second + first : first + second;
+};
+
 /** The edge that's used to say where another lands. */
 export const edgeNear = (landing: Landing): number[] => (typeof landing === 'string' ? [] : [landing.edge]);
 
@@ -160,9 +166,10 @@ export function aboutFirst(reading: Reading): Idea {
     const landing = landingOf(reading, places, 1);
     return idea('start', say.drops(places, landing), turn(0), [places, ...edgeNear(landing)]);
   }
-  // Now and then a turn only gets an edge a little nearer.
+  // Now and then a turn only gets an edge a little nearer. It stays on the side that turns, so the other one says where.
   const edge = moves.find((moved) => reading.placedAt[moved] > 0) ?? moves[0];
-  return idea('gap', say.along(edge), turn(0), [edge]);
+  const [before, after] = [0, 1].map((i) => [...placeName(reading.crosses[i][edge])] as Face[]);
+  return idea('gap', say.along(after.find((side) => !before.includes(side))!, edge), turn(0), [edge]);
 }
 
 const MOST_GOALS = 2;
@@ -170,11 +177,6 @@ const MOST_GOALS = 2;
 const backAround = (spot: number, white: number): number => {
   const quarters = (4 - (white % 4)) % 4;
   return quarters ? MOVES[codeOf({ face: 'U', quarters: quarters as Turn['quarters'] })][spot] : spot;
-};
-/** A place by its two sides: the one that white faces there, and the other. */
-const placeName = (spot: number): string => {
-  const [first, second] = EDGE_SLOTS[spot >> 1].map((facelet) => FACES[Math.floor(facelet / 9)]);
-  return spot % 2 ? second + first : first + second;
 };
 /** Where the edges go that an idea is about: simply where its own turns take them. The one that drops in comes first. */
 export function goalsFor({ steps, crosses, offsets }: Reading, { kind, from, to, edges }: Idea): Goal[] {
@@ -242,10 +244,10 @@ function preparation(reading: Reading, i: number): Idea[] {
   });
   const hasGap = (edge: number) => crosses[i + 1].every((spot) => spot >> 1 !== targetOf(edge, offsets[i + 1]) >> 1);
   if (readies.length > 1) {
-    ideas.push(idea('two', say.two(readies), turn(i), readies, readies.length - 1));
+    ideas.push(idea('two', say.two(face, readies), turn(i), readies, readies.length - 1));
   } else if (tipsOut.length && isSide(code)) ideas.push(idea('flip', say.flip(tipsOut[0]), turn(i), [tipsOut[0]]));
   else if (readies.length) {
-    ideas.push(idea('gap', hasGap(readies[0]) ? say.gap(face, readies[0]) : say.two(readies), turn(i), readies));
+    ideas.push(idea('gap', hasGap(readies[0]) ? say.gap(face, readies[0]) : say.two(face, readies), turn(i), readies));
   } else if (face === 'U' && !offsets[i + 1] && i < steps.length - 1 && steps.slice(0, i).every((step) => step.places === null)) {
     const matched = [0, 1, 2, 3].filter((edge) => isInPlace(reading, edge, i));
     if (matched.length) ideas.push(idea('match', say.match(matched), turn(i), matched));

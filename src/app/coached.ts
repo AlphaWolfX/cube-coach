@@ -76,8 +76,9 @@ function seenDone(steps: readonly AlgStep[], done: number, hold: Hold | null): n
 /**
  * Practice with a coach beside it: one thought once they stop, the turns if they ask, and a look back afterwards. By
  * itself it never shows a turn or makes a sound. "Hint" and "Help" are the same two helpers as in a solve: a hint is
- * the thought alone, and help is the turns, a pattern at a time, which stay until they're done. Whoever says so hears
- * it as well, whoever taps only sees it. Give it to `useCube`.
+ * the thought alone, and help is the turns, a pattern at a time, which stay until they're done. A cross isn't learned by
+ * its turns, so there help is the thought for every one of them. Whoever says so hears it as well, whoever taps only sees
+ * it. Give it to `useCube`.
  */
 export class Coached implements CubeListener {
   readonly hold = SOLVING_HOLD;
@@ -107,6 +108,8 @@ export class Coached implements CubeListener {
   });
   /** What they asked for. Help is for whoever is led, too. */
   readonly wants = signal<'nothing' | 'hint' | 'help'>('nothing');
+  /** In a cross they see the thought for every turn, and all of the turns. */
+  readonly byIdea = computed(() => { const { value: task } = this.practice.task; return !!task && kindOf(task.item) === 'cross'; });
   /** There's more to say than what's in view. */
   readonly canHint = computed(() => this.canAsk.value && !this.practice.isShown.value && this.giving.value !== 'thought');
   /** One thought, while no turns are in view. It comes by itself a while after the last turn, or when they ask, and goes on with every turn that follows it. */
@@ -203,7 +206,7 @@ export class Coached implements CubeListener {
     this.bite = computed(() => this.at.value && biteAt(this.at.value));
     this.alg = computed(() => {
       const { value: shown } = this.shown;
-      return shown && { patterns: patterns.value, done: seenDone(turnsIn(shown.walk), shown.done, link.hold.value) - (bites.value[0]?.from ?? 0), step: this.wants.value === 'help' || practice.task.value?.mode === 'learn' };
+      return shown && { patterns: patterns.value, done: seenDone(turnsIn(shown.walk), shown.done, link.hold.value) - (bites.value[0]?.from ?? 0), step: !this.byIdea.value && (this.wants.value === 'help' || practice.task.value?.mode === 'learn') };
     });
     this.twice = computed(() => {
       const [{ value: twice }, { value: from }] = [practice.twice, practice.start];
@@ -244,7 +247,7 @@ export class Coached implements CubeListener {
       }));
     });
     effect(() => { if (practice.phase.value === 'ready' && practice.choice.value === 'led') untracked(() => { this.wants.value = 'help'; void practice.show(true); }); });
-    effect(() => { if (practice.phase.value === 'ready' && this.isFromMemory.value) untracked(() => practice.hide()); });
+    effect(() => { if (practice.phase.value === 'ready' && this.isFromMemory.value && practice.task.peek()?.mode === 'learn') untracked(() => practice.hide()); });
     effect(() => { if (practice.isShown.value) this.wereShown = true; });
     effect(() => {
       const isQuiet = !practice.hint.value.length && this.giving.value === 'nothing' && !practice.asks.value;
@@ -262,7 +265,7 @@ export class Coached implements CubeListener {
       if (!this.canAsk.value || !cues) return;
       untracked(() => cues.listen((word) => { if (word === 'help') this.help(true); else void this.giveHint(true); }));
       return () => {
-        if (this.isAloud) cues.talk('');
+        if (this.isAloud) cues.finish();
         clearTimeout(this.repeat);
         [this.isAloud, this.said] = [false, ''];
       };
@@ -291,8 +294,8 @@ export class Coached implements CubeListener {
       wants.value = 'hint';
       if (!practice.isShown.peek()) await this.tell(true);
     }
-    const said = isAloud && (this.idea.peek() ?? this.hint.peek());
-    if (said) this.options.cues?.talk(spokenText(said.text));
+    const said = () => this.idea.peek() ?? this.hint.peek();
+    if (isAloud && said()) this.options.cues?.talk(() => (this.canAsk.peek() ? spokenText(said()?.text ?? '') : ''));
   }
 
   /** They want to be taken through the turns, a pattern at a time. */
@@ -316,6 +319,15 @@ export class Coached implements CubeListener {
       this.isFromMemory.value = true;
       this.practice.hide();
       this.wereShown = this.practice.phase.peek() === 'turning';
+    });
+  }
+
+  /** They've seen enough, and go on alone. */
+  hide(): void {
+    this.answer(false);
+    batch(() => {
+      this.wants.value = 'nothing';
+      this.practice.hide();
     });
   }
 
@@ -481,24 +493,33 @@ export class Coached implements CubeListener {
     cues?.talk('');
   }
 
-  /** The pattern that's due, as soon as the one before it is done, and then it waits. */
+  /** The pattern that's due, or in a cross what the next turn does, as soon as the one before it is done, and then it waits. */
   private say(): void {
     clearTimeout(this.repeat);
     const { practice, options: { cues, link } } = this;
+    if (!cues) return;
     const [{ value: shown }, bite, [next]] = [this.shown, this.bite.peek(), practice.hint.peek()];
     if (!this.isAloud || this.wants.peek() !== 'help' || !this.canAsk.peek() || !next) return;
     const back = next.wrong && heldText(link.hold.peek() ?? link.asked.peek(), next.text);
     if (!back && (!shown || !bite)) return;
-    const what = back ? `back ${back}` : `${bite!.from}`;
+    const idea = back || !this.byIdea.peek() ? '' : this.idea.peek()!.text;
+    const what = back ? `back ${back}` : `${idea ? shown!.done : bite!.from}`;
     const isNew = what !== this.said;
     if (isNew) [this.said, this.times] = [what, 0];
-    const steps = shown ? turnsIn(shown.walk) : [];
-    const tell = () => {
-      cues?.talk(back ? `Back. ${spokenTurn(back)}.` : `${spokenTurns(steps.slice(Math.max(bite!.from, surelyDone(steps, shown!.done)), bite!.to).map(({ text }) => text))}.`);
-      if (++this.times < MOST_TIMES) this.repeat = setTimeout(tell, AGAIN_MS);
+    const left = () => {
+      const { walk, done } = this.shown.peek() ?? shown!;
+      const steps = turnsIn(walk);
+      return steps.slice(Math.max(bite!.from, surelyDone(steps, done)), bite!.to).map(({ text }) => text);
     };
+    const tell = () => {
+      // Another line may have to end first, and they may have gone on by then.
+      cues.talk(() => (this.said !== what ? '' : back ? `Back. ${spokenTurn(back)}.` : idea ? spokenText(idea) : `${spokenTurns(left())}.`));
+      if (++this.times < MOST_TIMES) again();
+    };
+    const again = () => { this.repeat = setTimeout(() => (cues.isTalking ? again() : tell()), AGAIN_MS); };
     if (isNew && !back) tell();
-    else if (this.times < MOST_TIMES) this.repeat = setTimeout(tell, isNew ? WRONG_MS : AGAIN_MS);
+    else if (this.times < MOST_TIMES && isNew) this.repeat = setTimeout(tell, WRONG_MS);
+    else if (this.times < MOST_TIMES) again();
   }
 
   /** The next one is about to be set up. */
