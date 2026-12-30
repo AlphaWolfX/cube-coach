@@ -1,0 +1,53 @@
+# How the app is built
+
+Read this before changing anything. It keeps separately built parts fitting together.
+
+## Who it's for
+
+One person: solves CFOP on a GAN16 ui Max, always starts with the white cross, knows 2-look OLL, is learning PLL. Uses an iPhone, in Bluefy or as an installed app. Often has both hands on the cube, so the screen must be readable at arm's length and need few taps.
+
+**Teach by understanding, not memorising.** Explain what each turn does to the pieces and why it helps: "Put the white-blue edge on the red side first. When you turn red to place the white-red edge, blue comes along and drops in with one more turn." Show algorithms only where CFOP needs them (OLL and PLL), and even then explain what to look for and what moves.
+
+## Names of turns
+
+- **Cube names**: what the cube reports, and what every stored state and turn uses. White is `U`, green `F`, red `R`, yellow `D`, orange `L`, blue `B`, however the cube is held.
+- **Held names**: what a person calls a turn while holding the cube, given a `Hold`. White cross underneath and green in front is `SOLVING_HOLD`; there, the orange side is `R`.
+- Convert with `src/cube/hold.ts`. Every function that takes or returns turns says which names it uses. Never mix them.
+- The cube can't see slices or whole-cube rotations. `M` arrives as two outer turns, and rotations only show up in the gyro.
+
+States are 54 letters in the order U R F D L B (`src/cube/state.ts`). The cross is solved when the four white edges are next to their own centres, which in cube names means the four edges of `U`.
+
+## Parts
+
+| Folder | Job | May use |
+| --- | --- | --- |
+| `src/cube` | States, turns, holds, how the cube is held | nothing |
+| `src/bluetooth` | Talking to the cube | `cube` |
+| `src/scramble` | Scrambles, shortest-ish paths between any two states | `cube` |
+| `src/solve` | Running and recording a solve | `cube`, `scramble` |
+| `src/storage` | Solves and notes on the device, backups | `solve` |
+| `src/cross`, `src/f2l`, `src/lastlayer` | What to teach about each step | `cube`, `scramble` |
+| `src/review` | Splitting a recorded solve into steps, and replaying it | the above |
+| `src/training` | What to practise next, and running drills | the above |
+| `src/progress` | Averages, trends, csTimer import | `solve`, `review` |
+| `src/cues` | Sound, vibration, voice, and controlling the app with the cube | `cube` |
+| `src/view3d` | The realistic 3D cube | `cube` |
+| `src/ui` | Design system: tokens and components | nothing |
+| `src/pages` | Screens | everything |
+
+Everything outside `src/view3d`, `src/ui`, `src/pages` and `src/cues` is plain logic: no DOM, no storage, no clocks or randomness that can't be passed in. That's what makes it testable.
+
+## Saving
+
+- A solve is a `Solve` plus a `Recording` (`src/solve/solve.ts`). Don't change what existing fields mean: real solves are already stored.
+- Anything else worth keeping is a `Note` with a `kind`, through `store.saveNote(kind, data, id?)`. Notes are backed up like solves. Use a fixed `id` for things there is only one of.
+- Anything that can be worked out from a recording isn't stored, or is stored only as a cache.
+
+## Rules
+
+- TypeScript, strict. Few dependencies. Preact for screens.
+- Text on screen: plain words, short sentences, contractions, sentence case. Colours before letters.
+- Never lose data. Never block a solve on the network.
+- Nothing about the owner in code, tests or commits.
+- Battery matters: don't draw or compute when nothing changed.
+- Tests check facts with the cube engine, not by repeating the code. The whole suite should stay under about 20 seconds.

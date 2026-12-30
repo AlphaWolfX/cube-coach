@@ -13,7 +13,7 @@ export interface BackupTarget {
 /** Shown to the person as is. */
 export class BackupError extends Error {}
 
-const SOLVES_PER_FILE = 100;
+const ENTRIES_PER_FILE = 100;
 
 export interface Restored { files: number; changed: number; damaged: number }
 
@@ -40,11 +40,11 @@ export class Backup {
 
   private async copyWaiting(): Promise<void> {
     const ids = (await this.store.waiting(this.target.id)).map(({ id }) => id);
-    for (let i = 0; i < ids.length; i += SOLVES_PER_FILE) {
-      const entries = await this.store.entries(ids.slice(i, i + SOLVES_PER_FILE));
+    for (let i = 0; i < ids.length; i += ENTRIES_PER_FILE) {
+      const entries = await this.store.entries(ids.slice(i, i + ENTRIES_PER_FILE));
       if (!entries.length) continue;
       await this.target.save(toText(entries));
-      await this.store.backedUp(this.target.id, entries.map(({ solve }) => solve));
+      await this.store.backedUp(this.target.id, entries);
     }
   }
 

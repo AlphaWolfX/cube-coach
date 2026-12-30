@@ -37,8 +37,23 @@ export interface Recording {
   cube: string;
 }
 
+/**
+ * Anything else worth keeping: practice attempts, what's been learned, goals, settings.
+ * `kind` says what `data` holds.
+ */
+export interface Note<T = unknown> {
+  id: string;
+  kind: string;
+  at: string;
+  data: T;
+  updatedAt: number;
+  deletedAt: number | null;
+}
+
 /** One solve as it is backed up. The recording is gone 30 days after a solve is deleted. */
-export interface Entry { solve: Solve; recording: Recording | null }
+export interface SolveEntry { solve: Solve; recording: Recording | null }
+export interface NoteEntry { note: Note }
+export type Entry = SolveEntry | NoteEntry;
 
 /** Counts R R, or R2, as one turn. */
 export function countTurns(turns: string | readonly Turn[]): number {

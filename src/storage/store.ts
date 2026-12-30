@@ -1,10 +1,12 @@
-import type { Entry, Recording, Solve } from '../solve/solve';
+import type { Entry, Note, Recording, Solve } from '../solve/solve';
 
 const DAY_MS = 86_400_000;
 /** Deleted solves can be brought back for this long. */
 export const KEEP_DELETED_MS = 30 * DAY_MS;
 
 interface Waiting { target: string; id: string; updatedAt: number }
+
+const STORES = ['solves', 'recordings', 'waiting', 'settings', 'notes'];
 
 const asPromise = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
   request.onsuccess = () => resolve(request.result);
@@ -22,13 +24,16 @@ export class Store {
 
   private open(): Promise<IDBDatabase> {
     this.db ??= new Promise((resolve, reject) => {
-      const request = indexedDB.open(this.name, 1);
-      request.onupgradeneeded = () => {
+      const request = indexedDB.open(this.name, 2);
+      request.onupgradeneeded = ({ oldVersion }) => {
         const db = request.result;
-        db.createObjectStore('solves', { keyPath: 'id' });
-        db.createObjectStore('recordings', { keyPath: 'id' });
-        db.createObjectStore('waiting', { keyPath: ['target', 'id'] });
-        db.createObjectStore('settings');
+        if (oldVersion < 1) {
+          db.createObjectStore('solves', { keyPath: 'id' });
+          db.createObjectStore('recordings', { keyPath: 'id' });
+          db.createObjectStore('waiting', { keyPath: ['target', 'id'] });
+          db.createObjectStore('settings');
+        }
+        if (oldVersion < 2) db.createObjectStore('notes', { keyPath: 'id' }).createIndex('kind', 'kind');
       };
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
@@ -46,7 +51,7 @@ export class Store {
   private async step<T>(mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
     const attempt = async () => {
       const db = await this.open();
-      const tx = db.transaction(['solves', 'recordings', 'waiting', 'settings'], mode, { durability: 'strict' });
+      const tx = db.transaction(STORES, mode, { durability: 'strict' });
       const finished = new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
         tx.onabort = () => reject(tx.error ?? new Error('Saving was interrupted.'));
@@ -72,12 +77,14 @@ export class Store {
     }
   }
 
-  private put(tx: IDBTransaction, { solve, recording }: Entry, targets: readonly string[]): void {
-    tx.objectStore('solves').put(solve);
-    if (recording) tx.objectStore('recordings').put(recording);
-    for (const target of targets) {
-      tx.objectStore('waiting').put({ target, id: solve.id, updatedAt: solve.updatedAt } satisfies Waiting);
+  private put(tx: IDBTransaction, entry: Entry, targets: readonly string[]): void {
+    const { id, updatedAt } = 'note' in entry ? entry.note : entry.solve;
+    if ('note' in entry) tx.objectStore('notes').put(entry.note);
+    else {
+      tx.objectStore('solves').put(entry.solve);
+      if (entry.recording) tx.objectStore('recordings').put(entry.recording);
     }
+    for (const target of targets) tx.objectStore('waiting').put({ target, id, updatedAt } satisfies Waiting);
   }
 
   add(solve: Solve, recording: Recording): Promise<void> {
@@ -105,31 +112,77 @@ export class Store {
       (await asPromise<Recording | undefined>(tx.objectStore('recordings').get(id))) ?? null);
   }
 
+  /** Notes of one kind, oldest first, without deleted ones. */
+  async notes<T>(kind: string): Promise<Note<T>[]> {
+    const notes = await this.step('readonly', (tx) =>
+      asPromise<Note<T>[]>(tx.objectStore('notes').index('kind').getAll(kind)));
+    return notes.filter((note) => note.deletedAt === null).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  }
+
+  /** Saves a new note, or replaces the one with the same id. */
+  saveNote<T>(kind: string, data: T, id: string = crypto.randomUUID()): Promise<Note<T>> {
+    return this.step('readwrite', async (tx) => {
+      const old = await asPromise<Note<T> | undefined>(tx.objectStore('notes').get(id));
+      const now = Math.max(Date.now(), (old?.updatedAt ?? 0) + 1);
+      const note: Note<T> = { id, kind, at: old?.at ?? new Date(now).toISOString(), data, updatedAt: now, deletedAt: null };
+      this.put(tx, { note }, this.targets);
+      return note;
+    });
+  }
+
+  deleteNote(id: string): Promise<void> {
+    return this.step('readwrite', async (tx) => {
+      const old = await asPromise<Note | undefined>(tx.objectStore('notes').get(id));
+      if (!old) return;
+      const now = Math.max(Date.now(), old.updatedAt + 1);
+      this.put(tx, { note: { ...old, updatedAt: now, deletedAt: now } }, this.targets);
+    });
+  }
+
+  /** Everything there is, for an export. */
+  async everything(): Promise<Entry[]> {
+    const ids = await this.allIds();
+    return this.entries(ids.map(({ id }) => id));
+  }
+
+  private allIds(): Promise<{ id: string; updatedAt: number }[]> {
+    return this.step('readonly', async (tx) => {
+      const [solves, notes] = await Promise.all(['solves', 'notes'].map((name) =>
+        asPromise<{ id: string; updatedAt: number }[]>(tx.objectStore(name).getAll())));
+      return [...solves, ...notes];
+    });
+  }
+
   entries(ids: readonly string[]): Promise<Entry[]> {
     return this.step('readonly', async (tx) => {
-      const found = await Promise.all(ids.map(async (id) => ({
-        solve: await asPromise<Solve | undefined>(tx.objectStore('solves').get(id)),
-        recording: (await asPromise<Recording | undefined>(tx.objectStore('recordings').get(id))) ?? null,
-      })));
-      return found.filter((entry): entry is Entry => entry.solve !== undefined);
+      const found = await Promise.all(ids.map(async (id): Promise<Entry | null> => {
+        const [solve, note, recording] = await Promise.all([
+          asPromise<Solve | undefined>(tx.objectStore('solves').get(id)),
+          asPromise<Note | undefined>(tx.objectStore('notes').get(id)),
+          asPromise<Recording | undefined>(tx.objectStore('recordings').get(id)),
+        ]);
+        return solve ? { solve, recording: recording ?? null } : note ? { note } : null;
+      }));
+      return found.filter((entry) => entry !== null);
     });
   }
 
   /**
-   * Adds solves from a backup or file. The later copy of each solve wins, so this
-   * never undoes newer changes. Returns how many were new or updated.
+   * Adds solves and notes from a backup or file. The later copy of each wins, so
+   * this never undoes newer changes. Returns how many were new or updated.
    */
   merge(entries: readonly Entry[], from?: string): Promise<number> {
     return this.step('readwrite', async (tx) => {
       let changed = 0;
       for (const entry of entries) {
-        const { id } = entry.solve;
-        const mine = await asPromise<Solve | undefined>(tx.objectStore('solves').get(id));
-        if (!mine || entry.solve.updatedAt > mine.updatedAt) {
+        const isNote = 'note' in entry;
+        const theirs = isNote ? entry.note : entry.solve;
+        const mine = await asPromise<Solve | Note | undefined>(tx.objectStore(isNote ? 'notes' : 'solves').get(theirs.id));
+        if (!mine || theirs.updatedAt > mine.updatedAt) {
           this.put(tx, entry, this.targets.filter((target) => target !== from));
-          if (from) tx.objectStore('waiting').delete([from, id]);
+          if (from) tx.objectStore('waiting').delete([from, theirs.id]);
           changed++;
-        } else if (entry.recording && !(await asPromise(tx.objectStore('recordings').count(id)))) {
+        } else if (!isNote && entry.recording && !(await asPromise(tx.objectStore('recordings').count(theirs.id)))) {
           tx.objectStore('recordings').put(entry.recording);
         }
       }
@@ -142,11 +195,11 @@ export class Store {
       tx.objectStore('waiting').getAll(IDBKeyRange.bound([target], [target, []]))));
   }
 
-  /** Marks solves as backed up, unless they changed again in the meantime. */
-  backedUp(target: string, solves: readonly Solve[]): Promise<void> {
+  /** Marks entries as backed up, unless they changed again in the meantime. */
+  backedUp(target: string, entries: readonly Entry[]): Promise<void> {
     return this.step('readwrite', async (tx) => {
       const waiting = tx.objectStore('waiting');
-      for (const { id, updatedAt } of solves) {
+      for (const { id, updatedAt } of entries.map((entry) => ('note' in entry ? entry.note : entry.solve))) {
         const item = await asPromise<Waiting | undefined>(waiting.get([target, id]));
         if (item?.updatedAt === updatedAt) waiting.delete([target, id]);
       }
@@ -155,9 +208,9 @@ export class Store {
 
   /** Queues everything again, for a backup that starts out empty. */
   async queueAll(target: string): Promise<void> {
-    const solves = await this.all();
+    const everything = await this.allIds();
     await this.step('readwrite', async (tx) => {
-      for (const { id, updatedAt } of solves) tx.objectStore('waiting').put({ target, id, updatedAt } satisfies Waiting);
+      for (const { id, updatedAt } of everything) tx.objectStore('waiting').put({ target, id, updatedAt } satisfies Waiting);
     });
   }
 

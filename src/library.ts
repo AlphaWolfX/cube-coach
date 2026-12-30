@@ -1,11 +1,11 @@
-import type { Entry, Penalty, Recording, Solve } from './solve/solve';
+import type { Penalty, Recording, Solve, SolveEntry } from './solve/solve';
 import type { Store } from './storage/store';
 
 /** Every solve in memory, kept the same as what's stored. */
 export class Library {
   solves: Solve[] = [];
   /** Solves that couldn't be stored yet. They're kept here and tried again. */
-  unsaved: Entry[] = [];
+  unsaved: SolveEntry[] = [];
 
   constructor(private readonly store: Store, private readonly changed: () => void, private readonly saved: () => void) {}
 

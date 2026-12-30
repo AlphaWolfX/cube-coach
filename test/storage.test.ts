@@ -117,6 +117,20 @@ describe('backups', () => {
     expect((await new Backup(fresh, target).restore()).changed).toBe(0);
   });
 
+  it('cover notes too, such as goals and training progress', async () => {
+    const [old, target] = [newStore(), new Memory()];
+    await old.saveNote('goal', { under: 20 }, 'main');
+    await old.saveNote('goal', { under: 18 }, 'main');
+    const gone = await old.saveNote('goal', { under: 5 });
+    await old.deleteNote(gone.id);
+    await new Backup(old, target).run();
+    const fresh = newStore();
+    await new Backup(fresh, target).restore();
+    expect((await fresh.notes<{ under: number }>('goal')).map(({ data }) => data.under)).toEqual([18]);
+    expect(await fresh.everything()).toHaveLength(2);
+    expect(await fresh.notes('other')).toEqual([]);
+  });
+
   it('never replace something newer', async () => {
     const store = newStore();
     await add(store, entry('a', { penalty: 'DNF', updatedAt: 2_000 }));
@@ -125,11 +139,12 @@ describe('backups', () => {
   });
 
   it('read past damaged lines', () => {
-    const text = `${toText([entry('a')])}{"solve":{"id":"b"\n\n{"solve":{}}\n${toText([entry('c')])}`;
+    const note = { id: 'n', kind: 'goal', at: '2026-12-30T10:00:00.000Z', data: { under: 20 }, updatedAt: 1, deletedAt: null };
+    const text = `${toText([entry('a')])}{"solve":{"id":"b"\n\n{"solve":{}}\n${toText([{ note }, entry('c')])}`;
     const { entries, damaged } = fromText(text);
-    expect(entries.map(({ solve }) => solve.id)).toEqual(['a', 'c']);
+    expect(entries.map((e) => ('note' in e ? e.note.id : e.solve.id))).toEqual(['a', 'n', 'c']);
     expect(damaged).toBe(2);
-    expect(entries[0]).toEqual(entry('a', { at: entries[0].solve.at }));
+    expect(entries[1]).toEqual({ note });
   });
 });
 

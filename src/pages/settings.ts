@@ -112,9 +112,9 @@ export class BackupSettings {
   }
 
   private async export(): Promise<string> {
-    const solves = await this.store.all();
-    if (!solves.length) return 'There’s nothing to export yet.';
-    const text = toText(await this.store.entries(solves.map(({ id }) => id)));
+    const everything = await this.store.everything();
+    if (!everything.length) return 'There’s nothing to export yet.';
+    const text = toText(everything);
     const name = `cube-coach-${new Date().toISOString().slice(0, 10)}.jsonl`;
     if (Capacitor.isNativePlatform()) {
       await new FilesBackup().export(name, text);
@@ -134,7 +134,7 @@ export class BackupSettings {
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-    return `Exported ${plural(solves.length, 'solve')}.`;
+    return 'Exported.';
   }
 
   private async busy(message: string, work: () => Promise<string>): Promise<void> {
