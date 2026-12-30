@@ -105,6 +105,8 @@ export class Drill {
   /** Turns are being shown, and how often they had to be. */
   private helping = false;
   private helped = 0;
+  /** They chose to be led through this one, so it says nothing about what they know. */
+  private isLed = false;
 
   private readonly now: () => number;
   private readonly today: () => Date;
@@ -220,12 +222,16 @@ export class Drill {
     this.options.changed();
   }
 
-  /** The solver asked to see the turns. */
-  show(): void {
+  /** The solver asked to see the turns: because they're stuck, or, `led`, to be taken through it from the start. */
+  show(led = false): void {
     if (!this.isRunning) return;
+    this.isLed ||= led;
     if (!this.help()) this.finish(false);
     this.options.changed();
   }
+
+  /** Only now do they begin to look: until then there was something to choose. */
+  look(): void { if (this.phase === 'ready') this.readyAt = this.lastAt = this.now(); }
 
   private get isRunning(): boolean { return this.phase === 'ready' || this.phase === 'turning'; }
 
@@ -350,6 +356,7 @@ export class Drill {
     this.turns = [];
     this.helping = mode === 'learn';
     this.helped = this.helping ? 1 : 0;
+    this.isLed = false;
   }
 
   /** Shows the turns from here, or else the way back. In a test, an algorithm that's broken is simply over. */
@@ -382,7 +389,7 @@ export class Drill {
 
     const attempt: Attempt = {
       // Coming back to a cube that was put down, with the turns on screen, is no test.
-      item, ok, mode: away && this.helped ? 'learn' : mode,
+      item, ok, mode: this.isLed || (away && this.helped) ? 'learn' : mode,
       at: this.today().toISOString(),
       day: dayOf(this.today()),
       source: 'drill',

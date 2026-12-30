@@ -78,14 +78,14 @@ const place = (v: readonly number[], n: readonly number[]) => [...v, ...n].map((
 const FACELET_AT = new Map(FACELETS.map((f, i) => [place(f.position, f.normal), i]));
 
 /** For each held position, in the order of a state, the cube's own facelet there. */
-function heldFacelets(hold: Hold): number[] {
+export function heldFacelets(hold: Hold): number[] {
   const [right, up, front] = (['R', 'U', 'F'] as const).map((side) => NORMALS[cubeFace(hold, side)]);
   const turn = ([x, y, z]: readonly number[]) => [0, 1, 2].map((i) => x * right[i] + y * up[i] + z * front[i]);
   return FACELETS.map((f) => FACELET_AT.get(place(turn(f.position), turn(f.normal)))!);
 }
 
 /** The pairs of the first two layers, by the corner they sit in, as facelets seen from the usual hold. */
-const PAIRS = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, z]) => FACELETS.flatMap(({ position }, i) =>
+export const PAIRS = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, z]) => FACELETS.flatMap(({ position }, i) =>
   (position[0] === x && position[2] === z && position[1] < 1 ? [heldFacelets(SOLVING_HOLD)[i]] : [])));
 
 export interface Step { chunk: Chunk; /** Pairs that are out of place once this chunk is done, numbered as in CORNERS. */ out: number[] }

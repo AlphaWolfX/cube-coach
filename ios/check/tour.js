@@ -14,7 +14,7 @@
   const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
   /** Something that can be pressed on the page in front, or in the tabs, by what's said aloud. */
   const button = (name) => [...document.querySelectorAll('button')].find((one) => !one.closest('[inert]') && !one.disabled
-    && name.test(one.ariaLabel ?? one.innerText) && one.getClientRects().length);
+    && name.test(one.ariaLabel ?? one.innerText.trim()) && one.getClientRects().length);
   const until = async (what, find, patience = 20_000) => {
     for (const end = Date.now() + patience; Date.now() < end; await wait(100)) {
       const found = find();
@@ -87,6 +87,6 @@
     if (failed) throw new Error(failed);
     await note('Finished');
   } catch (error) {
-    await note(`FAILED: ${error.message}, on ${location.hash}. Buttons: ${[...document.querySelectorAll('button')].filter((one) => !one.closest('[inert]')).map((one) => one.ariaLabel ?? one.innerText).join(' | ')}`);
+    await note(`FAILED: ${error.message}, on ${location.hash}. Buttons: ${[...document.querySelectorAll('button')].filter((one) => !one.closest('[inert]')).map((one) => one.ariaLabel ?? one.innerText.trim()).join(' | ')}`);
   }
 })();

@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Aim } from '../../app/aim';
 import type { Coached } from '../../app/coached';
 import { open } from '../../app/coaches';
@@ -8,7 +8,7 @@ import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../..
 import { Page } from '../../app/Pages';
 import { showPieces } from '../../app/player';
 import type { Practice } from '../../app/practice';
-import type { Story } from '../../app/walks';
+import { type Story, countIn } from '../../app/walks';
 import { plural } from '../../app/words';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { SLOTS } from '../../f2l';
@@ -36,25 +36,47 @@ export interface TrainerProps {
   aims?: readonly Aim[];
   /** The one thing to do differently, said each time it's their turn. */
   tip?: string;
+  /** There's a better way than theirs, so before every go they choose: to try it, or to be led through it. */
+  offer?: boolean;
   /** There's nothing left to do. */
   onOver?: () => void;
 }
 
 /** One go after another on the real cube, with a coach: set it up, look, do it, and see how it went. */
-export function Trainer({ coached, corner, choice, always, why, aims, tip, onOver }: TrainerProps) {
+export function Trainer({ coached, corner, choice, always, why, aims, tip, offer, onOver }: TrainerProps) {
   const { link, picture } = useApp();
   const { practice, shown, hint } = coached;
   const phase = practice.phase.value;
   const story = coached.story.value;
+  /** What they chose. It holds for a go that starts over, too, but one they tried alone is theirs to choose again. */
+  const [way, setWay] = useState<'alone' | 'led' | null>(null);
+  const again = (chosen: typeof way) => {
+    setWay(chosen);
+    practice.again();
+  };
   const [idea, hinted] = [coached.idea.value, hint.value];
   useCube(coached);
   useNextTurn(() => coached.next.value);
   useHighlight(practice.hidden.value ? HIDDEN : (idea ?? hinted)?.lit ?? coached.lit.value);
   useImmersive(phase === 'turning');
+  // It's chosen anew for every go.
+  useEffect(() => { if (phase === 'done') setWay(null); }, [phase]);
   useEffect(() => { if (hinted) void showPieces(picture.live, hinted.about, hinted.lit.colour); }, [hinted]);
   useEffect(() => { if (phase === 'finished') onOver?.(); }, [phase]);
+  useEffect(() => { if (phase === 'ready' && way === 'led') void practice.show(true); }, [phase, way]);
+  const isChoosing = !!offer && phase === 'ready' && !way;
+  useEffect(() => {
+    practice.asks.value = isChoosing;
+    return () => { practice.asks.value = false; };
+  }, [practice, isChoosing]);
 
-  if (story && practice.stays.value) return <LookBack coached={coached} story={story} />;
+  const next = <NextOne onPress={() => { setWay(null); practice.skip(); }} />;
+  const last = coached.last.value;
+  /** After a go that could be better: they've just been shown it, or they choose once more. */
+  const onward = last?.helped ? <Button onPress={() => again('alone')}>Try it alone</Button>
+    : practice.task.value?.mode === 'blind' ? <Button onPress={() => again(null)}>Try it again</Button>
+      : <Ways again onAlone={() => again('alone')} onLed={() => again('led')} />;
+  if (story && practice.stays.value) return <LookBack coached={coached} story={story} corner={next} action={onward} />;
   if (link.status.value !== 'on') {
     return (
       <Page back action={<ConnectButton />}>
@@ -71,23 +93,45 @@ export function Trainer({ coached, corner, choice, always, why, aims, tip, onOve
   const isRunning = phase === 'ready' || phase === 'turning';
   // It has just been done, and what there is to say about it is on its way.
   const isWaiting = phase === 'done' && practice.stays.value;
-  const nextHint = !practice.hidden.value && coached.nextHint.value;
+  /** An algorithm has nothing to compare, only how it went. */
+  const isOver = isWaiting && !!last && isLastLayer(last.item);
   return (
     <Page back
-      corner={phase === 'ready' || practice.problem.value ? <NextOne practice={practice} />
-        : phase === 'turning' ? <IconButton icon="again" label="Start over" onPress={() => practice.again()} /> : !isWaiting && corner}
-      action={!isRunning ? !isWaiting && choice : nextHint && <Button kind="quiet" onPress={() => void coached.giveHint()}>{nextHint}</Button>}>
+      corner={phase === 'ready' || practice.problem.value || isOver ? next
+        : phase === 'turning' ? <IconButton icon="again" label="Start over" onPress={() => again(way === 'led' ? way : null)} /> : !isWaiting && corner}
+      action={isOver ? onward : !isRunning ? !isWaiting && choice : isChoosing ? <Ways onAlone={() => setWay('alone')} onLed={() => setWay('led')} />
+        : way !== 'led' && coached.canShow.value && <Button kind="quiet" onPress={() => void practice.show()}>Show me</Button>}>
       <CubeStage label="Your cube" />
       <div class="coach">
-        {isRunning ? <Running coached={coached} tip={tip} />
-          : phase === 'done' && !story && shown.value ? <><Line /><WalkTurns walk={shown.value.walk} at={shown.value.done} /></>
+        {isRunning ? <Running coached={coached} tip={tip} isChoosing={isChoosing} />
+          : isOver ? <Learned coached={coached} last={last} /> : phase === 'done' && !story && shown.value ? <><Line /><WalkTurns walk={shown.value.walk} at={shown.value.done} /></>
             : <Setup coached={coached} why={why} aims={aims} />}
       </div>
     </Page>
   );
 }
 
-const NextOne = ({ practice }: { practice: Practice }) => <IconButton icon="next" label="Next one" onPress={() => practice.skip()} />;
+/** Alone, or with a hint and an idea for every turn. */
+const Ways = ({ again, onAlone, onLed }: { again?: boolean; onAlone: () => void; onLed: () => void }) => (
+  <>
+    <Button kind="beside" onPress={onAlone}>{again ? 'Try it again' : 'Try it myself'}</Button>
+    <Button onPress={onLed}>Better way</Button>
+  </>
+);
+
+const NextOne = ({ onPress }: { onPress: () => void }) => <IconButton icon="next" label="Next one" onPress={onPress} />;
+
+/** An algorithm they were taken through once more in one look: what to know the case by, and its patterns. Or one that didn't work out. */
+function Learned({ coached, last }: { coached: Coached; last: Attempt }) {
+  const walk = coached.shown.value?.walk;
+  return (
+    <>
+      {!last.helped && <Headline now="Not yet." />}
+      <Line>{walk?.ideas.find(({ about }) => about.length)?.look}</Line>
+      {walk && <WalkTurns walk={walk} at={countIn(walk)} />}
+    </>
+  );
+}
 
 /** How the last one went, and the way to the next. */
 function Setup({ coached, why = '', aims }: { coached: Coached; why?: string; aims?: readonly Aim[] }) {
@@ -136,7 +180,7 @@ function Result({ coached, last, aim }: { coached: Coached; last: Attempt; aim?:
 }
 
 /** Looking and turning. */
-function Running({ coached, tip }: { coached: Coached; tip?: string }) {
+function Running({ coached, tip, isChoosing }: { coached: Coached; tip?: string; isChoosing: boolean }) {
   const { training } = useApp();
   const { practice, shown, idea, hint } = coached;
   const held = useHeld();
@@ -147,12 +191,14 @@ function Running({ coached, tip }: { coached: Coached; tip?: string }) {
   const isReady = practice.phase.value === 'ready';
   const hold = useHoldAsked(isLast && isReady && !!shown.value);
   const [next] = practice.hint.value;
+  const look = (idea.value ?? hint.value)?.look;
   const text = next?.wrong ? `Undo with ${held(next.text)}` : hold || (idea.value ?? hint.value)?.text || (isReady ? tip || brief : '');
   return (
     <>
+      {look !== undefined && <p class="coach-look centre second">{next?.wrong || hold ? '' : turnText(look).replaceAll('-', '\u2011')}</p>}
       <Line wrong={next?.wrong}>{text}</Line>
       {shown.value ? <WalkTurns walk={shown.value.walk} at={shown.value.done} /> : task.bpm ? <Beat bpm={task.bpm} />
-        : isLast ? <Clock practice={practice} isReady={isReady} /> : <Made turns={coached.made.value} needed={coached.needed.value} />}
+        : isLast ? !isChoosing && <Clock practice={practice} isReady={isReady} /> : <Made turns={coached.made.value} needed={coached.needed.value} />}
       {next && <p class="sr" role="status">{nextSpoken([{ ...next, text: held(next.text) }])}</p>}
     </>
   );
@@ -193,15 +239,15 @@ function Clock({ practice, isReady }: { practice: Practice; isReady: boolean }) 
 }
 
 /** The last go against a better one. It opens on the one thing to learn from it. */
-function LookBack({ coached, story }: { coached: Coached; story: Story }) {
+function LookBack({ coached, story, corner, action }: { coached: Coached; story: Story; corner: ComponentChildren; action: ComponentChildren }) {
   const { link } = useApp();
-  const { practice, walks } = coached;
+  const { walks } = coached;
   const { yours, better, used, best } = story;
   return (
-    <WalkPage walks={walks.value} corner={<NextOne practice={practice} />}
+    <WalkPage walks={walks.value} corner={corner}
       sides={yours && better ? { yours, used, better, best } : undefined}
       headline={<Counts coached={coached} story={story} />}
-      action={link.status.value === 'on' ? <Button onPress={() => practice.again()}>{coached.last.value?.helped ? 'Try it alone' : 'Try it again'}</Button> : <ConnectButton />} />
+      action={link.status.value === 'on' ? action : <ConnectButton />} />
   );
 }
 

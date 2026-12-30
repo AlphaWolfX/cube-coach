@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CROSS_EDGES, type CrossEdge, type Route, crossHints, crossRoutes, crossTurnsLeft, planCross, restText, reviewCross,
+  CROSS_EDGES, type CrossEdge, type Route, crossHints, crossRoutes, crossTurnsLeft, planCross, restText, reviewCross, turnHints,
 } from '../src/cross';
 import { CROSS_COUNT, distancesFrom, solvedDistances } from '../src/cross/distance';
 import { COLOUR, HOLDS, SOLVING_HOLD, heldText } from '../src/cube/hold';
@@ -168,6 +168,24 @@ describe('choosing a route', () => {
     }
   });
 
+  it('has a hint and an idea for every single turn, and never the same twice in a row', () => {
+    for (const { state, plan } of plans) {
+      for (const route of [plan.route, ...plan.others]) {
+        const states = statesAlong(state, route.turns);
+        const told = turnHints(state, route);
+        expect(told).toHaveLength(route.turns.length);
+        if (route.opening) expect(told[0].idea).toBe(route.opening.text);
+        told.forEach(({ look, idea, edges }, i) => {
+          expect(look).toMatch(/^Look at /);
+          if (edges.length < 4) expect(edgesIn(look).sort()).toEqual([...edges].sort());
+          else expect(look).toBe('Look at all four white edges.');
+          expect(idea).not.toBe(told[i - 1]?.idea);
+          if (i || !route.opening) checkSentence(idea, { ...route, turns: route.turns.slice(i), jobs: route.jobs.slice(i), ideas: [], opening: null }, states.slice(i), 0, 1);
+        });
+      }
+    }
+  });
+
   it('lists routes from easiest to hardest', () => {
     const routes = crossRoutes(plans[0].state, 8);
     expect(routes[0]).toEqual(plans[0].plan.route);
@@ -263,6 +281,16 @@ function checkSentence(text: string, { turns, jobs, ideas }: Route, states: stri
       expect(['FR', 'FL', 'BL', 'BR'].includes(sides)).toBe(near[1] === 'beside');
       expect(isIn(after, edgeNamed(near[2]), toCome)).toBe(true);
     }
+  } else if ((m = match(/^Turning (\w+) drops white-(\w+) in(?:(, off-center for now)| (beside|opposite) white-(\w+))?\.$/))) {
+    const [side, placed, isFirst, where, near] = m;
+    expect(turns[from].face).toBe(COLOURS[side]);
+    expect([isIn(before, edgeNamed(placed), turns.slice(from)), isIn(after, edgeNamed(placed), toCome)]).toEqual([false, true]);
+    expect(isHome(after, edgeNamed(placed))).toBe(!isFirst && !where);
+    if (where) expect(['FR', 'FL', 'BL', 'BR'].includes([placed, near].map((edge) => whereIs(after, edgeNamed(edge))[1]).sort().join(''))).toBe(where === 'beside');
+  } else if ((m = match(/^Turning (\w+) takes white-(\w+) along\. It goes in later\.$/))) {
+    expect(turns[from].face).toBe(COLOURS[m[0]]);
+    expect(whereIs(before, edgeNamed(m[1]))).not.toEqual(whereIs(after, edgeNamed(m[1])));
+    expect(isIn(after, edgeNamed(m[1]), toCome)).toBe(false);
   } else if ((m = match(/^White-(\w+) is in white-(\w+)’s place: turning (\w+) drops white-(\w+) in and leaves white-(\w+) ready\.$/))) {
     expect([m[3], m[4]]).toEqual([m[1], m[0]]);
     expect(whereIs(before, edgeNamed(m[0])).sort()).toEqual(['U', edgeNamed(m[1])].sort());
@@ -300,7 +328,7 @@ function checkSentence(text: string, { turns, jobs, ideas }: Route, states: stri
     const ready = (at: number) => isReady(states[at], helped, turns.slice(at));
     if (m[1] === 'get') expect([ready(helps), ready(helps + 1)]).toEqual([false, true]);
     else expect([isFlipped(states[helps], helped), isFlipped(states[helps + 1], helped)]).toEqual([true, false]);
-  } else if ((m = match(/^Match (.*) to (?:its|their) centres? first/))) {
+  } else if ((m = match(/^Match (.*) to (?:its|their) centers? first/))) {
     expect(jobs.slice(0, from).every(({ places }) => places === null)).toBe(true);
     for (const name of m[0].match(/white-\w+/g)!) {
       expect([isHome(before, edgeNamed(name.slice(6))), isHome(after, edgeNamed(name.slice(6)))]).toEqual([false, true]);

@@ -20,7 +20,11 @@ export function Headline({ now, before = '', shown, onNow, onBefore }: {
 /** The turns of a walk, in its ideas. */
 export function WalkTurns({ walk, at, onTurn }: { walk: Walk; at: number; onTurn?: (at: number) => void }) {
   if (!countIn(walk)) return null;
-  const written = [walk.before, ...walk.ideas.map(({ turns }) => turns)].map((turns) => turns.map(({ text }) => text));
+  const written = [walk.before.map(({ text }) => text)];
+  for (const { turns, joins } of walk.ideas) {
+    if (!joins) written.push([]);
+    written.at(-1)!.push(...turns.map(({ text }) => text));
+  }
   // Turns that were made before the first idea can't be played alone.
   return <TurnRow chunks={written} current={at} onTurn={onTurn && ((turn) => onTurn(Math.max(turn, walk.before.length)))} />;
 }

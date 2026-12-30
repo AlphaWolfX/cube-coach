@@ -35,6 +35,8 @@ export interface PracticeWish {
   spot?: Spot;
   /** Set things up or judge them another way than usual. */
   coach?: Partial<Coach>;
+  /** An algorithm that didn't go right, or not alone, waits for them to say how to go on. */
+  waits?: boolean;
   /** What to keep in colour before anything is set up. */
   lit?: Highlight | null;
   /** Teach these algorithms this time, whatever is chosen: the one of a `Choice`, to try it. */

@@ -6,7 +6,7 @@ import { Page } from '../app/Pages';
 import type { PageProps } from '../app/router';
 import type { Training } from '../app/training';
 import { SOLVING_HOLD } from '../cube/hold';
-import { isLastLayer } from '../training';
+import { type NextTask, isLastLayer, kindOf } from '../training';
 import { Button, CubeStage, toast } from '../ui';
 import { Headline } from './coach/parts';
 import { Trainer } from './coach/Trainer';
@@ -25,7 +25,7 @@ export function BetterPage({ params }: PageProps) {
   const lesson = kept.current ??= lessons?.[Number(step)] ?? null;
   if (!lesson?.better || !training) return <Page back><CubeStage label="A better way" /></Page>;
   const { better, better: { choice, headline: [now, before] } } = lesson;
-  if (trying) return <Try better={better} tip={lesson.instead} training={training} onOver={() => (choice ? setTrying(false) : router.back())} />;
+  if (trying) return <Try lesson={lesson} better={better} training={training} onOver={() => (choice ? setTrying(false) : router.back())} />;
   // They know by now how it feels.
   const prefer = (alg: string) => {
     void training.prefer(choice!.item, alg);
@@ -42,22 +42,26 @@ export function BetterPage({ params }: PageProps) {
   );
 }
 
-/** A few turns bring the real cube to where it was. Then it's their turn. */
-function Try({ better: { practice: { items, state, slot }, choice }, tip, training, onOver }: { better: Better; tip?: string; training: Training; onOver: () => void }) {
+interface TryProps { lesson: Lesson; better: Better; training: Training; onOver: () => void }
+
+/** A few turns bring the real cube to where it was, or to that case again. Then they try it alone, or are led through the better way. */
+function Try({ lesson: { text, instead }, better: { practice: { items, state, slot }, choice }, training, onOver }: TryProps) {
   const { ask } = useApp();
+  const isLast = isLastLayer(items[0]);
   const coached = useMemo(() => {
-    const [item] = items;
-    const isLast = isLastLayer(item);
-    if (isLast && items.length === 1) return training.learn(item, choice?.alg);
     const setups = async (_: unknown, from: string) => {
       if (!slot) return [(await ask('crossAgain', from, state, SOLVING_HOLD)).text];
       const { setup } = await ask('practicePair', from, { slot, like: state }, SOLVING_HOLD);
       return setup ? [setup.turns] : [];
     };
-    // Two looks are shown one after the other, and then done alone.
-    const tasks = isLast ? (['help', 'test'] as const).flatMap((mode) => items.map((one) => ({ item: one, mode }))) : items.map((one) => ({ item: one, mode: 'test' as const }));
-    return training.practise({ next: (done) => tasks[done.length] ?? null, ...(!isLast && { coach: { setups, start: () => state } }) });
+    // One after the other, however often they do each again.
+    const next: NextTask = (done, skipped) => {
+      const last = (skipped ?? done.at(-1))?.item;
+      const item = items[last ? items.indexOf(last) + 1 : 0];
+      return item ? { item, mode: 'test' } : null;
+    };
+    return training.practise({ next, waits: true, ...(choice && { preferred: { [choice.item]: choice.alg } }), ...(!isLast && { coach: { setups, start: () => state } }) });
   }, [items]);
-  const isLast = isLastLayer(items[0]);
-  return <Trainer coached={coached} why={isLast ? tip : `First, back to that ${slot ? 'pair' : 'cross'}.`} tip={isLast ? '' : tip} onOver={onOver} />;
+  const where = `First, back to that ${isLast ? kindOf(items[0]).toUpperCase() : slot ? 'pair' : 'cross'}.`;
+  return <Trainer coached={coached} why={where} tip={(isLast && instead) || text} offer onOver={onOver} />;
 }

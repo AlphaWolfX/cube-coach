@@ -110,6 +110,7 @@ function findChains({ steps }: Reading, carries: readonly (Carry | null)[]): Ide
   return chains;
 }
 
+/** What it says about a turn that drops an edge in and helps another. */
 function doubleJob(reading: Reading, i: number, carry: Carry | null): Idea[] {
   if (!carry) return [];
   const { steps, crosses, offsets } = reading;
@@ -132,6 +133,22 @@ export function landingOf(reading: Reading, edge: number, i: number): Landing {
 
 /** The edge that's used to say where another lands. */
 export const edgeNear = (landing: Landing): number[] => (typeof landing === 'string' ? [] : [landing.edge]);
+
+/**
+ * The most telling thing about the first turn alone, whatever came before it or follows. Of a chain it says which
+ * edges this turn is about, so that it's something else at every turn.
+ */
+export function aboutFirst(reading: Reading): Idea {
+  const { places, moves } = reading.steps[0];
+  const own = [...doubleJob(reading, 0, carriedBy(reading, 0)), ...findIdeas(reading)]
+    .find(({ kind, from }) => from === 0 && kind !== 'chain' && kind !== 'relative');
+  if (own) return own;
+  const face = faceOf(reading.steps[0].code);
+  if (places !== null) return idea('start', say.drops(face, places, landingOf(reading, places, 1)), turn(0), [places]);
+  // Now and then a turn only gets an edge a little nearer.
+  const edge = moves.find((moved) => reading.placedAt[moved] > 0) ?? moves[0];
+  return idea('gap', say.along(face, edge), turn(0), [edge]);
+}
 
 function findParking(reading: Reading): Idea[] {
   return reading.steps.flatMap(({ parks }, i) => {

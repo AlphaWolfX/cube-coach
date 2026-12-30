@@ -54,6 +54,9 @@ export const say = {
     `Turning ${COLOUR[side]} drops ${edgeName(placed)} in${
       landing === 'home' ? '' : landing === 'first' ? ', off-center for now,' : near(landing)} and ${
       ready ? `gets ${edgeName(edge)} ready` : `unflips ${edgeName(edge)}`}.`,
+  drops: (side: Face, placed: number, landing: Landing) =>
+    `Turning ${COLOUR[side]} drops ${edgeName(placed)} in${landing === 'home' ? '' : landing === 'first' ? ', off-center for now' : near(landing)}.`,
+  along: (side: Face, edge: number) => `Turning ${COLOUR[side]} takes ${edgeName(edge)} along. It goes in later.`,
   two: (side: Face, edges: readonly number[]) => `One ${COLOUR[side]} turn gets ${list(edges)} ready to drop in.`,
   linesUp: (side: Face, edges: readonly number[]) => `One ${COLOUR[side]} turn lines up ${list(edges)}.`,
   /** `isIn`: it already was before the turn this is about. */

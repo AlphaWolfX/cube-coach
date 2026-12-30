@@ -13,6 +13,7 @@ export { type Reading, type Way, matchAlg, recognise, wayTurns } from './recogni
 export { type Relation, related, twins } from './related';
 export { type LastLayerReview, type LastLayerTurns, type LookTaken, type StepReview, reviewLastLayer } from './review';
 export { type Hint, type ReviewContext, hint, reviewLine } from './say';
+export { type ToldChunk, tellAlgorithm } from './tell';
 export { type Track, trackName, trackOf } from './slip';
 export { CORNERS, EDGES, type Quarters, f2lSolved, oriented, yellows } from './top';
 export { handTurns, tidy } from './turns';

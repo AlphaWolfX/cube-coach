@@ -7,6 +7,9 @@
 /* As high as two lines, so nothing below it moves when the words change. */
 .coach-line { display: grid; align-content: center; min-height: 46px; text-wrap: balance; }
 .coach-line[data-wrong] { color: var(--red); }
+/* Which edges to look at, above what the turn does with them. Both have their room, so nothing moves from turn to turn. */
+.coach-look { min-height: 23px; }
+.coach-look + .coach-line { min-height: 69px; align-content: start; }
 .coach > .facts { margin-bottom: var(--4); }
 .coach-choice { margin: auto 0 var(--4); }
 /* A short screen has no room for the times below the longest algorithms. */

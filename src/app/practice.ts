@@ -69,6 +69,8 @@ export class Practice implements CubeListener {
   readonly goes = signal(0);
   /** While true, the last go stays, and nothing new is set up until `again` or `skip`. */
   readonly stays = signal(false);
+  /** There's something to choose before this go, so nobody is waiting for a turn. */
+  readonly asks = signal(false);
 
   private readonly drill: Drill;
   private readonly coaches = new Map<ItemId, Coach>();
@@ -87,6 +89,13 @@ export class Practice implements CubeListener {
       stays: () => this.stays.peek(),
     });
     effect(() => { this.stays.value; untracked(() => this.schedule()); });
+    effect(() => {
+      const { value: asks } = this.asks;
+      untracked(() => {
+        if (!asks) this.drill.look();
+        this.schedule();
+      });
+    });
   }
 
   /** What was done in the last finished go. */
@@ -105,11 +114,11 @@ export class Practice implements CubeListener {
   again(): void { this.drill.again(); }
   /** On to the next one. */
   skip(): void { this.drill.skip(); }
-  /** Shows the turns, if this is something with a right way. */
-  async show(): Promise<void> {
+  /** Shows the turns, if this is something with a right way. `led` is for someone who wants to be taken through it, not just helped on. */
+  async show(led = false): Promise<void> {
     if (!this.drill.task || kindOf(this.drill.task.item) === 'look') return;
     await this.prepare();
-    this.drill.show();
+    this.drill.show(led);
   }
 
   cubeState(state: string): void { this.state = state; this.drill.cubeState(state); }
@@ -164,7 +173,7 @@ export class Practice implements CubeListener {
   private schedule(): void {
     clearTimeout(this.timer);
     const { wakeAt } = this.drill;
-    if (wakeAt !== null) this.timer = setTimeout(() => void this.wake(), Math.max(0, wakeAt - this.now()));
+    if (wakeAt !== null && !this.asks.peek()) this.timer = setTimeout(() => void this.wake(), Math.max(0, wakeAt - this.now()));
   }
 
   private async wake(): Promise<void> {

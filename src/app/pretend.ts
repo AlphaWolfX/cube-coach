@@ -159,7 +159,8 @@ export class Simulator {
       wantsYellow(): boolean;
       turnsLeft(): readonly string[] | null;
       turnShown(): Turn | null;
-      turnsKnown(): readonly Turn[];
+      /** What a drill waits for. Null while there's something to choose first. */
+      turnsKnown(): readonly Turn[] | null;
       add(entries: SolveEntry[]): Promise<void>;
       nextPart(): Promise<void>;
       newScramble?(): void;
@@ -315,10 +316,12 @@ export class Simulator {
     }
   }
 
-  /** Makes every turn a page asks for or, in a drill, waits for, until there's been none for a while. */
+  /** Makes every turn a page asks for or, in a drill, waits for, until there's been none for a while or something to choose. */
   async follow(gap = 350, patience = 2_500): Promise<void> {
     for (let since = performance.now(); performance.now() - since < patience; await this.wait(gap)) {
-      const turn = this.app.turnShown() ?? this.app.turnsKnown()[0];
+      const known = this.app.turnsKnown();
+      if (!known) return;
+      const turn = this.app.turnShown() ?? known[0];
       if (!turn) continue;
       this.turn(formatTurn(turn));
       since = performance.now();
@@ -345,7 +348,7 @@ export class Simulator {
   /** Does a drill's exercise from memory: sees it after this long, then turns. */
   async recall(seeing = 900, gap = 160): Promise<void> {
     await this.wait(seeing);
-    for (let left = this.app.turnsKnown(); left.length; left = this.app.turnsKnown()) {
+    for (let left = this.app.turnsKnown(); left?.length; left = this.app.turnsKnown()) {
       this.turn(formatTurn(left[0]));
       await this.wait(gap);
     }

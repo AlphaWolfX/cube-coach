@@ -77,6 +77,32 @@ export const say = {
     `Turn the cube so ${side} is ${{ R: 'on your right', L: 'on your left', F: 'in front' }[now]}, where it opens easily.`,
 };
 
+type Verb = 'Open' | 'Close';
+/** What one turn is for, for someone who's making it. Short, because the next one is already due. */
+export const telling = {
+  // Turns of the top, by what they get ready.
+  toHide: (piece: Piece, side: string) => `Bring the ${piece} to the ${side} side, where it can hide.`,
+  outOfTheWay: (piece: Piece) => `Move the ${piece} out of the way first.`,
+  aboveSlot: () => 'Bring the corner above its slot, for an easy insert.',
+  clear: () => 'Slide the pair clear, for an easy insert.',
+  lineUp: () => 'Turn the top to line them up.',
+  overGap: () => 'Slide them right over the gap.',
+  across: (piece: Piece) => `Bring the ${piece} across while the ${other(piece)} hides.`,
+  toPartner: (piece: Piece) => `Bring the ${piece} to its ${other(piece)}: now they match.`,
+  meet: () => 'Bring them round to each other: now they match.',
+  aside: () => 'Slide them aside, so they stay on top.',
+  under: () => 'Turn the top. Both keep hiding.',
+  // Turns of a side.
+  home: (verb: Verb, side: string) => `${verb} ${side}: the pair drops in.`,
+  bothUp: (verb: Verb, side: string, match: boolean) => `${verb} ${side}: both come up${match ? ' as a pair' : ''}.`,
+  trade: (verb: Verb, side: string, up: Piece) => `${verb} ${side}: the ${other(up)} hides, the ${up} comes up.`,
+  up: (verb: Verb, side: string, piece: Piece, match: boolean) => `${verb} ${side}: the ${piece} comes up${match ? ` right beside its ${other(piece)}` : ''}.`,
+  bothDown: (verb: Verb, side: string) => `${verb} ${side}: both go down for now.`,
+  down: (verb: Verb, side: string, piece: Piece, stays: Piece | null) => `${verb} ${side}: the ${piece} hides${stays ? `, the ${stays} stays on top` : ''}.`,
+  swings: (verb: Verb, side: string, match: boolean) => `${verb} ${side}: the corner swings round${match ? ' to its edge' : ''}.`,
+  gap: (verb: Verb, side: string, isTheirs: boolean) => (isTheirs ? `${verb} ${side}: there’s the gap for them.` : `${verb} ${side}.`),
+};
+
 /** What someone did with the two pieces, to go after "instead of". */
 export const doing = {
   hidden: (piece: Piece) => `hiding the ${piece} to line up its ${other(piece)}`,

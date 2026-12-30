@@ -22,9 +22,9 @@ afterEach(() => {
 const settle = () => vi.advanceTimersByTimeAsync(5_000);
 
 /** Practice with the cube in someone's hands. */
-async function begin(next: NextTask) {
+async function begin(next: NextTask, wish: { waits?: boolean } = {}) {
   const { training } = await setUp();
-  const coached = training.practise({ next, lit: { pieces: CROSS_PIECES } });
+  const coached = training.practise({ next, lit: { pieces: CROSS_PIECES }, ...wish });
   const { practice } = coached;
   const hands = new Hands(coached);
   /** The way that's taught from here. */
@@ -117,29 +117,54 @@ describe('a cross with a coach', () => {
     expect([practice.phase.value, hands.state]).toEqual(['ready', start]);
   });
 
-  it('gives hints one at a time, the first by itself when they’re stuck, and turns only when asked', async () => {
+  it('says where to look and what the idea is by itself, and shows the turns when asked', async () => {
     const { coached, practice, hands } = await crosses('cross:4');
     await hands.setUp();
-    await vi.advanceTimersByTimeAsync(20_000);
-    expect([coached.hint.value, coached.nextHint.value]).toEqual([null, 'Hint']);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(practice.hint.value).toEqual([]);
-    expect(coached.hint.value!.text).toMatch(/^Look at/);
-    expect(coached.nextHint.value).toBe('The idea');
-    await coached.giveHint();
-    const idea = coached.hint.value!.text;
-    expect(coached.nextHint.value).toBe('The turns');
-    await coached.giveHint();
-    expect([practice.hint.value.length, coached.nextHint.value, coached.idea.value!.text]).toEqual([4, null, idea]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(coached.hint.value).toBeNull();
+    await vi.advanceTimersByTimeAsync(4_000);
+    const { look, text } = coached.hint.value!;
+    expect(look).toMatch(/^Look at/);
+    expect(text).not.toBe('');
+    expect([practice.hint.value, coached.canShow.value]).toEqual([[], true]);
+    await practice.show();
+    expect([practice.hint.value.length, coached.canShow.value]).toEqual([4, false]);
     const { walk, done } = coached.shown.value!;
     expect([countOf(walk), done]).toEqual([4, 0]);
     await hands.turn(practice.hint.value[0].text);
-    expect(coached.shown.value).toEqual({ walk, done: 1 });
+    expect([coached.shown.value, coached.hint.value]).toEqual([{ walk, done: 1 }, null]);
     await hands.followHints();
     await settle();
     // Perfect, but not on their own.
     expect(coached.story.value).toMatchObject({ used: 4, fine: true });
     expect([practice.phase.value, coached.walks.value]).toEqual(['done', []]);
+  });
+
+  it('leads through a cross with another hint and idea after every turn', async () => {
+    const { coached, practice, hands } = await crosses('cross:5');
+    await hands.setUp();
+    await practice.show(true);
+    const said: string[] = [];
+    while (practice.hint.value.length) {
+      const { look, text } = coached.idea.value!;
+      expect(look).toMatch(/^Look at white-/);
+      expect(text).not.toBe('');
+      said.push(text);
+      // Something else first: that's taken back, and then it goes on where it was.
+      if (said.length === 2) {
+        const wrong = ['R', 'F', 'L', 'B'].find((side) => practice.hint.value.every((turn) => turn.text[0] !== side)) ?? 'D';
+        await hands.turn(wrong);
+        expect(practice.hint.value[0]).toMatchObject({ text: `${wrong}'`, wrong: true });
+        await hands.turn(practice.hint.value[0].text);
+        expect(coached.idea.value!.text).toBe(text);
+      }
+      await hands.turn(practice.hint.value[0].text);
+    }
+    expect(said).toHaveLength(5);
+    said.forEach((text, i) => expect(text).not.toBe(said[i - 1]));
+    await vi.advanceTimersByTimeAsync(10);
+    // Then it's theirs to do alone.
+    expect([coached.last.value!.helped, practice.stays.value]).toEqual([true, true]);
   });
 
   it('starts over in the middle without looking back', async () => {
@@ -176,34 +201,62 @@ describe('a cross with a coach', () => {
 describe('an algorithm with a coach', () => {
   const tasks = (...list: Task[]): NextTask => () => list.shift() ?? null;
 
-  it('says what to see and then why it works, marks every turn, and stays in view for a moment', async () => {
+  it('says what to see and why it works, then each pattern and what every turn does', async () => {
     const { coached, practice, hands } = await begin(tasks({ item: 'pll:T', mode: 'learn' }, { item: 'pll:T', mode: 'test' }));
     await hands.setUp();
     expect(coached.lit.value).toBeNull();
-    expect(coached.idea.value).toMatchObject({ text: 'T. Headlights on the left, blocks touching them in front and at the back.' });
-    const turns = practice.hint.value.map(({ text }) => text);
-    await hands.turn(turns[0]);
-    expect([coached.shown.value!.done, coached.idea.value!.text]).toEqual([1, 'The sexy move takes the front-right pair out, the rest puts it back.']);
-    await hands.turn(turns.slice(1).join(' '));
+    const said: (string | undefined)[][] = [];
+    while (practice.hint.value.length) {
+      const { look, text } = coached.idea.value!;
+      said.push([look, text]);
+      await hands.turn(practice.hint.value[0].text);
+    }
+    expect(said.slice(0, 5)).toEqual([
+      ['T. Headlights on the left, blocks touching them in front and at the back.', 'The sexy move takes the front-right pair out, the rest puts it back.'],
+      ["(R U R' U') sexy move", 'Top to the left: the front-right pair rides along on top.'],
+      ["(R U R' U') sexy move", 'Right side down: it goes back without the front-right pair.'],
+      ["(R U R' U') sexy move", 'Top to the right: the front-right pair rides along on top.'],
+      ["(R' F R2 U') down, front right, flip, right", 'The back-right and front-left pairs come out.'],
+    ]);
+    said.forEach(([, text], i) => expect(text).not.toBe(said[i - 1]?.[1]));
     expect([practice.phase.value, coached.shown.value!.done, coached.story.value]).toEqual(['done', 14, null]);
     await settle();
     expect([practice.phase.value, coached.shown.value]).toEqual(['setup', null]);
   });
 
-  it('gives away what to see before the turns', async () => {
+  it('says what to see before the turns, without being asked', async () => {
     const { coached, practice, hands } = await begin(tasks({ item: 'pll:T', mode: 'test' }));
     await hands.setUp();
-    expect([coached.shown.value, coached.nextHint.value]).toEqual([null, 'Hint']);
-    await coached.giveHint();
+    expect([coached.shown.value, coached.hint.value, coached.canShow.value]).toEqual([null, null, true]);
+    await vi.advanceTimersByTimeAsync(4_000);
     expect(coached.hint.value!.text).toMatch(/T\. Headlights on the left/);
-    expect(coached.nextHint.value).toBe('The turns');
-    await coached.giveHint();
-    expect([coached.shown.value!.done, coached.nextHint.value]).toEqual([0, null]);
+    await practice.show();
+    expect([coached.shown.value!.done, coached.canShow.value]).toEqual([0, false]);
     await hands.followHints();
     // Nothing to look back on: it goes on by itself.
     expect([practice.stays.value, coached.last.value]).toMatchObject([false, { ok: true, helped: true }]);
     await settle();
     expect(practice.phase.value).toBe('finished');
+  });
+
+  it('waits after being led, where they choose how to go on, and doesn’t count it as known', async () => {
+    const { coached, practice, hands } = await begin(tasks({ item: 'pll:T', mode: 'test' }), { waits: true });
+    await hands.setUp();
+    const start = hands.state;
+    // Time to choose isn't time to look.
+    practice.asks.value = true;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([practice.phase.value, practice.hint.value, coached.hint.value]).toEqual(['ready', [], null]);
+    practice.asks.value = false;
+    expect(practice.spent.seeing).toBeLessThan(1_000);
+    await practice.show(true);
+    await hands.followHints();
+    await settle();
+    expect([practice.phase.value, practice.stays.value, coached.last.value]).toMatchObject(['done', true, { ok: true, helped: true, mode: 'learn' }]);
+    practice.again();
+    await settle();
+    await hands.setUp();
+    expect([practice.stays.value, hands.state]).toEqual([false, start]);
   });
 });
 
@@ -213,7 +266,7 @@ it('shows a pair the way it goes in, also after turns of their own', async () =>
   const { pieces } = coached.lit.value!;
   expect(pieces).toHaveLength(4);
   await hands.turn('D');
-  while (practice.hint.value.length === 0) await coached.giveHint();
+  await practice.show();
   // Still the same pair, though it lies another way by now.
   expect(coached.idea.value!.lit.pieces).toEqual(pieces);
   await hands.followHints();
@@ -222,17 +275,34 @@ it('shows a pair the way it goes in, also after turns of their own', async () =>
   expect(practice.stays.value).toBe(true);
 });
 
+it('leads through a pair by what each turn is for: hide one, bring the other over, easy insert', async () => {
+  const { coached, practice, hands } = await begin(() => ({ item: 'f2l:top-front/right-r', mode: 'test' }));
+  await hands.setUp();
+  await practice.show(true);
+  const said: { look?: string; text: string }[] = [];
+  while (practice.hint.value.length) {
+    said.push(coached.idea.value!);
+    await hands.turn(practice.hint.value[0].text);
+  }
+  expect(said.at(-1)).toMatchObject({ look: 'Easy insert.', text: expect.stringMatching(/^Close \w+: the pair drops in\.$/) });
+  said.forEach(({ look, text }, i) => {
+    if (!i && !look) return expect(text).toMatch(/^Turn the cube so /);
+    expect(look).toMatch(/^(Free them up|Pair them up|Easy insert)\.$/);
+    expect(text).not.toBe(said[i - 1]?.text);
+  });
+});
+
 it('says how a pair goes on when they’re stuck, and only that', async () => {
   const { coached, practice, hands } = await begin(() => ({ item: 'f2l:top-front/right-r', mode: 'test' }));
   await hands.setUp();
-  await vi.advanceTimersByTimeAsync(11_000);
+  await vi.advanceTimersByTimeAsync(1_000);
   expect(coached.hint.value).toBeNull();
   await vi.advanceTimersByTimeAsync(20_000);
   expect(coached.hint.value!.text).not.toBe('');
-  expect([practice.hint.value, coached.nextHint.value]).toEqual([[], 'The turns']);
+  expect([practice.hint.value, coached.canShow.value]).toEqual([[], true]);
   await hands.turn('D');
   expect(coached.hint.value).toBeNull();
-  await vi.advanceTimersByTimeAsync(9_000);
+  await vi.advanceTimersByTimeAsync(3_000);
   expect(coached.hint.value).not.toBeNull();
 });
 
@@ -242,7 +312,7 @@ it('leads back from an open side, instead of giving up on the pair', async () =>
   const start = hands.state;
   const turns = ['R', 'F', 'L', 'B'].filter((turn) => practice.ahead.every(({ face }) => face !== turn));
   await hands.turn(turns[0]);
-  await coached.giveHint();
+  await practice.show();
   expect(practice.phase.value).toBe('turning');
   expect(practice.hint.value[0]).toMatchObject({ text: `${turns[0]}'`, wrong: true });
   await hands.turn(practice.hint.value[0].text);
@@ -255,12 +325,12 @@ it('names the pair to go for when all four are open, and never shows turns', asy
   const { coached, practice, hands } = await begin(() => ({ item: 'look:pairs', mode: 'test', bpm: 60 }));
   await hands.setUp();
   await vi.advanceTimersByTimeAsync(13_000);
-  expect(coached.hint.value!.text).toMatch(/^Go for the \S+ pair\.$/);
+  expect(coached.hint.value!.look).toMatch(/^Go for the \S+ pair\.$/);
   expect(coached.hint.value!.lit.pieces).toHaveLength(4);
-  await coached.giveHint();
-  expect([coached.nextHint.value, practice.hint.value]).toEqual([null, []]);
+  await practice.show();
+  expect([coached.canShow.value, practice.hint.value]).toEqual([false, []]);
   await hands.turn('R');
-  await coached.giveHint();
+  await vi.advanceTimersByTimeAsync(3_000);
   expect(coached.hint.value!.text).toBe('Bring the white cross back first.');
 });
 

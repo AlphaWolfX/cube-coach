@@ -29,6 +29,7 @@ const chosenBy = (steps: SolveSteps, asked: string): number[] =>
   (asked in GROUP_NAMES ? inGroup(steps.steps, asked as StepGroup) : [Number(asked)]);
 
 /** Without what isn't shown, so that the two times add up to the one above them. */
+const REDO: Record<string, string> = { cross: 'Redo the cross', pair: 'Redo this pair', oll: 'Redo this OLL', pll: 'Redo this PLL' };
 const cut = (ms: number) => Math.floor(ms / 100) * 100;
 
 /** How long nothing was turned in these steps, or in all of them: before the first turn, and wherever they stopped. */
@@ -122,7 +123,7 @@ export function ReviewPage({ params }: PageProps) {
       <>
         <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} filled onPress={playOrPause} />
         {lesson?.better && !seen
-          ? <Button onPress={() => { setSeen(true); router.go(`better/${id}:${first}`); }}>{steps.steps[first].kind === 'cross' ? 'Redo the cross' : steps.steps[first].kind === 'pair' ? 'Redo this pair' : 'Practice it'}</Button>
+          ? <Button onPress={() => { setSeen(true); router.go(`better/${id}:${first}`); }}>{REDO[steps.steps[first].kind]}</Button>
           : next < review!.steps.length ? <Button onPress={() => look([next])}>{next > first ? 'Next step' : 'Step by step'}</Button>
             : <Button onPress={() => router.back()}>Done</Button>}
       </>

@@ -8,13 +8,15 @@ import type { Highlight } from '../view3d';
 import { type Preferred, itemOf } from './coaches';
 import type { CubeLink, CubeListener } from './link';
 import { Practice, type PracticeOptions } from './practice';
-import { type Hint, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, drilled, litFor, turnsIn } from './walks';
+import { type Hint, type Idea, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, drillLesson, litFor, turnsIn } from './walks';
 
 export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   link: Pick<CubeLink, 'hold' | 'asked'>;
   preferred: Preferred;
   /** What to keep in colour before anything is set up. */
   lit?: Highlight | null;
+  /** An algorithm that didn't go right, or not alone, waits for them to say how to go on. */
+  waits?: boolean;
 }
 
 /** After a result, the cube on screen stays as it is for this long before it shows how the next one is set up. */
@@ -22,9 +24,11 @@ const NEXT_AFTER_MS = 2_000;
 /** The second half of a double turn usually follows at once. */
 const HALF_MS = 500;
 
-const NO_HINTS = { state: '', list: [] as readonly Hint[], given: 0 };
-/** Without a turn for this long, someone is stuck, and the first hint comes by itself. Planning a cross takes a while. */
-const STUCK_MS = { planning: 25_000, looking: 12_000, turning: 8_000 };
+/**
+ * Without a turn for this long, the coach says what to look at and what the idea is, without being asked: long enough to
+ * see it alone, too short to get stuck.
+ */
+const TELL_AFTER_MS = { looking: 3_000, turning: 2_000 };
 /** In two looks, these are done the same from any side that shows a line or a dot. Only one of those is the whole case. */
 const STRAIGHT: readonly ItemId[] = [LINE_MOVE, DOT_MOVE].map((id) => itemOf('oll', id));
 
@@ -46,18 +50,12 @@ export class Coached implements CubeListener {
     return task && turns.length ? countedText(task.item, turns).split(' ').filter(Boolean) : [];
   });
   readonly needed = signal(0);
-  /** The last hint that was asked for. */
-  readonly hint = computed<Hint | null>(() => {
-    const { list, given } = this.hints.value;
-    return list[given - 1] ?? null;
-  });
-  /** What the next hint is: only the turns are left once there are no more words. Null if they're shown already, or there's no one way. */
-  readonly nextHint = computed(() => {
-    const { list, given } = this.hints.value;
+  /** What to look at and the idea, from the cube as it is now. It comes by itself, a moment after the last turn. */
+  readonly hint = signal<(Hint & Pick<Idea, 'look'>) | null>(null);
+  /** The turns can be shown: they aren't yet, and there's a way to show. */
+  readonly canShow = computed(() => {
     const { task, hint } = this.practice;
-    if (hint.value.length || !task.value) return null;
-    if (!given) return 'Hint';
-    return given < list.length ? 'The idea' : kindOf(task.value.item) === 'look' ? null : 'The turns';
+    return !hint.value.length && !!task.value && kindOf(task.value.item) !== 'look' && task.value.mode !== 'blind';
   });
   /** The way that's shown as help, and how many of its turns are done. */
   readonly shown: ReadonlySignal<{ walk: Walk; done: number } | null>;
@@ -67,16 +65,15 @@ export class Coached implements CubeListener {
     return { turn, wait: turn?.whole ? HALF_MS : phase.value === 'setup' && this.last.value ? NEXT_AFTER_MS : 0 };
   });
   /** The part of it that's due. */
-  readonly idea: ReadonlySignal<Hint | null>;
+  readonly idea: ReadonlySignal<(Hint & Pick<Idea, 'look'>) | null>;
 
-  private readonly hints = signal(NO_HINTS);
   /** Quarter turns, as they were called when they were made. */
   private readonly turned = signal<readonly Turn[]>([]);
   private readonly asked = new Map<string, Promise<Plan | null>>();
   /** What came of it. */
   private readonly plans = new Map<string, Plan>();
   private state = SOLVED;
-  private stuck: ReturnType<typeof setTimeout> | undefined;
+  private soon: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly options: CoachedOptions) {
     this.lit.value = options.lit ?? null;
@@ -96,7 +93,7 @@ export class Coached implements CubeListener {
     const walk = computed((): Walk | null => {
       if (!way.value) return null;
       const [{ item }, shown] = [practice.task.peek()!, practice.way.peek()!];
-      return isLastLayer(item) ? drilled(item, shown, preferred) : this.plans.get(shown.from)?.walk ?? null;
+      return isLastLayer(item) ? drillLesson(item, shown, preferred) : this.plans.get(shown.from)?.walk ?? null;
     });
     /** The walk begins by turning the whole cube, and that hasn't been done yet. */
     const isBefore = computed(() => {
@@ -129,14 +126,12 @@ export class Coached implements CubeListener {
       }));
     });
     effect(() => {
-      const [phase, task, { given }] = [practice.phase.value, practice.task.value, this.hints.value];
+      const [phase, { value: task }] = [practice.phase.value, practice.task];
+      const [isShown, isChoosing] = [practice.hint.value.length > 0, practice.asks.value];
       this.turned.value;
-      clearTimeout(this.stuck);
-      const isRunning = phase === 'ready' || phase === 'turning';
-      // An algorithm is shown by the drill itself, and a blind cross is planned for as long as they like.
-      if (!isRunning || !task || given || isLastLayer(task.item) || task.mode === 'blind') return;
-      const wait = phase === 'turning' ? STUCK_MS.turning : kindOf(task.item) === 'cross' ? STUCK_MS.planning : STUCK_MS.looking;
-      this.stuck = setTimeout(() => { if (!practice.hint.peek().length) void this.giveHint(false); }, wait);
+      clearTimeout(this.soon);
+      if ((phase !== 'ready' && phase !== 'turning') || !task || isShown || isChoosing || task.mode === 'blind') return;
+      this.soon = setTimeout(() => void this.tell(), phase === 'ready' ? TELL_AFTER_MS.looking : TELL_AFTER_MS.turning);
     });
     effect(() => {
       const last = practice.last.value;
@@ -152,20 +147,14 @@ export class Coached implements CubeListener {
     });
   }
 
-  /** Gives away a little more each time: what to look at, the idea, and then the turns, unless they didn't ask for it. */
-  async giveHint(isAsked = true): Promise<void> {
+  /** Says what to look at and what the idea is from here. */
+  private async tell(): Promise<void> {
     const { state, practice } = this;
-    const task = practice.task.peek();
-    if (!task) return;
-    if (this.hints.peek().state !== state) {
-      const plan = await this.planFor(task.item, state);
-      // A sentence is only true for its own turns, so a later one wouldn't do.
-      if (this.state !== state) return;
-      if (plan) this.hints.value = { state, list: plan.hints.filter(({ text }) => text), given: 0 };
-    }
-    const { list, given } = this.hints.peek();
-    if (given < list.length) this.hints.value = { state, list, given: given + 1 };
-    else if (isAsked) await practice.show();
+    const plan = await this.planFor(practice.task.peek()!.item, state).catch(console.error);
+    // A sentence is only true for its own turns, so a later one wouldn't do.
+    if (!plan || this.state !== state || practice.hint.peek().length || !['ready', 'turning'].includes(practice.phase.peek())) return;
+    const said = plan.hints.filter(({ text }) => text);
+    if (said.length) this.hint.value = { ...said.at(-1)!, ...(said.length > 1 && { look: said[0].text }) };
   }
 
   cubeState(state: string): void {
@@ -180,7 +169,7 @@ export class Coached implements CubeListener {
     if (phase === 'ready' || phase === 'turning') {
       const turn = parseTurn(heldText(hold.peek() ?? asked.peek(), move.turn));
       this.turned.value = phase === 'ready' ? [turn] : [...this.turned.peek(), turn];
-      if (!this.practice.hint.peek().length) this.hints.value = NO_HINTS;
+      this.hint.value = null;
     }
     this.practice.cubeTurn(move);
   }
@@ -193,7 +182,7 @@ export class Coached implements CubeListener {
     this.asked.clear();
     this.plans.clear();
     this.turned.value = [];
-    this.hints.value = NO_HINTS;
+    this.hint.value = null;
   }
 
   /** The last one is over. A good result stays in view until the next one is `begun`. */
@@ -236,6 +225,7 @@ export class Coached implements CubeListener {
     batch(() => { [this.last.value, this.story.value] = [last, null]; });
     // Not how the go was kept: after a long wait it counts for less, but there's as much to say.
     const { mode } = practice.task.peek()!;
+    if (isLastLayer(last.item)) practice.stays.value = !!this.options.waits && (last.helped || !last.ok);
     if (mode === 'learn' || isLastLayer(last.item) || kindOf(last.item) === 'look') return;
     practice.stays.value = true;
     const story = await this.options.ask('storyOf', last.item, practice.made!, this.heldNow).catch(console.error) ?? null;

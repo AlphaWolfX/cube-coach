@@ -1,9 +1,9 @@
 import { type Hold, SOLVING_HOLD, heldText } from '../cube/hold';
 import type { Turn } from '../cube/state';
 import { Choices } from './choose';
-import { type Code, type Cross, CROSS_EDGES, type CrossEdge, TURNS, codesText, readCross } from './edges';
+import { type Code, type Cross, CROSS_EDGES, type CrossEdge, TURNS, codeOf, codesText, readCross, turnAll } from './edges';
 import { explain } from './explain';
-import type { Idea } from './ideas';
+import { type Idea, aboutFirst } from './ideas';
 import { type Reading, readRoute } from './reading';
 import { say } from './words';
 
@@ -151,6 +151,26 @@ export interface Hint {
 export function restText({ turns, jobs }: Route, from: number, to: number): string {
   const placed = jobs.slice(from, to).flatMap(({ places }) => (places ? [CROSS_EDGES.indexOf(places)] : []));
   return say.rest(placed, { isFirst: !from, matches: to === turns.length && turns[to - 1].face === 'U' });
+}
+
+/** What to say before one turn of a route. */
+export interface TurnHint {
+  /** Which edges to look at. */
+  look: string;
+  /** What the turn does with them. */
+  idea: string;
+  edges: CrossEdge[];
+}
+
+/** For someone who's being led through a route: before every turn, what it's about. `state` is where the route begins. */
+export function turnHints(state: string, { turns, opening }: Route): TurnHint[] {
+  const start = readCross(state);
+  const codes = turns.map(codeOf);
+  return codes.map((_, i) => {
+    // The same sentence as in the hints before it.
+    const { text, edges } = i || !opening ? aboutFirst(readRoute(turnAll(start, codes.slice(0, i)), codes.slice(i))) : opening;
+    return { look: say.look(edges.map((edge) => CROSS_EDGES.indexOf(edge))), idea: text, edges };
+  });
 }
 
 /** First which edges to look at, then how to begin, then those turns, then the rest, one idea at a time. */
