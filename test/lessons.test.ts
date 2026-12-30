@@ -28,6 +28,16 @@ const after = ({ walks }: Better) => {
 const all = (knows: readonly ItemId[] = []) => REVIEWS.flatMap((review) => lessonsOf(review, knows, {}).map((lesson, i) => ({ review, i, lesson, step: review.steps[i] })));
 
 describe('what a teacher says about each step', () => {
+  it('says what to try instead of what they did, where that was longer', () => {
+    for (const { lesson, step } of all()) {
+      if (!lesson.instead) continue;
+      expect(step.kind).toMatch(/cross|pair/);
+      expect(lesson.better).not.toBeNull();
+      expect(lesson.instead).toMatch(/^[A-Z].*\.$/);
+      expect(lesson.instead).not.toMatch(/undefined|null/);
+    }
+  });
+
   it('is one short sentence or two', () => {
     for (const { lesson, step } of all()) {
       const texts = [lesson.text, ...lesson.better?.walks.flatMap(({ ideas }) => ideas.map(({ text }) => text)) ?? []];
@@ -84,7 +94,7 @@ describe('what a teacher says about each step', () => {
     const { solve, recording } = doing("F R U' R' U' R U R' F' R U R' U' R' F R F' U M2 U M U2 M' U M2");
     const review = reviewSolve(solve, recording)!;
     const { text, better } = lessonsOf(review, [], {}).at(-1) as Lesson;
-    expect(text).toMatch(/^Two looks\. In one, this is the \w+ perm\.$/);
+    expect(text).toMatch(/^Instead of two looks, try one: this is the \w+ perm\.$/);
     expect(better!.walks[0].ideas[0].text).not.toBe('');
     expect(isSolved(after(better!))).toBe(true);
   });

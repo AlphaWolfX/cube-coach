@@ -6,6 +6,8 @@ export interface StripTurn {
   id: string | number;
   /** As written in notation: R, U', F2. */
   text: string;
+  /** Given once half of a double turn is done: how that was written. It stays as it is, with its 2 faded, so nothing jumps. */
+  whole?: string;
   /** Undoes a mistake: shown in red. */
   wrong?: boolean;
 }
@@ -32,9 +34,14 @@ export function TurnStrip({ turns, onPress }: { turns: readonly StripTurn[]; /**
     ...turns.slice(0, AHEAD + 2).map((turn, place) => ({ ...turn, place: String(place) })),
   ];
   const label = `${nextSpoken(turns)}${turns.slice(1, AHEAD + 1).map(({ text }) => `, ${turnSpoken(text)}`).join('')}`;
-  const inside = shown.map(({ id, text, wrong, place }) => (
-    <span key={id} data-place={place} data-wrong={wrong || undefined}>{turnText(text)}</span>
-  ));
+  const inside = shown.map(({ id, text, whole = text, wrong, place }) => {
+    const [side, two] = whole.split(/(?=2)/);
+    return (
+      <span key={id} data-place={place} data-wrong={wrong || undefined}>
+        {turnText(side)}{two && <i data-done={whole !== text || undefined}>{two}</i>}
+      </span>
+    );
+  });
   return onPress ? <button type="button" class="turn-strip time" aria-label={label} onClick={onPress}>{inside}</button>
     : <div class="turn-strip time" role="img" aria-label={label}>{inside}</div>;
 }

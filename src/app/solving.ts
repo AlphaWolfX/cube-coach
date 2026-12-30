@@ -35,8 +35,13 @@ export interface SolvingOptions {
 const RECORD_FROM = 5;
 
 /** The turns that are left, for the strip. Those that undo a mistake are marked wrong. */
-export const stripOf = ({ todo, wrong }: SolveFlow['guide']): StripTurn[] =>
-  todo.map((turn, i) => ({ id: turn.step ?? `undo ${wrong - i}`, text: formatTurn(turn), wrong: turn.step === null }));
+export const stripOf = ({ todo, wrong, steps }: SolveFlow['guide']): StripTurn[] =>
+  todo.map((turn, i) => {
+    const text = formatTurn(turn);
+    const whole = turn.step === null ? text : formatTurn(steps[turn.step]);
+    // Only a double turn can be half done. Any other that's changed was made up for on the way back from a mistake.
+    return { id: turn.step ?? `undo ${wrong - i}`, text, ...(whole !== text && whole.endsWith('2') && { whole }), wrong: turn.step === null };
+  });
 
 /** Runs solves and exposes what's happening. The rules are in SolveFlow; this only makes it visible. */
 export class Solving implements CubeListener {

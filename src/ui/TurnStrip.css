@@ -11,6 +11,8 @@
   transform: translate(calc(-50% + var(--x, 0px)), var(--y, 96px)) scale(var(--size, .242));
   transition: transform var(--quick), opacity var(--quick), color var(--fade);
 }
+.turn-strip i { font-style: normal; transition: opacity var(--fade); }
+.turn-strip [data-place='0'] [data-done] { opacity: .3; }
 .turn-strip [data-wrong] { color: var(--red); }
 .turn-strip [data-place='gone'] { --y: -20px; --size: .8; transition-duration: .2s; }
 .turn-strip [data-place='0'] { --y: 0px; --size: 1; opacity: 1; }

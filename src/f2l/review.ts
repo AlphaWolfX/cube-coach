@@ -5,6 +5,7 @@ import {
   pairName, readSpots, showsOnTop, sidesOf, together, turnCode, turnOf, undo,
 } from './pieces';
 import { topTurned } from './cases';
+import { insteadOf } from './instead';
 import { isBack, statusOf, upright } from './read';
 import { type Way, waysToSolve } from './ways';
 
@@ -60,6 +61,8 @@ export interface PairReview {
   better: Way | null;
   /** One takeaway, about the biggest cost. */
   say: string;
+  /** What they did and what to try there, in one sentence. Null if their way was about as short, or the same idea. */
+  instead: string | null;
 }
 
 /** A stop shorter than this is only a breath. */
@@ -70,6 +73,8 @@ const UNEVEN = 1.5;
 const ROTATION = 400;
 /** A turn or two more than the best way isn't worth mentioning. */
 export const EXTRA_TURNS = 3;
+/** But this many are, once someone looks at the pair itself. */
+const LONGER = 2;
 const SMALLEST_LOOP = 3;
 /** Below this in total, the pair was fine. */
 const WORTH_SAYING = 1000;
@@ -151,6 +156,7 @@ export function reviewPair(attempt: PairAttempt): PairReview | null {
     costs: fine ? [] : sorted,
     better,
     say: fine ? 'Clean.' : takeaway(sorted[0]),
+    instead: done.length === 1 && !loops.length && count - (better ?? best).count >= LONGER ? insteadOf(attempt.start, codes, better ?? best) : null,
   };
 
   function takeaway(cost: Cost): string {

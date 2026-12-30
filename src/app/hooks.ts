@@ -48,7 +48,7 @@ export function usePicture(show: (picture: BorrowedPicture) => void | (() => voi
  * Shows the next turn on the real cube while this page is the one being looked at. `read` uses signals, and is
  * asked again when they change. `wait` puts it off by that many milliseconds.
  */
-export function useNextTurn(read: () => { turn?: Pick<StripTurn, 'text' | 'wrong'>; wait?: number }): void {
+export function useNextTurn(read: () => { turn?: Pick<StripTurn, 'text' | 'wrong' | 'whole'>; wait?: number }): void {
   const { live } = useApp().picture;
   const active = useActive().value;
   useEffect(() => {

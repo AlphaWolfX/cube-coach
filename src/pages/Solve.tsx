@@ -19,6 +19,8 @@ import { SolveSheet } from './SolveSheet';
 const STOP_MS = 4_000;
 /** The solved cube is only a solved cube for this long. Then it shows how the next scramble begins. */
 const NEXT_AFTER_MS = 3_000;
+/** The second half of a double turn usually follows at once, so the arrow for it can wait. */
+const HALF_MS = 500;
 
 /** One page for everything around a solve. What's on it follows what the cube does. */
 export function SolvePage() {
@@ -30,7 +32,10 @@ export function SolvePage() {
   // Ready by the time anyone asks for the review.
   useReviewed(solving.finished.value?.id);
   useCube(solving);
-  useNextTurn(() => ({ turn: solving.turns.value[0], wait: solving.screen.value === 'finished' ? NEXT_AFTER_MS : 0 }));
+  useNextTurn(() => {
+    const [turn] = solving.turns.value;
+    return { turn, wait: solving.screen.value === 'finished' ? NEXT_AFTER_MS : turn?.whole ? HALF_MS : 0 };
+  });
   const { steps } = solving;
   const screen = solving.screen.value;
   useImmersive(screen === 'solving');
@@ -58,7 +63,7 @@ export function SolvePage() {
   const done = screen === 'finished' && finished;
   const ring = settings.steps.value === 'ring';
   const timed = done || screen === 'ready' || screen === 'solving';
-  const turns = solving.turns.value.map((turn) => ({ ...turn, text: held(turn.text) }));
+  const turns = solving.turns.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
   const review = (step?: number | StepGroup) => router.go(`review/${finished!.id}${step === undefined ? '' : `:${step}`}`);
   const open = done ? review : undefined;
 

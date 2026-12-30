@@ -22,6 +22,8 @@ export interface Better {
 export interface Lesson {
   /** What happened. */
   text: string;
+  /** What to try there, and what it's for. Left out if there's nothing better, or `text` says it. */
+  instead?: string;
   better: Better | null;
 }
 
@@ -36,6 +38,7 @@ const LAST_CROSS_TURNS = 4;
 
 const seconds = (ms: number) => `${(ms / 1_000).toFixed(1)} s`;
 const used = (turns: number) => `You used ${turns}.`;
+const enough = (turns: number, best: number) => `${plural(turns, 'turn')}; ${best} ${best === 1 ? 'was' : 'were'} enough.`;
 const stops = ({ pauses }: StepReview) => pauses.reduce((sum, { length }) => sum + length, 0);
 const turnsIn = ({ turns }: Review, { from, to }: StepReview) => turns.slice(from, to);
 const count = (walks: readonly Walk[]) => walks.reduce((sum, walk) => sum + countOf(walk), 0);
@@ -56,7 +59,10 @@ export const lessonsOf = (review: Review, knows: readonly ItemId[], preferred: P
 
 function cross(review: Review, step: StepReview): Lesson {
   const { used: turns, best, verdict } = reviewCross(step.state, turnsIn(review, step), step.hold);
-  if (verdict === 'longer') return { text: `${plural(turns, 'turn')}; ${best} ${best === 1 ? 'was' : 'were'} enough.`, better: crossWay(step, turns) };
+  if (verdict === 'longer') {
+    const better = crossWay(step, turns)!;
+    return { text: enough(turns, best), instead: better.walks[0].ideas[0].text, better };
+  }
   const stopped = stops(step);
   return {
     text: stopped > LONG_STOP_MS ? `You stopped for ${seconds(stopped)}: plan all four edges before your first turn.`
@@ -85,13 +91,14 @@ function pair(review: Review, index: number): Lesson {
     ...(review.holds.tilt && { holds }),
   });
   if (!found) return { text: `${plural(step.turns, 'turn')}.`, better: null };
-  const { turns, costs: [cost], say, slot } = found;
-  if (!cost) return { text: `${plural(turns, 'turn')}, hardly a stop.`, better: null };
+  const { turns, costs: [cost], say, slot, instead } = found;
+  if (!cost && !instead) return { text: `${plural(turns, 'turn')}, hardly a stop.`, better: null };
   const [best] = waysToSolve(state, slot, hold);
   const way = found.better ?? (best.count < turns ? best : null);
-  const better = cost.kind === 'search' ? seenSooner(review, index) : null;
+  const better = cost?.kind === 'search' ? seenSooner(review, index) : null;
   return {
-    text: say,
+    text: instead && (!cost || cost.kind === 'turns') ? enough(turns, way!.count) : say,
+    ...(instead && { instead }),
     better: better ?? (way && { headline: [`${plural(way.count, 'turn')}.`, used(turns)], walks: [pairWalk(way, state, hold)], practice: aPair(state, slot) }),
   };
 }
@@ -139,7 +146,7 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], p
   const isLong = look.turns > best + EXTRA_TURNS;
   const looks = `${LOOKS[look.looks.length] ?? 'Many'} looks`;
   const text = miss ? `One algorithm didn’t help, and cost ${seconds(miss.end - miss.start)}.`
-    : !wasOne && kind === 'pll' ? `${looks}. In one, this is the ${name} perm.`
+    : !wasOne && kind === 'pll' ? `Instead of ${looks.toLowerCase()}, try one: this is the ${name} perm.`
       : !wasOne ? `${looks}: ${look.looks.map(({ id }) => (id ? nameOf(id) : 'your own way')).join(', then ')}.`
         : isLong ? `${plural(look.turns, 'turn')}; ${best} are enough.`
           : step.thinking > LONG_LOOK_MS ? `You looked for ${seconds(step.thinking)}. ${see}`

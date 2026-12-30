@@ -23,12 +23,12 @@ type Motion = 'lift' | 'tuck' | 'swing' | 'still';
 type Line = [idea: Idea, key: string, say: string];
 
 const PIECES: readonly Piece[] = ['corner', 'edge'];
-const onTop = (piece: Piece, spot: Spot): boolean => (piece === 'corner' ? cornerSlot(spot) < 0 : edgePlace(spot) >= 4 && edgeSlot(spot) < 0);
+export const onTop = (piece: Piece, spot: Spot): boolean => (piece === 'corner' ? cornerSlot(spot) < 0 : edgePlace(spot) >= 4 && edgeSlot(spot) < 0);
 const codeOf = (piece: Piece, spot: Spot): number => (piece === 'corner' ? cornerCode(spot) : edgeCode(spot));
 const inSlot = (piece: Piece, spot: Spot): number => (piece === 'corner' ? cornerSlot(spot) : edgeSlot(spot));
 const after = (spot: Spot, turn: TurnCode | null): Spot => (turn === null ? spot : MOVES[turn][spot]);
 
-function motion(piece: Piece, before: Spot, then: Spot): Motion {
+export function motion(piece: Piece, before: Spot, then: Spot): Motion {
   if (codeOf(piece, before) === codeOf(piece, then)) return 'still';
   if (!onTop(piece, before)) return onTop(piece, then) ? 'lift' : 'still';
   return onTop(piece, then) ? 'swing' : 'tuck';

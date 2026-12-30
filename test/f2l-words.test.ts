@@ -130,13 +130,13 @@ const CHECKS: [RegExp, Check][] = [
   [/^Turn the corner into place: opening (\w+) lifts the edge and tips white sideways\.$/, (s, [side]) =>
     setsOnly(s, 'corner') && opens(s, side) && s.whiteUp(1) && !s.whiteUp(s.end) && s.top('corner', s.end) && !s.top('edge', 1) && s.top('edge', 2)],
 
-  [/^They touch but clash: tuck the (corner|edge) down while the (corner|edge) moves away\.$/, (s, [down], around) =>
+  [/^They touch but clash: hide the (corner|edge) while the (corner|edge) moves away\.$/, (s, [down], around) =>
     !s.whiteUp(0) && s.same(0) === 0 && parts(s, down as Piece, around)],
-  [/^Only one colour matches: tuck the (corner|edge) down while the (corner|edge) moves away\.$/, (s, [down], around) =>
+  [/^Only one colour matches: hide the (corner|edge) while the (corner|edge) moves away\.$/, (s, [down], around) =>
     !s.whiteUp(0) && s.same(0) === 1 && parts(s, down as Piece, around)],
-  [/^White’s up, so they don’t match yet: tuck the (corner|edge) down to part them\.$/, (s, [down], around) =>
+  [/^White’s up, so they don’t match yet: hide the (corner|edge) to part them\.$/, (s, [down], around) =>
     s.whiteUp(0) && s.same(0) < 2 && parts(s, down as Piece, around)],
-  [/^Tuck the (corner|edge) down, so the next top turn moves only the (corner|edge)\.$/, (s, [down, moved], { later }) =>
+  [/^Hide the (corner|edge), so the next top turn moves only the (corner|edge)\.$/, (s, [down, moved], { later }) =>
     s.top(down as Piece, s.lined) && !s.top(down as Piece, s.opened) && nextTopMovesOnly(s, s.opened, moved as Piece, later)],
   [/^Swing the corner round first, so it’s right when the edge comes out\.$/, (s, _, { later }) => {
     const [step, i] = nextOnTop('edge', later);
@@ -295,8 +295,8 @@ describe('what the coach says', () => {
 
   it('says what’s to be seen when they touch', () => {
     const first = (held: string) => steps(from(held), 'FL')[0].split(': ').slice(1).join(': ');
-    expect(first("R U' R' F' U2 F R U' R'")).toBe('White’s up, so they don’t match yet: tuck the corner down to part them.');
-    expect(first("R U' R' U2 R U' R' U' R U' R'")).toBe('Only one colour matches: tuck the edge down while the corner moves away.');
+    expect(first("R U' R' F' U2 F R U' R'")).toBe('White’s up, so they don’t match yet: hide the corner to part them.');
+    expect(first("R U' R' U2 R U' R' U' R U' R'")).toBe('Only one colour matches: hide the edge while the corner moves away.');
   });
 
   it('says why the cube is turned', () => {

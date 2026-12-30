@@ -41,8 +41,8 @@ function edge(slot: number[]): PieceInfo {
 
 function centre(face: Face): PieceInfo {
   const z = NORMALS[face];
-  // The logo on white stands upright when white is up and green is in front.
-  const y: Vec = face === 'U' ? NORMALS.B : face === 'D' ? NORMALS.F : NORMALS.U;
+  // The logo on white stands upright when white is up and orange is in front.
+  const y: Vec = face === 'U' ? NORMALS.R : face === 'D' ? NORMALS.F : NORMALS.U;
   return { name: face, kind: 'centre', home: z, placed: fromAxes(cross(y, z), y, z), sides: [null, null, face] };
 }
 

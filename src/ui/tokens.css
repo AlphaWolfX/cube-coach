@@ -16,11 +16,11 @@
   /* Only for a wrong turn and for deleting. */
   --red: #ff5247;
 
-  /* The steps of a solve. Quiet, so none could pass for a sticker. */
-  --cross: #eef0f4;
-  --f2l: #84b9ee;
-  --oll: #a8a2f0;
-  --pll: #dfa3d4;
+  /* The steps of a solve: the white cross, the yellow top, and two that nobody mixes up with those or each other. */
+  --cross: #f5f5f7;
+  --f2l: #4aa3ff;
+  --oll: #ffd60a;
+  --pll: #ff6fae;
   /* How much of its tone a step shows before it's filled. */
   --unfilled: .34;
   --off: rgb(255 255 255 / .16);

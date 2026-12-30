@@ -20,6 +20,8 @@ import { WalkPage } from './WalkPage';
 
 /** After a result, the cube on screen stays as it is for this long before it shows how the next one is set up. */
 const NEXT_AFTER_MS = 2_000;
+/** The second half of a double turn usually follows at once. */
+const HALF_MS = 500;
 /** Nothing in colour: the cube is still there, but it gives nothing away. */
 const HIDDEN: Highlight = { pieces: [] };
 
@@ -45,7 +47,10 @@ export function Trainer({ coached, corner, choice, always, why, onOver }: Traine
   const story = coached.story.value;
   const [idea, hinted] = [coached.idea.value, hint.value];
   useCube(coached);
-  useNextTurn(() => ({ turn: practice.next.value, wait: phase === 'setup' && coached.last.value ? NEXT_AFTER_MS : 0 }));
+  useNextTurn(() => {
+    const turn = practice.next.value;
+    return { turn, wait: turn?.whole ? HALF_MS : phase === 'setup' && coached.last.value ? NEXT_AFTER_MS : 0 };
+  });
   useHighlight(practice.hidden.value ? HIDDEN : (idea ?? hinted)?.lit ?? coached.lit.value);
   useImmersive(phase === 'turning');
   useEffect(() => { if (hinted) void showPieces(picture.live, hinted.about, hinted.lit.colour); }, [hinted]);
@@ -90,7 +95,7 @@ function Setup({ coached, why = '' }: { coached: Coached; why?: string }) {
   const { practice } = coached;
   const held = useHeld();
   const last = coached.last.value;
-  const turns = practice.setup.value.map((turn) => ({ ...turn, text: held(turn.text) }));
+  const turns = practice.setup.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
   const hold = useHoldAsked(turns.length > 0);
   const isResult = last && (coached.story.value || last.mode !== 'learn');
   return (

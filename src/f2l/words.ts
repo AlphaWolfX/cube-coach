@@ -35,9 +35,9 @@ export const say = {
     ? `Turn the corner into place: opening ${side} lifts the edge and tips white sideways.`
     : `Turning ${side} lifts the edge out and tips white to the side.`),
   clash: (down: Piece, sees: 'white' | 'one' | 'none') => (sees === 'white'
-    ? `White’s up, so they don’t match yet: tuck the ${down} down to part them.`
-    : `${sees === 'one' ? 'Only one colour matches' : 'They touch but clash'}: tuck the ${down} down while the ${other(down)} moves away.`),
-  tuck: (down: Piece) => `Tuck the ${down} down, so the next top turn moves only the ${other(down)}.`,
+    ? `White’s up, so they don’t match yet: hide the ${down} to part them.`
+    : `${sees === 'one' ? 'Only one colour matches' : 'They touch but clash'}: hide the ${down} while the ${other(down)} moves away.`),
+  tuck: (down: Piece) => `Hide the ${down}, so the next top turn moves only the ${other(down)}.`,
   swingFirst: () => 'Swing the corner round first, so it’s right when the edge comes out.',
 
   // Putting one in for a while, and getting it back.
@@ -75,4 +75,53 @@ export const say = {
   /** `side` was at the back, and it's the one the turns need. */
   rotate: (side: string, now: 'R' | 'L' | 'F') =>
     `Turn the cube so ${side} is ${{ R: 'on your right', L: 'on your left', F: 'in front' }[now]}, where it opens easily.`,
+};
+
+/** What someone did with the two pieces, to go after "instead of". */
+export const doing = {
+  hidden: (piece: Piece) => `hiding the ${piece} to line up its ${other(piece)}`,
+  apart: (piece: Piece) => `hiding the ${piece}`,
+  met: (piece: Piece) => `lifting the ${piece} to its ${other(piece)}`,
+  out: (piece: Piece) => `lifting the ${piece} out alone`,
+  lifted: () => 'lifting both out',
+  parked: (piece: Piece) => `leaving the ${piece} in a slot`,
+  wrong: () => 'putting them in the wrong way round',
+  split: () => 'splitting them up',
+  moved: () => 'moving them once they match',
+  swung: () => 'swinging the corner to its edge',
+  tipped: () => 'tipping white sideways',
+  round: () => 'moving them round each other',
+};
+
+/** What to try there, by the key of the step that would have come. */
+const TRY: Record<string, (side: string) => string> = {
+  rule: (side) => `put the corner above its slot and open ${side}: it pairs them on the way in`,
+  'straight-in': (side) => `just open ${side}: they already match`,
+  clear: (side) => `slide them clear and open ${side}: they already match`,
+  'lift-block': () => 'lift them out as one: they already match',
+  'tip-block': (side) => `open ${side}: it tips them over together`,
+  'tip-to-edge': (side) => `open ${side}: it tips the corner and lifts its edge to it`,
+  'lift-to-edge': (side) => `open ${side}: it lifts the corner straight to its edge`,
+  'lift-corner-past': () => 'lift the corner out while the edge goes down',
+  'lift-edge-past': () => 'lift the edge out while the corner goes down',
+  'tip-and-lift': (side) => `open ${side}: it lifts the edge and tips white sideways`,
+  tip: (side) => `open ${side}: it tips white sideways`,
+  'swing-first': () => 'swing the corner round first',
+  'park-white': () => 'drop the corner in for now: white comes back out sideways',
+  'park-flip': () => 'drop the edge in for now: it comes back out turned over',
+  'park-corner': () => 'drop the corner in for now and turn only the edge',
+  'park-edge': () => 'drop the edge in for now and turn only the corner',
+  'keep-open': (side) => `keep ${side} open while the other one comes out`,
+};
+
+export const tryThis = {
+  /** Null if there's no short way to say it. */
+  idea(key: string, side: string): string | null {
+    const [verb, piece] = key.split('-');
+    return TRY[key]?.(side)
+      ?? (verb === 'lift' ? piece === 'both' ? 'lift both out together' : `lift the ${piece} out first`
+        : verb === 'tuck' ? `hide the ${piece} and turn only the ${other(piece as Piece)}`
+          : ['part', 'half', 'clash'].includes(verb) ? `hide the ${piece} to split them` : null);
+  },
+  side: (side: string, theirs: string) => `Open ${side} instead of ${theirs}: it’s the same idea in fewer turns`,
 };
