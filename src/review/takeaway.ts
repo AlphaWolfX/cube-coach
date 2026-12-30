@@ -1,5 +1,6 @@
 import type { Hold } from '../cube/hold';
 import { crossTurnsLeft } from '../cross';
+import { reviewLastLayer } from '../lastlayer';
 import { pairName, plainToSee, pllCase } from './facts';
 import { holdAt } from './holds';
 import { BEFORE_START_MS } from './replay';
@@ -260,12 +261,14 @@ function candidates(review: Parts, level: number): Candidate[] {
     }
     if (kind === 'pll' && step.looks.length === 2 && !step.misses.length) {
       const cost = step.looks[1].end - step.looks[1].start;
+      const pll = reviewLastLayer({ start: step.state, turns: review.turns.slice(step.from, step.to) })?.pll;
       // Learning one case only helps when it comes up again, about one solve in 18.
-      found.push({
+      if (pll) found.push({
         topic: 'pll-two-looks', to: 'pll', cost, fair: 0, weight: 0.5, step: step.index, at: beginning(step),
-        say: [
-          `This PLL took two looks; learning it whole would save about ${seconds(cost)}.`,
-          `Another PLL in two looks: learning this one whole would save about ${seconds(cost)}.`,
+        // They knew the right one, and did it from a side where it doesn't do it all.
+        say: pll.looks[0].id === pll.case ? [`One ${pll.case} perm was enough: check which side faces you, to save about ${seconds(cost)}.`] : [
+          `This was the ${pll.case} perm in two looks; learning it whole would save about ${seconds(cost)}.`,
+          `The ${pll.case} perm took two looks: in one it would save about ${seconds(cost)}.`,
         ],
       });
     }

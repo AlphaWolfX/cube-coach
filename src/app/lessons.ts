@@ -1,7 +1,7 @@
 import { reviewCross } from '../cross';
 import { formatTurns } from '../cube/state';
 import { type Slot, caseOf as pairCaseOf, chooseNext, crossDone, pairName, reviewPair, upright, waysToSolve } from '../f2l';
-import { type Case, type LookTaken, PLL, type Suggestion, caseOf, handTurns, nameOf, nameOfWay, nameWay, readChunks, recognise, reviewLastLayer, suggestion, tidy } from '../lastlayer';
+import { type Case, type StepReview as LastLayerStep, type LookTaken, PLL, type Suggestion, caseOf, handTurns, nameOf, nameOfWay, nameWay, readChunks, recognise, reviewLastLayer, suggestion, tidy } from '../lastlayer';
 import { type Review, type StepReview, pairSlot } from '../review';
 import type { ItemId } from '../training';
 import { type Preferred, itemOf } from './coaches';
@@ -38,6 +38,8 @@ export interface Lesson {
 /** Stops shorter than this in one step aren't worth a word. */
 const LONG_STOP_MS = 1_000;
 const LONG_LOOK_MS = 2_000;
+/** What there is to see before each look of a 2-look OLL, while the turns before it are still going on. */
+const SEE_SOONER = ['watch yellow as the last pair goes in', 'watch them while finishing the edges'];
 const LOOKS = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
 /** More turns than the way that's taught, before it's worth showing. */
 const EXTRA_TURNS = 3;
@@ -160,7 +162,7 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], p
   const text = miss ? `One algorithm didn’t help, and cost ${seconds(miss.end - miss.start)}.`
     : !wasOne ? `${looks}: ${look.looks.map(({ id }) => (id ? nameOf(id) : 'your own way')).join(', then ')}.`
       : isLong && !easier ? `${plural(turns, 'turn')}; ${best} are enough.`
-        : step.thinking > LONG_LOOK_MS && !easier ? `You looked for ${seconds(step.thinking)}. ${see}`
+        : step.thinking > LONG_LOOK_MS && !easier ? `You looked for ${seconds(step.thinking)}. ${kind === 'pll' ? `${name}: ${lower(see)}` : see}`
           : `One look, ${plural(turns, 'turn')}.`;
   if (easier) return { text, ...easier };
   if (wasOne && !isLong) {
@@ -171,8 +173,22 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], p
 
   const way = whole ? inOne : lastLayerWay(step, false, preferred)!;
   const isBetter = whole || miss || turns > count(way.walks) + EXTRA_TURNS;
-  const instead = !wasOne && !miss && whole ? `Instead of ${looks.toLowerCase()}, try one${kind === 'pll' ? `: this is the ${name} perm` : ''}.` : '';
+  // The right algorithm, from another side than the one where it does it all.
+  const wasTurned = kind === 'pll' && look.looks[0].id === look.case;
+  const instead = wasOne || miss ? '' : !whole ? sooner(look)
+    : wasTurned ? `One ${name} perm was enough, held right: ${lower(see)}`
+      : `Instead of ${looks.toLowerCase()}, try one${kind === 'pll' ? `: this is the ${name} perm` : ''}.`;
   return { text, ...(instead && { instead }), better: isBetter ? { ...way, headline: [way.headline[0], used(turns)] } : null };
+}
+
+const lower = (text: string) => (/^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text);
+
+/** For two looks that are right for now: the longer wait of the two, and when that one could have been seen. */
+function sooner({ looks }: LastLayerStep): string {
+  const waits = looks.slice(0, 2).map(({ looking }) => looking ?? 0);
+  const longest = waits.indexOf(Math.max(...waits));
+  if (waits[longest] < LONG_LOOK_MS) return '';
+  return `${longest ? 'Seeing the corners' : 'Seeing the case'} took ${seconds(waits[longest])}: ${SEE_SOONER[longest]}.`;
 }
 
 /** How many times as many turns as it takes can still be one algorithm. */
