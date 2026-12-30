@@ -560,7 +560,8 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     const { tilt } = (await library.recording(library.current.value[0].id))!;
     const poses = Array.from({ length: tilt.length / 5 }, (_, i) => tilt.slice(i * 5 + 1, i * 5 + 5).map((v) => Math.abs(v)).join());
     expect(poses.length).toBeGreaterThan(1);
-    expect([...new Set(poses)]).toEqual(['0,0,0,1000']);
+    // With yellow up, in white's terms.
+    expect([...new Set(poses)]).toEqual(['0,0,1000,0']);
   });
 
   it('learns how the cube is held from two right turns, and then names turns to suit', async () => {
@@ -921,7 +922,7 @@ describe('the next turn on the cube', () => {
     });
     picture.live.highlight({ pieces: ['UB'] });
     picture.attach(null as unknown as HTMLElement);
-    expect(told.splice(0)).toEqual([['lit', { pieces: ['UB'] }], ['look', null]]);
+    expect(told.splice(0)).toEqual([['hold', SOLVING_HOLD], ['lit', { pieces: ['UB'] }], ['look', null]]);
     const borrowed = picture.borrow();
     expect(told.splice(0)).toEqual([['lit', null], ['look', null]]);
     borrowed.highlight({ colour: 'D' });
@@ -933,7 +934,7 @@ describe('the next turn on the cube', () => {
     over.release();
     expect(told.splice(0)).toEqual([['turn', 'R', 0.4], ['hold', { up: 'D', front: 'F' }], ['lit', { colour: 'D' }], ['look', ['DB']]]);
     borrowed.release();
-    expect(told).toEqual([['lit', { pieces: ['UB'] }], ['look', null]]);
+    expect(told).toEqual([['hold', SOLVING_HOLD], ['lit', { pieces: ['UB'] }], ['look', null]]);
   });
 });
 
