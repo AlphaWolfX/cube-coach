@@ -17,6 +17,7 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
         <div class="simulator small">
           <div>
             {link.status.value === 'on' ? button('Drop out', () => simulator.dropOut()) : button('Connect', () => simulator.connect())}
+            {button('Use my real cube', () => location.assign(location.pathname))}
             {button('Scramble', () => simulator.scramble())}
             {button('Wrong turn', () => simulator.wrongTurn())}
             {button('Wrong way', () => simulator.wrongTurn(true))}

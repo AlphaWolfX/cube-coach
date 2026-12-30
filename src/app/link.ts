@@ -1,4 +1,5 @@
 import { batch, signal } from '@preact/signals';
+import { isPhone } from '../bluetooth/device';
 import { type CubeInfo, type CubeMove, CubeSession } from '../bluetooth/session';
 import type { AskAddress, CubeTransport } from '../bluetooth/transport';
 import { explain } from '../bluetooth/trouble';
@@ -52,6 +53,8 @@ export class CubeLink {
   /** What went wrong, and what to do about it. */
   readonly problem = signal('');
   readonly name = signal('');
+  /** The cube's own Bluetooth address, which a computer has to be told. */
+  readonly address = signal('');
   /** From 0 to 100; null until the cube says. */
   readonly battery = signal<number | null>(null);
   readonly state = signal(SOLVED);
@@ -87,7 +90,7 @@ export class CubeLink {
   constructor(private readonly options: LinkOptions) {
     if (options.open) return;
     this.status.value = 'unsupported';
-    this.problem.value = 'Open this page in Bluefy to connect.';
+    this.problem.value = `Open this page in ${isPhone() ? 'Bluefy' : 'Chrome or Edge'} to connect.`;
   }
 
   /**
@@ -164,6 +167,7 @@ export class CubeLink {
   private async start(transport: CubeTransport): Promise<void> {
     const { picture } = this.options;
     this.name.value = transport.name;
+    this.address.value = transport.address;
     let gone = false;
     const session = await CubeSession.open(transport, {
       state: (state, reason) => {

@@ -6,8 +6,9 @@ import { FAILED } from '../changes';
 
 /** Connecting, and putting right what the app thinks of the cube. */
 export function CubeChoices() {
-  const { link } = useApp();
+  const { link, simulator } = useApp();
   const [details, setDetails] = useState(false);
+  const [copied, setCopied] = useState(false);
   /** What came of it, in place of the advice. */
   const [recentred, setRecentred] = useState('');
   const [marked, setMarked] = useState('');
@@ -20,6 +21,7 @@ export function CubeChoices() {
             {link.status.value === 'connecting' ? 'Connecting' : 'Connect cube'}
           </Button>
         )}
+        {simulator && <Button kind="quiet" onPress={() => location.assign(location.pathname)}>Use my real cube</Button>}
       </div>
     );
   }
@@ -29,6 +31,10 @@ export function CubeChoices() {
         onPress={() => { link.recentre(); setRecentred('Done. White is up, green is facing you'); }}>Recentre</Row>
       <Row detail={<span role="status">{marked || 'If yours is solved and the one on screen isn’t'}</span>}
         onPress={() => void link.markSolved().then((worked) => setMarked(worked ? 'Done. Both are solved' : FAILED))}>Mark as solved</Row>
+      {!simulator && (
+        <Row detail={<span role="status">{copied ? 'Copied' : 'To connect on a computer'}</span>} after={link.address.value}
+          onPress={() => void navigator.clipboard?.writeText(link.address.value).then(() => setCopied(true), () => {})}>Address</Row>
+      )}
       <Row onPress={() => void link.disconnect()}>Disconnect</Row>
       <Row onPress={() => setDetails(!details)} detail={details && <CubeDetails />}>Details</Row>
     </List>
