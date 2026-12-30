@@ -20,7 +20,8 @@ attribute vec4 iTurned;
 attribute vec3 iColours;
 attribute vec3 iLit;
 attribute vec4 iGaps;
-attribute vec3 iOutline;
+attribute vec3 iGhost;
+attribute vec3 iGhostColours;
 attribute vec3 iInfo;
 uniform vec4 uView;
 uniform float uSolid;
@@ -35,7 +36,8 @@ centroid varying float vLight;
 centroid varying float vFreed;
 flat varying vec3 vColours;
 varying vec3 vLit;
-flat varying vec3 vOutline;
+flat varying vec3 vGhost;
+flat varying vec3 vGhostColours;
 flat varying vec2 vInfo;
 flat varying vec4 vTurned;
 flat varying float vOpening;
@@ -58,7 +60,8 @@ void main() {
   vOpening = max(max(iGaps.x, iGaps.y), max(iGaps.z, iGaps.w));
   vColours = iColours;
   vLit = iLit;
-  vOutline = iOutline;
+  vGhost = iGhost;
+  vGhostColours = iGhostColours;
   vInfo = iInfo.xy;
   vTurned = iTurned;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(turn(uView, vCube), 1.0);
@@ -77,7 +80,6 @@ uniform int uKind;
 uniform float uFocus;
 uniform float uSolid;
 uniform sampler2D uLogo;
-uniform vec3 uOutline;
 
 centroid varying vec3 vPiece;
 centroid varying vec3 vPieceNormal;
@@ -88,7 +90,8 @@ centroid varying float vLight;
 centroid varying float vFreed;
 flat varying vec3 vColours;
 varying vec3 vLit;
-flat varying vec3 vOutline;
+flat varying vec3 vGhost;
+flat varying vec3 vGhostColours;
 flat varying vec2 vInfo;
 flat varying vec4 vTurned;
 flat varying float vOpening;
@@ -113,11 +116,11 @@ vec3 hue(int side) { vec3 c = PLASTIC[side]; return c / max(max(c.r, c.g), c.b);
 /* Bright light fades towards white film by film, as in a photo, so that an orange side in the light turns yellower and never pink. */
 vec3 film(vec3 c) { return min(c, 0.8) + 0.2 * (1.0 - exp(-5.0 * max(c - 0.8, 0.0))); }
 
-/* The line around an empty place, for a point on a side that reaches from -HALF to HALF. */
-float lineAt(vec2 q) {
-  vec2 d = abs(q) - 0.22;
-  float away = abs(length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.11);
-  return 1.0 - above(away - 0.026, 0.0);
+/* A place that a piece goes to, for a point on a side that reaches from -HALF to HALF: the line around it, and what's inside. */
+vec2 placeAt(vec2 q, float taken) {
+  vec2 d = abs(q) - 0.24;
+  float away = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.12;
+  return vec2(1.0 - above(abs(away) - 0.026 - 0.014 * taken, 0.0), 1.0 - above(away, 0.0));
 }
 
 /* A layer of the cube as a box: how much of the light it takes away from a point beside it. */
@@ -334,9 +337,18 @@ void main() {
 
   // Drawn on whatever is there, as bright from every side.
   float line = 0.0;
-  if (max(max(vOutline.x, vOutline.y), vOutline.z) > 0.0) {
-    line = dot(vOutline, vec3(lineAt(p.yz), lineAt(p.xz), lineAt(p.xy)) * step(HALF - 0.06, p));
-    result = mix(result, uOutline, line);
+  bool isPlace = max(max(vGhost.x, vGhost.y), vGhost.z) > 0.0;
+  // Outside the loop, because a graphics card compares neighbouring points for how soft a rim is.
+  vec3 taken = smoothstep(0.0, 0.3, vLit);
+  mat3x2 places = isPlace ? mat3x2(placeAt(p.yz, taken.x), placeAt(p.xz, taken.y), placeAt(p.xy, taken.z)) : mat3x2(0.0);
+  for (int i = 0; i < 3; i++) {
+    if (!isPlace || p[i] < HALF - 0.06) continue;
+    vec2 place = places[i] * vGhost[i];
+    vec3 own = PLASTIC[int(vGhostColours[i] + 0.5)];
+    // Softly filled where it's black. Whatever piece in colour is there still shows, so that one only gets the line, a bit wider.
+    result = mix(result, own, 0.3 * place.y * (1.0 - taken[i]));
+    result = mix(result, own, place.x);
+    line = max(line, max(place.x, 0.3 * place.y));
   }
 
   gl_FragColor = vec4(film(result), 1.0);

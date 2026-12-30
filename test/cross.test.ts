@@ -190,6 +190,41 @@ describe('choosing a route', () => {
     }
   });
 
+  it('knows where every edge goes that a turn is about', () => {
+    const count = { moved: 0, rode: 0, waited: 0, two: 0 };
+    for (const { state, plan } of plans) {
+      for (const route of [plan.route, ...plan.others]) {
+        const states = statesAlong(state, route.turns);
+        turnHints(state, route).forEach(({ idea, edges, goals }, i) => {
+          const turn = route.turns[i];
+          expect(goals.length).toBeLessThanOrEqual(2);
+          if (goals.length > 1) count.two++;
+          // There's always one, unless the whole cross only has to be lined up.
+          if (!goals.length) expect(idea).toMatch(/just turn white/i);
+          if (/(drops|goes) in/.test(idea)) expect(goals[0].rides).toBe(true);
+          for (const { piece, place, rides, comesTo } of goals) {
+            const edge = piece[1] as CrossEdge;
+            expect(edges).toContain(edge);
+            const [before, after] = [states[i], states[i + 1]].map((now) => whereIs(now, edge).join(''));
+            // A white turn takes some of the places along.
+            const there = rides && turn.face === 'U' ? place.replace(/[FLBR]/, (side) => 'FLBR'[('FLBR'.indexOf(side) + turn.quarters) % 4]) : place;
+            if (comesTo) {
+              count.waited++;
+              // It's where the edge belongs once the rest of white is turned, and the edge is still waiting.
+              expect([turn.face, before, there, place === before]).toEqual(['U', after, comesTo, false]);
+              expect(route.turns.slice(i).filter(({ face }) => face === 'U').reduce((side, { quarters }) => 'FLBR'[('FLBR'.indexOf(side) + quarters) % 4], place[1])).toBe(edge);
+            } else {
+              count[rides ? 'rode' : 'moved']++;
+              expect([after, before === place]).toEqual([there, false]);
+              if (rides) expect(place).toContain('U');
+            }
+          }
+        });
+      }
+    }
+    expect(Math.min(...Object.values(count))).toBeGreaterThan(20);
+  });
+
   it('lists routes from easiest to hardest', () => {
     const routes = crossRoutes(plans[0].state, 8);
     expect(routes[0]).toEqual(plans[0].plan.route);

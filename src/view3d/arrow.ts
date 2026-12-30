@@ -47,7 +47,7 @@ export function arrowGeometry({ axis, from, to, half, middle }: Band): BufferGeo
 export function arrowMaterial(shared: Record<string, { value: unknown }>): ShaderMaterial {
   return new ShaderMaterial({
     transparent: true, depthWrite: false, side: 2, premultipliedAlpha: true,
-    uniforms: { ...shared, uLean: { value: new Vector4(0, 0, 0, 1) }, uColour: { value: new Vector3(1, 1, 1) }, uLength: { value: 1 }, uTwo: { value: 0 } },
+    uniforms: { ...shared, uLean: { value: new Vector4(0, 0, 0, 1) }, uColour: { value: new Vector3(1, 1, 1) }, uLength: { value: 1 }, uTwo: { value: 0 }, uAlpha: { value: 1 } },
     vertexShader: /* glsl */ `
 attribute vec2 along;
 uniform vec4 uView;
@@ -62,6 +62,7 @@ void main() {
 uniform vec3 uColour;
 uniform float uLength;
 uniform float uTwo;
+uniform float uAlpha;
 varying vec2 vAlong;
 /* Distance to a rounded triangle with its point at the origin, opening backwards. */
 float head(vec2 p) {
@@ -88,7 +89,7 @@ void main() {
   // A shadow round it, so that it shows on any sticker.
   float shade = 0.6 * (1.0 - smoothstep(0.0, 0.11, shape)) * min(1.0, tail * 1.4);
   float alpha = fill + shade * (1.0 - fill);
-  gl_FragColor = vec4(uColour * fill, alpha);
+  gl_FragColor = vec4(uColour * fill, alpha) * uAlpha;
 }`,
   });
 }

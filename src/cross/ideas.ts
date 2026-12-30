@@ -1,5 +1,5 @@
-import type { Turn } from '../cube/state';
-import { type Cross, CROSS_EDGES, type CrossEdge, codeOf, faceOf, isSide, turnCross } from './edges';
+import { EDGE_SLOTS, FACES, type Turn } from '../cube/state';
+import { type Cross, CROSS_EDGES, type CrossEdge, MOVES, codeOf, faceOf, isSide, quartersOf, turnCross } from './edges';
 import { crossDistance } from './distance';
 import { type Reading, type Step, isInPlace, targetOf } from './reading';
 import { type Help, type Landing, say } from './words';
@@ -45,8 +45,18 @@ export interface Idea {
   saves: number;
 }
 
-/** An empty place on the white side, and the edge that belongs there. */
-export interface Gap { place: string; colour: CrossEdge }
+/**
+ * Where an edge goes, just before the turns that take it there. Both are written with the side its white faces first:
+ * from `FR` to `UR`, white-red is brought from the front to the white side.
+ */
+export interface Goal {
+  piece: `U${CrossEdge}`;
+  place: string;
+  /** It's a place on the white side that goes along whenever white turns, whatever the centers say. */
+  rides: boolean;
+  /** The edge waits, and white brings that place to it: here. */
+  comesTo?: string;
+}
 
 function idea(kind: IdeaKind, text: string, [from, to]: readonly [number, number], edges: readonly number[], saves = 0): Idea {
   return { kind, text, from, to, edges: edges.map((edge) => CROSS_EDGES[edge]), saves };
@@ -155,13 +165,37 @@ export function aboutFirst(reading: Reading): Idea {
   return idea('gap', say.along(edge), turn(0), [edge]);
 }
 
-/** Kinds that are about one edge, and where that goes. The others are about several, or about something to do before that. */
-const ABOUT_ONE: readonly IdeaKind[] = ['swap', 'relative', 'double', 'start', 'flip', 'gap'];
-/** Where the edge that's said to go somewhere on the first turn belongs, just before that turn: it moves along with white. */
-export function gapFor({ steps: [{ places }], offsets }: Reading, { kind, edges }: Idea): Gap | null {
-  const edge = places ?? (edges.length === 1 ? CROSS_EDGES.indexOf(edges[0]) : -1);
-  if (edge < 0 || !ABOUT_ONE.includes(kind)) return null;
-  return { place: `U${CROSS_EDGES[targetOf(edge, offsets[0]) >> 1]}`, colour: CROSS_EDGES[edge] };
+const MOST_GOALS = 2;
+/** Where a spot on the white side was, this many quarter turns of white ago. */
+const backAround = (spot: number, white: number): number => {
+  const quarters = (4 - (white % 4)) % 4;
+  return quarters ? MOVES[codeOf({ face: 'U', quarters: quarters as Turn['quarters'] })][spot] : spot;
+};
+/** A place by its two sides: the one that white faces there, and the other. */
+const placeName = (spot: number): string => {
+  const [first, second] = EDGE_SLOTS[spot >> 1].map((facelet) => FACES[Math.floor(facelet / 9)]);
+  return spot % 2 ? second + first : first + second;
+};
+/** Where the edges go that an idea is about: simply where its own turns take them. The one that drops in comes first. */
+export function goalsFor({ steps, crosses, offsets }: Reading, { kind, from, to, edges }: Idea): Goal[] {
+  // The whole cross goes round with white then.
+  if (kind === 'fits') return [];
+  const turns = steps.slice(from, to);
+  const white = turns.filter(({ code }) => faceOf(code) === 'U').reduce((sum, { code }) => sum + quartersOf(code), 0);
+  const [before, after] = [crosses[from], crosses[to]];
+  const about = edges.map((edge) => CROSS_EDGES.indexOf(edge));
+  const goal = (edge: number, spot: number, rides: boolean, more?: Partial<Goal>): Goal => ({ piece: `U${CROSS_EDGES[edge]}`, place: placeName(spot), rides, ...more });
+  const moved = about.filter((edge) => before[edge] !== after[edge]).map((edge) => {
+    const isOnWhite = placeName(after[edge]).includes('U');
+    // The turns of white among them take a place there along, so that's where it is before those. Unless it's white that takes the edge to a center.
+    const rides = isOnWhite && turns.some(({ code, moves }) => faceOf(code) !== 'U' && moves.includes(edge));
+    return { isIn: turns.some(({ places }) => places === edge), goal: goal(edge, rides ? backAround(after[edge], white) : after[edge], rides) };
+  });
+  // If none of them moves, the places move that are meant for them. Next to one that does, those would only distract.
+  const goals = moved.length ? moved.sort((a, b) => Number(b.isIn) - Number(a.isIn)).map((one) => one.goal)
+    : about.filter((edge) => white % 4 && before[edge] !== targetOf(edge, offsets[from]))
+      .map((edge) => goal(edge, targetOf(edge, offsets[from]), true, { comesTo: placeName(targetOf(edge, offsets[to])) }));
+  return goals.slice(0, MOST_GOALS);
 }
 
 function findParking(reading: Reading): Idea[] {
