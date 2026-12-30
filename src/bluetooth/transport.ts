@@ -40,9 +40,10 @@ export type AskAddress = (cubeName: string) => Promise<string | null>;
 /** Shown to the person as is. */
 export class CubeError extends Error {}
 
+/** Finds it in whatever was typed or pasted, such as a whole line from an app. */
 export function normaliseAddress(text: string): string | null {
-  const hex = text.replace(/[^0-9a-f]/gi, '').toUpperCase();
-  return hex.length === 12 ? hex.match(/../g)!.join(':') : null;
+  const [found] = text.match(/(?<![0-9a-z]|[0-9a-f][:-])[0-9a-f]{2}(?:[\s:.–—_-]*[0-9a-f]{2}){5}(?![0-9a-z]|[:-][0-9a-f])/i) ?? [];
+  return found ? found.replace(/[^0-9a-f]/gi, '').toUpperCase().match(/../g)!.join(':') : null;
 }
 
 /** GAN cubes put their address, reversed, in the last six of nine advertised bytes. */

@@ -58,5 +58,6 @@ function Try({ better: { practice: { items, state, slot }, choice }, tip, traini
     const tasks = isLast ? (['help', 'test'] as const).flatMap((mode) => items.map((one) => ({ item: one, mode }))) : items.map((one) => ({ item: one, mode: 'test' as const }));
     return training.practise({ next: (done) => tasks[done.length] ?? null, ...(!isLast && { coach: { setups, start: () => state } }) });
   }, [items]);
-  return <Trainer coached={coached} why={tip} tip={slot || !isLastLayer(items[0]) ? tip : ''} onOver={onOver} />;
+  const isLast = isLastLayer(items[0]);
+  return <Trainer coached={coached} why={isLast ? tip : `First, back to that ${slot ? 'pair' : 'cross'}.`} tip={isLast ? '' : tip} onOver={onOver} />;
 }

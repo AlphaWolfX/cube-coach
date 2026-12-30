@@ -89,7 +89,7 @@ export function TrendChart({ data, goal, describe, height = 220, label }: TrendC
   const words = goal && { class: classes('trend-goal-text', below && 'trend-goal-below'), style: { top: `${y(goal.at)}px` } };
 
   return (
-    <div ref={root} class={classes('trend small', touched && 'trend-touched')} style={{ height: `${height}px` }} role="img" aria-label={label}
+    <div ref={root} class={classes('trend small', touched && 'trend-touched')} style={{ height: `${height}px` }} role={goal?.onPress ? 'group' : 'img'} aria-label={label}
       onPointerDown={touch}
       onPointerMove={(event) => { if (event.buttons || event.pointerType === 'mouse') touch(event); }}
       onPointerUp={over} onPointerCancel={over} onPointerLeave={over}>

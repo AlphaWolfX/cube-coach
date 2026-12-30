@@ -157,6 +157,7 @@ export class Solving implements CubeListener {
   }
 
   cubeTilt(q: Quat): void { this.flow.cubeTilt(q); }
+  cubeCentred(by: Quat): void { this.flow.cubeCentred(by); }
   cubeGone(): void { this.flow.cubeGone(); this.options.cues?.closeControl(); }
   /** A solve goes on through a short break in the connection. */
   waits(): boolean { return this.phase.peek() === 'solving'; }
@@ -201,7 +202,8 @@ export class Solving implements CubeListener {
       cues?.openControl(SOLVED, { next: () => this.next(), again: () => this.again(solve), more: () => this.review?.(solve) });
     }
     void reviews.justNow(solve).then((review) => {
-      if (!review || this.finished.peek()?.id !== solve.id) return;
+      // With turns missing it can't be taken apart again, and the steps as they were seen are the better ones.
+      if (!review?.steps.length || this.finished.peek()?.id !== solve.id) return;
       this.ended.value = { ...this.ended.peek()!, steps: stepsOf(review, pace), takeaway: review.takeaway };
       if (review.takeaway && !isBest) cues?.cue('explain', review.takeaway.text);
     }, console.error);

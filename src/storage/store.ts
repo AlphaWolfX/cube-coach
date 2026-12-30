@@ -20,7 +20,7 @@ const asPromise = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject
 export class Store {
   private db: Promise<IDBDatabase> | null = null;
 
-  constructor(private readonly name: string, private readonly targets: readonly string[] = []) {}
+  constructor(readonly name: string, private readonly targets: readonly string[] = []) {}
 
   private open(): Promise<IDBDatabase> {
     this.db ??= new Promise((resolve, reject) => {

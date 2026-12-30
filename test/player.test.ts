@@ -201,10 +201,12 @@ describe('an idea at a time', () => {
     player.toggle();
     const { state } = shown;
     await pass(5_000);
-    expect(shown.state).toBe(state);
+    // That idea was over, so it waits at the next one.
+    expect([shown.state, player.at.value, player.text.value, shown.arrow]).toEqual([state, early, stops[1].text, stops[1].turns[0].turns[0]]);
     player.toggle();
     await toTheEnd();
-    expect([shown.state, player.at.value]).toEqual([after(better, player.at.value), early]);
+    expect(player.at.value).toBeGreaterThan(early);
+    expect(shown.state).toBe(after(better, player.at.value));
   });
 
   it('shows what there is to see of a case before its turns', async () => {

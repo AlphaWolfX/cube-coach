@@ -6,6 +6,7 @@ import { Goal } from '../src/app/goal';
 import { Library } from '../src/app/library';
 import { pretendSolve, repeatable } from '../src/app/pretend';
 import type { SolveEntry } from '../src/solve/solve';
+import { Settings } from '../src/app/settings';
 import { Store } from '../src/storage/store';
 import { ask } from './ask';
 
@@ -127,5 +128,77 @@ describe('the goal', () => {
     // Once they're there, the next one is up.
     average.value = 29_500;
     expect(later.time.value).toBe(25_000);
+  });
+});
+
+describe('everything the app keeps', () => {
+  it('is in an export, and the same again on an empty phone', async () => {
+    const from = await phone(2);
+    const settings = new Settings(from.store);
+    await settings.loaded();
+    settings.minutes.value = 5;
+    settings.inspection.value = true;
+    settings.cues.value = { ...settings.cues.value, voice: true };
+    settings.of('replaySpeed', 1).value = 0.4;
+    await from.store.set('githubKey', 'secret');
+    // What practice keeps: the algorithm chosen for a case, what they say they know, a goal, and every go.
+    await from.store.saveNote('algorithms', { 'pll:T': "R U R' U'" }, 'algorithms');
+    await from.store.saveNote('known-cases', ['oll:sune'], 'known-cases');
+    await from.store.saveNote('practice', { part: 'free', attempts: [] });
+    await from.library.setPenalty('solve-0', '+2');
+    await from.library.remove('solve-1');
+    await from.files.export();
+    expect(from.shared[0]).not.toContain('secret');
+
+    const to = await phone();
+    const here = new Settings(to.store);
+    // Asked for before the file was read, and after.
+    await here.loaded();
+    expect(await to.bring(from.shared[0])).toBe('2 solves added.');
+    await here.reload();
+    const speed = here.of('replaySpeed', 1);
+    await here.loaded();
+    expect([here.minutes.value, here.inspection.value, here.cues.value.voice, speed.value]).toEqual([5, true, true, 0.4]);
+    const sorted = async (store: Store) => (await store.everything()).map((entry) => JSON.stringify(entry)).sort();
+    expect(await sorted(to.store)).toEqual(await sorted(from.store));
+    // An older file never undoes a newer choice.
+    here.minutes.value = 20;
+    await to.bring(from.shared[0]);
+    await here.reload();
+    expect(here.minutes.value).toBe(20);
+  });
+
+  it('is in an export even while a solve can’t be stored', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { store, library, files, shared } = await phone(1);
+    vi.spyOn(store, 'add').mockRejectedValue(new Error('full'));
+    const { solve, recording } = pretend(7);
+    await library.add(solve, recording!);
+    await files.export();
+    expect(shared[0]).toContain('"solve-7"');
+    const to = await phone();
+    expect(await to.bring(shared[0])).toBe('2 solves added.');
+    expect(await to.library.recording('solve-7')).toEqual(recording);
+    vi.restoreAllMocks();
+  });
+
+  it('is safe from a file that’s cut short or was changed by hand', async () => {
+    const from = await phone(3);
+    await from.files.export();
+    const to = await phone();
+    const [first, second, third] = from.shared[0].trim().split('\n');
+    const change = (change: object) => { const entry = JSON.parse(second); return JSON.stringify({ ...entry, solve: { ...entry.solve, id: crypto.randomUUID(), ...change } }); };
+    const damaged = [
+      third.slice(0, 200), 'null', '{"v":1,"solve":null}', '{"v":1,"note":{"id":"a","kind":"x"}}',
+      change({ at: 'yesterday' }), change({ time: -5 }), change({ time: null }), change({ id: '' }), change({ penalty: 'maybe' }), change({ deletedAt: 'no' }),
+    ];
+    await to.bring([first, ...damaged].join('\n'));
+    expect(to.library.current.value.map(({ id }) => id)).toEqual(['solve-0']);
+    expect(await to.store.everything()).toHaveLength(1);
+    // The recording is another solve's, or isn't one: the solve is still worth having.
+    const odd = [{ id: 'other' }, 'text', { id: 'solve-1' }].map((recording, i) => JSON.stringify({ ...JSON.parse(second), solve: { ...JSON.parse(second).solve, id: `odd-${i}` }, recording }));
+    await to.bring(odd.join('\n'));
+    expect(to.library.current.value).toHaveLength(4);
+    for (const i of [0, 1, 2]) expect(await to.library.recording(`odd-${i}`)).toBeNull();
   });
 });

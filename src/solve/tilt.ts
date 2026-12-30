@@ -7,6 +7,14 @@ export const plain = ({ x, y, z, w }: Quat): Quat => ({ x, y, z, w });
 export const angleBetween = (a: Quat, b: Quat): number =>
   2 * Math.acos(Math.min(1, Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)));
 
+/** `q`, and then turned by `by`. */
+export const turnedBy = (by: Quat, q: Quat): Quat => ({
+  x: by.w * q.x + by.x * q.w + by.y * q.z - by.z * q.y,
+  y: by.w * q.y - by.x * q.z + by.y * q.w + by.z * q.x,
+  z: by.w * q.z + by.x * q.y - by.y * q.x + by.z * q.w,
+  w: by.w * q.w - by.x * q.x - by.y * q.y - by.z * q.z,
+});
+
 const EVERY_MS = 33;
 /** Smaller movements than this (about 1.5 degrees) aren't worth a sample... */
 const STILL = Math.cos((0.75 * Math.PI) / 180);
@@ -25,6 +33,11 @@ export class TiltLog {
       if (gap < EVERY_MS || (same && gap < AT_LEAST_EVERY_MS)) return;
     }
     this.samples.push({ at, q: plain(q) });
+  }
+
+  /** What was recorded was seen from the wrong side, by this much. */
+  correct(by: Quat): void {
+    for (const sample of this.samples) sample.q = turnedBy(by, sample.q);
   }
 
   forgetBefore(at: number): void {

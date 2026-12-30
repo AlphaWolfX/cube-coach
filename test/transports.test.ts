@@ -31,6 +31,13 @@ describe('cube address', () => {
   it('accepts the ways people type it and rejects the rest', () => {
     expect(normaliseAddress(' ab-12-34-56-78-9a ')).toBe('AB:12:34:56:78:9A');
     expect(normaliseAddress('AB12345678')).toBeNull();
+    // Copied together with what's around it, letters of which could be part of an address too.
+    for (const text of ['MAC: AB:12:34:56:78:9A', 'GAN16_9A (AB:12:34:56:78:9A)', 'address ab123456789a.', 'AB 12 34 56 78 9A\n', 'AB–12–34–56–78–9A']) {
+      expect(normaliseAddress(text)).toBe('AB:12:34:56:78:9A');
+    }
+    for (const text of ['', 'AB:12:34:56:78:9A:BC', 'AB:12:34:56:78:9G', 'feed a bad cafe bee', '0F9E8D7C-1234-5678-9ABC-0123456789AB', 'https://example.com/ab123456789']) {
+      expect(normaliseAddress(text)).toBeNull();
+    }
   });
 });
 
@@ -106,6 +113,21 @@ describe('a computer', () => {
     vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Bluefy', bluetooth: { requestDevice } });
     for (let i = 0; i < 2; i++) await expect(openWebCube(noQuestion)).rejects.toThrow('turn a side to wake it');
     expect(requestDevice.mock.calls.every(([options]) => 'filters' in options)).toBe(true);
+  });
+
+  it('says so when something else was chosen from the wider list, without asking for its address, and shows that list again', async () => {
+    const choose = nothingChosen();
+    vi.stubGlobal('navigator', { userAgent: WINDOWS, bluetooth: { requestDevice: choose } });
+    // Whatever came before, until the wider list comes up.
+    do await openWebCube(noQuestion).catch(() => {}); while (!('filters' in choose.mock.lastCall![0]));
+    const disconnect = vi.fn();
+    const nothing = async () => { throw new DOMException('No Services found in device.', 'NotFoundError'); };
+    const headphones = Object.assign(new EventTarget(), { name: 'Headphones', gatt: { connect: async () => ({ getPrimaryServices: nothing, disconnect }) } });
+    const pick = vi.fn(async (_: RequestDeviceOptions) => headphones);
+    vi.stubGlobal('navigator', { userAgent: WINDOWS, bluetooth: { requestDevice: pick } });
+    for (let i = 0; i < 2; i++) await expect(openWebCube(noQuestion)).rejects.toThrow('isn’t a GAN cube');
+    expect(pick.mock.calls.every(([options]) => 'acceptAllDevices' in options)).toBe(true);
+    expect(disconnect).toHaveBeenCalledTimes(2);
   });
 
   it('asks for the address when the browser keeps it, and refuses nonsense', async () => {

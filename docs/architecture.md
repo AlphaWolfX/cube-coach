@@ -77,6 +77,8 @@ Everything outside `src/view3d`, `src/ui`, `src/app`, `src/pages` and `src/cues`
 
 - A solve is a `Solve` plus a `Recording` (`src/solve/solve.ts`). Don't change what existing fields mean: real solves are already stored.
 - Anything else worth keeping is a `Note` with a `kind`, through `store.saveNote(kind, data, id?)`. Notes are backed up like solves. Use a fixed `id` for things there is only one of.
+- What someone chooses is a `setting` note too, one for each: use `settings.of(key, usual)`. `store.set` is for caches, secrets and whatever only this device needs, because no backup or export has it.
+- A solve that has just ended is written to `Spare` (`src/storage/spare.ts`) first, which is done at once and apart from the database, and taken out again once it's stored.
 - A backup goes out in files of up to a million characters, each only ticked off once it has arrived. Thousands of imported solves become a few files, not hundreds.
 - Anything that can be worked out from a recording isn't stored, or is stored only as a cache.
 

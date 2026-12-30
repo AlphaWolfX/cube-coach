@@ -13,7 +13,8 @@ export class FilesBackup implements BackupTarget {
   async save(text: string): Promise<void> {
     await Filesystem.appendFile({
       path: `${FOLDER}/${new Date().toISOString().slice(0, 10)}.jsonl`,
-      directory: Directory.Documents, encoding: Encoding.UTF8, data: text,
+      // On a new line, in case the last time ended halfway.
+      directory: Directory.Documents, encoding: Encoding.UTF8, data: `\n${text}`,
     }).catch(async () => {
       // The folder isn't there the first time, and appending can't create it.
       await Filesystem.writeFile({

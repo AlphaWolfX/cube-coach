@@ -1,5 +1,6 @@
 import { computed, signal } from '@preact/signals';
 import type { Penalty, Recording, Solve, SolveEntry } from '../solve/solve';
+import { Spare } from '../storage/spare';
 import { KEEP_DELETED_MS, type Store } from '../storage/store';
 
 /** Where the solve that's running is written down. */
@@ -30,7 +31,10 @@ export class Library {
   private unfinished: string | null = null;
 
   /** `saved` is called after anything was stored, so it can be backed up. */
-  constructor(private readonly store: Store, private readonly saved: () => void) {}
+  constructor(private readonly store: Store, private readonly saved: () => void, private readonly spare = new Spare(store.name)) {}
+
+  /** Solves that aren't stored yet, for an export: that may be the only way left to get them out. */
+  get notStored(): SolveEntry[] { return this.waiting.map(({ solve, recording }) => ({ solve, recording })); }
 
   find(id: string): Solve | undefined { return this.solves.value.find((solve) => solve.id === id); }
 
@@ -55,6 +59,8 @@ export class Library {
   }
 
   async add(solve: Solve, recording: Recording): Promise<void> {
+    // First of all, because the app may be closed on the last turn.
+    this.spare.put({ solve, recording });
     this.solves.value = [solve, ...this.solves.peek()];
     this.waiting.push({ solve, recording, failed: false });
     await this.saveUnsaved();
@@ -66,14 +72,15 @@ export class Library {
       const { solve } = entry;
       try {
         await this.store.add(solve, entry.recording);
+        // Changed while it was being stored: that has to be stored too.
+        if (entry.solve !== solve) await this.store.merge([entry]);
       } catch (error) {
         console.error(error);
         entry.failed = true;
         continue;
       }
-      // Changed while it was being stored: that has to be stored too.
-      if (entry.solve !== solve) await this.store.merge([entry]).catch(console.error);
       this.waiting = this.waiting.filter((other) => other !== entry);
+      this.spare.drop(solve.id);
       if (solve.id === this.unfinished) this.keepUnfinished(null);
       this.saved();
     }
@@ -90,12 +97,37 @@ export class Library {
     this.store.set(UNFINISHED, entry ?? undefined).catch(console.error);
   }
 
-  /** Brings back a solve that was running when the app was closed, as a DNF. If it did end, that one stays as it is. */
+  /**
+   * Brings back a solve that was running when the app was closed, as a DNF. If it did end, that one stays as it is,
+   * and any that ended without being stored are stored now.
+   */
   async recoverUnfinished(): Promise<void> {
+    await this.recoverSpare();
     const entry = await this.store.setting<SolveEntry>(UNFINISHED);
-    if (!entry || entry.solve.id === this.unfinished) return;
+    if (!entry || entry.solve.id === this.unfinished || this.waiting.some(({ solve }) => solve.id === entry.solve.id)) return;
     if (await this.store.merge([entry])) await this.reload();
     this.keepUnfinished(null);
+    this.saved();
+  }
+
+  private async recoverSpare(): Promise<void> {
+    let changed = 0;
+    for (const { solve, recording } of this.spare.all()) {
+      if (this.waiting.some((entry) => entry.solve.id === solve.id) || !recording) continue;
+      const here = this.find(solve.id);
+      try {
+        if (!here || here.updatedAt < solve.updatedAt) changed += await this.store.merge([{ solve, recording }]);
+        this.spare.drop(solve.id);
+      } catch (error) {
+        // Still no room. It's shown all the same, and tried again.
+        console.error(error);
+        this.waiting.push({ solve, recording, failed: true });
+        this.solves.value = [solve, ...this.solves.peek().filter(({ id }) => id !== solve.id)].sort((a, b) => (a.at < b.at ? 1 : -1));
+      }
+    }
+    this.unsaved.value = this.waiting.filter(({ failed }) => failed).length;
+    if (!changed) return;
+    await this.reload();
     this.saved();
   }
 
@@ -106,7 +138,10 @@ export class Library {
     const solve = waiting ? { ...waiting.solve, ...change, updatedAt: Math.max(Date.now(), waiting.solve.updatedAt + 1) }
       : await this.store.change(id, change);
     // It's stored with the change, once that works again.
-    if (waiting) waiting.solve = solve;
+    if (waiting) {
+      waiting.solve = solve;
+      this.spare.put({ solve, recording: waiting.recording });
+    }
     this.solves.value = this.solves.peek().map((old) => (old.id === id ? solve : old));
     if (!waiting) this.saved();
   }

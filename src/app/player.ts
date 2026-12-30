@@ -154,7 +154,11 @@ export class Player {
 
   /** Plays on from where it is, or stops there. */
   toggle(): void {
-    if (this.playing.peek()) return this.stop();
+    const { next: now, moments } = this;
+    if (this.playing.peek()) {
+      // The idea was over already, or hadn't begun.
+      return this.guides && !(moments[now]?.step || moments[now]?.isPassing) ? this.settle(now) : this.stop();
+    }
     if (this.guides) return this.forward();
     const { next, moments: { length } } = this;
     // What it begins with was in view all the time.

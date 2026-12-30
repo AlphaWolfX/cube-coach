@@ -18,6 +18,7 @@ import { CUE_SETTINGS, Cues } from '../src/cues';
 import { LiveSteps } from '../src/review';
 import { SOLVED, applyTurns, isSolved, parseTurn } from '../src/cube/state';
 import { pathBetween } from '../src/scramble/generate';
+import { Spare } from '../src/storage/spare';
 import { Store } from '../src/storage/store';
 import { ask } from './ask';
 import { github } from './github';
@@ -28,6 +29,16 @@ beforeAll(() => { pathBetween(SOLVED, applyTurns(SOLVED, 'R')); }, 60_000);
 let stores = 0;
 const newStore = () => new Store(`app-test-${++stores}`, ['github']);
 const until = (check: () => boolean) => vi.waitFor(() => { if (!check()) throw new Error('Not yet'); }, { timeout: 20_000, interval: 5 });
+
+/** Where a page keeps short texts, and the spare copies of solves in it. */
+function spareRoom(store: Store) {
+  const shelf = new Map<string, string>();
+  const spare = new Spare(store.name, {
+    get length() { return shelf.size; }, key: (i) => [...shelf.keys()][i] ?? null, getItem: (key) => shelf.get(key) ?? null,
+    setItem: (key, value) => { shelf.set(key, value); }, removeItem: (key) => { shelf.delete(key); },
+  });
+  return { shelf, spare };
+}
 
 const picture = (parts: Partial<CubePicture> = {}): CubePicture => ({
   show: () => {}, turn: () => {}, setTurn: () => {}, hold: () => {}, setHold: () => {}, next: () => {}, highlight: () => {}, lookAt: () => true, peek: async () => {}, ...parts,
@@ -202,6 +213,25 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(link.problem.value).toBe('');
   });
 
+  it('keeps the steps it saw when some turns were lost for good, because nothing can be worked out from the rest', async () => {
+    const { link, solving, simulator, library, reviews } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await until(() => solving.phase.value === 'ready');
+    const solve = simulator.solve(1.5);
+    await until(() => solving.steps.value.steps[0].time !== null);
+    await simulator.dropOut(150);
+    await solve;
+    await until(() => solving.screen.value === 'finished');
+    const [ended] = library.current.value;
+    expect(ended).toMatchObject({ complete: false, penalty: '' });
+    await reviews.of(ended);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(solving.steps.value.status).toBe('done');
+    expect(solving.steps.value.steps.every(({ time }) => time !== null)).toBe(true);
+  });
+
   it('brings back a solve that was running when the app was closed, once', async () => {
     const { link, solving, simulator, library, store } = setUp();
     link.follow(solving);
@@ -225,6 +255,55 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     solving.stop();
     await until(() => solving.screen.value === 'finished');
     expect(library.current.value[0].id).toBe(found.id);
+  });
+
+  it('keeps a solve that ended just as the app was closed, or while nothing could be stored', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { store, solving, simulator, link } = setUp();
+    const { shelf, spare } = spareRoom(store);
+    const library = new Library(store, () => {}, spare);
+    Object.assign((solving as unknown as { options: object }).options, { library });
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await until(() => solving.phase.value === 'ready');
+    // The app is gone before this is done.
+    const add = vi.spyOn(store, 'add').mockReturnValue(new Promise(() => {}));
+    await simulator.solve(0.3);
+    await until(() => solving.screen.value === 'finished');
+    const solve = solving.finished.value!;
+    expect(solve.penalty).toBe('');
+    add.mockRestore();
+    const open = async () => {
+      const again = new Library(store, () => {}, spare);
+      await again.reload();
+      await again.recoverUnfinished();
+      return again;
+    };
+    // There's still no room the first time.
+    const merge = vi.spyOn(store, 'merge').mockRejectedValue(new Error('full'));
+    const full = await open();
+    expect([full.current.value, full.unsaved.value]).toEqual([[solve], 1]);
+    expect(await full.recording(solve.id)).toMatchObject({ id: solve.id });
+    merge.mockRestore();
+    await full.setPenalty(solve.id, '+2');
+    expect([full.unsaved.value, shelf.size]).toEqual([0, 0]);
+    expect((await open()).current.value).toMatchObject([{ id: solve.id, time: solve.time, penalty: '+2' }]);
+  });
+
+  it('doesn’t let an old spare copy undo a change', async () => {
+    const { store, simulator, library } = setUp();
+    const { shelf, spare } = spareRoom(store);
+    await simulator.fill(1);
+    const [solve] = library.current.value;
+    const recording = (await library.recording(solve.id))!;
+    await library.setPenalty(solve.id, 'DNF');
+    spare.put({ solve, recording });
+    shelf.set(`${store.name}:unsaved:broken`, '{"v":1,"sol');
+    const again = new Library(store, () => {}, spare);
+    await again.reload();
+    await again.recoverUnfinished();
+    expect(again.current.value).toMatchObject([{ id: solve.id, penalty: 'DNF' }]);
   });
 
   it('goes back to the scramble when the solve is deleted, and returns to it on undo', async () => {
@@ -357,6 +436,36 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(link.straighten()).toEqual({ up: 'D', front: 'F' });
     isRunning = false;
     expect(link.straighten()).toEqual({ up: 'U', front: 'F' });
+  });
+
+  it('takes a reset in the middle of a solve for neither a rotation nor picking it up', async () => {
+    const { link, simulator, solving, settings, library, cube } = setUp();
+    settings.inspection.value = true;
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(0);
+    await until(() => solving.phase.value === 'ready');
+    const held = { x: 0.5, y: 0.5, z: 0.5, w: 0.5 };
+    const still = async () => { cube.tilt(held); await new Promise((done) => setTimeout(done, 45)); };
+    await still();
+    link.recentre({ up: 'R', front: 'U' });
+    await still();
+    link.straighten();
+    await still();
+    expect(solving.inspectionLeft()).toBe(15_000);
+    simulator.turn('R');
+    await until(() => solving.phase.value === 'solving');
+    // It's shown wrong, and put straight.
+    link.recentre({ up: 'R', front: 'U' });
+    await still();
+    link.straighten();
+    for (let i = 0; i < 23; i++) await still();
+    await link.disconnect();
+    await until(() => library.current.value.length === 1);
+    const { tilt } = (await library.recording(library.current.value[0].id))!;
+    const poses = Array.from({ length: tilt.length / 5 }, (_, i) => tilt.slice(i * 5 + 1, i * 5 + 5).map((v) => Math.abs(v)).join());
+    expect(poses.length).toBeGreaterThan(1);
+    expect([...new Set(poses)]).toEqual(['0,0,0,1000']);
   });
 
   it('learns how the cube is held from two right turns, and then names turns to suit', async () => {
@@ -565,6 +674,23 @@ describe('looking back', () => {
     expect(progress.overview.value!.chart!.y.from).toBeLessThanOrEqual(20_000);
   });
 
+  it('works out again what an older version kept about a solve, and leaves the solve as it was', async () => {
+    const { simulator, store, library, reviews } = setUp();
+    await simulator.fill(6);
+    const before = await store.everything();
+    const [solve] = library.current.value;
+    await store.set(`review-${solve.id}`, { version: 3, time: 1, finished: true, takeaway: { text: 'From before' }, findings: null, centre: null });
+    await store.set(`steps-${solve.at.slice(0, 7)}`, { version: 3, steps: Object.fromEntries(library.current.value.map(({ id }) => [id, [[1, 2], null]])) });
+    const review = await reviews.of(solve);
+    expect(review!.steps).not.toEqual([]);
+    expect(review!.takeaway?.text).not.toBe('From before');
+    const progress = new Progress(library, store, ask);
+    await until(() => progress.loaded.value);
+    const { steps } = progress.reviewed.value.at(-1)!;
+    expect(steps.cross.turning).toBeGreaterThan(100);
+    expect(await store.everything()).toEqual(before);
+  });
+
   it('works a solve out once, and tells it the same way after the app was closed', async () => {
     const { library, store, reviews, link } = await solved();
     const asked: string[] = [];
@@ -583,6 +709,26 @@ describe('looking back', () => {
 });
 
 describe('the connection', () => {
+  it('believes nothing that was said about how the cube is held while it was away', async () => {
+    const { link, solving, simulator, cube } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    link.straighten();
+    await until(() => link.hold.value !== null);
+    void simulator.dropOut();
+    await until(() => link.status.value === 'connecting');
+    expect(link.hold.value).toBeNull();
+    link.straighten();
+    // It counts from another start once it's back.
+    cube.tilt({ w: Math.SQRT1_2, x: Math.SQRT1_2, y: 0, z: 0 });
+    const start = link.tiltStart;
+    cube.away = false;
+    await until(() => link.status.value === 'on');
+    await new Promise((done) => setTimeout(done, 400));
+    expect(link.hold.value).toBeNull();
+    expect(link.tiltStart).toBeGreaterThan(start);
+  });
+
   const listener = () => {
     const heard: string[] = [];
     const listen: CubeListener = {
@@ -744,6 +890,25 @@ describe('settings', () => {
     await later.loaded();
     expect([later.inspection.value, goal.value]).toEqual([true, 40]);
     expect(later.of('goal', 1)).toBe(goal);
+  });
+});
+
+describe('settings from an older version', () => {
+  it('are still there, and in a backup from then on', async () => {
+    const store = newStore();
+    await store.set('inspection', true);
+    await store.set('sessionMinutes', 5);
+    const settings = new Settings(store);
+    await settings.loaded();
+    expect([settings.inspection.value, settings.minutes.value]).toEqual([true, 5]);
+    await until(() => true);
+    expect((await store.notes<{ key: string }>('setting')).map(({ data }) => data.key).sort()).toEqual(['inspection', 'sessionMinutes']);
+    // Opening it again writes nothing.
+    const { length } = await store.waiting('github');
+    const updated = (await store.notes('setting')).map(({ updatedAt }) => updatedAt);
+    await new Settings(store).loaded();
+    expect((await store.notes('setting')).map(({ updatedAt }) => updatedAt)).toEqual(updated);
+    expect(await store.waiting('github')).toHaveLength(length);
   });
 });
 
