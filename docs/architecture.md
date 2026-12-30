@@ -8,6 +8,13 @@ One person: solves CFOP on a GAN16 ui Max, always starts with the white cross, k
 
 **Teach by understanding, not memorising.** Explain what each turn does to the pieces and why it helps: "Put the white-blue edge on the red side first. When you turn red to place the white-red edge, blue comes along and drops in with one more turn." Show algorithms only where CFOP needs them (OLL and PLL), and even then explain what to look for and what moves.
 
+## How it looks
+
+- The realistic cube is the main thing on a screen: large, about the top half. A few obvious facts sit below it.
+- As little text as possible. No titles, subtitles, captions, taglines or section labels unless something would be unclear without them. If a label can go, it goes.
+- Calm, exact and finished, like Apple's or Airbnb's own apps. One obvious action per screen. Details appear when asked for.
+- Coaching text is one short sentence at a time, tied to what the cube is showing.
+
 ## Names of turns
 
 - **Cube names**: what the cube reports, and what every stored state and turn uses. White is `U`, green `F`, red `R`, yellow `D`, orange `L`, blue `B`, however the cube is held.
