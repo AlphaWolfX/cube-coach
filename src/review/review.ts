@@ -14,7 +14,7 @@ import { readTilt } from './tilt';
 import { type Pace, type Timing, paceOf, timeMoves, total } from './timing';
 
 /** Raise this whenever solves would be split or timed differently, so cached results are worked out again. */
-export const REVIEW_VERSION = 5;
+export const REVIEW_VERSION = 6;
 
 /** Part of a solve, with all another part of the app needs to look at it more closely. */
 export interface Stretch extends Span, Timing {
@@ -75,6 +75,8 @@ export interface Review {
   takeaway: Takeaway | null;
   /** What each kind of trouble cost, for comparing with later solves. */
   findings: Finding[];
+  /** The steps in which the app showed the turns, so looking and stopping there says nothing about them. */
+  helped?: Solve['helped'];
 }
 
 /** What a review needs to know of the solves before it. Small enough to keep for every solve. */
@@ -192,6 +194,7 @@ export function reviewSolve(
     fluency: time ? Math.round((100 * turning) / time) : 100,
     rotations: countRotations(held),
     holds,
+    ...(solve.helped && { helped: solve.helped }),
   };
   return { ...review, ...findTakeaway(review, level, history) };
 }
