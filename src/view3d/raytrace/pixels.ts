@@ -359,8 +359,8 @@ void main() {
   if (slot != 13) plastic.x *= uInside[slot].w;
 
   // Matt light, from the maps.
-  vec4 seen = smoothly(uSeen, slot, q, float(N));
-  vec3 matt = smoothly(uBounce, slot, q, float(M)).rgb, flux[4];
+  vec4 seen = smoothly(uSeen, slot, q, float(N)), bounced = smoothly(uBounce, slot, q, float(M));
+  vec3 matt = bounced.rgb, flux[4];
   for (int i = 0; i < 4; i++) flux[i] = fluxAt(i, world);
   if (dimple) {
     // A dimple shades itself, and passes its own colour around inside.
@@ -378,7 +378,8 @@ void main() {
 
   // Light that came in through the coloured sides spreads through the frosted plastic to its hidden walls,
   // coloured most right beside them, but not where the four pieces around a centre meet: that opening falls to dark.
-  float wall = inside * (kind == 2 ? step(0.482, abs(q.y)) : 1.0 - smoothstep(0.14, 0.34, -middle(q)));
+  // Nor in the gaps between pieces, where little can get out (w is the share of open directions).
+  float wall = inside * smoothstep(0.12, 0.35, bounced.w) * (kind == 2 ? step(0.482, abs(q.y)) : 1.0 - smoothstep(0.14, 0.34, -middle(q)));
   if (uAir.z > 0.0 && kind > 1 && wall > 0.0 && black < 0.5) {
     for (int i = 0; i < 3; i++) {
       if (kind == 2 && i == 1) continue;
