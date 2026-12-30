@@ -16,6 +16,15 @@
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		C0BE0000000000000000B000 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BE0000000000000000A000 /* MainViewController.swift */; };
+		C0BE0000000000000000B001 /* Cube.metal in Sources */ = {isa = PBXBuildFile; fileRef = C0BE0000000000000000A001 /* Cube.metal */; };
+		C0BE0000000000000000B002 /* CubeMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BE0000000000000000A002 /* CubeMotion.swift */; };
+		C0BE0000000000000000B003 /* CubePieces.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BE0000000000000000A003 /* CubePieces.swift */; };
+		C0BE0000000000000000B004 /* CubePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BE0000000000000000A004 /* CubePlugin.swift */; };
+		C0BE0000000000000000B005 /* CubeRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BE0000000000000000A005 /* CubeRenderer.swift */; };
+		C0BE0000000000000000B006 /* CubeStudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BE0000000000000000A006 /* CubeStudio.swift */; };
+		C0BE0000000000000000B007 /* CubeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0BE0000000000000000A007 /* CubeView.swift */; };
+		C0BE0000000000000000B008 /* cube.mesh in Resources */ = {isa = PBXBuildFile; fileRef = C0BE0000000000000000A008 /* cube.mesh */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +39,15 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		C0BE0000000000000000A000 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
+		C0BE0000000000000000A001 /* Cube.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Cube.metal; sourceTree = "<group>"; };
+		C0BE0000000000000000A002 /* CubeMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeMotion.swift; sourceTree = "<group>"; };
+		C0BE0000000000000000A003 /* CubePieces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubePieces.swift; sourceTree = "<group>"; };
+		C0BE0000000000000000A004 /* CubePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubePlugin.swift; sourceTree = "<group>"; };
+		C0BE0000000000000000A005 /* CubeRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeRenderer.swift; sourceTree = "<group>"; };
+		C0BE0000000000000000A006 /* CubeStudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeStudio.swift; sourceTree = "<group>"; };
+		C0BE0000000000000000A007 /* CubeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CubeView.swift; sourceTree = "<group>"; };
+		C0BE0000000000000000A008 /* cube.mesh */ = {isa = PBXFileReference; lastKnownFileType = file; path = cube.mesh; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -65,6 +83,8 @@
 			isa = PBXGroup;
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
+				C0BE0000000000000000A000 /* MainViewController.swift */,
+				C0BE0000000000000000C001 /* Cube */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -75,6 +95,21 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		C0BE0000000000000000C001 /* Cube */ = {
+			isa = PBXGroup;
+			children = (
+				C0BE0000000000000000A001 /* Cube.metal */,
+				C0BE0000000000000000A002 /* CubeMotion.swift */,
+				C0BE0000000000000000A003 /* CubePieces.swift */,
+				C0BE0000000000000000A004 /* CubePlugin.swift */,
+				C0BE0000000000000000A005 /* CubeRenderer.swift */,
+				C0BE0000000000000000A006 /* CubeStudio.swift */,
+				C0BE0000000000000000A007 /* CubeView.swift */,
+				C0BE0000000000000000A008 /* cube.mesh */,
+			);
+			path = Cube;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -148,6 +183,7 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
+				C0BE0000000000000000B008 /* cube.mesh in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -160,6 +196,14 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				C0BE0000000000000000B000 /* MainViewController.swift in Sources */,
+				C0BE0000000000000000B001 /* Cube.metal in Sources */,
+				C0BE0000000000000000B002 /* CubeMotion.swift in Sources */,
+				C0BE0000000000000000B003 /* CubePieces.swift in Sources */,
+				C0BE0000000000000000B004 /* CubePlugin.swift in Sources */,
+				C0BE0000000000000000B005 /* CubeRenderer.swift in Sources */,
+				C0BE0000000000000000B006 /* CubeStudio.swift in Sources */,
+				C0BE0000000000000000B007 /* CubeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

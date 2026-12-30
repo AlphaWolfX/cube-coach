@@ -1,0 +1,382 @@
+import CoreGraphics
+import Foundation
+import Metal
+import simd
+
+/// Draws the cube with Metal. One frame is a finished picture: nothing builds up over time, so a cube looks the
+/// same whether it's moving, still, or drawn once as a small picture.
+final class CubeRenderer {
+    enum Problem: Error { case noMetal, missing(String), failed(String) }
+
+    /// Depth maps: how many pixels across. One piece covers about 50 of 256.
+    static let mapSize = 256
+    /// Light stored on the pieces: texels across one side of a piece, with their borders, and how many directions each looks in.
+    static let texels = 16
+    static let storeSize = (width: 6 * texels, height: 27 * texels)
+    static let sights = 32
+    static let bounces = 3
+    private static let framesAtOnce = 3
+    private static let hdr = MTLPixelFormat.rgba16Float
+
+    let device: MTLDevice
+    var studio = CubeStudio() { didSet { lightsChanged = true } }
+
+    private let queue: MTLCommandQueue
+    private let shadow, main, finish: MTLRenderPipelineState
+    private let direct, look, bounce: MTLComputePipelineState
+    private let nearest: MTLDepthStencilState
+    private var meshes: [Mesh] = []
+    private let meshBuffer: MTLBuffer
+    private let mark: MTLTexture
+    private let placeBuffer: MTLBuffer
+    private var lightBuffer: MTLBuffer
+    private var lightCount = 0
+    private var lightsChanged = false
+
+    private struct Mesh { let vertices, indices, count: Int }
+
+    /// What one cube on the screen keeps between frames. Pictures share one.
+    final class Workspace {
+        fileprivate var maps: MTLTexture?
+        fileprivate let direct, bounced, sentA, sentB: MTLTexture
+        fileprivate let sights: MTLBuffer
+        fileprivate var sightsFor: SIMD3<Float>?
+        fileprivate var colour, depth, picture: MTLTexture?
+        fileprivate let rows: [MTLBuffer], pieces: [MTLBuffer]
+        fileprivate var turn = 0
+        fileprivate let free = DispatchSemaphore(value: CubeRenderer.framesAtOnce)
+
+        fileprivate init(_ device: MTLDevice) throws {
+            func store() throws -> MTLTexture {
+                let size = CubeRenderer.storeSize
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: size.width, height: size.height, mipmapped: false)
+                d.storageMode = .private
+                d.usage = [.shaderRead, .shaderWrite]
+                guard let t = device.makeTexture(descriptor: d) else { throw Problem.failed("light store") }
+                return t
+            }
+            direct = try store()
+            bounced = try store()
+            sentA = try store()
+            sentB = try store()
+            sights = try device.buffer(CubeRenderer.storeSize.width * CubeRenderer.storeSize.height * CubeRenderer.sights * 8, .storageModePrivate)
+            rows = try (0..<CubeRenderer.framesAtOnce).map { _ in try device.buffer(1024) }
+            pieces = try (0..<CubeRenderer.framesAtOnce).map { _ in try device.buffer(27 * MemoryLayout<PieceRow>.stride) }
+        }
+    }
+
+    init(device: MTLDevice, library: MTLLibrary, mesh: Data) throws {
+        self.device = device
+        guard let queue = device.makeCommandQueue() else { throw Problem.noMetal }
+        self.queue = queue
+        func function(_ name: String) throws -> MTLFunction {
+            guard let f = library.makeFunction(name: name) else { throw Problem.missing(name) }
+            return f
+        }
+
+        let s = MTLRenderPipelineDescriptor()
+        s.vertexFunction = try function("shadowVertex")
+        s.depthAttachmentPixelFormat = .depth16Unorm
+        shadow = try device.makeRenderPipelineState(descriptor: s)
+
+        let m = MTLRenderPipelineDescriptor()
+        m.vertexFunction = try function("cubeVertex")
+        m.fragmentFunction = try function("cubeFragment")
+        m.colorAttachments[0].pixelFormat = Self.hdr
+        m.depthAttachmentPixelFormat = .depth32Float
+        m.rasterSampleCount = 4
+        main = try device.makeRenderPipelineState(descriptor: m)
+
+        let f = MTLRenderPipelineDescriptor()
+        f.vertexFunction = try function("finishVertex")
+        f.fragmentFunction = try function("finishFragment")
+        f.colorAttachments[0].pixelFormat = .bgra8Unorm
+        finish = try device.makeRenderPipelineState(descriptor: f)
+
+        let places = try device.makeComputePipelineState(function: function("gatherPlaces"))
+        direct = try device.makeComputePipelineState(function: function("gatherDirect"))
+        look = try device.makeComputePipelineState(function: function("gatherSights"))
+        bounce = try device.makeComputePipelineState(function: function("gatherBounce"))
+
+        let z = MTLDepthStencilDescriptor()
+        z.depthCompareFunction = .less
+        z.isDepthWriteEnabled = true
+        guard let nearest = device.makeDepthStencilState(descriptor: z) else { throw Problem.noMetal }
+        self.nearest = nearest
+
+        // The mesh file: eight pairs of counts (vertices, indices), then each part. Full shapes first, then simple ones for shadows.
+        guard mesh.count > 64 else { throw Problem.missing("cube.mesh") }
+        let counts = mesh.withUnsafeBytes { raw in (0..<16).map { Int(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self))) } }
+        var at = 64
+        for i in 0..<8 {
+            let vertices = at
+            at += (counts[i * 2] * 8 + 15) / 16 * 16
+            meshes.append(Mesh(vertices: vertices, indices: at, count: counts[i * 2 + 1]))
+            at += (counts[i * 2 + 1] * 2 + 15) / 16 * 16
+        }
+        guard at == mesh.count else { throw Problem.failed("cube.mesh has the wrong length") }
+        meshBuffer = try device.buffer(mesh.count)
+        mesh.withUnsafeBytes { meshBuffer.contents().copyMemory(from: $0.baseAddress!, byteCount: mesh.count) }
+
+        mark = try Self.drawMark(device, queue)
+        placeBuffer = try device.buffer(Self.storeSize.width * 4 * Self.texels * 32, .storageModePrivate)
+        lightBuffer = try device.buffer(16)
+        try updateLights()
+
+        guard let buffer = queue.makeCommandBuffer(), let e = buffer.makeComputeCommandEncoder() else { throw Problem.noMetal }
+        e.setBuffer(placeBuffer, offset: 0, index: 0)
+        var size = SIMD2(UInt32(Self.texels), UInt32(Self.sights))
+        e.setBytes(&size, length: 8, index: 1)
+        run(e, places, rows: 4 * Self.texels)
+        e.endEncoding()
+        buffer.commit()
+        buffer.waitUntilCompleted()
+        if let error = buffer.error { throw error }
+    }
+
+    func makeWorkspace() throws -> Workspace { try Workspace(device) }
+
+    // MARK: Drawing
+
+    /// Draws one frame. `done` hears how long the graphics chip took, in milliseconds.
+    @discardableResult
+    func draw(_ pose: CubePose, to target: MTLTexture, in work: Workspace, wideColour: Bool, skipClear: Bool = true,
+              present: MTLDrawable? = nil, done: ((Double) -> Void)? = nil) throws -> MTLCommandBuffer {
+        if lightsChanged { try updateLights() }
+        let size = target.width
+        try prepare(work, size)
+        guard let maps = work.maps, let colour = work.colour, let depth = work.depth, let picture = work.picture,
+              let commands = queue.makeCommandBuffer() else { throw Problem.noMetal }
+        work.free.wait()
+        commands.addCompletedHandler { [free = work.free] b in
+            free.signal()
+            done?((b.gpuEndTime - b.gpuStartTime) * 1000)
+        }
+        work.turn = (work.turn + 1) % Self.framesAtOnce
+        let rows = work.rows[work.turn], pieces = work.pieces[work.turn]
+        let studioRows = studio.rows(pose, wideColour: wideColour, skipClear: skipClear), pieceRows = studio.pieces(pose)
+        studioRows.withUnsafeBytes { rows.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+        pieceRows.withUnsafeBytes { pieces.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+
+        // 1. Depth maps from every point of light, side by side in one big picture
+        let s = MTLRenderPassDescriptor()
+        s.depthAttachment.texture = maps
+        s.depthAttachment.loadAction = .clear
+        s.depthAttachment.clearDepth = 1
+        s.depthAttachment.storeAction = .store
+        guard let e = commands.makeRenderCommandEncoder(descriptor: s) else { throw Problem.failed("depth maps") }
+        e.setRenderPipelineState(shadow)
+        e.setDepthStencilState(nearest)
+        e.setFrontFacing(.counterClockwise)
+        // Only the far side of each piece: a piece then never shades itself by mistake, and its own curve does the rest.
+        e.setCullMode(.front)
+        e.setVertexBuffer(pieces, offset: 0, index: 1)
+        e.setVertexBuffer(lightBuffer, offset: 0, index: 2)
+        drawPieces(e, simple: true, times: lightCount)
+        e.endEncoding()
+
+        // 2. Light on the pieces, and between them
+        guard let c = commands.makeComputeCommandEncoder() else { throw Problem.failed("light") }
+        var grid = SIMD2(UInt32(Self.texels), UInt32(Self.sights))
+        c.setBuffer(rows, offset: 0, index: 0)
+        c.setBuffer(pieces, offset: 0, index: 1)
+        c.setBuffer(placeBuffer, offset: 0, index: 3)
+        c.setBytes(&grid, length: 8, index: 4)
+        c.setBuffer(work.sights, offset: 0, index: 2)
+        let turned = SIMD3(Float(pose.axis), pose.low, pose.high)
+        if work.sightsFor != turned {
+            run(c, look, rows: Self.storeSize.height)
+            work.sightsFor = turned
+        }
+        c.setBuffer(lightBuffer, offset: 0, index: 2)
+        c.setTexture(maps, index: 0)
+        c.setTexture(work.direct, index: 1)
+        c.setTexture(work.sentA, index: 2)
+        run(c, direct, rows: Self.storeSize.height)
+        c.setBuffer(work.sights, offset: 0, index: 2)
+        c.setTexture(work.bounced, index: 2)
+        for i in 0..<Self.bounces {
+            c.setTexture(i % 2 == 0 ? work.sentA : work.sentB, index: 0)
+            c.setTexture(i % 2 == 0 ? work.sentB : work.sentA, index: 3)
+            run(c, bounce, rows: Self.storeSize.height)
+        }
+        c.endEncoding()
+
+        // 3. The picture
+        let p = MTLRenderPassDescriptor()
+        p.colorAttachments[0].texture = colour
+        p.colorAttachments[0].resolveTexture = picture
+        p.colorAttachments[0].loadAction = .clear
+        p.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        p.colorAttachments[0].storeAction = .multisampleResolve
+        p.depthAttachment.texture = depth
+        p.depthAttachment.loadAction = .clear
+        p.depthAttachment.clearDepth = 1
+        p.depthAttachment.storeAction = .dontCare
+        guard let r = commands.makeRenderCommandEncoder(descriptor: p) else { throw Problem.failed("picture") }
+        r.setRenderPipelineState(main)
+        r.setDepthStencilState(nearest)
+        r.setFrontFacing(.counterClockwise)
+        r.setCullMode(.back)
+        r.setVertexBuffer(pieces, offset: 0, index: 1)
+        r.setVertexBuffer(rows, offset: 0, index: 5)
+        r.setFragmentBuffer(pieces, offset: 0, index: 1)
+        r.setFragmentBuffer(lightBuffer, offset: 0, index: 2)
+        r.setFragmentBuffer(rows, offset: 0, index: 5)
+        r.setFragmentTexture(maps, index: 0)
+        r.setFragmentTexture(work.direct, index: 1)
+        r.setFragmentTexture(work.bounced, index: 2)
+        r.setFragmentTexture(mark, index: 3)
+        drawPieces(r, simple: false, times: 1)
+        r.endEncoding()
+
+        // 4. Tone mapping
+        let t = MTLRenderPassDescriptor()
+        t.colorAttachments[0].texture = target
+        t.colorAttachments[0].loadAction = .dontCare
+        t.colorAttachments[0].storeAction = .store
+        guard let f = commands.makeRenderCommandEncoder(descriptor: t) else { throw Problem.failed("finish") }
+        f.setRenderPipelineState(finish)
+        f.setFragmentBuffer(rows, offset: 0, index: 5)
+        f.setFragmentTexture(picture, index: 0)
+        f.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        f.endEncoding()
+
+        if let present { commands.present(present) }
+        commands.commit()
+        return commands
+    }
+
+    /// A finished picture, for lists. Waits for it.
+    func picture(_ pose: CubePose, size: Int, in work: Workspace, wideColour: Bool = true, skipClear: Bool = true) throws -> CGImage {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: size, height: size, mipmapped: false)
+        d.usage = .renderTarget
+        d.storageMode = .private
+        guard let target = device.makeTexture(descriptor: d) else { throw Problem.failed("picture") }
+        try draw(pose, to: target, in: work, wideColour: wideColour, skipClear: skipClear)
+        let copy = try device.buffer(size * size * 4)
+        try finishBlit(queue) {
+            $0.copy(from: target, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: size, height: size, depth: 1),
+                    to: copy, destinationOffset: 0, destinationBytesPerRow: size * 4, destinationBytesPerImage: copy.length)
+        }
+        let pixels = Data(bytes: copy.contents(), count: copy.length)
+        let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let space = CGColorSpace(name: wideColour ? CGColorSpace.displayP3 : CGColorSpace.sRGB),
+              let provider = CGDataProvider(data: pixels as CFData),
+              let image = CGImage(width: size, height: size, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: size * 4, space: space,
+                                  bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { throw Problem.failed("picture") }
+        return image
+    }
+
+    private func drawPieces(_ e: MTLRenderCommandEncoder, simple: Bool, times: Int) {
+        for kind in 0..<4 {
+            var list = CubeSlots.kinds.indices.filter { CubeSlots.kinds[$0] == kind }.map(UInt32.init)
+            var count = UInt32(list.count)
+            let mesh = meshes[kind + (simple ? 4 : 0)]
+            e.setVertexBuffer(meshBuffer, offset: mesh.vertices, index: 0)
+            e.setVertexBytes(&list, length: list.count * 4, index: 3)
+            e.setVertexBytes(&count, length: 4, index: 4)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: mesh.count, indexType: .uint16, indexBuffer: meshBuffer,
+                                    indexBufferOffset: mesh.indices, instanceCount: list.count * times)
+        }
+    }
+
+    private func run(_ e: MTLComputeCommandEncoder, _ pipeline: MTLComputePipelineState, rows: Int) {
+        e.setComputePipelineState(pipeline)
+        e.dispatchThreadgroups(MTLSize(width: Self.storeSize.width / 8, height: rows / 8, depth: 1),
+                               threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+    }
+
+    // MARK: Getting ready
+
+    private func updateLights() throws {
+        let rows = studio.lights()
+        lightCount = rows.count
+        lightBuffer = try device.buffer(rows.count * MemoryLayout<LightRow>.stride)
+        rows.withUnsafeBytes { lightBuffer.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+        lightsChanged = false
+    }
+
+    private func prepare(_ work: Workspace, _ size: Int) throws {
+        let grid = CubeStudio.mapGrid(lightCount)
+        if work.maps?.width != grid.x * Self.mapSize || work.maps?.height != grid.y * Self.mapSize {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth16Unorm, width: grid.x * Self.mapSize, height: grid.y * Self.mapSize, mipmapped: false)
+            d.storageMode = .private
+            d.usage = [.renderTarget, .shaderRead]
+            work.maps = device.makeTexture(descriptor: d)
+        }
+        guard work.picture?.width != size else { return }
+        func texture(_ format: MTLPixelFormat, samples: Int) -> MTLTexture? {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size, height: size, mipmapped: false)
+            d.usage = samples > 1 ? .renderTarget : [.renderTarget, .shaderRead]
+            d.storageMode = .private
+            if samples > 1 {
+                d.textureType = .type2DMultisample
+                d.sampleCount = samples
+                // Lives only inside the graphics chip.
+                #if !targetEnvironment(simulator)
+                if device.supportsFamily(.apple1) { d.storageMode = .memoryless }
+                #endif
+            }
+            return device.makeTexture(descriptor: d)
+        }
+        work.colour = texture(Self.hdr, samples: 4)
+        work.depth = texture(.depth32Float, samples: 4)
+        work.picture = texture(Self.hdr, samples: 1)
+    }
+
+    /// The mark on the white centre, as a mask covering one piece.
+    private static func drawMark(_ device: MTLDevice, _ queue: MTLCommandQueue) throws -> MTLTexture {
+        let n = 1024
+        guard let context = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { throw Problem.failed("mark") }
+        let path = CGMutablePath()
+        for part in markOutline {
+            path.addLines(between: part.map { CGPoint(x: $0.0 * Double(n) / 1000, y: Double(n) - $0.1 * Double(n) / 1000) })
+            path.closeSubpath()
+        }
+        context.setFillColor(gray: 1, alpha: 1)
+        context.addPath(path)
+        context.fillPath(using: .evenOdd)
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: n, height: n, mipmapped: true)
+        d.usage = .shaderRead
+        d.storageMode = .private
+        let copy = try device.buffer(n * n)
+        guard let texture = device.makeTexture(descriptor: d), let data = context.data else { throw Problem.failed("mark") }
+        copy.contents().copyMemory(from: data, byteCount: n * n)
+        try finishBlit(queue) {
+            $0.copy(from: copy, sourceOffset: 0, sourceBytesPerRow: n, sourceBytesPerImage: n * n, sourceSize: MTLSize(width: n, height: n, depth: 1),
+                    to: texture, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
+            $0.generateMipmaps(for: texture)
+        }
+        return texture
+    }
+
+    private static let markOutline: [[(Double, Double)]] = [
+        [(500.0, 260.0), (698.6, 374.7), (645.0, 405.6), (500.0, 321.9), (410.6, 373.5), (504.0, 427.4), (527.8, 413.7),
+         (462.3, 375.8), (502.0, 352.9), (619.2, 420.5), (500.0, 489.3), (301.4, 374.7)],
+        [(289.1, 396.0), (487.7, 510.7), (487.7, 740.0), (436.0, 710.2), (436.0, 648.3), (342.7, 594.4), (342.7, 656.3),
+         (289.1, 625.3)],
+        [(342.7, 486.6), (436.0, 540.5), (436.0, 584.1), (342.7, 530.2)],
+        [(512.3, 510.7), (554.0, 486.6), (657.3, 546.2), (657.3, 427.0), (710.9, 396.0), (710.9, 625.3), (683.1, 641.4),
+         (565.9, 578.3), (565.9, 709.0), (512.3, 740.0)],
+    ]
+}
+
+/// Copies something and waits for it, and for everything asked for earlier.
+private func finishBlit(_ queue: MTLCommandQueue, _ work: (MTLBlitCommandEncoder) -> Void) throws {
+    guard let commands = queue.makeCommandBuffer(), let e = commands.makeBlitCommandEncoder() else { throw CubeRenderer.Problem.noMetal }
+    work(e)
+    e.endEncoding()
+    commands.commit()
+    commands.waitUntilCompleted()
+    if let error = commands.error { throw error }
+}
+
+private extension MTLDevice {
+    func buffer(_ length: Int, _ options: MTLResourceOptions = .storageModeShared) throws -> MTLBuffer {
+        guard let b = makeBuffer(length: length, options: options) else { throw CubeRenderer.Problem.failed("memory") }
+        return b
+    }
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checks the native cube inside the app</title>
+<style>
+  :root { color-scheme: dark; background: #0b0c0e; color: #eee; font: 15px system-ui; }
+  body { margin: 0; }
+  header { position: fixed; inset: 0 0 auto; height: 100px; background: #15171bcc; z-index: 2; display: grid; place-items: end center; padding-bottom: 8px; box-sizing: border-box; }
+  main { position: absolute; inset: 0; overflow-y: auto; padding-top: 110px; }
+  .screen { display: grid; justify-items: center; gap: 12px; padding-bottom: 600px; }
+  .stage { position: relative; width: 300px; height: 300px; }
+  /* Exactly the canvas, to see whether the cube keeps up with the page. */
+  .stage.framed::before { content: ''; position: absolute; inset: 0; outline: 1px solid #ff00ff; }
+  .stage canvas, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .row { display: flex; gap: 10px; }
+  .row img { width: 64px; height: 64px; }
+  #still { width: 300px; height: 300px; }
+  #sheet { position: fixed; inset: auto 0 0; height: 560px; background: #22262d; border-radius: 28px 28px 0 0; z-index: 3; padding: 20px; transform: translateY(110%); transition: transform .4s; }
+  #sheet.up { transform: none; }
+</style>
+<header>Header</header>
+<main>
+  <div class="screen">
+    <div class="stage" id="one">
+      <svg viewBox="0 0 300 300"><circle cx="150" cy="150" r="136" fill="none" stroke="#4aa3ff" stroke-width="8"/></svg>
+      <canvas></canvas>
+    </div>
+    <div>Below the cube</div>
+    <div class="row" id="list"></div>
+    <img id="still">
+    <div class="stage" id="two"><canvas></canvas></div>
+  </div>
+</main>
+<div id="sheet">A sheet over the cube</div>
+<script type="module" src="./main.ts"></script>
+</html>

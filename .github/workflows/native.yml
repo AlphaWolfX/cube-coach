@@ -1,6 +1,6 @@
 name: Native cube
 
-# Checks the native cube on this branch only: what the Mac can do, and pictures.
+# Builds the app and checks the native cube, on this branch only: its rules, its pictures and its place on the page.
 on:
   push:
     branches: [swarm/native]
@@ -15,27 +15,60 @@ concurrency:
 jobs:
   pictures:
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - name: Probe
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Get ready
         run: |
           mkdir -p shots
+          DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone 1[78] Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$DEVICE"
+          npm ci
+          npm test
+      # The same shaders and the same drawing code as the app, on the Mac's own graphics chip.
+      - name: Draw the test pictures
+        run: |
+          set -o pipefail
+          CUBE=ios/App/App/Cube
           {
-            sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu; xcodebuild -version
-            ls -d /Applications/Xcode*
-            xcrun --sdk iphoneos --show-sdk-version
-            xcrun metal --version || true
-            xcrun simctl list runtimes; xcrun simctl list devices available | head -60
-            swiftc -O ios/render/probe.swift -o probe && ./probe
-            SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
-            swiftc -O -sdk $SDK -target arm64-apple-ios17.0-simulator ios/render/probe.swift -o probe-sim
-            DEV=$(xcrun simctl list devices available | grep -E 'iPhone 1[78]' | head -1 | grep -oE '[0-9A-F-]{36}')
-            time xcrun simctl boot $DEV
-            time xcrun simctl bootstatus $DEV
-            xcrun simctl spawn $DEV $PWD/probe-sim
-          } > shots/probe.txt 2>&1 || true
-          cat shots/probe.txt
+            xcrun metal -o cube.metallib $CUBE/Cube.metal
+            swiftc -O ios/render/main.swift $CUBE/CubePieces.swift $CUBE/CubeMotion.swift $CUBE/CubeStudio.swift $CUBE/CubeRenderer.swift -o render
+            ./render ios/render/shots.json cube.metallib $CUBE/cube.mesh shots
+          } 2>&1 | tee shots/render.txt
+      # Exactly as in iphone.yml.
+      - name: Build for iPhone
+        if: always()
+        run: |
+          set -o pipefail
+          npm run sync:ios
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' 2>&1 | tee device.log | grep -E 'error|warning: |BUILD' | tee shots/device.txt
+          APP=build/Build/Products/Release-iphoneos/App.app
+          read_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Info.plist"; }
+          test "$(read_key CFBundleIdentifier)" = io.github.alphawolfx.cubecoach
+          test -n "$(read_key NSBluetoothAlwaysUsageDescription)"
+          test -f "$APP/public/index.html"
+          test -f "$APP/default.metallib"
+          test -f "$APP/cube.mesh"
+          lipo -archs "$APP/App" | grep -qw arm64
+      - name: Try its place on the page
+        if: always()
+        run: |
+          set -o pipefail
+          npx vite build ios/render/page
+          npx cap sync ios
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee simulator.log | grep -E 'error|BUILD' | tee shots/simulator.txt
+          xcrun simctl bootstatus booted
+          xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/App.app
+          python3 ios/render/page.py io.github.alphawolfx.cubecoach shots
       - name: Send pictures
         if: always()
         run: |
