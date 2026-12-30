@@ -15,10 +15,10 @@ import { SOLVING_HOLD } from '../../cube/hold';
 import { SLOTS } from '../../f2l';
 import { caseOf, nameOf } from '../../lastlayer';
 import { type Attempt, type ItemId, howTo, isLastLayer, kindOf, wasTooFast } from '../../training';
-import { Button, CubeStage, IconButton, NumberDisplay, PatternRow, Patterns, TurnStrip, nextSpoken, turnSpoken, turnText } from '../../ui';
+import { Button, CubeStage, IconButton, NumberDisplay, Patterns, TurnStrip, nextSpoken, turnSpoken, turnText } from '../../ui';
 import type { Highlight } from '../../view3d';
 import { tenths } from '../numbers';
-import { ConnectButton, Headline, Words } from './parts';
+import { Alg, ConnectButton, Headline, Words } from './parts';
 import { WalkPage } from './WalkPage';
 
 /** How long the last result stays before the page goes on. */
@@ -101,7 +101,7 @@ export function Trainer({ coached, corner, choice, always, why, aims, tip, used,
         : phase === 'turning' ? <IconButton icon="again" label="Start over" onPress={() => coached.again(way === 'led' ? way : null)} /> : corner}
       action={isMissed ? onward : isAlone ? alone : !isRunning ? !isWaiting && choice
         : isChoosing ? <Ways onAlone={() => { practice.choice.value = 'alone'; }} onLed={() => { practice.choice.value = 'led'; }} />
-          : coached.canShow.value && <Helpers coached={coached} />}>
+          : way !== 'led' && task?.mode !== 'learn' && coached.canAsk.value && <Helpers coached={coached} />}>
       <CubeStage label="Your cube" />
       <div class="coach coach-go">
         {isRunning ? <Running coached={coached} tip={tip} aims={aims} isChoosing={isChoosing} />
@@ -121,13 +121,16 @@ const Ways = ({ again, onAlone, onLed }: { again?: boolean; onAlone: () => void;
   </>
 );
 
-/** What they can also say, but without a sound. */
-const Helpers = ({ coached }: { coached: Coached }) => (
-  <>
-    <Button kind="quiet" disabled={!coached.canHint.value} onPress={() => void coached.giveHint()}>Hint</Button>
-    <Button kind="quiet" onPress={() => coached.help()}>Help</Button>
-  </>
-);
+/** What they can also say, but without a sound. The same as in a solve. */
+function Helpers({ coached }: { coached: Coached }) {
+  const { value: wants } = coached.wants;
+  return (
+    <>
+      <Button kind="quiet" disabled={wants !== 'nothing'} onPress={() => void coached.giveHint()}>Hint</Button>
+      <Button kind="quiet" onPress={() => (wants === 'help' ? coached.stopHelp() : coached.help())}>{wants === 'help' ? 'Whole alg' : 'Help'}</Button>
+    </>
+  );
+}
 
 const nameIn = (item: ItemId) => (isLastLayer(item) ? `${nameOf(caseIn(item))}${kindOf(item) === 'pll' ? ' perm' : ''}` : '');
 const lookOf = (item: ItemId) => (isLastLayer(item) ? caseOf(caseIn(item)).look : '');
@@ -206,14 +209,14 @@ function Result({ coached, last, aim, line }: { coached: Coached; last: Attempt;
 /** Looking and turning. */
 function Running({ coached, tip, aims, isChoosing }: { coached: Coached; tip?: string; aims?: readonly Aim[]; isChoosing: boolean }) {
   const { training } = useApp();
-  const { practice, pattern } = coached;
+  const { practice, alg } = coached;
   const held = useHeld();
   const task = practice.task.value!;
   const goes = practice.goes.value;
   const brief = useMemo(() => howTo(task, training.value!.attempts), [task, goes]);
   const isLast = isLastLayer(task.item);
   const isReady = practice.phase.value === 'ready';
-  const hold = useHoldAsked(isLast && isReady && !!pattern.value);
+  const hold = useHoldAsked(isLast && isReady && !!alg.value);
   const [next] = practice.hint.value;
   const said = coached.idea.value ?? coached.hint.value;
   const aim = aims?.find((one) => one.item === task.item && !practice.attempts.some(({ item }) => item === task.item));
@@ -223,7 +226,7 @@ function Running({ coached, tip, aims, isChoosing }: { coached: Coached; tip?: s
   return (
     <>
       <Words look={next?.wrong || hold || text !== said?.text ? '' : said.look} wrong={next?.wrong}>{text}</Words>
-      {pattern.value ? <PatternRow {...pattern.value} /> : task.bpm ? <Beat bpm={task.bpm} />
+      {alg.value ? <Alg {...alg.value} /> : task.bpm ? <Beat bpm={task.bpm} />
         : isLast ? !isChoosing && <Clock practice={practice} isReady={isReady} /> : <Made turns={coached.made.value} needed={coached.needed.value} />}
       {next && <p class="sr" role="status">{nextSpoken([{ ...next, text: held(next.text) }])}</p>}
     </>

@@ -246,21 +246,8 @@ export class Drill {
     this.options.changed();
   }
 
-  /** They can go on alone again. */
-  hide(): void {
-    this.showing = 'nothing';
-    this.options.changed();
-  }
-
   /** They were told what comes next, so they didn't do this one alone. */
   told(): void { this.helped = true; }
-
-  /** Shows how to take back what fits no way. */
-  leadBack(): void {
-    if (!this.off) return;
-    [this.showing, this.helped] = ['back', true];
-    this.options.changed();
-  }
 
   /** A cross or a pair can go on from anywhere: from now on it's about the way from here, if the coach has one. */
   goOnFromHere(): void {
@@ -291,7 +278,7 @@ export class Drill {
     if (!lastLayer && (!this.follower!.knowsAWay || mode === 'test')) return null;
     if (lastLayer && this.off) {
       if (this.options.coach(item).over?.(this.state)) return { at: at(OVER_MS), act: fail };
-      return turnCount(routeOf(this.off.turns)) > ASTRAY ? { at: at(LOST_MS), act: fail } : { at: at(WRONG_MS), act: () => this.leadBack() };
+      return turnCount(routeOf(this.off.turns)) > ASTRAY ? { at: at(LOST_MS), act: fail } : { at: at(WRONG_MS), act: () => { [this.showing, this.helped] = ['back', true]; } };
     }
     return { at: at(mode === 'help' ? HELP_MS : STUCK_MS), act: helpOrFail };
   }

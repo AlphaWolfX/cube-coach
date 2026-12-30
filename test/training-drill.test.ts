@@ -296,7 +296,7 @@ describe('a go', () => {
     expect(seeMs).toBe(1_300);
   });
 
-  it('leaves time to recall a case before it helps, again after they went on alone', async () => {
+  it('leaves time to recall a case before it helps, and then the turns stay', async () => {
     const bench = await ready('pll:T', 'help');
     await bench.wait(4_800);
     expect(bench.drill.hint).toEqual([]);
@@ -305,13 +305,7 @@ describe('a go', () => {
     expect(bench.drill.hint).toEqual([]);
     await bench.wait(200);
     expect(bench.drill.hint[0]).toEqual({ face: 'D', quarters: 1 });
-    await bench.do('U');
-    expect(bench.drill.hint).not.toEqual([]);
-    bench.drill.hide();
-    expect(bench.drill.hint).toEqual([]);
-    await bench.do("R'");
-    await bench.wait(5_100);
-    await bench.do("U' R'");
+    await bench.do("U R' U' R'");
     expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))).toBe("F R2 U' R' U' R U R' F'");
     await bench.followHints();
     expect(bench.saved[0]).toMatchObject({ ok: true, helped: true });

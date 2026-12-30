@@ -1,8 +1,9 @@
 import './coach.css';
 import type { ComponentChildren } from 'preact';
+import type { Alg as AlgInView } from '../../app/coached';
 import { useApp } from '../../app/context';
 import { type Walk, countIn } from '../../app/walks';
-import { Button, Patterns, turnText } from '../../ui';
+import { Button, PatternRow, Patterns, turnText } from '../../ui';
 
 /** The one sentence. */
 export function Line({ children = '', quiet, wrong }: { children?: string; quiet?: boolean; wrong?: boolean }) {
@@ -47,6 +48,19 @@ export function WalkTurns({ walk, at, onTurn }: { walk: Walk; at?: number; onTur
   }
   // Turns that were made before the first idea can't be played alone.
   return <Patterns groups={groups.filter(({ length }) => length)} size={28} at={at === undefined || at < 0 ? undefined : at} onTurn={onTurn && ((turn) => onTurn(Math.max(turn, walk.before.length)))} />;
+}
+
+/** All the turns, in view until they're done. A `step` at a time, the pattern that's due stands above them, large. */
+export function Alg({ patterns, done, step }: AlgInView) {
+  const ends = patterns.map((_, i) => patterns.slice(0, i + 1).flat().length);
+  const due = ends.findIndex((end) => end > done);
+  const { length } = patterns.flat();
+  return (
+    <div class="coach-alg" data-step={step || undefined}>
+      {step && due >= 0 && <PatternRow key={due} turns={patterns[due]} done={done - (ends[due - 1] ?? 0)} />}
+      {(!step || patterns.length > 1) && <Patterns groups={patterns} size={step ? 17 : length > 16 ? 24 : 28} at={done} />}
+    </div>
+  );
 }
 
 export function ConnectButton() {

@@ -134,8 +134,6 @@ export class Practice implements CubeListener {
     this.drill.show(led);
   }
 
-  /** Hides them again. */
-  hide(): void { this.drill.hide(); }
   /** They were told what comes next. */
   told(): void { this.drill.told(); }
   /** After turns of their own: from now on `way` is the one from here. False if there's none. */
@@ -144,8 +142,6 @@ export class Practice implements CubeListener {
     this.drill.goOnFromHere();
     return !this.drill.isOff;
   }
-  /** Shows how to take back what fits no way. */
-  leadBack(): void { this.drill.leadBack(); }
   /** Sets the next one up again, from wherever the cube is now. */
   reroute(): void { this.drill.reroute(); }
 
