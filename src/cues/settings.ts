@@ -8,7 +8,7 @@ export interface CueSettings {
   listen: boolean;
 }
 
-export const CUE_SETTINGS: Readonly<CueSettings> = { sound: true, touch: true, voice: false, listen: false };
+export const CUE_SETTINGS: Readonly<CueSettings> = { sound: true, touch: true, voice: true, listen: false };
 
 /** Whatever was saved, with anything missing or unreadable set to its usual value. */
 export function readCueSettings(saved: unknown): CueSettings {

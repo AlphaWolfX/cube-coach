@@ -98,7 +98,7 @@ describe('listening for help', () => {
     cues.listen(() => {});
     await vi.advanceTimersByTimeAsync(20);
     expect(latest().isOn).toBe(true);
-    cues.settings = { ...CUE_SETTINGS, listen: true };
+    cues.settings = { ...CUE_SETTINGS, voice: false, listen: true };
     expect(latest().isOn).toBe(false);
   });
 

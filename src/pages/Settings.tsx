@@ -36,7 +36,7 @@ export function SettingsPage() {
         <List>
           <CueRow name="Sounds" icon="sound" cue="sound" example="drill-right" />
           {Capacitor.isNativePlatform() && <CueRow name="Vibration" icon="vibration" cue="touch" example="solved" />}
-          <CueRow name="Voice" icon="voice" cue="voice" example="explain" words="Your coach sounds like this." />
+          <CueRow name="Voice" icon="voice" cue="voice" example="explain" words="Your coach sounds like this." detail="Names an OLL or PLL you’re stuck on" />
           {cues.value.voice && <HelpRow />}
         </List>
         <List>
@@ -58,13 +58,13 @@ export function SettingsPage() {
   );
 }
 
-interface CueRowProps { name: string; icon: IconName; cue: keyof CueSettings; example: Cue; words?: string }
+interface CueRowProps { name: string; icon: IconName; cue: keyof CueSettings; example: Cue; words?: string; /** What it's good for, if that isn't clear. */ detail?: string }
 
 /** Switching it on gives an example, which also shows whether the phone lets it through. */
-function CueRow({ name, icon, cue, example, words }: CueRowProps) {
+function CueRow({ name, icon, cue, example, words, detail }: CueRowProps) {
   const { settings, cues } = useApp();
   return (
-    <Row before={<Icon name={icon} />} after={
+    <Row before={<Icon name={icon} />} detail={detail} after={
       <Toggle label={name} on={settings.cues.value[cue]} onChange={(on) => {
         settings.cues.value = { ...settings.cues.value, [cue]: on };
         if (on) cues.cue(example, words);
@@ -86,7 +86,7 @@ function HelpRow() {
     if (on && !may) setProblem('No microphone here. The Help button does the same.');
   };
   return (
-    <Row before={<Icon name="microphone" />} detail={problem && <span role="status">{problem}</span>}
+    <Row before={<Icon name="microphone" />} detail={<span role="status">{problem || 'Then it tells you every turn'}</span>}
       after={<Toggle label="Listen for “help” in a solve" on={settings.cues.value.listen} onChange={(on) => void set(on)} />}>Listen for “help”</Row>
   );
 }

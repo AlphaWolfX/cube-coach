@@ -355,7 +355,7 @@ describe('the phone', () => {
 
 describe('voice', () => {
   it('says the words after the sound, and nothing when it’s off', async () => {
-    new Cues().cue('best', newBest(47_320));
+    new Cues({ ...CUE_SETTINGS, voice: false }).cue('best', newBest(47_320));
     await pass(3_000);
     expect(names()).toEqual(['best']);
     heard = [];

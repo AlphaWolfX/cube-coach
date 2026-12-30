@@ -129,7 +129,7 @@ What takes more than a moment is worked out by `overview` in the worker.
 
 ## Settings
 
-Three groups without titles: solving (goal, inspection, how long today's session takes), what it says and hears (sounds, vibration, voice, and with the voice on, listening for “help”), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
+Three groups without titles: solving (goal, inspection, how long today's session takes), what it says and hears (sounds, vibration, voice, and with the voice on, listening for “help”), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one. The voice is on from the start, because it only helps someone who has not looked for it yet.
 
 **Backup** takes three taps besides GitHub's own pages: one opens a new private repository, already named; one opens a new key, already filled in; "Paste the key" does the rest, and brings back what was there. The key is only ever kept on the phone. Where an app may not read what was copied, a field appears instead.
 
