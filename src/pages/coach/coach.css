@@ -1,6 +1,8 @@
 /* What's below the cube while something is taught or practised: one line on top, and one thing in the middle. */
 .coach { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .coach > .turn-strip, .coach > .turn-row, .coach > .made, .coach > .beat, .coach > .clock, .coach > .places { margin: auto 0; }
+/* Room for the quiet button, so nothing moves when it comes and goes. */
+.page-body:last-child:has(> .coach) { padding-bottom: var(--touch); }
 /* As high as two lines, so nothing below it moves when the words change. */
 .coach-line { display: grid; align-content: center; min-height: 46px; text-wrap: balance; }
 .coach-line[data-wrong] { color: var(--red); }
