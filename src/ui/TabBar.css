@@ -5,7 +5,8 @@
   display: flex;
   justify-content: space-around;
   height: calc(var(--tabs) + env(safe-area-inset-bottom));
-  padding: 0 var(--4) env(safe-area-inset-bottom);
+  /* The names stay below the page on a wide screen too. */
+  padding: 0 max(var(--4), (100% - 480px) / 2 + var(--4)) env(safe-area-inset-bottom);
   background: var(--base);
   transition: opacity var(--fade), visibility 0s;
 }

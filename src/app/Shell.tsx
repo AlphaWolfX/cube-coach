@@ -30,7 +30,7 @@ export function Shell({ app, router }: { app: App; router: Router }) {
           <div class="app" data-tabs={tabs || undefined}>
             <Pages />
             <CubeLayer cube={app.picture} />
-            <TabBar tabs={app.training.value ? TABS : TABS.filter(({ id }) => id !== 'train')} current={path} hidden={!tabs} onChange={choose} />
+            <TabBar tabs={TABS} current={path} hidden={!tabs} onChange={choose} />
             {app.simulator && <SimulatorPad simulator={app.simulator} />}
             <Toasts />
             <AddressSheet />
