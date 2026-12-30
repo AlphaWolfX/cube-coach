@@ -25,6 +25,8 @@ export interface DayValue { /** From `dayOf`. */ day: number; value: number }
 
 /** Days ago, first to last. */
 const [LATELY, MONTH_AGO, TWO_MONTHS_AGO] = [[0, 13], [20, 41], [46, 76]] as const;
+/** Older solves than this make no difference to any change. A little more than it takes, for the clocks. */
+export const TREND_DAYS = TWO_MONTHS_AGO[1] + 2;
 const [MIN_DAYS, MIN_VALUES] = [4, 20];
 /** A day's solves rise and fall together, so 100 solves in a day don't say much more than 30. */
 const DAY_NOISE = 15;
@@ -86,7 +88,7 @@ export function changesOf(points: readonly DayValue[], now: Date): Changes {
 
 /** Solves that may be recent enough to count, with their local day. */
 function lately<T>(list: readonly T[], solveOf: (item: T) => Solve, now: Date): { item: T; day: number }[] {
-  const from = new Date(now.getTime() - (TWO_MONTHS_AGO[1] + 2) * DAY_MS).toISOString();
+  const from = new Date(now.getTime() - TREND_DAYS * DAY_MS).toISOString();
   return list.filter((item) => solveOf(item).at >= from && solveOf(item).penalty !== 'DNF' && hasDate(solveOf(item)))
     .map((item) => ({ item, day: dayOf(new Date(solveOf(item).at)) }));
 }

@@ -145,6 +145,7 @@ vi.mock('@capacitor/haptics', () => ({
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const speaking = { ...CUE_SETTINGS, voice: true };
+const listening = { ...CUE_SETTINGS, control: true };
 
 beforeEach(() => { vi.useFakeTimers(); pretendPhone(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -469,8 +470,9 @@ describe('voice', () => {
 
 it('takes no commands once something starts, or while that’s switched off', async () => {
   const next = vi.fn();
-  const give = async (cues: Cues, begin?: Cue) => {
-    cues.openControl(SOLVED, { next });
+  const give = async (cues: Cues, begin?: Cue, learning = false) => {
+    next.mockClear();
+    cues.openControl(SOLVED, { next }, { learning });
     if (begin) cues.cue(begin);
     await pass(600);
     let state = SOLVED;
@@ -482,10 +484,12 @@ it('takes no commands once something starts, or while that’s switched off', as
     await pass(1_000);
     return next.mock.calls.length;
   };
-  expect(await give(new Cues({ ...CUE_SETTINGS, control: false }))).toBe(0);
-  expect(await give(new Cues(), 'start')).toBe(0);
-  expect(await give(new Cues(), 'scrambled')).toBe(0);
-  expect(await give(new Cues())).toBe(1);
+  expect(await give(new Cues(listening), 'start')).toBe(0);
+  expect(await give(new Cues(listening), 'scrambled')).toBe(0);
+  expect(await give(new Cues(listening))).toBe(1);
+  // It's off at first, except for someone who's trying it out.
+  expect(await give(new Cues())).toBe(0);
+  expect(await give(new Cues(), undefined, true)).toBe(1);
 });
 
 it('words a record and a pace', () => {
@@ -525,7 +529,7 @@ describe.each(['before', 'after'] as const)('a whole session, with cues told %s 
     again.mockClear();
     more.mockClear();
     state = SOLVED;
-    cues = new Cues();
+    cues = new Cues(listening);
     let phase = '';
     flow = new SolveFlow({
       scrambler: { scramble: async () => SCRAMBLE, path: async (from, to) => pathBetween(from, to) },

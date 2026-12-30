@@ -5,6 +5,11 @@ export const BACKUP_REPO = 'cube-coach-data';
 const API = 'https://api.github.com';
 const FOLDER = 'solves/';
 
+/** Where to make that repository, already named and private. */
+export const NEW_REPO_URL = `https://github.com/new?${new URLSearchParams({
+  name: BACKUP_REPO, description: 'Solves from Cube Coach', visibility: 'private',
+})}`;
+
 /** Where to make a key that can only read and write files. The person picks the one repository. */
 export const NEW_KEY_URL = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({
   name: 'Cube Coach backup',

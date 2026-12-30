@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Recording, Solve } from '../src/solve/solve';
+import type { Entry, Recording, Solve } from '../src/solve/solve';
 import { Backup, type BackupTarget } from '../src/storage/backup';
 import { fromText, toText } from '../src/storage/format';
 import { GitHubBackup } from '../src/storage/github';
@@ -69,6 +69,34 @@ describe('backups', () => {
     await backup.run();
     expect(target.files).toHaveLength(2);
     expect(await store.waiting('cloud')).toHaveLength(0);
+  });
+
+  it('put thousands of imported solves in a few files, in order', async () => {
+    const [store, target] = [newStore(), new Memory()];
+    const solves = Array.from({ length: 3_000 }, (_, i): Entry => ({
+      solve: { ...entry(`s${i}`).solve, scramble: "D2 B' R2 U2 F' L2 F2 R2 D2 B' U2 R' D' L B2 U L' F D' R2" }, recording: null,
+    }));
+    await store.merge(solves);
+    await new Backup(store, target).run();
+    expect(target.files.length).toBeLessThanOrEqual(2);
+    expect(Math.max(...target.files.map((text) => text.length))).toBeLessThanOrEqual(1_000_000);
+    expect(await store.waiting('cloud')).toHaveLength(0);
+    const fresh = newStore();
+    await new Backup(fresh, target).restore();
+    expect(await fresh.all()).toHaveLength(3_000);
+  });
+
+  it('keep what’s in one file queued until that file has arrived', async () => {
+    const [store, target] = [newStore(), new Memory()];
+    const tilt = Array.from({ length: 60_000 }, () => 12_345);
+    for (const id of ['a', 'b', 'c', 'd']) await store.add(entry(id).solve, { ...entry(id).recording, tilt });
+    const save = target.save.bind(target);
+    target.save = async (text) => { if (target.files.length) throw new Error('offline'); await save(text); };
+    await expect(new Backup(store, target).run()).rejects.toThrow('offline');
+    const left = await store.waiting('cloud');
+    const { entries } = fromText(target.files[0]);
+    expect(entries.length).toBeGreaterThan(0);
+    expect(left.length).toBe(4 - entries.length);
   });
 
   it('keep everything queued when offline', async () => {

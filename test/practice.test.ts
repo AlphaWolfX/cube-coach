@@ -7,7 +7,7 @@ import { Progress } from '../src/app/progress';
 import { Settings } from '../src/app/settings';
 import { Training } from '../src/app/training';
 import { SOLVED, applyTurn, applyTurns, formatTurn, parseTurns } from '../src/cube/state';
-import { Cues } from '../src/cues';
+import { CUE_SETTINGS, Cues } from '../src/cues';
 import { perform, randomScramble, seeded, solution } from '../src/review/synthetic';
 import { pathBetween } from '../src/scramble/generate';
 import { Store } from '../src/storage/store';
@@ -33,7 +33,7 @@ async function setUp(solves = 0, name = `practice-test-${++stores}`) {
   await library.reload();
   await vi.waitFor(() => { if (!progress.loaded.value) throw new Error('Not yet'); });
   const saved = vi.fn();
-  const cues = new Cues();
+  const cues = new Cues({ ...CUE_SETTINGS, control: true });
   const training = await Training.open({ ask, path: async (from, to) => pathBetween(from, to), settings, progress, notes: store, cues, saved });
   await vi.advanceTimersByTimeAsync(10);
   return { store, name, library, progress, training, saved, cues };

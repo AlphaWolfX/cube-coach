@@ -1,7 +1,7 @@
 import type { Averages } from './averages';
 import { type Dated, dayOf, hasDate, startOf } from './days';
 import { formatDate, formatSeconds } from './format';
-import { type Reviewed, STEP_NAMES, type StepName, timeOf } from './steps';
+import { type Reviewed, type StepName, timeOf } from './steps';
 import { quantile } from './usual';
 
 /** Drawing more than this many points shows nothing extra on a phone. */
@@ -127,63 +127,71 @@ export function smooth(points: readonly Point[], from = 0): Point[] {
   });
 }
 
-/** Solve times over time. Null if there's nothing but DNFs. `last` limits it to the latest solves. */
-export function timeChart(averages: Averages, { last = Infinity, locale }: { last?: number; locale?: string } = {}): TimeChart | null {
-  const start = Math.max(0, averages.solves.length - last);
-  const all = averages.solves.slice(start).map((solve, i) => ({ solve, x: start + i + 1, y: averages.at(1, start + i)! }));
-  const solves = all.filter(({ y }) => y < Infinity);
-  if (!solves.length) return null;
+export interface TimeChartOptions {
+  /** Only this many of the latest solves. */
+  last?: number;
+  /** A time that has to be on the scale. */
+  goal?: number;
+  locale?: string;
+}
 
+/** Among the first few solves, being the fastest so far is nothing. */
+const LEAST_BEFORE_BEST = 5;
+
+/** A solve's place on a chart: its number, and its time or that of one step. */
+interface Placed extends Dated, Point {}
+
+/** Everything but the bests. The line goes by all of `counted`, the rest by those from `from` on. */
+function chartOf(counted: readonly Placed[], from: number, x: Scale, goal: number): Omit<TimeChart, 'bests'> {
   // Solves before the first one shown count for the line too, so that it starts in the right place.
-  const counted = averages.solves.flatMap(({ time, penalty }, i) => (penalty === 'DNF' ? [] : [{ x: i + 1, y: time }]));
-  const line = counted.length < LEAST_FOR_LINE ? [] : smooth(counted, counted.length - solves.length);
+  const line = counted.length < LEAST_FOR_LINE ? [] : smooth(counted, from);
+  const solves = counted.slice(from);
   const sorted = Float64Array.from(solves, ({ y }) => y).sort();
   // The slowest few may fall outside, or one long break in a solve would flatten everything else.
-  const y = timeScale(sorted[0], Math.max(quantile(sorted, 0.975), ...line.map((point) => point.y)));
-  const pointOf = (x: number, time: number, id: string): SolvePoint => ({ x, y: time, id, outside: time > y.to });
+  const y = timeScale(Math.min(sorted[0], goal), Math.max(quantile(sorted, 0.975), ...line.map((point) => point.y)));
 
   const points: SolvePoint[] = [];
   const band: TimeChart['band'] = [];
   const groups = Math.min(PLACES, solves.length);
   let upper = 0;
   for (let g = 0; g < groups; g++) {
-    const [from, to] = [Math.floor((g * solves.length) / groups), Math.floor(((g + 1) * solves.length) / groups)];
-    const group = solves.slice(from, to);
-    const x = (group[0].x + group[group.length - 1].x) / 2;
+    const [first, end] = [Math.floor((g * solves.length) / groups), Math.floor(((g + 1) * solves.length) / groups)];
+    const group = solves.slice(first, end);
+    const middle = (group[0].x + group[group.length - 1].x) / 2;
     group.sort((a, b) => a.y - b.y);
     // An even group has two middle solves: take the faster and the slower one in turn.
-    const { y: middle, x: at, solve } = group[(group.length - 1 + (group.length % 2 ? 0 : upper++ % 2)) >> 1];
-    points.push(pointOf(at, middle, solve.id));
+    points.push(pointOf(group[(group.length - 1 + (group.length % 2 ? 0 : upper++ % 2)) >> 1], y));
     if (solves.length <= PLACES) continue;
     const around = Math.max(BAND_SOLVES, group.length);
-    const start = Math.min(solves.length - around, Math.max(0, Math.round((from + to - around) / 2)));
+    const start = Math.min(solves.length - around, Math.max(0, Math.round((first + end - around) / 2)));
     const times = solves.slice(start, start + around).map((one) => one.y).sort((a, b) => a - b);
-    band.push({ x, low: Math.min(y.to, quantile(times, 0.1)), high: Math.min(y.to, quantile(times, 0.9)) });
+    band.push({ x: middle, low: Math.min(y.to, quantile(times, 0.1)), high: Math.min(y.to, quantile(times, 0.9)) });
   }
-
-  return {
-    x: dateScale(all.map(({ x, solve: { id, at } }) => ({ x, id, at })), locale),
-    y,
-    points,
-    band,
-    line,
-    bests: averages.bests(1).filter(({ index }) => index >= start).map(({ index, value, id }) => pointOf(index + 1, value, id)),
-  };
+  return { x, y, points, band, line };
 }
 
-export interface StepChart { x: Scale; y: Scale; lines: Record<StepName, Point[]> }
+const pointOf = ({ x, y, id }: Omit<Placed, 'at'>, scale: Scale): SolvePoint => ({ x, y, id, outside: y > scale.to });
 
-/** One smooth line for each step. Skipped steps are left out. Null under 100 solves. */
-export function stepChart(reviewed: readonly Reviewed[], locale?: string): StepChart | null {
-  if (reviewed.length < LEAST_FOR_LINE) return null;
-  const lines = Object.fromEntries(STEP_NAMES.map((name) => [name, smooth(reviewed
-    .map(({ steps }, i) => ({ x: i + 1, y: timeOf(steps[name]) })).filter(({ y }) => y > 0))])) as Record<StepName, Point[]>;
-  const heights = Object.values(lines).flatMap((line) => line.map(({ y }) => y));
-  return {
-    x: dateScale(reviewed.map(({ solve: { id, at } }, i) => ({ x: i + 1, id, at })), locale),
-    y: timeScale(0, Math.max(...heights)),
-    lines,
-  };
+/** Solve times over time. Null if there's nothing but DNFs. */
+export function timeChart(averages: Averages, { last = Infinity, goal = Infinity, locale }: TimeChartOptions = {}): TimeChart | null {
+  const { solves } = averages;
+  const start = Math.max(0, solves.length - last);
+  const all = solves.map(({ id, at }, i): Placed => ({ id, at, x: i + 1, y: averages.at(1, i)! }));
+  const counted = all.filter(({ y }) => y < Infinity);
+  const from = counted.findIndex(({ x }) => x > start);
+  if (from < 0) return null;
+  const chart = chartOf(counted, from, dateScale(all.slice(start), locale), goal);
+  const bests = averages.bests(1).filter(({ index }) => index >= Math.max(start, LEAST_BEFORE_BEST)).map(({ index, value, id }) => pointOf({ x: index + 1, y: value, id }, chart.y));
+  return { ...chart, bests };
+}
+
+/** The same for one step, without bests: a fast step is mostly luck. Skipped ones are left out. Null if there are no others. */
+export function stepChart(reviewed: readonly Reviewed[], name: StepName, { last = Infinity, goal = Infinity, locale }: TimeChartOptions = {}): TimeChart | null {
+  const start = Math.max(0, reviewed.length - last);
+  const all = reviewed.map(({ solve: { id, at }, steps }, i): Placed => ({ id, at, x: i + 1, y: timeOf(steps[name]) }));
+  const counted = all.filter(({ y }) => y > 0);
+  const from = counted.findIndex(({ x }) => x > start);
+  return from < 0 ? null : { ...chartOf(counted, from, dateScale(all.slice(start), locale), goal), bests: [] };
 }
 
 /** How many solves took from `from` up to `to` milliseconds. Null means no limit. */

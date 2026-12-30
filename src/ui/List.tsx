@@ -1,7 +1,6 @@
 import './List.css';
-import type { Signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import { Speed, Spring, coast, reducedMotion, rubber } from './motion';
 import { classes } from './reactive';
@@ -152,29 +151,37 @@ export function List({ children, label }: { children: ComponentChildren; label?:
 
 export interface LongListProps<T> {
   items: readonly T[];
+  /** Give it a key, and one line of text at most. */
   row: (item: T) => ComponentChildren;
-  /** How many are drawn. Keep it somewhere that outlives the page, so it's as long as before when coming back. */
-  drawn: Signal<number>;
   label?: string;
 }
 
-const BATCH = 40;
+/** How high a Row with one line of text is. */
+const ROW = 56;
+/** Rows drawn beyond each edge of the screen, and how many come and go at once. */
+const [BEYOND, STEP] = [12, 8];
 
-/** A list of thousands: draws more as the end comes near. */
-export function LongList<T>({ items, row, drawn, label }: LongListProps<T>) {
-  const end = useRef<HTMLDivElement>(null);
-  const count = drawn.value;
-  const more = items.length > count;
-  useEffect(() => {
-    if (!more) return;
-    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) drawn.value += BATCH; }, { rootMargin: '600px' });
-    observer.observe(end.current!);
-    return () => observer.disconnect();
-  }, [more, count]);
+/** A list of thousands inside a page that scrolls. Only the rows near the screen exist. */
+export function LongList<T>({ items, row, label }: LongListProps<T>) {
+  const root = useRef<HTMLDivElement>(null);
+  const [first, setFirst] = useState(0);
+  const count = Math.ceil(innerHeight / ROW) + 2 * BEYOND + STEP;
+
+  useLayoutEffect(() => {
+    const look = () => {
+      const passed = -root.current!.getBoundingClientRect().top / ROW - BEYOND;
+      setFirst(Math.max(0, Math.floor(passed / STEP) * STEP));
+    };
+    look();
+    addEventListener('scroll', look, { capture: true, passive: true });
+    return () => removeEventListener('scroll', look, { capture: true });
+  }, []);
+
+  const start = Math.min(first, Math.max(0, items.length - count));
+  const after = Math.max(0, items.length - start - count);
   return (
-    <>
-      <List label={label}>{items.slice(0, count).map(row)}</List>
-      {more && <div ref={end} />}
-    </>
+    <div ref={root} style={{ padding: `${start * ROW}px 0 ${after * ROW}px` }}>
+      <List label={label}>{items.slice(start, start + count).map(row)}</List>
+    </div>
   );
 }

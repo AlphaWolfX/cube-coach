@@ -4,11 +4,11 @@ export interface CueSettings {
   touch: boolean;
   /** Short spoken cues. */
   voice: boolean;
-  /** Next, again and more by turning or tipping the cube. */
+  /** Next, again and more by turning or tipping the cube. Off until they've tried it, or it would only surprise them. */
   control: boolean;
 }
 
-export const CUE_SETTINGS: Readonly<CueSettings> = { sound: true, touch: true, voice: false, control: true };
+export const CUE_SETTINGS: Readonly<CueSettings> = { sound: true, touch: true, voice: false, control: false };
 
 /** Whatever was saved, with anything missing or unreadable set to its usual value. */
 export function readCueSettings(saved: unknown): CueSettings {

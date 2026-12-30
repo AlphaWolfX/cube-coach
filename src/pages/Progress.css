@@ -1,5 +1,0 @@
-.progress-top { display: grid; gap: var(--8); padding: var(--12) 0 var(--8); }
-.progress-few { height: var(--12); }
-.progress-problem { margin: auto 0; text-wrap: balance; }
-.progress-note { width: 100%; padding: 0 0 var(--6); text-wrap: balance; }
-.progress-note:active { opacity: .5; }

@@ -1,4 +1,5 @@
 import type { Averages, Size } from './averages';
+import type { StepTotals } from '../review';
 import { type Reviewed, STEP_NAMES, type StepName, timeOf } from './steps';
 
 /** The middle value, and the range that the middle half falls in. Milliseconds. */
@@ -35,6 +36,23 @@ export function usualSteps(reviewed: readonly Reviewed[]): UsualSteps | null {
   return { ...(Object.fromEntries(steps) as Record<StepName, Usual>), pairs };
 }
 
+/** What goes into each step of an average solve. */
+export interface StepAverages extends Record<StepName, StepTotals> { /** In the order they're solved. */ pairs: StepTotals[] }
+
+const LATEST = 50;
+
+/** The average of the latest 50 solves, step by step. Skipped steps count as nothing, so the four add up to a whole solve. Null under five. */
+export function stepAverages(reviewed: readonly Reviewed[]): StepAverages | null {
+  const latest = reviewed.slice(-LATEST);
+  if (latest.length < 5) return null;
+  const average = (of: (one: Reviewed) => StepTotals | undefined): StepTotals => {
+    const mean = (part: keyof StepTotals) => latest.reduce((sum, one) => sum + (of(one)?.[part] ?? 0), 0) / latest.length;
+    return { thinking: mean('thinking'), turning: mean('turning'), turns: mean('turns') };
+  };
+  const steps = STEP_NAMES.map((name) => [name, average(({ steps }) => steps[name])]);
+  return { ...(Object.fromEntries(steps) as Record<StepName, StepTotals>), pairs: [0, 1, 2, 3].map((i) => average(({ steps }) => steps.pairs[i])) };
+}
+
 /** How many of the latest solves `level` goes by. */
 export const levelSize = (averages: Averages): Size | undefined =>
   ([50, 12, 5] satisfies Size[]).find((size) => (averages.at(size) ?? Infinity) < Infinity);
@@ -64,7 +82,7 @@ export interface StepTarget { name: StepName; /** Average time now. */ now: numb
  * where time is easiest to win. Null under 20 solves, or if the target is already met.
  */
 export function stepTargets(reviewed: readonly Reviewed[], target: number): StepTarget[] | null {
-  const recent = reviewed.slice(-50);
+  const recent = reviewed.slice(-LATEST);
   if (recent.length < 20) return null;
   const steps = STEP_NAMES.map((name) => {
     const times = recent.map(({ steps }) => timeOf(steps[name])).sort((a, b) => a - b);

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { type SolveSteps, type Track, currentStep, fractionAt, pacePoint, place, pointAt, shares, slowest, stepAt, stepName, stepStart } from '../src/ui/steps';
-import { ticks } from '../src/ui/TrendChart';
 
 const KINDS = ['cross', 'pair', 'pair', 'pair', 'pair', 'oll', 'pll'] as const;
 const USUAL = [8, 7, 7, 6, 6, 8, 8].map((s) => s * 1_000);
@@ -110,17 +109,5 @@ describe('laying the steps along a line', () => {
     expect(stepStart(solve, 3)).toBe(13_000);
     expect(stepName(solve.steps, 3)).toBe('Pair 3');
     expect(stepName(solve.steps, 6)).toBe('PLL');
-  });
-});
-
-describe('the scale of a chart', () => {
-  it('uses a few round numbers that cover everything', () => {
-    for (const [low, high] of [[41_300, 58_900], [44_000, 47_500], [9_800, 61_000], [30_000, 30_000]]) {
-      const marks = ticks(low, high);
-      expect(marks[0]).toBeLessThanOrEqual(low);
-      expect(marks[marks.length - 1]).toBeGreaterThanOrEqual(high);
-      expect(marks.length).toBeLessThanOrEqual(6);
-    }
-    expect(ticks(41_300, 58_900)).toEqual([40_000, 50_000, 60_000]);
   });
 });

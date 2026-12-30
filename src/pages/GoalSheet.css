@@ -1,0 +1,4 @@
+.goal { display: grid; grid-template-columns: auto 1fr auto; align-items: center; row-gap: var(--4); padding: var(--4) 0; }
+.goal .icon-button { background: var(--fill); }
+/* Two lines, so that it doesn't jump from one goal to the next. */
+.goal p { grid-column: 1 / -1; min-height: 2.6em; text-wrap: balance; }

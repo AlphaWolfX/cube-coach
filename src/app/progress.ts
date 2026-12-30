@@ -1,13 +1,16 @@
 import { computed, effect, signal } from '@preact/signals';
-import { Averages, type Reviewed, Summaries, usualSteps, usualTime } from '../progress';
+import { Averages, type Reviewed, Summaries, TREND_DAYS, level, usualSteps, usualTime } from '../progress';
 import { REVIEW_VERSION } from '../review';
 import type { Store } from '../storage/store';
 import type { AskCoach } from './answers';
+import { Goal } from './goal';
 import type { Library } from './library';
+import type { Overview } from './overview';
 import { FIRST_PACE } from './steps';
 
 /** Until there are enough solves to know the steps, the pace is a usual solve's, scaled to the few there are. */
 const LATEST = 12;
+const DAY_MS = 86_400_000;
 
 /** Averages, the steps of every solve and what's usual, kept up to date with the solves. For everything in src/progress. */
 export class Progress {
@@ -28,6 +31,10 @@ export class Progress {
     return FIRST_PACE.map((time) => time * scale);
   });
 
+  readonly goal: Goal;
+  /** The chart, what changed and how the goal is coming along, as of the last `lookBack`. */
+  readonly overview = signal<Overview | null>(null);
+
   private readonly all = new Averages();
   private readonly updated = computed(() => {
     this.all.update(this.library.solves.value);
@@ -37,10 +44,16 @@ export class Progress {
   private opened: Promise<void> | null = null;
   /** Set while it's running, and whether solves changed since it began. */
   private running: { again: boolean } | null = null;
+  /** What `overview` was asked about, and how many solves its chart was to show. */
+  private lookedAt: readonly unknown[] = [];
+  private last = Infinity;
 
-  constructor(private readonly library: Library, store: Pick<Store, 'setting' | 'set'>, ask: AskCoach) {
+  constructor(private readonly library: Library, store: Pick<Store, 'setting' | 'set' | 'notes' | 'saveNote'>, private readonly ask: AskCoach) {
+    this.goal = new Goal(computed(() => level(this.averages) ?? this.usualTime ?? sum(FIRST_PACE)), store);
     this.summaries = new Summaries(store, (id) => library.recording(id), (solve, recording) => ask('summarise', solve, recording), REVIEW_VERSION);
     effect(() => { if (library.loaded.value && library.solves.value) void this.catchUp(); });
+    // A backup may have brought another goal.
+    effect(() => { if (library.reloads.value) this.goal.load().catch(console.error); });
   }
 
   /** Read it like a signal: whoever does is told when the solves change. It's the same object each time. */
@@ -53,6 +66,21 @@ export class Progress {
   get usualTime(): number | null {
     const middle = usualTime(this.averages)?.middle ?? Infinity;
     return middle < Infinity ? middle : null;
+  }
+
+  /** Brings `overview` up to date, with a chart of the latest `last` solves, or of as many as before. What was there stays until then. */
+  async lookBack(last = this.last): Promise<void> {
+    this.last = last;
+    const { averages, reviewed: { value: reviewed }, goal: { time: { value: goal } } } = this;
+    const now = new Date();
+    const about = [averages.solves, reviewed, goal, last, now.toDateString()];
+    if (about.every((part, i) => part === this.lookedAt[i])) return;
+    this.lookedAt = about;
+    const from = new Date(now.getTime() - TREND_DAYS * DAY_MS).toISOString();
+    const overview = await this.ask('overview', {
+      solves: averages.solves, reviewed: reviewed.filter(({ solve }) => solve.at >= from), average: level(averages) ?? goal, goal, last, now,
+    });
+    if (this.lookedAt === about) this.overview.value = overview;
   }
 
   /** Works out the steps of any solves that are new here. */

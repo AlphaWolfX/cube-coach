@@ -13,6 +13,7 @@ import { Store } from '../storage/store';
 import type { AskCoach, answers } from './answers';
 import { OnlineBackup } from './backup';
 import { createPicture } from './cube';
+import { SolveFiles } from './files';
 import { Library } from './library';
 import { CubeLink } from './link';
 import type { Picture } from './picture';
@@ -44,6 +45,8 @@ export interface App {
   path: Scrambler['path'];
   /** Sound, touch and voice. It already hears the cube. */
   cues: Cues;
+  /** Import and export. */
+  files: SolveFiles;
   /** Null with a pretend cube, whose solves aren't worth keeping. */
   backup: OnlineBackup | null;
   /** For notes: `store.saveNote(kind, data)`. */
@@ -59,10 +62,10 @@ export function createApp({ simulate = false } = {}): App {
   const native = Capacitor.isNativePlatform();
   // Pretend solves never mix with real ones.
   const store = new Store(simulate ? 'cube-coach-simulated' : 'cube-coach', native ? ['github', 'files'] : ['github']);
-  const files = native ? new Backup(store, new FilesBackup()) : null;
+  const copies = native ? new Backup(store, new FilesBackup()) : null;
 
   const saved = () => {
-    files?.run().catch(console.error);
+    copies?.run().catch(console.error);
     backup?.saved();
   };
   const library = new Library(store, () => {
@@ -70,11 +73,12 @@ export function createApp({ simulate = false } = {}): App {
     // Storing works again, so the earlier solves may be readable too.
     if (library.problem.peek()) void open();
   });
-  const backup = simulate ? null : new OnlineBackup(store, library, shareFile);
+  const backup = simulate ? null : new OnlineBackup(store, library);
   const settings = new Settings(store);
   const picture = createPicture();
   const ask = askWorker<typeof answers>(new Worker(new URL('./answers.worker.ts', import.meta.url), { type: 'module' }));
   const progress = new Progress(library, store, ask);
+  const files = new SolveFiles({ store, library, ask, share: shareFile, saved });
   const reviews = new Reviews({ ask, library, store, tiltStart: () => link.tiltStart });
   const cues = new Cues();
   effect(() => { cues.settings = settings.cues.value; });
@@ -126,12 +130,12 @@ export function createApp({ simulate = false } = {}): App {
     // The solves are there. If any of the rest fails, that shouldn't stop the others or hide them.
     const rest = [
       async () => {
-        if (!files || library.solves.peek().length) return;
-        await files.restore();
+        if (!copies || library.solves.peek().length) return;
+        await copies.restore();
         await library.reload();
       },
       () => library.recoverUnfinished(),
-      () => files?.run(),
+      () => copies?.run(),
       () => reviews.warmUp(),
       () => store.clearOldDeleted(),
       () => backup?.start(),
@@ -152,5 +156,5 @@ export function createApp({ simulate = false } = {}): App {
   void navigator.storage?.persist?.().catch(() => {});
   void open();
 
-  return { link, picture, solving, library, settings, progress, reviews, ask, path: real.path, cues, backup, store, simulator, training, open };
+  return { link, picture, solving, library, settings, progress, reviews, ask, path: real.path, cues, files, backup, store, simulator, training, open };
 }

@@ -4,9 +4,12 @@ import { SOLVING_HOLD, type Hold } from '../cube/hold';
 import { SOLVED } from '../cube/state';
 import { type PairWish, chooseNext, practiceAll, practicePair, rankPairs, reviewPair, waysToSolve, whereNext } from '../f2l';
 import { type CaseId, type DrillOptions, drill, learningOrder, nextToLearn, recognise, reviewLastLayer, twoLook } from '../lastlayer';
+import { stepChart } from '../progress';
 import { reviewSolve, summarise } from '../review';
 import type { ItemId } from '../training';
 import { catalogue, coachFor, quizCubes } from './coaches';
+import { overview } from './overview';
+import { readSolveFile } from './reading';
 
 /**
  * Everything that can take more than a moment, answered by a worker: `await app.ask('planCross', state)`.
@@ -27,6 +30,8 @@ export const answers = {
   lastLayerDrill: (id: CaseId, options?: Omit<DrillOptions, 'random'>) => drill(id, options),
 
   reviewSolve, summarise,
+
+  overview, stepChart, readSolveFile,
 
   catalogue, quizCubes,
   solutions: (item: ItemId, state: string) => coachFor(item).solutions(item, state),

@@ -1,0 +1,25 @@
+.progress-top { display: grid; gap: var(--6); padding: var(--12) 0 var(--8); }
+/* The chevron hangs, or the words wouldn't be in the middle. */
+.progress-size { display: flex; align-items: center; justify-content: center; }
+.progress-size svg { margin-right: -14px; }
+.progress-few { height: var(--12); }
+.progress-problem { margin: auto 0; text-wrap: balance; }
+.progress-line { margin-top: calc(-1 * var(--2)); padding: 0 var(--4); text-wrap: balance; }
+/* The chart arrives a moment later. Nothing below it moves. */
+.progress-chart { min-height: 220px; }
+.progress-chart > .trend { animation: progress-in var(--fade); }
+@keyframes progress-in { from { opacity: 0; } }
+.progress-note { width: 100%; min-height: var(--touch); margin-bottom: var(--4); text-wrap: balance; }
+.progress-note:active { opacity: .5; }
+
+.averages { width: 100%; border-spacing: 0; text-align: right; }
+.averages :is(th, td) { height: var(--touch); padding: 0; font-weight: 400; }
+.averages thead th { height: 28px; }
+.averages th:first-child { text-align: left; }
+.averages :is(th, td):not(:first-child) { width: 27%; }
+.averages button { width: 100%; min-height: var(--touch); text-align: right; font-weight: 600; }
+.averages button:active { opacity: .5; }
+
+.calendar { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr) auto; gap: 4px; }
+.calendar i { aspect-ratio: 1; border-radius: 4px; background: rgb(255 255 255 / calc(.06 + .2 * var(--shade))); }
+.calendar span { width: 0; white-space: nowrap; }

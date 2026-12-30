@@ -18,7 +18,7 @@ export { type SessionInput, type SessionPart, SESSION_MINUTES, newItem, planSess
 export { LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ } from './weak';
 export { type BlockFacts, blindCrosses, newCase, reviews, tasksFor, toTheBeat } from './blocks';
 export { type Spot, type WeakSpot, SHARES, itemTarget, nextTarget, weakSpots } from './targets';
-export { type Aim, type Pace, learning, learningText, loadAims, pace, paceText, saveAim, wayTo } from './goals';
+export { type Aim, type Pace, learning, learningText, loadAims, pace, paceText, saveAim, wayTo, weeksText } from './goals';
 export { type Run, Race, gapText, rival, runOf } from './race';
 export { firstTempo, missedBeats, nextTempo, tempoNow } from './lookahead';
 export {

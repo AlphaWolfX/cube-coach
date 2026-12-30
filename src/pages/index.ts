@@ -2,6 +2,7 @@ import type { Route } from '../app/router';
 import { ProgressPage } from './Progress';
 import { ReviewPage } from './Review';
 import { SettingsPage } from './Settings';
+import { GesturesPage } from './settings/Gestures';
 import { SolvePage } from './Solve';
 import { TrainPage } from './Train';
 import { CasePage } from './train/Case';
@@ -26,4 +27,5 @@ export const ROUTES: readonly Route[] = [
   { path: 'train/case/:id', name: 'Case', page: CasePage, under: 'train' },
   { path: 'review/:solve', name: 'Review', page: ReviewPage, under: 'progress' },
   { path: 'settings', name: 'Settings', page: SettingsPage, under: 'solve' },
+  { path: 'settings/gestures', name: 'Gestures', page: GesturesPage, under: 'settings' },
 ];

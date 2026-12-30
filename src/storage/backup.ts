@@ -1,3 +1,4 @@
+import type { Entry } from '../solve/solve';
 import { fromText, toText } from './format';
 import type { Store } from './store';
 
@@ -13,7 +14,9 @@ export interface BackupTarget {
 /** Shown to the person as is. */
 export class BackupError extends Error {}
 
-const ENTRIES_PER_FILE = 100;
+/** Files are about this big at most, so that thousands of imported solves don't become hundreds of files. */
+const FILE_LENGTH = 1_000_000;
+const READ_AT_ONCE = 100;
 
 export interface Restored { files: number; changed: number; damaged: number }
 
@@ -40,12 +43,22 @@ export class Backup {
 
   private async copyWaiting(): Promise<void> {
     const ids = (await this.store.waiting(this.target.id)).map(({ id }) => id);
-    for (let i = 0; i < ids.length; i += ENTRIES_PER_FILE) {
-      const entries = await this.store.entries(ids.slice(i, i + ENTRIES_PER_FILE));
-      if (!entries.length) continue;
-      await this.target.save(toText(entries));
-      await this.store.backedUp(this.target.id, entries);
+    let [text, inside]: [string, Entry[]] = ['', []];
+    const save = async () => {
+      if (!inside.length) return;
+      await this.target.save(text);
+      await this.store.backedUp(this.target.id, inside);
+      [text, inside] = ['', []];
+    };
+    for (let i = 0; i < ids.length; i += READ_AT_ONCE) {
+      for (const entry of await this.store.entries(ids.slice(i, i + READ_AT_ONCE))) {
+        const line = toText([entry]);
+        if (text.length + line.length > FILE_LENGTH) await save();
+        text += line;
+        inside.push(entry);
+      }
     }
+    await save();
   }
 
   /** Brings back every solve in the backup, keeping whatever is newer here. */

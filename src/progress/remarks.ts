@@ -126,10 +126,9 @@ export function whatChanged(averages: Averages, reviewed: readonly Reviewed[], n
   return null;
 }
 
-/** How close the next goal is. Null if no recent solve got there yet. */
-export function towardsTarget(averages: Averages): { target: number; text: string } | null {
+/** How often the latest solves were already under a goal: the next round one if left out. Null if none was. */
+export function towardsTarget(averages: Averages, target: number | null = nextTarget(level(averages) ?? 0)): { target: number; text: string } | null {
   const size = levelSize(averages);
-  const target = nextTarget(level(averages) ?? 0);
   if (!size || size < 12 || target === null) return null;
   const count = beaten(averages, target, size);
   return count ? { target, text: `${count} of your last ${size} ${count === 1 ? 'was' : 'were'} under ${formatSeconds(target)}.` } : null;

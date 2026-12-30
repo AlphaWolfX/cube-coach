@@ -205,13 +205,13 @@ describe('goals', () => {
   };
 
   it('gives a range of weeks only when solves are clearly getting faster', () => {
-    const say = (solves: { at: string; time: number }[]) => paceText(pace(solves, 48_000, 45_000, at(41)), 48_000, 45_000);
+    const say = (solves: { at: string; time: number }[]) => paceText(pace(solves, 48_000, 45_000, at(41)), 48_000);
     // At 3% a week, 48 to 45 takes ln(48 / 45) / 0.03 = 2.2 weeks. The range should hold that most of the time.
     const ranges = Array.from({ length: 10 }, (_, i) => pace(weeks(0.03, 21 + i), 48_000, 45_000, at(41)))
       .flatMap((result) => (result.kind === 'gaining' && result.weeks ? [result.weeks] : []));
     expect(ranges.length).toBeGreaterThanOrEqual(9);
     expect(ranges.filter(([soon, late]) => soon <= 2.2 && late >= 2).length).toBeGreaterThanOrEqual(7);
-    expect(say(weeks(0.03))).toMatch(/^(About \d|\d to \d+) weeks to 45\.$/);
+    expect(say(weeks(0.03))).toMatch(/^(About \d|\d to \d+) weeks away\.$/);
     expect(say(weeks(-0.04))).toBe('A little slower lately.');
     expect(say(weeks(0.03).slice(0, 30))).toBe('');
     // Nothing changing is hardly ever taken for progress.

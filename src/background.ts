@@ -14,7 +14,7 @@ export function serve(functions: Functions): void {
     try {
       scope.postMessage({ id, value: await functions[name](...args as never[]) });
     } catch (error) {
-      scope.postMessage({ id, error: String(error) });
+      scope.postMessage({ id, error: error instanceof Error ? error.message : String(error) });
     }
   };
 }
