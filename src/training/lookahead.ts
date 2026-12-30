@@ -1,6 +1,6 @@
 import { type Turn, parseTurns } from '../cube/state';
 import { type Route, add } from './route';
-import type { Attempt } from './types';
+import type { Attempt, ItemId } from './types';
 
 /** A gap this many beats long is a stop. Turning the whole cube fits inside it: the cube can't see that. */
 const GAP_BEATS = 2.5;
@@ -20,9 +20,12 @@ export const firstTempo = (turns: number, ms: number): number => inRange((START 
 /** Speeds up when a go had no stops worth mentioning, and slows down quickly when it did. */
 export const nextTempo = (bpm: number, missed: number): number => inRange(bpm * (missed <= ALLOWED ? FASTER : SLOWER));
 
-/** The tempo to use now, from the goes so far. */
-export function tempoNow(attempts: readonly Attempt[], start: number): number {
-  const last = attempts.findLast(({ bpm }) => bpm !== undefined);
+/** It couldn't be kept up, so the next go is slower. */
+export const wasTooFast = ({ ok, missed = 0 }: Attempt): boolean => !ok || missed > ALLOWED;
+
+/** The tempo to use now for this item, from the goes so far, oldest first. */
+export function tempoNow(attempts: readonly Attempt[], start: number, item: ItemId): number {
+  const last = attempts.findLast((go) => go.bpm !== undefined && go.item === item);
   return last?.bpm === undefined ? start : nextTempo(last.bpm, last.ok ? last.missed ?? 0 : Infinity);
 }
 

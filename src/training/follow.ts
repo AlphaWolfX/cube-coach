@@ -1,11 +1,11 @@
-import { type Turn, formatTurns, invertTurn } from '../cube/state';
+import { type Turn, applyTurn, formatTurns, invertTurn } from '../cube/state';
 import { heldText } from '../cube/hold';
 import { type Line, SIDES, TOP, after, heldName, isWhole, linesFrom, stepAt, withoutTop } from './lines';
 import { type Route, add, back, begins, join, turnCount, turnsOf } from './route';
 import { type Coach, type Goal, type ItemId, type Mistake, isLastLayer } from './types';
 
-/** The solver's own algorithm may be this many turns longer than ours before it's really two in a row. */
-const ONE_ALGORITHM = 5;
+/** The solver's own way may be this many turns longer than ours. More isn't one way any longer. */
+const DETOUR = 5;
 
 export interface Verdict {
   ok: boolean;
@@ -35,8 +35,12 @@ export class Follower {
   private previous: Turn | null = null;
   private slips = 0;
   private mistake: Mistake | undefined;
+  private state: string;
+  /** One algorithm was finished without reaching the goal, and then another was started. */
+  private second = false;
 
   constructor(private readonly item: ItemId, private readonly coach: Coach, private readonly start: string, private readonly goal: Goal) {
+    this.state = start;
     this.lookFrom(start);
   }
 
@@ -64,6 +68,9 @@ export class Follower {
   follow(turn: Turn): void {
     const undone = this.previous?.face === turn.face && this.previous.quarters === invertTurn(turn).quarters;
     const before = this.done;
+    // The first two layers were whole again, and now they aren't. Lining up the top doesn't count.
+    if (turn.face !== TOP && withoutTop(this.all).length && this.coach.over?.(this.state)) this.second = true;
+    this.state = applyTurn(this.state, turn);
     this.done = add(before, turn);
     this.all = add(this.all, turn);
     this.previous = undone ? null : turn;
@@ -91,11 +98,11 @@ export class Follower {
     }
     if (!off || helped) return { ok: true, slips, mistake };
     const all = slips + off.undone;
-    if (!isLastLayer(this.item) || !this.line) return { ok: true, slips: all, mistake };
-    // Any turns that reach the goal are right, except two algorithms where one would do.
-    return turnCount(this.all) > turnCount(this.line.route) + ONE_ALGORITHM
-      ? { ok: false, slips: all, mistake: { kind: 'long' } }
-      : { ok: true, slips: all, mistake, own: this.ownWay() };
+    if (!this.line) return { ok: true, slips: all, mistake };
+    // Any turns that reach the goal are right, but two algorithms where one would do say nothing about knowing that one.
+    const [used, turns] = [turnCount(this.all), turnCount(this.line.route)];
+    if (used > turns + DETOUR || (this.second && used >= turns)) return { ok: true, slips: all, mistake: { kind: 'long', turns } };
+    return { ok: true, slips: all, mistake, ...(isLastLayer(this.item) && { own: this.ownWay() }) };
   }
 
   private wrongTurn(turn: Turn, before: Route): Mistake | undefined {

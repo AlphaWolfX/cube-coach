@@ -1,4 +1,5 @@
 import { dayOf } from './days';
+import { dice } from './random';
 import type { Skill } from './skill';
 import { median, nextTarget } from './targets';
 import type { ItemId, Notes } from './types';
@@ -55,8 +56,7 @@ export function pace(solves: readonly { at: string; time: number }[], averageMs:
   const count = [...byDay.values()].reduce((sum, logs) => sum + logs.length, 0);
   if (days.length < ENOUGH.days || count < ENOUGH.solves || days[days.length - 1][0] - days[0][0] < ENOUGH.span) return { kind: 'early' };
 
-  let seed = 1;
-  const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+  const random = dice(0);
   const gains = Array.from({ length: TRIES }, () =>
     weeklyGain(days.map(() => days[Math.floor(random() * days.length)]).sort(([a], [b]) => a - b))).sort((a, b) => a - b);
   const faster = gains.filter((gain) => gain > 0).length;

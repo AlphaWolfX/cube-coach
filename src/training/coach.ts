@@ -8,6 +8,9 @@ export interface AlgCases extends Pick<Coach, 'goal' | 'over' | 'twin' | 'angle'
   algs(item: ItemId): readonly string[];
 }
 
+/** A set-up longer than this isn't worth it if there's a shorter one. */
+export const LONG_SETUP = 18;
+
 /** How much a set-up asks of the hands: its turns, with the back side counting twice. */
 export const effort = (route: Route): number =>
   turnCount(route) + turnsOf(route).filter(({ face }) => face === 'B').length;
@@ -19,11 +22,15 @@ export const effort = (route: Route): number =>
 export function algCoach({ algs, goal, over, twin, angle }: AlgCases): Coach {
   const setups = (item: ItemId, state: string): string[] => {
     const lines = everyLine(algs(item));
-    const undone = lines.map(({ route }) => back(route)).filter((route) => {
+    const undone = (some: readonly Line[]) => some.map(({ route }) => back(route)).filter((route) => {
       const from = after(state, route);
       return goal(item, from)(state) && !goal(item, from)(from);
     });
-    return (undone.length ? undone : fromAnother(item, state, lines)).map((route) => formatTurns(turnsOf(route)));
+    // Solving a case the way it was set up leaves the rest of the cube as it was. Another way to
+    // solve an OLL leaves a different PLL behind, and then the next PLL takes a long set-up.
+    const taught = undone(lines.filter(({ alg }) => alg === 0));
+    const ways = taught.some((route) => effort(route) <= LONG_SETUP) ? taught : undone(lines);
+    return (ways.length ? ways : fromAnother(item, state, lines)).map((route) => formatTurns(turnsOf(route)));
   };
 
   /** From another unsolved case, some cases are one algorithm away, such as Ua from Ub. */

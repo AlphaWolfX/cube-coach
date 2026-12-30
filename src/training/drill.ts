@@ -4,7 +4,8 @@ import { ScrambleGuide } from '../scramble/guide';
 import type { Scrambler } from '../scramble/scrambler';
 import { type TimedTurn, turnTimes } from '../solve/clock';
 import { countTurns } from '../solve/solve';
-import { effort } from './coach';
+import { LONG_SETUP, effort } from './coach';
+import { dayOf } from './days';
 import { Follower } from './follow';
 import { TOP, after, everyLine, works } from './lines';
 import { missedBeats } from './lookahead';
@@ -18,10 +19,14 @@ import { type Attempt, type Coach, type Goal, type ItemId, type NextTask, type T
  */
 export type DrillPhase = 'no-cube' | 'preparing' | 'setup' | 'ready' | 'turning' | 'done' | 'finished';
 
-/** In `help` mode, turns appear after a pause this long. */
-export const HELP_MS = 2_000;
+/** In `help` mode, turns appear after this long without one. Seeing a new case and recalling it takes a few seconds. */
+export const HELP_MS = 5_000;
+/** Once turning, a stop this long means the next turn is gone. */
+const HELP_TURNING_MS = 3_000;
 /** In a test, this long without a turn means the solver doesn't know. */
 export const STUCK_MS = 10_000;
+/** Planned turns come without long stops, so in a blind cross this is the end of the plan. */
+const BLIND_MS = 3_000;
 /** After a wrong turn in the last layer there's nothing to work out, so waiting is shorter. */
 const LOST_MS = 5_000;
 /** Stopping with the first two layers whole means the algorithm is finished, right or wrong. */
@@ -32,8 +37,6 @@ export const SETTLE_MS = 1_500;
 const PAUSE_MS = 1_000;
 /** Longer than this before the first turn, and the cube was put down. */
 const AWAY_MS = 60_000;
-/** A set-up longer than this is compared with the shortest path to the case. */
-const LONG_SETUP = 18;
 const REROUTE_AFTER = 6;
 
 export interface DrillOptions {
@@ -62,7 +65,7 @@ export class Drill {
   task: Task | null = null;
   /** The way to the next start, in cube names. */
   guide = new ScrambleGuide('');
-  /** The last go, and one sentence about it, usually empty. Both stay until the next go ends. */
+  /** The last finished go, and one sentence about it, usually empty. Both stay until the next go ends. */
   last: Attempt | null = null;
   remark = '';
   problem = '';
@@ -72,14 +75,18 @@ export class Drill {
   private target = SOLVED;
   private asked = 0;
   private connected = false;
-  /** The current task has been tried, so a new one is due. */
-  private tried = true;
+  /** Whether the current task has been turned at, and whether that go is over, so a new task is due. */
+  private stage: 'waiting' | 'begun' | 'over' = 'over';
+  /** The current task is another try, not one that `next` handed out. */
+  private isRetry = false;
   /** Tasks put off to try the last one again. */
   private readonly later: Task[] = [];
+  /** The last task that was turned at, finished or not, with the cube it started from. */
+  private begun: (Task & { start: string }) | null = null;
   /** Doing the same turns again finishes the case, so that comes before the next set-up. */
   private repeat: { from: string; way: Route } | null = null;
 
-  /** Where the last go started, and every turn since, including those after it ended. */
+  /** Where the cube was when it was last ready, and every turn since, including those after the go ended. */
   private start: string | null = null;
   private trail: Route = [];
   private goal: Goal = () => false;
@@ -124,13 +131,16 @@ export class Drill {
     this.options.changed();
   }
 
-  /** The cube connected, or its state had to be corrected. */
+  /**
+   * The cube connected, its state had to be corrected, or it was marked as solved. If that isn't
+   * where the turns led, nobody knows what was done, so a running go is dropped and set up again.
+   */
   cubeState(state: string): void {
+    const isNews = !this.connected || state !== this.state || this.problem !== '';
     this.connected = true;
     this.state = state;
-    if (this.phase === 'finished') return;
-    if (this.phase === 'turning' && this.goal(state)) this.finish(true);
-    else if (this.tried) this.advance();
+    if (this.phase === 'finished' || !isNews) return;
+    if (this.stage === 'over') this.advance();
     else void this.prepare();
     this.options.changed();
   }
@@ -153,7 +163,11 @@ export class Drill {
       if (state === this.target) this.arrive();
       else if (this.guide.wrong >= REROUTE_AFTER) void this.prepare();
     } else if (this.isRunning) {
-      this.phase = 'turning';
+      if (this.phase === 'ready') {
+        this.phase = 'turning';
+        this.stage = 'begun';
+        this.begun = { ...this.task!, start: this.start! };
+      }
       const follower = this.follower!;
       this.turns.push({ turn, localTime, cubeTime, arrived: this.lastAt, due: follower.due });
       follower.follow(turn);
@@ -164,24 +178,24 @@ export class Drill {
     this.options.changed();
   }
 
-  /** Try the last one again, from the same start. Stopping in the middle counts as not knowing it. */
+  /**
+   * Try the last one again, from the same start: the one that's being turned at, or else the last
+   * one that was. Stopping in the middle counts as not knowing it.
+   */
   again(): void {
-    if (!this.task || this.phase === 'ready') return;
+    if (this.phase === 'turning' && this.task!.mode !== 'learn') this.finish(false);
+    if (!this.begun) return;
     this.repeat = null;
-    if (this.phase === 'turning') {
-      if (this.task.mode === 'learn') return this.begin({ ...this.task, start: this.start! });
-      this.finish(false);
-    }
-    if (!this.last || this.start === null) return;
-    if (!this.tried) this.later.unshift(this.task);
-    const { item, mode, bpm } = this.last;
-    this.begin({ item, mode, start: this.start, ...(bpm && { bpm }) });
+    if (this.task && this.stage === 'waiting' && !this.isRetry) this.later.unshift(this.task);
+    this.begin(this.begun, true);
+    this.options.changed();
   }
 
   /** On to the next one. A go that's still running isn't kept. */
   skip(): void {
     this.repeat = null;
-    if (this.phase !== 'finished') this.advance();
+    const skipped = this.task && this.stage !== 'over' && !this.isRetry ? this.task : undefined;
+    if (this.phase !== 'finished') this.advance(skipped);
     this.options.changed();
   }
 
@@ -204,25 +218,26 @@ export class Drill {
     const fail = () => this.finish(false);
     const helpOrFail = () => { if (!this.help()) fail(); };
     // Planning a blind cross has no limit here, and showing turns would spoil it.
-    if (mode === 'blind') return this.phase === 'ready' ? null : { at: at(STUCK_MS), act: fail };
+    if (mode === 'blind') return this.phase === 'ready' ? null : { at: at(BLIND_MS), act: fail };
     // Without turns to show, there's nothing to do but let the solver think.
     if (!knowsAWay && !lastLayer) return null;
-    if (mode === 'help') return { at: at(HELP_MS), act: helpOrFail };
+    if (mode === 'help') return { at: at(this.phase === 'ready' ? HELP_MS : HELP_TURNING_MS), act: helpOrFail };
     if (isOff && this.options.coach(item).over?.(this.state)) return { at: at(OVER_MS), act: fail };
     return { at: at(isOff && lastLayer ? LOST_MS : STUCK_MS), act: helpOrFail };
   }
 
-  private advance(): void {
-    const task = this.later.shift() ?? this.options.next(this.attempts);
-    if (task) return this.begin(task);
+  private advance(skipped?: Task): void {
+    const task = this.later.shift() ?? this.options.next(this.attempts, skipped);
+    if (task) return this.begin(task.again && this.begun?.item === task.item ? { ...task, start: this.begun.start } : task);
     this.asked++;
     this.task = null;
     this.phase = 'finished';
   }
 
-  private begin(task: Task): void {
+  private begin(task: Task, isRetry = false): void {
     this.task = task;
-    this.tried = false;
+    this.stage = 'waiting';
+    this.isRetry = isRetry;
     void this.prepare();
   }
 
@@ -259,14 +274,18 @@ export class Drill {
   private async wayTo(task: Task, from: string): Promise<Route> {
     const coach = this.options.coach(task.item);
     const undo = this.start !== null && after(this.start, this.trail) === from ? back(this.trail) : null;
+    const setups = (state: string) => coach.setups(task.item, state).map((turns) => routeOf(parseTurns(turns)));
     let short: Route | null;
-    if (task.start) short = task.start === this.start ? undo : null;
-    else {
-      let ways = coach.setups(task.item, from).map((turns) => routeOf(parseTurns(turns)));
+    if (task.start) {
+      const ways = isLastLayer(task.item) ? setups(from).filter((way) => after(from, way) === task.start) : [];
+      if (undo && task.start === this.start) ways.push(undo);
+      short = ways.toSorted((a, b) => effort(a) - effort(b))[0] ?? null;
+    } else {
+      let ways = setups(from);
       let origin = from;
       if (!ways.length && undo) {
         origin = this.start!;
-        ways = coach.setups(task.item, origin).map((turns) => routeOf(parseTurns(turns)));
+        ways = setups(origin);
       }
       const way = this.choose(task, coach, origin, ways);
       short = way && origin !== from ? join(undo!, way) : way;
@@ -342,6 +361,7 @@ export class Drill {
       // Coming back to a cube that was put down, with the turns on screen, is no test.
       item, ok, mode: away && this.helped ? 'learn' : mode,
       at: this.today().toISOString(),
+      day: dayOf(this.today()),
       source: 'drill',
       helped: this.helped > 0,
       firstMs,
@@ -362,7 +382,7 @@ export class Drill {
     });
     this.phase = 'done';
     this.lastAt = this.now();
-    this.tried = true;
+    this.stage = 'over';
     this.last = attempt;
     this.attempts.push(attempt);
     this.options.save(attempt);

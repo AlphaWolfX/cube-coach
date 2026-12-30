@@ -11,11 +11,15 @@ const START = 3;
 const WINDOW = 5;
 const CLEAN = 4;
 const TOO_FEW = 1;
+/** This many turns more than it takes is still a plan. More is finding the way as you go. */
+const DETOUR = 2;
 
 export const blindItem = (level: number): ItemId => `cross:${level}`;
+export const turnsNeeded = (cross: ItemId): number => Number(cross.slice(cross.indexOf(':') + 1));
 
-/** Solved, without a stop over a second: it was all planned. */
-export const wasPlanned = ({ ok, helped, pauses }: Attempt): boolean => ok && !helped && !pauses;
+/** Solved in about as few turns as it takes, without a stop over a second: it was all planned. */
+export const wasPlanned = ({ item, ok, helped, pauses, turns }: Attempt): boolean =>
+  ok && !helped && !pauses && turns <= turnsNeeded(item) + DETOUR;
 
 /** The level to train at, from every blind cross so far, oldest first. */
 export function blindLevel(attempts: readonly Attempt[]): number {

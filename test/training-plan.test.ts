@@ -4,29 +4,18 @@ import { CORNER_SLOTS, SOLVED, applyTurn, applyTurns, formatTurns } from '../src
 import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
 import { Store } from '../src/storage/store';
 import {
-  type Attempt, type CatalogueItem, type ItemId, type NextTask, type SessionInput, type SolveReport, type StepReport,
-  PracticeLog, Race, ask, blindCrosses, blindLevel, firstTempo, fromSolves, gapText, learning, learningText, loadAims, missedBeats,
-  newCase, newItem, nextTarget, nextTempo, pace, paceText, placeText, planSession, practiceDays, practiceDaysText, questionText, reviews,
-  rival, saveAim, skillOf, skillsOf, tasksFor, tempoNow, toTheBeat, turnsAhead, wayTo, weakSpots,
+  type Attempt, type SolveReport,
+  PracticeLog, Race, ask, firstTempo, fromSolves, gapText, isClean, learning, learningText, loadAims, missedBeats,
+  nextTarget, nextTempo, pace, paceText, placeText, practiceDays, practiceDaysText, questionText,
+  rival, saveAim, skillOf, skillsOf, tempoNow, turnsAhead, wayTo, weakSpots,
 } from '../src/training';
 import { dayOf } from '../src/training/days';
 import { type Grade, type Memory, recall, review } from '../src/training/fsrs';
 import { remark } from '../src/training/say';
+import { progressText } from '../src/training/targets';
+import { CATALOGUE, at, go, learned, solve, usual } from './training-bench';
 
-const at = (day: number, minute = 0) => new Date(2026, 5, 1 + day, 18, minute).toISOString();
-const go = (item: ItemId, day: number, minute = 0, more: Partial<Attempt> = {}): Attempt => ({
-  item, at: at(day, minute), source: 'drill', mode: 'test', ok: true, helped: false,
-  firstMs: 900, seeMs: 1_500, turnMs: 2_500, turns: 14, slips: 0, pauses: 0, ...more,
-});
-const T: CatalogueItem = { id: 'pll:T', name: 'T', share: 1 / 18 };
-const CATALOGUE: CatalogueItem[] = [
-  T, { id: 'pll:Ja', name: 'Ja', share: 1 / 18, twin: 'pll:Jb' }, { id: 'pll:Jb', name: 'Jb', share: 1 / 18, twin: 'pll:Ja' },
-  { id: 'pll:H', name: 'H', share: 1 / 72 }, { id: 'oll:27', name: '27', share: 1 / 54 },
-];
-/** Learned properly: three in a row, then right on days 1 and 3 after it. */
-const learned = (item: ItemId, day: number): Attempt[] => [
-  go(item, day, 0, { mode: 'learn', helped: true }), go(item, day, 1), go(item, day, 2), go(item, day, 3), go(item, day + 1), go(item, day + 3),
-];
+const [T] = CATALOGUE;
 
 describe('memory', () => {
   it('matches the published FSRS-6 (values from ts-fsrs 5.4.2, no same-day reviews)', () => {
@@ -72,24 +61,71 @@ describe('skill', () => {
     expect(skill([])).toMatchObject({ state: 'new', due: null, goes: 0 });
     const all = learned('pll:T', 0);
     expect(skill(all.slice(0, 1))).toMatchObject({ state: 'new', goes: 1 });
-    expect(skill(all.slice(0, 3))).toMatchObject({ state: 'learning', due: null, settling: false });
-    expect(skill(all.slice(0, 4))).toMatchObject({ state: 'learning', due: dayOf(at(1)), settling: true });
-    expect(skill(all.slice(0, 5))).toMatchObject({ state: 'learning', due: dayOf(at(3)) });
+    expect(skill(all.slice(0, 3))).toMatchObject({ state: 'learning', due: dayOf(at(1)), check: null });
+    expect(skill(all.slice(0, 4))).toMatchObject({ state: 'learning', due: dayOf(at(1)), check: 1 });
+    expect(skill(all.slice(0, 5))).toMatchObject({ state: 'learning', due: dayOf(at(3)), check: 2 });
     // Good on days 0, 1 and 3 is remembered for 16 days.
     expect(skill(all)).toMatchObject({ state: 'known', due: dayOf(at(3 + 16)), learnedOn: dayOf(at(3)) });
   });
 
   it('starts over if a check goes wrong', () => {
     const all = learned('pll:T', 0).slice(0, 4);
-    expect(skill([...all, go('pll:T', 1, 0, { ok: false })])).toMatchObject({ state: 'learning', due: null, settling: false });
+    expect(skill([...all, go('pll:T', 1, 0, { ok: false })])).toMatchObject({ state: 'learning', due: dayOf(at(2)), check: null, slipped: true });
     const retry = [0, 1, 2].map((minute) => go('pll:T', 1, minute + 1));
-    expect(skill([...all, go('pll:T', 1, 0, { ok: false }), ...retry])).toMatchObject({ state: 'learning', due: dayOf(at(2)), settling: true });
+    expect(skill([...all, go('pll:T', 1, 0, { ok: false }), ...retry])).toMatchObject({ state: 'learning', due: dayOf(at(2)), check: 1, slipped: false });
+  });
+
+  it('always comes back the next day until it’s solid', () => {
+    const goes = [go('pll:T', 0, 0, { mode: 'learn', helped: true })];
+    for (let day = 0; day < 30; day++) {
+      goes.push(go('pll:T', day, 1, { ok: false }), go('pll:T', day, 2));
+      expect(skill(goes)).toMatchObject({ state: 'learning', due: dayOf(at(day + 1)) });
+    }
+  });
+
+  it('learns from someone who’s right every time but slow to start', () => {
+    // Shown twice, then helped because recalling it took a while, then right alone.
+    const first = [0, 1].map((minute) => go('pll:T', 0, minute, { mode: 'learn', helped: true }));
+    const goes = [...first, go('pll:T', 0, 2, { mode: 'help', helped: true }), go('pll:T', 0, 3), go('pll:T', 0, 5)];
+    expect(skill([...goes, go('pll:T', 1)])).toMatchObject({ state: 'learning', check: 2, due: dayOf(at(3)) });
+    expect(skill([...goes, go('pll:T', 1), go('pll:T', 3)])).toMatchObject({ state: 'known' });
+  });
+
+  it('forgives one slip in a case the solver already knew, but not two days running', () => {
+    const slip = [go('pll:T', 0, 0, { ok: false }), go('pll:T', 0, 1, { mode: 'help' }), go('pll:T', 0, 2)];
+    expect(skill(slip)).toMatchObject({ state: 'forgotten', due: dayOf(at(1)) });
+    expect(skill([...slip, go('pll:T', 1)])).toMatchObject({ state: 'known' });
+    expect(skill([...slip, go('pll:T', 1, 0, { ok: false })])).toMatchObject({ state: 'learning' });
+    // Never right alone: it wasn't known.
+    expect(skill(slip.slice(0, 2))).toMatchObject({ state: 'learning' });
+  });
+
+  it('ignores a go from the future, so a wrong clock can’t hide a case', () => {
+    const wrong = [...learned('pll:T', 0), go('pll:T', 365)];
+    const now = (goes: Attempt[], day: number) => skillsOf(CATALOGUE, goes, 45_000, at(day)).get('pll:T')!;
+    expect(now(wrong, 4)).toEqual(now(learned('pll:T', 0), 4));
+    expect(now([...wrong, go('pll:T', 20, 0, { ok: false }), go('pll:T', 21, 0, { ok: false })], 21)).toMatchObject({ state: 'learning', due: dayOf(at(22)) });
+  });
+
+  it('comes out the same in any order, and from any time zone', () => {
+    const goes = [...learned('pll:T', 0), go('pll:T', 19, 0, { ok: false }), ...learned('pll:Ja', 14)];
+    const skills = (list: Attempt[]) => skillsOf(CATALOGUE, list, 45_000, at(20));
+    expect(skills(goes.toReversed())).toEqual(skills(goes));
+    // A go keeps the day it was made on. Nine hours later it's already tomorrow somewhere else.
+    const here = goes.map((attempt) => ({ ...attempt, day: dayOf(attempt.at) }));
+    const elsewhere = here.map((attempt) => ({ ...attempt, at: new Date(Date.parse(attempt.at) + 9 * 3_600_000).toISOString() }));
+    expect(skills(elsewhere)).toEqual(skills(here));
+    // Flying west can make a day come round again.
+    const west = [go('pll:T', 5, 0, { day: 105 }), go('pll:T', 5, 1, { day: 104 }), go('pll:T', 5, 2, { day: 104 })];
+    expect(skill(west)).toMatchObject({ state: 'known', lastDay: 105 });
   });
 
   it('believes a first try that’s right: it was known before', () => {
     expect(skill([go('pll:T', 0)])).toMatchObject({ state: 'known', due: dayOf(at(2)), learnedOn: null });
     expect(skill([go('pll:T', 0, 0, { source: 'solve' })])).toMatchObject({ state: 'known' });
     expect(skill([go('pll:T', 0, 0, { helped: true })])).toMatchObject({ state: 'learning' });
+    // Two algorithms where one would do is solving it, not knowing it.
+    expect(skill([go('pll:T', 0, 0, { mistake: { kind: 'long', turns: 14 } })])).toMatchObject({ state: 'learning' });
   });
 
   it('calls it forgotten only when a first try goes wrong, never because time passed', () => {
@@ -130,65 +166,6 @@ describe('skill', () => {
   });
 });
 
-describe('the order of goes', () => {
-  /** Runs a block with someone who gets the goes in `misses` wrong. */
-  const play = (next: NextTask, misses: number[] = [], pausesIn: number[] = []) => {
-    const done: Attempt[] = [];
-    for (let i = 0; i < 30; i++) {
-      const task = next(done);
-      if (!task) break;
-      done.push(go(task.item, 0, i, {
-        mode: task.mode, bpm: task.bpm, missed: pausesIn.includes(i) ? 3 : 0, pauses: pausesIn.includes(i) ? 2 : 0,
-        ok: !misses.includes(i), helped: task.mode === 'learn',
-      }));
-    }
-    return done;
-  };
-  const text = (done: Attempt[]) => done.map(({ item, mode }) => `${item.slice(4)} ${mode}`).join(', ');
-
-  it('introduces a new case: shown, then helped, then alone with a known one in between', () => {
-    expect(text(play(newCase('pll:Jb', ['pll:T', 'pll:Ja'])))).toBe('Jb learn, Jb learn, Jb help, Jb test, T test, Jb test');
-    expect(text(play(newCase('pll:Jb', [])))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb test');
-    // A miss brings help back, and three in a row are needed again.
-    expect(text(play(newCase('pll:Jb', ['pll:T']), [3]))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb help, Jb test, T test, Jb test');
-    expect(text(play(newCase('pll:Jb', ['pll:T'], true)))).toBe('Jb help, Jb test, T test, Jb test');
-  });
-
-  it('stops a new case after eight goes, however it’s going', () => {
-    const done = play(newCase('pll:Jb', ['pll:T']), Array.from({ length: 30 }, (_, i) => i));
-    expect(done.filter(({ item }) => item === 'pll:Jb')).toHaveLength(8);
-  });
-
-  it('brings a missed review back after one other, once', () => {
-    expect(text(play(reviews(['pll:T', 'pll:Ja', 'pll:H'])))).toBe('T test, Ja test, H test');
-    expect(text(play(reviews(['pll:T', 'pll:Ja', 'pll:H']), [0]))).toBe('T test, T help, Ja test, T test, H test');
-    expect(text(play(reviews(['pll:T']), [0, 2]))).toBe('T test, T help, T test');
-  });
-
-  it('makes blind crosses harder after four clean ones of five, and easier after four bad ones', () => {
-    const levels = (done: Attempt[]) => done.map(({ item }) => item.slice(6)).join('');
-    expect(levels(play(blindCrosses(9, [])))).toBe('333344445');
-    expect(levels(play(blindCrosses(6, []), [], [1]))).toBe('333334');
-    expect(levels(play(blindCrosses(6, []), [0, 1, 2, 3, 4]))).toBe('333332');
-    expect(blindLevel(play(blindCrosses(4, [])))).toBe(4);
-  });
-
-  it('speeds the beat up while there are no stops, and slows it down after some', () => {
-    const beats = play(toTheBeat('look:pairs', 4, 60), [], [2]).map(({ bpm }) => Math.round(bpm! * 10) / 10);
-    expect(beats).toEqual([60, 61.5, 63, 56.7]);
-  });
-});
-
-/** Steps of a made-up solve: the cross, looking and turning for each pair, OLL and PLL, in seconds. */
-const solve = (id: number, day: number, cross: number, see: number[], turn: number[], oll: number, pll: number): SolveReport => {
-  let end = 0;
-  const step = (name: StepReport['step'], seeing: number, turning: number, turns: number): StepReport =>
-    ({ step: name, end: Math.round((end += seeing + turning) * 1000), seeing: seeing * 1000, turning: turning * 1000, turns });
-  const steps = [step('cross', 0, cross, 8), ...see.map((s, i) => step('pair', s, turn[i], 9)), step('oll', oll / 3, (oll * 2) / 3, 10), step('pll', pll / 3, (pll * 2) / 3, 14)];
-  return { id: `${id}`, at: at(day, id), time: Math.round(end * 1000), steps };
-};
-const usual = (day: number, count = 5) => Array.from({ length: count }, (_, i) => solve(i, day, 7, [4.2, 3.4, 3, 2.2], [4, 4, 4, 4], 6.5, 8));
-
 describe('targets', () => {
   it('aims for the next 5 seconds, not the end of the road', () => {
     expect([50_300, 48_000, 45_900, 46_100, 21_500].map(nextTarget)).toEqual([45_000, 45_000, 40_000, 45_000, 20_000]);
@@ -207,94 +184,14 @@ describe('targets', () => {
     const cross = Array.from({ length: 5 }, (_, i) => solve(i, 0, 11, [2, 2, 2, 2], [4, 4, 4, 4], 6, 8));
     expect(weakSpots(cross, 45_000)[0]).toMatchObject({ spot: 'cross', why: 'Your cross takes 11 seconds.' });
   });
-});
 
-describe('today’s session', () => {
-  const plan = (more: Partial<SessionInput>) => planSession({
-    minutes: 10, now: at(20), catalogue: CATALOGUE, attempts: [], reports: usual(19), goalMs: 45_000, ...more,
-  });
-  const short = (parts: ReturnType<typeof plan>) => parts.map(({ part, items, why }) => [part, items.join(' '), why]);
-
-  it('puts reviews first, then the weak spot, one new case, and solves', () => {
-    const attempts = [...learned('pll:T', 1), ...learned('pll:Ja', 14)];
-    const parts = plan({ attempts });
-    expect(short(parts)).toEqual([
-      ['review', 'pll:T', 'Last seen 16 days ago.'],
-      ['weak', 'look:pairs', 'Finding the first pair costs you 4 seconds.'],
-      ['new', 'pll:Jb', 'Ja is solid, so here’s Jb.'],
-      ['solves', '', ''],
-    ]);
-    expect(parts.reduce((sum, { seconds }) => sum + seconds, 0)).toBeGreaterThan(8 * 60);
-    expect(parts.reduce((sum, { seconds }) => sum + seconds, 0)).toBeLessThanOrEqual(10.5 * 60);
-  });
-
-  it('fits the time there is', () => {
-    const attempts = [...learned('pll:T', 1), ...learned('pll:Ja', 14)];
-    expect(plan({ attempts, minutes: 3 }).map(({ part }) => part)).toEqual(['review', 'solves']);
-    expect(plan({ attempts, minutes: 6 }).map(({ part }) => part)).toEqual(['review', 'weak', 'solves']);
-    expect(plan({ attempts, minutes: 30 }).at(-1)!.goes).toBeGreaterThan(8);
-  });
-
-  it('starts nothing new until the last one is solid', () => {
-    const learning = [...learned('pll:T', 14), ...learned('pll:Ja', 19).slice(0, 4)];
-    expect(short(plan({ attempts: learning }))[0]).toEqual(['review', 'pll:Ja', 'Did Ja stick?']);
-    expect(plan({ attempts: learning }).some(({ part }) => part === 'new')).toBe(false);
-    // Not three in a row yet: carry on with it.
-    const unfinished = [...learned('pll:T', 14), ...learned('pll:Ja', 19).slice(0, 2)];
-    expect(short(plan({ attempts: unfinished })).find(([part]) => part === 'new')).toEqual(['new', 'pll:Ja', 'Ja isn’t solid yet.']);
-    const forgot = [...learned('pll:T', 1), go('pll:T', 19, 0, { ok: false })];
-    expect(short(plan({ attempts: forgot }))[0]).toEqual(['review', 'pll:T', 'T slipped last time.']);
-    expect(plan({ attempts: forgot }).some(({ part }) => part === 'new')).toBe(false);
-  });
-
-  it('drops the new case if a review goes wrong on the way there', () => {
-    const attempts = [...learned('pll:T', 1), ...learned('pll:Ja', 14)];
-    const part = plan({ attempts }).find(({ part }) => part === 'new')!;
-    const facts = (all: Attempt[]) => ({ now: at(20, 9), skills: skillsOf(CATALOGUE, all, 45_000), attempts: all, bpm: 60 });
-    expect(tasksFor(part, facts([...attempts, go('pll:T', 20)]))([])).toEqual({ item: 'pll:Jb', mode: 'learn' });
-    expect(tasksFor(part, facts([...attempts, go('pll:T', 20, 0, { ok: false })]))([])).toBeNull();
-  });
-
-  it('checks what the solver says they know, instead of teaching it', () => {
-    const knows = new Set<ItemId>(['pll:T', 'oll:27']);
-    const parts = plan({ knows });
-    expect(short(parts)[0]).toEqual(['review', 'pll:T oll:27', 'A quick check of the ones you know.']);
-    expect(parts.some(({ part }) => part === 'new')).toBe(false);
-    const checked = [go('pll:T', 19), go('oll:27', 19)];
-    expect(newItem(CATALOGUE, skillsOf(CATALOGUE, checked, 45_000), knows)).toEqual({ item: 'pll:Ja', why: 'Ja comes up once in 18 solves.' });
-  });
-
-  it('gives a slow case a second go', () => {
-    const slow = learned('pll:T', 1).map((attempt) => ({ ...attempt, turnMs: 9_000 }));
-    const [part] = plan({ attempts: slow });
-    expect(part).toMatchObject({ part: 'review', items: ['pll:T'], goes: 2 });
-    const next = tasksFor(part, { now: at(20), skills: skillsOf(CATALOGUE, slow, 45_000), attempts: slow, bpm: 60 });
-    expect([next([]), next([go('pll:T', 20)]), next([go('pll:T', 20), go('pll:T', 20, 1)])]).toEqual([
-      { item: 'pll:T', mode: 'test' }, { item: 'pll:T', mode: 'test' }, null,
-    ]);
-  });
-
-  it('needs five solves before it says where the time goes', () => {
-    expect(short(plan({ reports: usual(19, 2) })).at(-1)).toEqual(['solves', '', 'Five solves show where your time goes.']);
-    expect(plan({ reports: [] }).some(({ part }) => part === 'weak')).toBe(false);
-  });
-
-  it('changes the weak spot after two days, unless nothing else comes close', () => {
-    const spots = [18, 19].map((day) => ({ spot: 'finding' as const, at: at(day) }));
-    expect(plan({ spots }).find(({ part }) => part === 'weak')).toMatchObject({ spot: 'finding' });
-    const reports = Array.from({ length: 5 }, (_, i) => solve(i, 19, 9.2, [4.2, 3.4, 3, 2.2], [4, 4, 4, 4], 6.5, 8));
-    expect(plan({ reports }).find(({ part }) => part === 'weak')).toMatchObject({ spot: 'finding' });
-    expect(plan({ reports, spots })).toContainEqual(expect.objectContaining({ part: 'weak', spot: 'cross', items: ['cross:3'] }));
-    expect(plan({ reports, spots: spots.slice(1) }).find(({ part }) => part === 'weak')).toMatchObject({ spot: 'finding' });
-    const four = [16, 17, 18, 19].map((day) => ({ spot: 'finding' as const, at: at(day) }));
-    expect(plan({ spots: four }).find(({ part }) => part === 'weak')).toMatchObject({ spot: 'cross' });
-  });
-
-  it('welcomes a solver back with something that goes well, and no words', () => {
-    const attempts = [...learned('pll:T', 0), go('pll:T', 19), ...learned('pll:Ja', 14)];
-    const [first] = plan({ attempts, now: at(36) });
-    expect(first).toMatchObject({ part: 'review', why: '' });
-    expect(first.items[0]).toBe('pll:T');
+  it('says how much better a step got, and nothing if it didn’t', () => {
+    const [first] = weakSpots(usual(0), 45_000);
+    expect(first.pair).toBe(0);
+    expect(progressText(first, 5_000)).toBe('First pair: 4.2 seconds, was 5.0.');
+    expect([progressText(first, 4_300), progressText(first, 3_900)]).toEqual(['', '']);
+    const pairs = weakSpots(usual(0), 45_000).find(({ spot }) => spot === 'pairs')!;
+    expect([progressText(pairs, 10), progressText(pairs, 9.4)]).toEqual(['Turns a pair: 9, was 10.', '']);
   });
 });
 
@@ -324,7 +221,7 @@ describe('goals', () => {
 
   it('counts what’s solid, and works out the rest from how fast cases were learned here', () => {
     const items = CATALOGUE.map(({ id }) => id);
-    const say = (attempts: Attempt[]) => learningText(learning(items, skillsOf(CATALOGUE, attempts, 45_000), at(20)));
+    const say = (attempts: Attempt[]) => learningText(learning(items, skillsOf(CATALOGUE, attempts, 45_000, at(20)), at(20)));
     expect(say([go('pll:T', 0)])).toBe('1 of 5.');
     // The first took until day 9 and the second until day 17: about 7 days each, so 21 for the last three.
     expect(say([...learned('pll:T', 6), ...learned('pll:Ja', 14)])).toBe('2 of 5, about 3 weeks to go.');
@@ -358,7 +255,11 @@ describe('look-ahead', () => {
     expect(Math.round(firstTempo(34, 29_000))).toBe(63);
     expect(nextTempo(60, 1)).toBeCloseTo(61.5);
     expect(nextTempo(60, 2)).toBeCloseTo(54);
-    expect(tempoNow([], 60)).toBe(60);
+    expect(tempoNow([], 60, 'look:pairs')).toBe(60);
+    // Every exercise has its own tempo, and one that went wrong gets slower, not faster.
+    const goes = [go('look:first', 0, 0, { bpm: 80, missed: 0 }), go('look:pairs', 0, 1, { bpm: 60, missed: 0, ok: false })];
+    expect(tempoNow(goes, 60, 'look:first')).toBeCloseTo(82);
+    expect(tempoNow(goes, 60, 'look:pairs')).toBeCloseTo(54);
   });
 
   it('counts a stop, but not a half turn, a slice or turning the whole cube', () => {
@@ -390,6 +291,7 @@ describe('look-ahead', () => {
     expect(turnsAhead([true, true, true, true])).toBe(5);
     expect(turnsAhead([true, true, false])).toBe(3);
     expect(turnsAhead([false, false, false, false])).toBe(1);
+    expect(turnsAhead(Array(40).fill(true))).toBe(8);
   });
 });
 
@@ -401,6 +303,7 @@ describe('what’s said after a go', () => {
     expect(say({})).toBe('');
     expect(say({ ok: false })).toBe('');
     expect(say({ mode: 'learn', helped: true, seeMs: 9_000 })).toBe('');
+    expect(isClean(go('pll:T', 1, 0, { mode: 'learn', helped: true }))).toBe(false);
   });
 
   it('is one sentence about what stands out', () => {
@@ -409,6 +312,22 @@ describe('what’s said after a go', () => {
     const pause = { step: 6, before: 'R2' };
     expect(say({ pause }, [go('pll:T', 0, 0, { pause })])).toBe('You stop before R2 each time.');
     expect(say({ turnMs: 1_900 }, [0, 1, 2, 3, 4].map((minute) => go('pll:T', 0, minute)))).toBe('Your fastest yet: 3.4.');
+  });
+
+  it('says once that the beat gets slower, and only if it does', () => {
+    const beat = (missed: number, earlier: number[] = []) => remark(go('look:pairs', 1, 0, { bpm: 60, missed }),
+      earlier.map((n, i) => go('look:pairs', 0, i, { bpm: 60, missed: n })), facts);
+    expect(beat(2)).toBe('Slower now, so you never have to stop.');
+    expect([beat(1), beat(2, [3])]).toEqual(['', '']);
+    expect(beat(2, [3, 0])).toBe('Slower now, so you never have to stop.');
+  });
+
+  it('keeps its word about a blind cross', () => {
+    const blind = (more: Partial<Attempt>) => remark(go('cross:4', 1, 0, { mode: 'blind', turns: 4, ...more }), [], facts);
+    expect(blind({})).toBe('');
+    expect(blind({ ok: false })).toBe('Same one again, with the cube showing.');
+    expect(blind({ pauses: 1, planned: 3, turns: 5 })).toBe('You stopped after three of five.');
+    expect(blind({ turns: 12 })).toBe('Four turns would do it.');
   });
 });
 

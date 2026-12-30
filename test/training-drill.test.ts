@@ -2,14 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { SOLVED, applyTurns, formatTurns, invertTurns, parseTurns } from '../src/cube/state';
 import { SOLVING_HOLD, algTurns, heldText } from '../src/cube/hold';
 import { countTurns } from '../src/solve/solve';
-import { type Mode, type Task, algCoach, ownWay } from '../src/training';
+import { type Attempt, type ItemId, type Mode, algCoach, isClean, newCase, ownWay, skillOf, wasPlanned } from '../src/training';
 import { back, begins, join, routeOf, turnsOf } from '../src/training/route';
-import { Bench, OLL, PLL, SIDES, TOPS, alwaysFrom, lastLayer, pairsDone, run, settle, solution, solvedButTop, undoing, yellowUp } from './training-bench';
+import {
+  Bench, OLL, PLL, SIDES, TOPS, alwaysFrom, at, lastLayer, pairsDone, queue, run, settle, solution, solvedButTop, undoing, yellowUp,
+} from './training-bench';
 
-const queue = (...tasks: [string, Mode][]) => {
-  const left = tasks.map(([item, mode]) => ({ item, mode }) as Task);
-  return () => left.shift() ?? null;
-};
+const goalOf = (item: ItemId) => (item.startsWith('pll') ? solvedButTop : yellowUp);
+/** The turns that solve this case from here. Throws if the cube isn't at this case. */
+const solutionOf = (item: ItemId, state: string) => solution(state, (item.startsWith('pll') ? PLL : OLL)[item.slice(4)], goalOf(item));
+/** One algorithm for the edges or the first of two looks, and then another for what's left. */
+const twoLooks = (state: string, first: readonly string[], second: readonly string[], done: (state: string) => boolean) =>
+  TOPS.flatMap((top) => SIDES.flatMap((hold) => first.flatMap((one) => {
+    const turns = [...algTurns(top, SOLVING_HOLD), ...algTurns(one, hold)];
+    const between = applyTurns(state, formatTurns(turns));
+    if (done(between)) return [];
+    try { return [[...turns, ...solution(between, second, done)]]; } catch { return []; }
+  })));
 
 describe('comparing turns', () => {
   it('means the same cube, whatever cancels or changes places', () => {
@@ -61,6 +70,14 @@ describe('setting a case up', () => {
     solution(start, OLL[27], yellowUp);
   });
 
+  it('leaves an OLL so that the way we teach it brings back the rest of the cube', () => {
+    for (const [name, algs] of Object.entries(OLL)) {
+      const ways = lastLayer.setups(`oll:${name}`, SOLVED);
+      expect(ways.length).toBeGreaterThan(0);
+      for (const turns of ways) solution(applyTurns(SOLVED, turns), algs.slice(0, 1), solvedButTop);
+    }
+  });
+
   it('is ready for the taught side while learning, and any side in a test', async () => {
     const bench = new Bench(queue(['pll:T', 'learn'], ['pll:Jb', 'help'], ...Array(8).fill(['pll:T', 'test'])));
     await bench.connect();
@@ -78,6 +95,18 @@ describe('setting a case up', () => {
     }
     expect(new Set(straight).size).toBe(2);
     expect(bench.saved.every(({ ok }) => ok)).toBe(true);
+    expect(bench.paths).toBe(0);
+  });
+
+  it('stays short from one case to the next, OLLs before PLLs', async () => {
+    const items = ['oll:27', 'oll:45', 'oll:33', 'oll:26', 'pll:Ub', 'pll:T', 'pll:Y'] as const;
+    const bench = new Bench(queue(...items.map((item) => [item, 'test'] as const)));
+    await bench.connect();
+    for (const item of items) {
+      expect(countTurns(await bench.setUp()), item).toBeLessThanOrEqual(18);
+      await bench.turn(solutionOf(item, bench.state));
+    }
+    expect(bench.saved.map(({ item }) => item)).toEqual(items);
     expect(bench.paths).toBe(0);
   });
 
@@ -178,19 +207,26 @@ describe('a go', () => {
     expect(bench.drill.remark).toBe('Right one, wrong angle: matching corners go on your left.');
   });
 
-  it('doesn’t count two algorithms where one would do', async () => {
-    const bench = await ready('pll:Jb');
-    const twoLooks = TOPS.flatMap((top) => SIDES.flatMap((hold) => ['Ua', 'Ub', 'H', 'Z'].flatMap((second) => {
-      const first = [...algTurns(top, SOLVING_HOLD), ...algTurns(PLL.T[0], hold)];
-      try {
-        return [[...first, ...solution(applyTurns(bench.state, formatTurns(first)), PLL[second], solvedButTop)]];
-      } catch { return []; }
-    })));
-    await bench.turn(twoLooks[0]);
-    expect(solvedButTop(bench.state)).toBe(true);
-    expect(bench.saved[0]).toMatchObject({ ok: false, mistake: { kind: 'long' } });
-    expect(bench.saved[0].own).toBeUndefined();
-    expect(bench.drill.remark).toBe('Solved, but one algorithm does it all.');
+  it('doesn’t take a case solved with two algorithms for a known one', async () => {
+    const edges = ['Ua', 'Ub', 'H', 'Z'].flatMap((name) => PLL[name][0]);
+    const corners = [21, 22, 23, 24, 25, 26, 27].map((name) => OLL[name][0]);
+    // OLL 10 takes 11 turns, and two algorithms can do it in 13, so it isn't the number of turns that gives it away.
+    for (const [item, first, second] of [['pll:Jb', PLL.T, edges], ['oll:33', OLL[45], corners], ['oll:10', OLL[44], corners]] as const) {
+      const saved: Attempt[] = [];
+      for (let i = 0; i < 2; i++) {
+        const bench = await ready(item);
+        const [turns] = twoLooks(bench.state, first, second, goalOf(item)).toSorted((a, b) => a.length - b.length);
+        await bench.turn(turns);
+        expect(goalOf(item)(bench.state)).toBe(true);
+        expect(bench.saved[0], item).toMatchObject({ ok: true, helped: false, mistake: { kind: 'long' } });
+        expect(bench.drill.remark).toBe('Solved, but one algorithm does it all.');
+        saved.push({ ...bench.saved[0], day: i });
+      }
+      expect(saved.some(isClean)).toBe(false);
+      expect(skillOf({ id: item }, saved).state).toBe('learning');
+      // Those turns aren't an algorithm to keep, either.
+      expect(ownWay(saved)).toBeNull();
+    }
   });
 
   it('shows every turn while learning, and the way back after a wrong one', async () => {
@@ -210,18 +246,20 @@ describe('a go', () => {
     expect(bench.saved[0]).toMatchObject({ ok: true, helped: true, mode: 'learn' });
   });
 
-  it('helps after a pause of 2 seconds, and only then', async () => {
+  it('leaves time to recall a case before it helps, and less once the turning has started', async () => {
     const bench = await ready('pll:T', 'help');
-    await bench.wait(1_800);
+    await bench.wait(4_800);
     expect(bench.drill.hint).toEqual([]);
     await bench.do('R');
-    await bench.wait(2_100);
+    await bench.wait(2_900);
+    expect(bench.drill.hint).toEqual([]);
+    await bench.wait(200);
     expect(bench.drill.hint[0]).toEqual({ face: 'D', quarters: 1 });
     await bench.do('U');
     expect(bench.drill.hint).toEqual([]);
     await bench.do("R'");
     // The second time it's needed, it stays.
-    await bench.wait(2_100);
+    await bench.wait(3_100);
     await bench.do("U' R'");
     expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))).toBe("F R2 U' R' U' R U R' F'");
     await bench.followHints();
@@ -279,6 +317,132 @@ describe('a go', () => {
     solution(bench.state, PLL.Y, solvedButTop);
   });
 
+  describe('again', () => {
+    /** T is done, and Y is the next one. */
+    const afterT = async () => {
+      const bench = new Bench(queue(['pll:T', 'test'], ['pll:Y', 'test'], ['pll:Ua', 'test']));
+      await bench.connect();
+      await bench.setUp();
+      const start = bench.state;
+      await bench.turn(solutionOf('pll:T', start));
+      return { bench, start };
+    };
+    /** Whatever the drill says it's about, that's what's on the cube, and what gets saved. */
+    const solveNext = async (bench: Bench) => {
+      await bench.setUp();
+      const { item } = bench.drill.task!;
+      expect(bench.drill.phase).toBe('ready');
+      await bench.turn(solutionOf(item, bench.state));
+      expect(bench.saved.at(-1)).toMatchObject({ item, ok: true });
+      return item;
+    };
+
+    it('means the case that was turned at last, not one that was only skipped', async () => {
+      const { bench, start } = await afterT();
+      await bench.wait(1_600);
+      expect(bench.drill.task?.item).toBe('pll:Y');
+      bench.drill.skip();
+      await settle();
+      bench.drill.again();
+      await bench.setUp();
+      expect(bench.state).toBe(start);
+      expect([await solveNext(bench), await solveNext(bench)]).toEqual(['pll:T', 'pll:Ua']);
+    });
+
+    it('survives losing the cube on the way to the next one', async () => {
+      const { bench, start } = await afterT();
+      await bench.wait(1_600);
+      const [first] = bench.drill.guide.todo;
+      await bench.turn([first]);
+      bench.drill.cubeGone();
+      bench.drill.again();
+      await bench.connect();
+      await bench.setUp();
+      expect(bench.state).toBe(start);
+      expect([await solveNext(bench), await solveNext(bench)]).toEqual(['pll:T', 'pll:Y']);
+    });
+
+    it('does the same when it’s tapped twice', async () => {
+      const { bench } = await afterT();
+      bench.drill.again();
+      await settle();
+      bench.drill.again();
+      await settle();
+      expect([await solveNext(bench), await solveNext(bench), await solveNext(bench)]).toEqual(['pll:T', 'pll:Y', 'pll:Ua']);
+      await bench.wait(1_600);
+      expect(bench.drill.phase).toBe('finished');
+    });
+
+    it('works after the last one, too', async () => {
+      const bench = new Bench(queue(['pll:T', 'test']));
+      await bench.connect();
+      expect(await solveNext(bench)).toBe('pll:T');
+      await bench.wait(1_600);
+      expect(bench.drill.phase).toBe('finished');
+      bench.drill.again();
+      expect(await solveNext(bench)).toBe('pll:T');
+      await bench.wait(1_600);
+      expect(bench.drill.phase).toBe('finished');
+    });
+
+    it('sets the case up again after the mirror’s algorithm, instead of finishing it first', async () => {
+      const bench = await ready('pll:Ua', 'test', undoing(PLL.Ua[0]));
+      const start = bench.state;
+      await bench.do(PLL.Ub[0]);
+      await bench.wait(1_600);
+      expect(bench.saved[0].mistake?.kind).toBe('twin');
+      bench.drill.again();
+      expect(countTurns(await bench.setUp())).toBeLessThanOrEqual(11);
+      expect(bench.state).toBe(start);
+      expect(bench.drill).toMatchObject({ phase: 'ready', task: { item: 'pll:Ua' } });
+    });
+  });
+
+  it('ends a new case with one skip, even when it can’t be set up', async () => {
+    const bench = new Bench(newCase('pll:Ua', ['pll:T']));
+    await bench.connect();
+    await bench.setUp();
+    bench.drill.skip();
+    await settle();
+    expect(bench.drill.phase).toBe('finished');
+
+    const broken = new Bench(newCase('pll:Ua', ['pll:T']), SOLVED, { ...lastLayer, setups: () => { throw new Error('No way'); } });
+    const log = console.error;
+    console.error = () => {};
+    await broken.connect();
+    console.error = log;
+    expect(broken.drill).toMatchObject({ phase: 'preparing', problem: 'Couldn’t set this one up. Try the next one.' });
+    broken.drill.skip();
+    await settle();
+    expect(broken.drill).toMatchObject({ phase: 'finished', task: null });
+    expect(broken.saved).toEqual([]);
+  });
+
+  it('saves nothing when the cube turns out to be somewhere else, even solved', async () => {
+    const bench = await ready('pll:T');
+    await bench.do("R U R'");
+    await bench.isSolved();
+    expect(bench.drill).toMatchObject({ phase: 'setup', task: { item: 'pll:T' } });
+    await bench.setUp();
+    await bench.do('R U');
+    bench.state = applyTurns(bench.state, 'F');
+    bench.history += ' F';
+    await bench.connect();
+    expect(bench.drill).toMatchObject({ phase: 'setup', task: { item: 'pll:T' } });
+    expect(bench.saved).toEqual([]);
+    await bench.setUp();
+    // Hearing what it already knew changes nothing.
+    await bench.do('U');
+    await bench.connect();
+    expect(bench.drill.phase).toBe('turning');
+  });
+
+  it('keeps the day a go was made on', async () => {
+    const bench = await ready('pll:T');
+    await bench.turn(solutionOf('pll:T', bench.state));
+    expect(bench.saved[0].day).toBe(Math.floor(Date.UTC(2026, 5, 1) / 864e5));
+  });
+
   it('drops a go when the cube disconnects, and asks for it again', async () => {
     const bench = await ready('pll:T');
     await bench.do("R U R'");
@@ -307,9 +471,9 @@ describe('goals other than the last layer', () => {
   const PAIR = "U R U' R'";
   const pairs = algCoach({ algs: () => [PAIR], goal: () => pairsDone });
 
-  it('a pair counts however it’s solved, and nothing is said about how', async () => {
+  it('a pair counts whichever way it’s solved, and nothing is said about how', async () => {
     const setup = formatTurns(algTurns(undoing(PAIR), SOLVING_HOLD));
-    for (const [way, slips] of [[PAIR, 0], ["U2 F' U2 F R U' R' U R U' R'", 0], ["U R R' R U' R'", 1]] as const) {
+    for (const [way, slips] of [[PAIR, 0], ["U F' U F R U' R'", 0], ["U R R' R U' R'", 1]] as const) {
       const bench = new Bench(queue(['f2l:1', 'test']), SOLVED, { ...pairs, setups: () => [setup] });
       await bench.connect();
       await bench.setUp();
@@ -321,6 +485,17 @@ describe('goals other than the last layer', () => {
       expect(bench.saved[0].mistake).toBeUndefined();
       expect(bench.drill.remark).toBe('');
     }
+  });
+
+  it('a pair that takes far too many turns isn’t known yet', async () => {
+    const setup = formatTurns(algTurns(undoing(PAIR), SOLVING_HOLD));
+    const bench = new Bench(queue(['f2l:1', 'test']), SOLVED, { ...pairs, setups: () => [setup] });
+    await bench.connect();
+    await bench.setUp();
+    await bench.do("U2 F' U2 F R U' R' U R U' R'");
+    expect(bench.saved[0]).toMatchObject({ ok: true, turns: 11, mistake: { kind: 'long', turns: 4 } });
+    expect(isClean(bench.saved[0])).toBe(false);
+    expect(bench.drill.remark).toBe('Four turns would do it.');
   });
 
   it('without turns to show, it waits for the solver', async () => {
@@ -351,7 +526,7 @@ describe('goals other than the last layer', () => {
     expect(bench.saved[0]).toMatchObject({ ok: true, helped: true });
   });
 
-  it('a blind cross hides the cube, and says how much was planned', async () => {
+  const blindCross = async () => {
     const crossDone = (state: string) => [1, 3, 5, 7].every((i) => state[i] === 'U')
       && state[10] === 'R' && state[19] === 'F' && state[37] === 'L' && state[46] === 'B';
     const setup = formatTurns(algTurns("D' R F", SOLVING_HOLD));
@@ -360,6 +535,11 @@ describe('goals other than the last layer', () => {
     await bench.connect();
     await bench.setUp();
     expect(crossDone(bench.state)).toBe(false);
+    return bench;
+  };
+
+  it('a blind cross hides the cube, and says how much was planned', async () => {
+    const bench = await blindCross();
     await bench.wait(14_000);
     expect(bench.drill.hidden).toBe(false);
     await bench.do("F' R'", 300);
@@ -367,6 +547,14 @@ describe('goals other than the last layer', () => {
     await bench.do('D', 1_400);
     expect(bench.drill.hidden).toBe(false);
     expect(bench.saved[0]).toMatchObject({ ok: true, mode: 'blind', firstMs: 14_300, pauses: 1, planned: 2, turns: 3 });
-    expect(bench.drill.remark).toBe('Two of three planned.');
+    expect(bench.drill.remark).toBe('You stopped after two of three.');
+  });
+
+  it('a blind cross in twice the turns it needs wasn’t planned', async () => {
+    const bench = await blindCross();
+    await bench.do("U F' U R' U' D", 200);
+    expect(bench.saved[0]).toMatchObject({ ok: true, pauses: 0, turns: 6 });
+    expect(wasPlanned(bench.saved[0])).toBe(false);
+    expect(bench.drill.remark).toBe('Three turns would do it.');
   });
 });

@@ -1,3 +1,5 @@
+import { turnsNeeded, wasPlanned } from './blind';
+import { wasTooFast } from './lookahead';
 import { isClean } from './skill';
 import { type Attempt, isLastLayer } from './types';
 
@@ -7,8 +9,13 @@ const LOOKING_MS = 1_500;
 /** Goes needed before a best means anything. */
 const ENOUGH = 5;
 
-const NUMBERS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+const NUMBERS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const inWords = (n: number) => NUMBERS[n] ?? String(n);
+/** Such as "Three more solves". */
+export const count = (n: number, what: string): string => {
+  const words = `${inWords(n)} ${what}${n === 1 ? '' : 's'}`;
+  return words[0].toUpperCase() + words.slice(1);
+};
 const tenths = (ms: number) => (ms / 1000).toFixed(1);
 const spent = ({ seeMs, turnMs }: Attempt) => (seeMs ?? Infinity) + turnMs;
 
@@ -22,15 +29,17 @@ export interface RemarkFacts {
 /** One sentence after a go, or nothing, which is usual. `earlier` is the same item's goes before it, oldest first. */
 export function remark(go: Attempt, earlier: readonly Attempt[], { again, angle }: RemarkFacts): string {
   const { mistake, pause } = go;
+  if (go.mode === 'blind') return blindRemark(go);
   switch (mistake?.kind) {
     case 'twin': return again ? 'Other way round. Do the same again and it’s solved.' : 'Other way round.';
     case 'angle': return angle ? `Right one, wrong angle: ${angle}.` : 'Right one, wrong angle.';
-    case 'long': return 'Solved, but one algorithm does it all.';
+    case 'long': return isLastLayer(go.item) ? 'Solved, but one algorithm does it all.' : `${count(mistake.turns!, 'turn')} would do it.`;
   }
   if (go.mode === 'learn') return '';
-  if (go.mode === 'blind') return blindRemark(go);
 
   const before = earlier.filter(({ source, mode }) => source === 'drill' && mode !== 'learn');
+  // Once is enough while it keeps slowing down.
+  if (go.bpm) return wasTooFast(go) && !(before.length && wasTooFast(before.at(-1)!)) ? 'Slower now, so you never have to stop.' : '';
   const sameSlip = before.slice(-2).some((old) => old.mistake?.kind === 'turn' && mistake?.kind === 'turn'
     && old.mistake.step === mistake.step && old.mistake.did === mistake.did);
   if (mistake?.due && sameSlip) return `It’s ${mistake.due} there, not ${mistake.did}.`;
@@ -46,11 +55,10 @@ export function remark(go: Attempt, earlier: readonly Attempt[], { again, angle 
 
 const isLooking = ({ seeMs, turnMs }: Attempt) => seeMs !== null && seeMs > LOOKING_MS && seeMs > LOOKING * turnMs;
 
-function blindRemark({ ok, item, planned }: Attempt): string {
-  const needed = Number(item.slice(item.indexOf(':') + 1));
-  if (!ok || planned === undefined || !needed || planned >= needed) return '';
-  const words = inWords(planned);
-  return `${words[0].toUpperCase()}${words.slice(1)} of ${inWords(needed)} planned.`;
+function blindRemark(go: Attempt): string {
+  if (!go.ok) return 'Same one again, with the cube showing.';
+  if (wasPlanned(go)) return '';
+  return go.planned ? `You stopped after ${inWords(go.planned)} of ${inWords(go.turns)}.` : `${count(turnsNeeded(go.item), 'turn')} would do it.`;
 }
 
 /** Turns of the solver's own that worked twice lately and aren't on our list, so the app can offer to keep them. */

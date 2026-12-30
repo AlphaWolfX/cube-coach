@@ -1,7 +1,5 @@
-import type { Attempt, Kind, Notes } from './types';
-import { kindOf } from './types';
-import type { Spot } from './targets';
-import { median } from './targets';
+import { type Spot, median } from './targets';
+import { type Attempt, type ItemId, type Kind, type Notes, kindOf } from './types';
 
 export type Part = 'review' | 'weak' | 'new' | 'free';
 
@@ -11,7 +9,7 @@ export interface PracticeSet { part: Part; spot?: Spot; attempts: Attempt[] }
 const KIND = 'practice';
 /** A longer gap between two goes was a break. */
 const BREAK_MS = 90_000;
-const ENOUGH = 10;
+const ENOUGH = 5;
 
 /** Every go at everything, on top of the store. */
 export class PracticeLog {
@@ -46,10 +44,10 @@ export class PracticeLog {
   }
 
   /** Usual seconds from one go to the next, set-up included. Null until it's known. */
-  secondsPerGo(kind: Kind): number | null {
+  secondsPerGo(what: Kind | ItemId): number | null {
     const gaps = this.sets.flatMap(({ attempts }) => attempts.slice(1).flatMap((go, i) => {
       const gap = Date.parse(go.at) - Date.parse(attempts[i].at);
-      return kindOf(go.item) === kind && gap < BREAK_MS ? [gap / 1000] : [];
+      return (go.item === what || kindOf(go.item) === what) && gap > 0 && gap < BREAK_MS ? [gap / 1000] : [];
     }));
     return gaps.length >= ENOUGH ? median(gaps.slice(-50)) : null;
   }

@@ -1,6 +1,6 @@
 /** Practice after midnight still belongs to the evening before. */
 const DAY_STARTS_AT = 4;
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 /** A whole number for each local day, one higher every day. */
 export function dayOf(at: string | number | Date): number {

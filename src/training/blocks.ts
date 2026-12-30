@@ -1,20 +1,20 @@
 import { blindItem, blindLevel } from './blind';
-import { dayOf } from './days';
 import { tempoNow } from './lookahead';
-import { type SessionPart, slowOnes } from './session';
-import { IN_A_ROW, type Skill, isClean, longestRun } from './skill';
-import { type Attempt, type ItemId, type NextTask, type Task, kindOf } from './types';
+import type { SessionPart } from './session';
+import { IN_A_ROW, type Skill, inOrder, isClean, isSolid, longestRun } from './skill';
+import { type Attempt, type ItemId, type NextTask, type Task, isLastLayer, kindOf } from './types';
 
 /** A new case stops here for the day, even if it isn't going well. */
-const MOST_GOES = 8;
+export const NEW_GOES = 8;
 const GUIDED_GOES = 2;
 const MIXED_IN = 3;
 
 /**
- * Tests each item once. One that goes wrong is done again straight away with help at hand, and
- * comes back alone after one other.
+ * Tests each item once, in this order. One that goes wrong is done again straight away with help
+ * at hand, from the same cube, and comes back alone after one other. Stops after `most` goes,
+ * those included.
  */
-export function reviews(items: readonly ItemId[]): NextTask {
+export function reviews(items: readonly ItemId[], most = Infinity): NextTask {
   const queue: Task[] = items.map((item) => ({ item, mode: 'test' }));
   const missed = new Set<ItemId>();
   let counted = 0;
@@ -23,30 +23,32 @@ export function reviews(items: readonly ItemId[]): NextTask {
     counted = done.length;
     if (last?.mode === 'test' && !isClean(last) && !missed.has(last.item)) {
       missed.add(last.item);
-      queue.unshift({ item: last.item, mode: 'help' });
+      queue.unshift({ item: last.item, mode: 'help', again: true });
       queue.splice(2, 0, { item: last.item, mode: 'test' });
     }
-    return queue.shift() ?? null;
+    return done.length < most ? queue.shift() ?? null : null;
   };
 }
 
 /**
- * One new case: twice with every turn shown, once with help after a pause, then alone until it's
- * gone right three times in a row. From the second time alone, a known case comes in between.
+ * One new case: twice with every turn shown, once with help at hand, then alone until it's gone
+ * right three times in a row. From the second time alone, a known case comes in between. Skipping
+ * the case ends it for the day.
  */
-export function newCase(item: ItemId, known: readonly ItemId[], started = false): NextTask {
+export function newCase(item: ItemId, known: readonly ItemId[], started = false, most = NEW_GOES): NextTask {
   let mixed = 0;
   let mixNext = false;
-  return (done) => {
+  let over = false;
+  return (done, skipped) => {
     const goes = done.filter((go) => go.item === item);
-    const guided = goes.filter(({ mode }) => mode === 'learn').length;
-    const alone = goes.filter(({ mode }) => mode !== 'learn');
-    if (goes.length >= MOST_GOES || longestRun(goes) >= IN_A_ROW) return null;
-    if (guided < (started ? 0 : GUIDED_GOES)) return { item, mode: 'learn' };
-    const last = alone.at(-1);
-    if (!last || !isClean(last)) {
+    over ||= skipped?.item === item || done.length >= most || longestRun(goes) >= IN_A_ROW;
+    if (over) return null;
+    if (!started && goes.filter(({ mode }) => mode === 'learn').length < GUIDED_GOES) return { item, mode: 'learn' };
+    const last = goes.findLast(({ mode }) => mode !== 'learn');
+    // After help, needed or not, it's time to try alone. Someone who's slow to recall it would never get there otherwise.
+    if (!last || (last.mode !== 'help' && !isClean(last))) {
       mixNext = false;
-      return { item, mode: 'help' };
+      return { item, mode: 'help', ...(last && { again: true }) };
     }
     if (mixNext && known.length) {
       mixNext = false;
@@ -57,13 +59,34 @@ export function newCase(item: ItemId, known: readonly ItemId[], started = false)
   };
 }
 
-/** Blind crosses, getting harder or easier with how they go. `before` is every blind cross so far. */
-export const blindCrosses = (goes: number, before: readonly Attempt[]): NextTask => (done) =>
-  (done.length < goes ? { item: blindItem(blindLevel([...before, ...done])), mode: 'blind' } : null);
+/** Counts goes and skips, so skipping always gets to the end. */
+function counter(goes: number): (done: readonly Attempt[], skipped?: Task) => boolean {
+  let skips = 0;
+  return (done, skipped) => {
+    if (skipped) skips++;
+    return done.length + skips >= goes;
+  };
+}
+
+/**
+ * Blind crosses, getting harder or easier with how they go. One that goes wrong comes back once
+ * with the cube in sight. `before` is every blind cross so far, oldest first.
+ */
+export function blindCrosses(goes: number, before: readonly Attempt[]): NextTask {
+  const isOver = counter(goes);
+  return (done, skipped) => {
+    const over = isOver(done, skipped);
+    const last = done.at(-1);
+    if (!skipped && last?.mode === 'blind' && !last.ok) return { item: last.item, mode: 'help', again: true };
+    return over ? null : { item: blindItem(blindLevel([...before, ...done])), mode: 'blind' };
+  };
+}
 
 /** Pairs to a metronome that keeps up with the solver. */
-export const toTheBeat = (item: ItemId, goes: number, bpm: number, before: readonly Attempt[] = []): NextTask => (done) =>
-  (done.length < goes ? { item, mode: 'test', bpm: tempoNow([...before, ...done], bpm) } : null);
+export function toTheBeat(item: ItemId, goes: number, bpm: number, before: readonly Attempt[] = []): NextTask {
+  const isOver = counter(goes);
+  return (done, skipped) => (isOver(done, skipped) ? null : { item, mode: 'test', bpm: tempoNow([...before, ...done], bpm, item) });
+}
 
 export interface BlockFacts {
   now: string | number | Date;
@@ -73,20 +96,20 @@ export interface BlockFacts {
   bpm: number;
 }
 
-/** The goes for one part of a session. Ask for it when the part starts, so it knows how the day has gone. */
-export function tasksFor({ part, spot, items, goes }: SessionPart, { now, skills, attempts, bpm }: BlockFacts): NextTask {
-  const nothing: NextTask = () => null;
-  if (part === 'review') return reviews([...items, ...slowOnes(items, skills)]);
-  if (part === 'solves') return nothing;
+/**
+ * The goes for one part of a session, for `Drill`. Ask for them when the part starts. Real solves
+ * and the quiz have none: `SolveFlow` and `Quiz` run those.
+ */
+export function tasksFor({ part, items, goes }: SessionPart, { now, skills, attempts, bpm }: BlockFacts): NextTask {
+  const [item] = items;
+  if (part === 'solves' || item === 'look:quiz') return () => null;
+  if (part === 'review') return reviews(items);
   if (part === 'new') {
-    const [item] = items;
-    const all = [...skills.values()];
-    if (all.some(({ state, lastDay }) => state === 'forgotten' && lastDay === dayOf(now))) return nothing;
-    const known = all.filter((skill) => ['known', 'slow'].includes(skill.state) && kindOf(skill.item) === kindOf(item))
-      .toSorted((a, b) => (a.lastDay ?? 0) - (b.lastDay ?? 0)).slice(0, MIXED_IN).map((skill) => skill.item);
-    return newCase(item, known, (skills.get(item)?.goes ?? 0) > 0);
+    const known = [...skills.values()].filter((skill) => isSolid(skill) && kindOf(skill.item) === kindOf(item))
+      .sort((a, b) => (a.lastDay ?? 0) - (b.lastDay ?? 0)).slice(0, MIXED_IN).map((skill) => skill.item);
+    return newCase(item, known, (skills.get(item)?.goes ?? 0) > 0, goes);
   }
-  if (spot === 'cross') return blindCrosses(goes, attempts);
-  if (spot === 'finding') return toTheBeat(items[0], goes, bpm, attempts);
-  return reviews(Array.from({ length: goes }, (_, i) => items[i % items.length]));
+  const before = inOrder(attempts, now);
+  if (isLastLayer(item) || kindOf(item) === 'f2l') return reviews(items, goes);
+  return kindOf(item) === 'cross' ? blindCrosses(goes, before) : toTheBeat(item, goes, bpm, before);
 }

@@ -1,6 +1,9 @@
 import { type Turn, SOLVED, applyTurn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurns, toPieces } from '../src/cube/state';
 import { type Hold, SOLVING_HOLD, algTurns, rotateHold } from '../src/cube/hold';
-import { type Attempt, type Coach, type ItemId, type NextTask, Drill, algCoach } from '../src/training';
+import {
+  type Attempt, type CatalogueItem, type Coach, type ItemId, type Mode, type NextTask, type SolveReport, type StepReport, type Task,
+  Drill, algCoach,
+} from '../src/training';
 
 /** Real algorithms, held with white underneath. A few have a second one, to check that any counts. */
 export const PLL: Record<string, readonly string[]> = {
@@ -18,6 +21,8 @@ export const PLL: Record<string, readonly string[]> = {
 };
 export const OLL: Record<string, readonly string[]> = {
   27: ["R U R' U R U2 R'"], 26: ["R U2 R' U' R U' R'", "R' U' R U' R' U2 R"], 45: ["F R U R' U' F'"], 33: ["R U R' U' R' F R F'"],
+  21: ["R U R' U R U' R' U R U2 R'"], 22: ["R U2 R2 U' R2 U' R2 U2 R"], 23: ["R2 D R' U2 R D' R' U2 R'"],
+  24: ["r U R' U' r' F R F'"], 25: ["F' r U R' U' r' F R"], 44: ["f R U R' U' f'"], 10: ["R U R' U R' F R F' R U2 R'"],
 };
 export const TWINS: Record<string, string> = { Ua: 'Ub', Ub: 'Ua', Ja: 'Jb', Jb: 'Ja', Aa: 'Ab', Ab: 'Aa' };
 
@@ -83,6 +88,13 @@ export class Bench {
 
   async connect(): Promise<void> { this.drill.cubeState(this.state); await settle(); }
 
+  /** The cube is solved, or the app is told it is. */
+  async isSolved(): Promise<void> {
+    this.state = SOLVED;
+    this.history = '';
+    await this.connect();
+  }
+
   /** Time passes, and the drill is woken when it asked to be. */
   async wait(ms: number): Promise<void> {
     const until = this.time + ms;
@@ -139,3 +151,41 @@ export function solution(state: string, algs: readonly string[], done: (state: s
   }
   throw new Error('No way from here');
 }
+
+/** Hands out these tasks, one after the other. */
+export const queue = (...tasks: readonly (readonly [string, Mode])[]): NextTask => {
+  const left = tasks.map(([item, mode]) => ({ item, mode }) as Task);
+  return () => left.shift() ?? null;
+};
+
+/** Six in the evening, some days after 1 June 2026. */
+export const at = (day: number, minute = 0): string => new Date(2026, 5, 1 + day, 18, minute).toISOString();
+
+/** A go that went well, unless `more` says otherwise. */
+export const go = (item: ItemId, day: number, minute = 0, more: Partial<Attempt> = {}): Attempt => ({
+  item, at: at(day, minute), source: 'drill', mode: 'test', ok: true, helped: false,
+  firstMs: 900, seeMs: 1_500, turnMs: 2_500, turns: 14, slips: 0, pauses: 0, ...more,
+});
+
+/** Learned properly: three in a row, then right on days 1 and 3 after it. */
+export const learned = (item: ItemId, day: number): Attempt[] => [
+  go(item, day, 0, { mode: 'learn', helped: true }), go(item, day, 1), go(item, day, 2), go(item, day, 3), go(item, day + 1), go(item, day + 3),
+];
+
+export const CATALOGUE: readonly CatalogueItem[] = [
+  { id: 'pll:T', name: 'T', share: 1 / 18 },
+  { id: 'pll:Ja', name: 'Ja', share: 1 / 18, twin: 'pll:Jb' }, { id: 'pll:Jb', name: 'Jb', share: 1 / 18, twin: 'pll:Ja' },
+  { id: 'pll:H', name: 'H', share: 1 / 72 }, { id: 'oll:27', name: '27', share: 1 / 54 },
+];
+
+/** A made-up solve: the cross, looking and turning for each pair, OLL and PLL, in seconds. */
+export const solve = (id: number, day: number, cross: number, see: number[], turn: number[], oll: number, pll: number): SolveReport => {
+  let end = 0;
+  const step = (name: StepReport['step'], seeing: number, turning: number, turns: number): StepReport =>
+    ({ step: name, end: Math.round((end += seeing + turning) * 1000), seeing: seeing * 1000, turning: turning * 1000, turns });
+  const steps = [step('cross', 0, cross, 8), ...see.map((s, i) => step('pair', s, turn[i], 9)), step('oll', oll / 3, (oll * 2) / 3, 10), step('pll', pll / 3, (pll * 2) / 3, 14)];
+  return { id: `${id}`, at: at(day, id), time: Math.round(end * 1000), steps };
+};
+/** Solves of about 48 seconds that lose the most time finding the first pair. */
+export const usual = (day: number, count = 5): SolveReport[] =>
+  Array.from({ length: count }, (_, i) => solve(i, day, 7, [4.2, 3.4, 3, 2.2], [4, 4, 4, 4], 6.5, 8));

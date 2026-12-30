@@ -32,13 +32,24 @@ export const median = (values: readonly number[]): number => {
 /** finding: looking for pairs and stopping during them. pairs: turning them. */
 export type Spot = 'cross' | 'finding' | 'pairs' | 'oll' | 'pll';
 
-export interface WeakSpot { spot: Spot; /** Usual time and how far that is over the target, in milliseconds. */ ms: number; over: number; why: string }
+export interface WeakSpot {
+  spot: Spot;
+  /** Usual time and how far that is over the target, in milliseconds. */
+  ms: number;
+  over: number;
+  /** For finding: which pair takes longest to find, from 0. */
+  pair?: number;
+  why: string;
+  /** What `why` counts, to compare it with an earlier time: milliseconds, or turns for pairs. */
+  figure: { name: string; value: number };
+}
 
 const seconds = (ms: number) => {
   const whole = Math.max(1, Math.round(ms / 1000));
   return `${whole} second${whole === 1 ? '' : 's'}`;
 };
 const ORDER = ['first', 'second', 'third', 'last'];
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** Where the time goes in recent solves, furthest over the target first. Empty until there are enough of them. */
 export function weakSpots(reports: readonly SolveReport[], goalMs: number): WeakSpot[] {
@@ -50,18 +61,33 @@ export function weakSpots(reports: readonly SolveReport[], goalMs: number): Weak
 
   const finding = [0, 1, 2, 3].map((k) =>
     median(recent.map(({ steps }) => steps.filter(({ step }) => step === 'pair')[k]?.seeing ?? 0)));
-  const slowest = finding.indexOf(Math.max(...finding));
+  const pair = finding.indexOf(Math.max(...finding));
   const turnsPerPair = usual('pair', (s) => s.turns) / PAIRS;
 
-  const spot = (name: Spot, ms: number, share: number, why: string): WeakSpot => ({ spot: name, ms, over: ms - share * goalMs, why });
+  const spot = (name: Spot, ms: number, share: number, why: string, figure: WeakSpot['figure']): WeakSpot =>
+    ({ spot: name, ms, over: ms - share * goalMs, why, figure });
   const cross = usual('cross', all);
   const pairs = usual('pair', (s) => s.turning);
   const [oll, pll] = [usual('oll', all), usual('pll', all)];
   return [
-    spot('finding', usual('pair', (s) => s.seeing), SHARES.f2l * SEEING, `Finding the ${ORDER[slowest]} pair costs you ${seconds(finding[slowest])}.`),
-    spot('cross', cross, SHARES.cross, `Your cross takes ${seconds(cross)}.`),
-    spot('pairs', pairs, SHARES.f2l * (1 - SEEING), `Your pairs take ${Math.round(turnsPerPair)} turns each.`),
-    spot('pll', pll, SHARES.pll, `PLL takes you ${seconds(pll)}.`),
-    spot('oll', oll, SHARES.oll, `OLL takes you ${seconds(oll)}.`),
+    { ...spot('finding', usual('pair', (s) => s.seeing), SHARES.f2l * SEEING, `Finding the ${ORDER[pair]} pair costs you ${seconds(finding[pair])}.`,
+      { name: `${capital(ORDER[pair])} pair`, value: finding[pair] }), pair },
+    spot('cross', cross, SHARES.cross, `Your cross takes ${seconds(cross)}.`, { name: 'Cross', value: cross }),
+    spot('pairs', pairs, SHARES.f2l * (1 - SEEING), `Your pairs take ${Math.round(turnsPerPair)} turns each.`, { name: 'Turns a pair', value: turnsPerPair }),
+    spot('pll', pll, SHARES.pll, `PLL takes you ${seconds(pll)}.`, { name: 'PLL', value: pll }),
+    spot('oll', oll, SHARES.oll, `OLL takes you ${seconds(oll)}.`, { name: 'OLL', value: oll }),
   ].sort((a, b) => b.over - a.over);
+}
+
+/** Better by less than this isn't worth mentioning. */
+const WORTH_SAYING = { ms: 200, turns: 0.5 };
+
+/** Such as "First pair: 2.1 seconds, was 2.6." Empty unless it got better. */
+export function progressText({ spot, figure: { name, value } }: WeakSpot, before: number): string {
+  if (spot === 'pairs') {
+    const [now, then] = [value, before].map((turns) => Math.round(turns));
+    return before - value >= WORTH_SAYING.turns && now < then ? `${name}: ${now}, was ${then}.` : '';
+  }
+  const [now, then] = [value, before].map((ms) => (ms / 1000).toFixed(1));
+  return before - value >= WORTH_SAYING.ms ? `${name}: ${now} seconds, was ${then}.` : '';
 }

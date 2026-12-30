@@ -17,13 +17,16 @@ export type Mode = 'learn' | 'help' | 'test' | 'blind';
 export interface Mistake {
   /**
    * twin: did the mirror case's algorithm. angle: the right one from the wrong side.
-   * long: solved with two algorithms instead of one. turn: one turn went wrong.
+   * long: solved, but with two algorithms instead of one, or far more turns than it takes.
+   * turn: one turn went wrong.
    */
   kind: 'twin' | 'angle' | 'long' | 'turn';
   /** For a wrong turn: how many steps of the algorithm came before it, what was due and what was done (held names). */
   step?: number;
   due?: string;
   did?: string;
+  /** For a long one: how many turns the way we teach takes. */
+  turns?: number;
 }
 
 /** One go at one item. Everything about skill is worked out from these. */
@@ -31,9 +34,11 @@ export interface Attempt {
   item: ItemId;
   /** When it ended, as an ISO date. */
   at: string;
+  /** The day it counts for (see `dayOf`), kept because it looks different from another time zone. */
+  day?: number;
   source: 'drill' | 'solve';
   mode: Mode;
-  /** The goal was reached. */
+  /** The goal was reached. `isClean` says whether it was also done alone and in one go. */
   ok: boolean;
   /** Turns were shown. */
   helped: boolean;
@@ -64,12 +69,14 @@ export interface Task {
   item: ItemId;
   mode: Mode;
   bpm?: number;
-  /** Start from exactly this cube, to try the same one again. */
+  /** Start from exactly this cube. */
   start?: string;
+  /** Start from the same cube as the last go. */
+  again?: boolean;
 }
 
-/** The next go, given the goes so far. Null when there's nothing left to do. */
-export type NextTask = (done: readonly Attempt[]) => Task | null;
+/** The next go, given the goes so far and the task that was just skipped, if one was. Null when there's nothing left to do. */
+export type NextTask = (done: readonly Attempt[], skipped?: Task) => Task | null;
 
 export type Goal = (state: string) => boolean;
 
