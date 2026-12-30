@@ -76,6 +76,17 @@ export function placeText(piece: Piece, slot: number, hold: Hold = SOLVING_HOLD)
   return words[0].toUpperCase() + words.slice(1) + level;
 }
 
+/** As the 3D cube knows it. */
+export const pieceName = (piece: Piece): string => facesOf(piece, piece.home).join('');
+
+/** The same cube, but with this piece in another place: what an answer would look like. */
+export function movedTo(state: string, piece: Piece, slot: number): string {
+  const [here, there] = [whereIs(state, piece), slot].map((place) => slotsOf(piece)[place]);
+  const stickers = [...state];
+  here.forEach((sticker, i) => { [stickers[there[i]], stickers[sticker]] = [stickers[sticker], stickers[there[i]]]; });
+  return stickers.join('');
+}
+
 /** Such as "red-green corner". White needn't be said. */
 export const pieceText = (piece: Piece): string =>
   `${facesOf(piece, piece.home).filter((face) => face !== 'U').map((face) => COLOUR[face]).join('-')} ${piece.type}`;

@@ -1,13 +1,17 @@
 import { blindItem, blindLevel } from './blind';
 import { tempoNow } from './lookahead';
 import type { SessionPart } from './session';
-import { IN_A_ROW, type Skill, inOrder, isClean, isSolid, longestRun } from './skill';
-import { type Attempt, type ItemId, type NextTask, type Task, isLastLayer, kindOf } from './types';
+import { IN_A_ROW, type Skill, inOrder, isClean, isSolid, longestRun, usualMs } from './skill';
+import { itemTarget } from './targets';
+import { type Attempt, type CatalogueItem, type ItemId, type Kind, type NextTask, type Task, isLastLayer, kindOf } from './types';
 
 /** A new case stops here for the day, even if it isn't going well. */
 export const NEW_GOES = 8;
 const GUIDED_GOES = 2;
 const MIXED_IN = 3;
+/** A case that's quick enough still comes by now and then, and so do the first few that have never come up. */
+const LEAST_COST_MS = 300;
+const UNSEEN = 3;
 
 /**
  * Tests each item once, in this order. One that goes wrong is done again straight away with help
@@ -86,6 +90,32 @@ export function blindCrosses(goes: number, before: readonly Attempt[]): NextTask
 export function toTheBeat(item: ItemId, goes: number, bpm: number, before: readonly Attempt[] = []): NextTask {
   const isOver = counter(goes);
   return (done, skipped) => (isOver(done, skipped) ? null : { item, mode: 'test', bpm: tempoNow([...before, ...done], bpm, item) });
+}
+
+export interface WeakFacts {
+  catalogue: readonly CatalogueItem[];
+  /** As they are now: every go changes them. */
+  skills: () => ReadonlyMap<ItemId, Skill>;
+  goalMs: number;
+  random?: () => number;
+}
+
+/** The cases of one step for as long as they like. The more time one costs in an average solve, the more often it comes. */
+export function weakCases(kind: Kind, { catalogue, skills, goalMs, random = Math.random }: WeakFacts): NextTask {
+  const cases = catalogue.filter(({ id }) => kindOf(id) === kind);
+  let last: ItemId | null = null;
+  return () => {
+    const known = skills();
+    const isSeen = ({ id }: CatalogueItem) => (known.get(id)?.goes ?? 0) > 0;
+    const pool = [...cases.filter(isSeen), ...cases.filter((info) => !isSeen(info)).slice(0, UNSEEN)].filter(({ id }) => id !== last);
+    const weights = pool.map((info) => {
+      const skill = known.get(info.id);
+      return info.share * Math.max(LEAST_COST_MS, skill?.goes ? usualMs(skill) - itemTarget(info, goalMs) : 0);
+    });
+    let left = random() * weights.reduce((sum, weight) => sum + weight, 0);
+    last = pool[Math.max(0, weights.findIndex((weight) => (left -= weight) < 0))].id;
+    return { item: last, mode: 'test' };
+  };
 }
 
 export interface BlockFacts {

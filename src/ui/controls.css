@@ -75,7 +75,7 @@
   background: var(--fill);
   touch-action: pan-y;
 }
-.segmented button { position: relative; padding: 0 var(--4); font-size: var(--size-body); color: var(--text-2); border-radius: 999px; transition: color var(--fade); }
+.segmented button { position: relative; padding: 0 var(--1); white-space: nowrap; font-size: var(--size-body); color: var(--text-2); border-radius: 999px; transition: color var(--fade); }
 .segmented [data-shown] { color: var(--text); font-weight: 600; }
 .segmented-thumb {
   position: absolute;

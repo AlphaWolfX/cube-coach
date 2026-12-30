@@ -12,13 +12,14 @@ export interface TurnRowProps {
   chunks?: readonly number[];
 }
 
-/** More turns than this are drawn smaller. */
-const FEW = 8;
+/** Up to this many fit in one row. More than `SMALL` are drawn smaller. */
+const ONE_ROW = 6;
+const SMALL = 8;
 
 /** A few turns written out, for a route or an algorithm. */
 export function TurnRow({ turns, current, onTurn, chunks = [] }: TurnRowProps) {
   return (
-    <div class="turn-row number" data-long={turns.length > FEW || undefined}>
+    <div class="turn-row number" data-long={turns.length > SMALL || undefined} data-one={turns.length <= ONE_ROW || undefined}>
       {turns.map((turn, i) => (
         <button key={i} type="button" class={classes(i > 0 && chunks.includes(i) && 'turn-row-chunk')} data-done={i < current || undefined}
           aria-label={turnSpoken(turn)} aria-current={i === current ? 'step' : undefined} disabled={!onTurn} onClick={() => onTurn?.(i)}>

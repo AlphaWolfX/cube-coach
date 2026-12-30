@@ -1,17 +1,17 @@
-import { batch, computed, signal } from '@preact/signals';
+import { batch, computed, effect, signal, untracked } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
 import type { Cues } from '../cues';
 import { SOLVING_HOLD } from '../cube/hold';
 import { type Face, formatTurn, parseTurn } from '../cube/state';
 import type { Scrambler } from '../scramble/scrambler';
-import { type Attempt, type Coach, Drill, type DrillOptions, type DrillPhase, type ItemId, type Task, isClean, isLastLayer, kindOf } from '../training';
+import { type Attempt, type Coach, Drill, type DrillOptions, type DrillPhase, type ItemId, type Made, type Task, isClean, isLastLayer, kindOf } from '../training';
 import type { StripTurn } from '../ui';
 import type { AskCoach } from './answers';
 import { coachFor } from './coaches';
 import type { CubeListener } from './link';
 import { stripOf } from './solving';
 
-export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'earlier'> {
+export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'earlier' | 'patient'> {
   ask: AskCoach;
   path: Scrambler['path'];
   cues?: Cues;
@@ -57,8 +57,11 @@ export class Practice implements CubeListener {
   readonly problem = signal('');
   /** How many goes are done. */
   readonly goes = signal(0);
-  /** Shows more about the last go, for someone who asks for it with the cube. Set by the page that can. */
+  /** While true, the last go stays, and nothing new is set up until `again` or `skip`. */
+  readonly stays = signal(false);
+  /** Shows more about the last go, or leaves it, for someone who asks for that with the cube. Set by the page that can. */
   more: ((last: Attempt) => void) | null = null;
+  leave: (() => void) | null = null;
 
   private readonly drill: Drill;
   private readonly coaches = new Map<ItemId, Coach>();
@@ -71,11 +74,16 @@ export class Practice implements CubeListener {
   constructor(private readonly options: PracticeOptions) {
     this.now = options.now ?? (() => performance.now());
     this.drill = new Drill({
-      next: options.next, path: options.path, save: options.save, earlier: options.earlier, now: this.now,
+      next: options.next, path: options.path, save: options.save, earlier: options.earlier, patient: options.patient, now: this.now,
       coach: (item) => this.coach(item),
       changed: () => this.sync(),
+      stays: () => this.stays.peek(),
     });
+    effect(() => { this.stays.value; untracked(() => this.schedule()); });
   }
+
+  /** What was done in the last finished go. */
+  get made(): Made | null { return this.drill.made; }
 
   /** The last one again, from the same start. */
   again(): void { this.drill.again(); }
@@ -134,8 +142,12 @@ export class Practice implements CubeListener {
       this.goes.value = drill.attempts.length;
     });
     this.cue(isNew);
+    this.schedule();
+  }
+
+  private schedule(): void {
     clearTimeout(this.timer);
-    const { wakeAt } = drill;
+    const { wakeAt } = this.drill;
     if (wakeAt !== null) this.timer = setTimeout(() => void this.wake(), Math.max(0, wakeAt - this.now()));
   }
 
@@ -155,6 +167,8 @@ export class Practice implements CubeListener {
     const { last } = drill;
     if (!isNew || !last) return;
     cues.cue(isClean(last) || (last.ok && last.mode === 'learn') ? 'drill-right' : 'drill-wrong', drill.remark || undefined);
-    cues.openControl(this.state, { again: () => this.again(), ...(this.more && { more: () => this.more?.(last) }) });
+    cues.openControl(this.state, {
+      again: () => this.again(), ...(this.more && { more: () => this.more?.(last) }), ...(this.leave && { next: () => this.leave?.() }),
+    });
   }
 }

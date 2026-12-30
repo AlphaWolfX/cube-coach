@@ -28,6 +28,8 @@ export interface PracticeWish {
   spot?: Spot;
   /** Set things up or judge them another way than usual. */
   coach?: Partial<Coach>;
+  /** Shows turns only when asked. */
+  patient?: boolean;
 }
 
 /** Working out what to practise takes a moment, so it waits until nothing has changed for this long. */
@@ -107,10 +109,10 @@ export class Training {
   get goal(): number { return nextTarget(level(this.options.progress.averages) ?? this.options.progress.usualTime ?? sum(FIRST_PACE)); }
 
   /** Practice on the cube: hand it to `useCube`. */
-  practise({ next, part = 'free', spot, coach }: PracticeWish): Practice {
+  practise({ next, part = 'free', spot, coach, patient }: PracticeWish): Practice {
     const { ask, path, cues, asAsked } = this.options;
     const save = this.saver(part, spot);
-    return this.latest.value = new Practice({ ask, path, cues, asAsked, next, coach, save, earlier: (item) => this.goesAt(item) });
+    return this.latest.value = new Practice({ ask, path, cues, asAsked, next, coach, patient, save, earlier: (item) => this.goesAt(item) });
   }
 
   /** "Where will this piece be?", on screen only. */
@@ -155,7 +157,8 @@ export class Training {
     };
   }
 
-  private tempo(): number {
+  /** Beats a minute that suit how fast the pairs go in solves. Where the metronome starts. */
+  tempo(): number {
     const pairs = this.reports.slice(-RECENT).flatMap(({ steps }) => steps.filter(({ step }) => step === 'pair'));
     const [turns, ms] = [sum(pairs.map((pair) => pair.turns)), sum(pairs.map(({ seeing, turning }) => seeing + turning))];
     return ms ? firstTempo(turns, ms) : firstTempo(USUAL_PAIR_TURNS, sum(FIRST_PACE.slice(1, 5)) / 4);

@@ -3,7 +3,8 @@ import { SOLVED, applyTurns, formatTurns, invertTurns } from '../src/cube/state'
 import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
 import {
   type Attempt, type ItemId, type NextTask, type Question, type SessionInput, type SessionPart, type SolveReport, type Spot,
-  LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, Quiz, blindCrosses, blindLevel, newCase, newItem, planSession, reviews, skillsOf, tasksFor, toTheBeat,
+  LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, Quiz, blindCrosses, blindLevel, crossLevel, movedTo, newCase, newItem, planSession, reviews,
+  skillsOf, tasksFor, toTheBeat, weakCases, whereIs,
 } from '../src/training';
 import { CATALOGUE, at, go, learned, solve, usual } from './training-bench';
 
@@ -63,6 +64,46 @@ describe('the order of goes', () => {
     // Wandering there without stopping isn't planning.
     expect(levels(play(blindCrosses(6, []), [], () => ({ turns: 9 })))).toBe('3 3 3 3 3 2');
     expect(blindLevel(play(blindCrosses(4, [])))).toBe(4);
+    // It goes on from the one they chose.
+    expect(blindLevel([...play(blindCrosses(4, [])), go('cross:6', 0, 5, { mode: 'blind', turns: 6 })])).toBe(6);
+  });
+
+  it('makes a cross blind after three good ones, longer after three more, and goes back after three bad ones', () => {
+    const goes = (item: ItemId, mode: 'test' | 'blind', ...turns: number[]) => turns.map((n, i) => go(item, 0, i, { mode, turns: n }));
+    const after = (...done: Attempt[][]) => {
+      const { turns, blind } = crossLevel(done.flat());
+      return `${turns}${blind ? ' blind' : ''}`;
+    };
+    expect(after()).toBe('4');
+    expect(after(goes('cross:4', 'test', 4, 5))).toBe('4');
+    expect(after(goes('cross:4', 'test', 4, 5, 4))).toBe('4 blind');
+    expect(after(goes('cross:4', 'test', 4, 6, 4))).toBe('4');
+    expect(after(goes('cross:4', 'test', 6, 7, 8))).toBe('3');
+    expect(after(goes('cross:4', 'test', 4, 4, 4), goes('cross:4', 'blind', 4, 4))).toBe('4 blind');
+    expect(after(goes('cross:4', 'blind', 4, 4, 5))).toBe('5');
+    expect(after(goes('cross:4', 'blind', 8, 8, 8))).toBe('4');
+    // One they chose themselves is where it goes on from.
+    expect(after(goes('cross:4', 'test', 4, 4), goes('cross:6', 'test', 6))).toBe('6');
+    expect(after(goes('cross:2', 'test', 5, 5, 5))).toBe('2');
+    expect(after(goes('cross:7', 'blind', 7, 7, 7))).toBe('7 blind');
+    expect(after(goes('cross:4', 'test', 4, 4, 4).map((one) => ({ ...one, helped: true })))).toBe('3');
+  });
+
+  it('asks more often for the cases that cost more time, and never for the same one twice in a row', () => {
+    const cases = Array.from({ length: 8 }, (_, i) => ({ id: `f2l:${i}` as ItemId, name: String(i), share: 0.1 }));
+    const slow = go('f2l:1', 0, 0, { seeMs: 9_000, turnMs: 6_000 });
+    const quick = go('f2l:0', 0, 1, { seeMs: 300, turnMs: 900 });
+    const attempts = [quick, slow, quick, slow, quick, slow];
+    let x = 7;
+    const random = () => (x = (x * 48_271) % 2_147_483_647) / 2_147_483_647;
+    const next = weakCases('f2l', { catalogue: cases, skills: () => skillsOf(cases, attempts, 40_000, at(1)), goalMs: 40_000, random });
+    const asked = Array.from({ length: 200 }, () => next([])!.item);
+    const times = (item: string) => asked.filter((one) => one === item).length;
+    expect(asked.some((item, i) => item === asked[i + 1])).toBe(false);
+    expect(times('f2l:1')).toBeGreaterThan(times('f2l:0') * 3);
+    // New ones come a few at a time.
+    expect(times('f2l:2')).toBeGreaterThan(0);
+    expect(times('f2l:5')).toBe(0);
   });
 
   it('shows a blind cross that went wrong once more, even at the end', () => {
@@ -302,6 +343,15 @@ describe('today’s session', () => {
 });
 
 describe('the quiz', () => {
+  it('can show a piece in every other place', () => {
+    const state = applyTurns(SOLVED, "R D2 F' L U B");
+    for (const piece of [{ type: 'corner', home: 1 }, { type: 'edge', home: 9 }] as const) {
+      const places = Array.from({ length: piece.type === 'corner' ? 8 : 12 }, (_, slot) => whereIs(movedTo(state, piece, slot), piece));
+      expect(places).toEqual(places.map((_, slot) => slot));
+      expect(movedTo(state, piece, whereIs(state, piece))).toBe(state);
+    }
+  });
+
   /** Every pair is a sexy move from done, and pairs never run out. */
   const TURNS = formatTurns(algTurns("R U R' U'", SOLVING_HOLD));
   const START = applyTurns(SOLVED, invertTurns(TURNS));

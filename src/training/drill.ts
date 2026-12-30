@@ -39,9 +39,16 @@ const PAUSE_MS = 1_000;
 const AWAY_MS = 60_000;
 const REROUTE_AFTER = 6;
 
+/** What was done in one go: the cube it started from, every turn in cube names, and milliseconds from the first turn to each. */
+export interface Made { start: string; turns: string; times: readonly number[] }
+
 export interface DrillOptions {
   coach: (item: ItemId) => Coach;
   next: NextTask;
+  /** In a test of a cross or pair, never shows turns by itself: there's a button for that. */
+  patient?: boolean;
+  /** While true, a finished go stays until `again` or `skip`. */
+  stays?: () => boolean;
   path: Scrambler['path'];
   /** Must store the attempt before anything else happens to it. */
   save: (attempt: Attempt) => void;
@@ -67,6 +74,7 @@ export class Drill {
   guide = new ScrambleGuide('');
   /** The last finished go, and one sentence about it, usually empty. Both stay until the next go ends. */
   last: Attempt | null = null;
+  made: Made | null = null;
   remark = '';
   problem = '';
   readonly attempts: Attempt[] = [];
@@ -140,8 +148,10 @@ export class Drill {
     this.connected = true;
     this.state = state;
     if (this.phase === 'finished' || !isNews) return;
-    if (this.stage === 'over') this.advance();
-    else void this.prepare();
+    if (this.stage !== 'over') void this.prepare();
+    // The cube only came back while they look at the last one.
+    else if (this.last && this.options.stays?.()) this.phase = 'done';
+    else this.advance();
     this.options.changed();
   }
 
@@ -209,7 +219,7 @@ export class Drill {
   private get isRunning(): boolean { return this.phase === 'ready' || this.phase === 'turning'; }
 
   private upcoming(): { at: number; act: () => void } | null {
-    if (this.phase === 'done') return { at: this.lastAt + SETTLE_MS, act: () => this.advance() };
+    if (this.phase === 'done') return this.options.stays?.() ? null : { at: this.lastAt + SETTLE_MS, act: () => this.advance() };
     if (!this.isRunning || this.helping) return null;
     const { mode, item } = this.task!;
     const { knowsAWay, isOff } = this.follower!;
@@ -220,7 +230,7 @@ export class Drill {
     // Planning a blind cross has no limit here, and showing turns would spoil it.
     if (mode === 'blind') return this.phase === 'ready' ? null : { at: at(BLIND_MS), act: fail };
     // Without turns to show, there's nothing to do but let the solver think.
-    if (!knowsAWay && !lastLayer) return null;
+    if (!lastLayer && (!knowsAWay || (mode === 'test' && this.options.patient))) return null;
     if (mode === 'help') return { at: at(this.phase === 'ready' ? HELP_MS : HELP_TURNING_MS), act: helpOrFail };
     if (isOff && this.options.coach(item).over?.(this.state)) return { at: at(OVER_MS), act: fail };
     return { at: at(isOff && lastLayer ? LOST_MS : STUCK_MS), act: helpOrFail };
@@ -385,6 +395,7 @@ export class Drill {
     this.lastAt = this.now();
     this.stage = 'over';
     this.last = attempt;
+    this.made = { start: this.start!, turns: text, times };
     this.attempts.push(attempt);
     this.options.save(attempt);
   }
