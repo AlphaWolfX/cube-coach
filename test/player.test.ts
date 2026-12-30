@@ -137,6 +137,8 @@ describe('an idea at a time', () => {
   const start0 = applyTurns(SOLVED, "R U F2 L' D R");
   const { walk: better } = crossPlan(start0, SOLVING_HOLD)!;
   const spoken = better.ideas.map(({ text }) => text).filter(Boolean);
+  /** Turns without a sentence that only lead to the next one with it are no reason to wait. */
+  const stops = better.ideas.filter(({ text }, i) => text || !better.ideas.slice(i + 1).some((later) => later.text));
 
   it('waits before each one with its sentence and an arrow, and nothing moves until it’s asked to', async () => {
     const { player, shown, said, pass, toTheEnd } = start();
@@ -156,9 +158,9 @@ describe('an idea at a time', () => {
       steps++;
       if (!player.more.value) break;
       // What was said about the last idea doesn't stay for one that has nothing to say.
-      expect([player.text.value, shown.arrow]).toEqual([better.ideas[steps].text, better.ideas[steps].turns[0].turns[0]]);
+      expect([player.text.value, shown.arrow]).toEqual([stops[steps].text, stops[steps].turns[0].turns[0]]);
     }
-    expect(steps).toBe(better.ideas.length);
+    expect([stops.length < better.ideas.length, steps]).toEqual([true, stops.length]);
     expect([shown.state, shown.arrow, player.at.value]).toEqual([endOf(better).state, null, countIn(better)]);
     expect([said, vi.getTimerCount()]).toEqual([spoken, 0]);
   });
