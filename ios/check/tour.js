@@ -31,8 +31,8 @@
     await press(tab);
   };
   const at = (path) => until(`the page ${path}`, () => location.hash.startsWith(`#/${path}`));
-  /** Leaves time for a picture of what's there now. */
-  const seen = async (place) => { await note(place); await wait(2_500); };
+  /** Lets the page come to rest, and leaves time for a picture of it. */
+  const seen = async (place) => { await wait(700); await note(place); await wait(2_500); };
 
   let failed = '';
   addEventListener('error', ({ message }) => { failed ||= message; });
