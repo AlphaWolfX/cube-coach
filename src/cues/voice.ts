@@ -1,8 +1,11 @@
 import { safely } from './safely';
 
-const MOST_WORDS = 12;
+/** The review's takeaways are one sentence of up to this many. */
+const MOST_WORDS = 16;
 /** Some phones lose a line that starts right after another was cut off. */
 const AFTER_CANCEL_MS = 60;
+/** A call that comes later than this would be wrong, so its sound is played instead. */
+const BEGIN_WITHIN_MS = 500;
 /** iPhones sometimes never say that a line has ended. */
 const GIVE_UP_AFTER_MS = 10_000;
 
@@ -34,30 +37,32 @@ export function pickVoice<T extends VoiceInfo>(voices: readonly T[], language: s
   return usable[0] ?? null;
 }
 
-/** R', U2 and Rw2 can only be turns. A single plain letter can also be a name: the T perm, an L. */
-const ONLY_A_TURN = /^[URFDLBMESurfdlbxyz](w?(2['’]?|['’])|w)$/;
-const MAYBE_A_TURN = /^[URFDLBMESurfdlbxyz]$/;
+/** R', Uw2 or RUR'U', and any of their letters on its own. */
+const A_TURN = /^(?=.$|.*[w2'’‘′ʹ])(?:[URFDLBMESurfdlbxyz]w?2?['’‘′ʹ]?)+$/;
+/** Letters that name something instead: the F perm, a small L. But not the L move or the L side. */
+const NAMES = /\bF2L\b|\b[A-Z][a-d]?[- ]perms?\b|\bL[- ]shape[sd]?\b|\b(?:an|the|small) L\b(?!['’‘′ʹ]|[- ](?:move|turn|side|layer|slice))/gi;
 
 /**
  * What to say out loud, or null if the text only works on a screen.
- * Turns are never read out, and whole sentences are kept up to 12 words.
+ * Turns are never read out, and whole sentences are kept up to 16 words.
  */
 export function speakable(text: string): string | null {
-  const words = text.replace(/[()[\],.;:!?]/g, ' ').split(/\s+/).filter(Boolean);
-  if (words.some((word, i) => ONLY_A_TURN.test(word) || (MAYBE_A_TURN.test(word) && MAYBE_A_TURN.test(words[i + 1] ?? '')))) return null;
+  if (text.replace(NAMES, ' ').split(/[^\p{L}\p{N}'’‘′ʹ]+/u).some((word) => A_TURN.test(word))) return null;
   let line = '';
   for (const sentence of text.match(/.+?(?:[.!?](?=\s|$)|$)/gs) ?? []) {
     const longer = `${line} ${sentence.trim()}`.trim();
     if (longer.split(/\s+/).length > MOST_WORDS) break;
     line = longer;
   }
-  return line.replace(/\bOLL\b/g, 'O L L').replace(/\bPLL\b/g, 'P L L').replace(/\bF2L\b/g, 'F 2 L') || null;
+  return line.replace(/\bOLL\b/g, 'O L L').replace(/\bPLL\b/g, 'P L L').replace(/\bF2L\b/g, 'F 2 L')
+    .replace(/(\d) s\b/g, '$1 seconds') || null;
 }
 
 interface Line {
   words: string;
   priority: number;
-  failed: () => void;
+  /** Called if it can't be said in time. */
+  failed: (() => void) | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
   /** Kept, because browsers drop the end event of a line nothing refers to. */
   utterance: SpeechSynthesisUtterance | null;
@@ -71,19 +76,18 @@ export class Voice {
   /** Whether the phone has voices. The list can be empty at first, so asking also makes it load. */
   get ready(): boolean { return supported() && speechSynthesis.getVoices().length > 0; }
 
-  /** iPhones only allow speech after some has started in a real tap, so call this in one. */
+  /** iPhone browsers only allow speech once some has started in a real tap, so call this in every one. */
   unlock(): void {
     if (this.unlocked || !supported() || this.line) return;
     const silence = new SpeechSynthesisUtterance(' ');
     silence.volume = 0;
     silence.onerror = ({ error }) => { if (error === 'not-allowed') this.unlocked = false; };
-    speechSynthesis.speak(silence);
+    this.unlocked = accepted(silence);
     speechSynthesis.getVoices();
-    this.unlocked = true;
   }
 
-  /** Replaces whatever is being said, unless that matters more. `failed` is called if it can't be said. */
-  say(words: string, priority: number, delay = 0, failed = () => {}): void {
+  /** Replaces whatever is being said, unless that matters more. `failed` is called if it can't be said in time. */
+  say(words: string, priority: number, delay = 0, failed?: () => void): void {
     if (!supported() || (this.line && this.line.priority > priority)) return;
     const wait = Math.max(0, delay, this.stop() ? AFTER_CANCEL_MS : 0);
     const line: Line = { words, priority, failed, timer: undefined, utterance: null };
@@ -93,12 +97,11 @@ export class Voice {
 
   /** Stops talking. True if something was being said. */
   stop(): boolean {
-    const { line } = this;
-    if (!line) return false;
+    clearTimeout(this.line?.timer);
     this.line = null;
-    clearTimeout(line.timer);
-    if (line.utterance) speechSynthesis.cancel();
-    return line.utterance !== null;
+    const talking = supported() && (speechSynthesis.speaking || speechSynthesis.pending);
+    if (talking) speechSynthesis.cancel();
+    return talking;
   }
 
   private speak(line: Line): void {
@@ -107,22 +110,39 @@ export class Voice {
     const utterance = new SpeechSynthesisUtterance(line.words);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang ?? (region(language) ? language : 'en-US');
-    utterance.onend = () => { if (this.line === line) this.finish(line); };
+    const giveUp = () => safely(() => {
+      if (this.line !== line) return;
+      this.stop();
+      line.failed?.();
+    });
+    const within = (ms: number) => {
+      clearTimeout(line.timer);
+      line.timer = setTimeout(giveUp, ms);
+    };
+    utterance.onstart = () => {
+      if (this.line !== line) return;
+      line.failed = undefined;
+      within(GIVE_UP_AFTER_MS);
+    };
+    utterance.onend = () => {
+      if (this.line !== line) return;
+      clearTimeout(line.timer);
+      this.line = null;
+    };
     utterance.onerror = ({ error }) => {
       if (error === 'not-allowed') this.unlocked = false;
-      if (this.line !== line) return;
-      this.finish(line);
-      line.failed();
+      giveUp();
     };
     line.utterance = utterance;
-    line.timer = setTimeout(() => safely(() => this.stop()), GIVE_UP_AFTER_MS);
-    speechSynthesis.speak(utterance);
+    within(line.failed ? BEGIN_WITHIN_MS : GIVE_UP_AFTER_MS);
+    if (!accepted(utterance)) giveUp();
   }
+}
 
-  private finish(line: Line): void {
-    clearTimeout(line.timer);
-    this.line = null;
-  }
+/** Speaks. False if the phone ignored it, which is all an iPhone browser does before the first tap: there's no error. */
+function accepted(utterance: SpeechSynthesisUtterance): boolean {
+  speechSynthesis.speak(utterance);
+  return speechSynthesis.speaking || speechSynthesis.pending;
 }
 
 const supported = (): boolean => 'speechSynthesis' in globalThis && 'SpeechSynthesisUtterance' in globalThis;

@@ -57,7 +57,10 @@ export class Cues {
     for (const tap of ['pointerup', 'touchend', 'click', 'keydown']) {
       document.addEventListener(tap, () => this.wake(), { capture: true, passive: true });
     }
-    document.addEventListener('visibilitychange', () => (document.hidden ? this.hush() : this.wake()));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.hush();
+      else if (this.current.sound) safely(() => this.player.wake());
+    });
   }
 
   get settings(): CueSettings { return { ...this.current }; }
@@ -113,7 +116,8 @@ export class Cues {
 
   /**
    * Lets the cube give these commands. Call it when a finished solve, drill or lesson step appears,
-   * with the cube's state. It closes by itself after a command, once the cube is scrambled and when a solve starts.
+   * with the cube's state. It closes by itself after next or again, once the cube is scrambled and when a solve
+   * starts. After more it stays open, because the same thing is still on screen.
    */
   openControl(state: string, commands: Commands): void {
     if (!this.current.control) return;
@@ -155,6 +159,7 @@ export class Cues {
     safely(() => {
       this.voice.stop();
       this.player.rest();
+      this.soundEnds = 0;
     });
   }
 
@@ -171,22 +176,21 @@ export class Cues {
     this.soundEnds = performance.now() + soundLength(cue as SoundName);
   }
 
-  /** Comes back when the control may know more. Right away if a wrong turn is waiting for its sound. */
+  /** Comes back when the control may know more, or when a wrong turn has waited long enough for its sound. */
   private wait(): void {
     clearTimeout(this.timer);
-    const due = this.maybeWrong && !this.control.possible ? 0 : this.control.dueAt;
-    if (due !== null) this.timer = setTimeout(() => this.decide(), Math.max(0, due - performance.now()));
+    const due = Math.min(this.control.dueAt ?? Infinity, this.maybeWrong ? this.control.doubtUntil : Infinity);
+    if (due < Infinity) this.timer = setTimeout(() => this.decide(), Math.max(0, due - performance.now()));
   }
 
   private decide(): void {
-    const command = this.control.check(performance.now());
+    const now = performance.now();
+    const command = this.control.check(now);
     if (command) {
       this.maybeWrong = false;
       this.cue('heard');
       this.commands[command]?.();
-      return;
-    }
-    if (this.maybeWrong && !this.control.possible) {
+    } else if (this.maybeWrong && now >= this.control.doubtUntil) {
       this.maybeWrong = false;
       if (this.scramble.astray) this.cue('turn-wrong');
     }

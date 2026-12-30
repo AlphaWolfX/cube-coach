@@ -18,12 +18,36 @@ function strength(samples: Float32Array, hz: number): number {
   return Math.hypot(re, im) / samples.length;
 }
 
+/** Takes away what's below `hz`, more the lower it is. */
+function highPass(samples: Float32Array, hz: number): Float32Array {
+  const keep = 1 / (1 + (2 * Math.PI * hz) / RATE);
+  let [before, out] = [0, 0];
+  return samples.map((v) => {
+    out = keep * (out + v - before);
+    before = v;
+    return out;
+  });
+}
+
+/** How loud it seems, in dB: a phone's small speaker loses what's below 400 Hz, and ears hear about 740 Hz and up best. */
+function loudness(name: SoundName): number {
+  const heard = highPass(highPass(highPass(rendered.get(name)!, 257), 257), 738);
+  // Ears add up about a fifth of a second.
+  const span = RATE / 5;
+  let [sum, most] = [0, 0];
+  heard.forEach((v, n) => {
+    sum += v * v - (n >= span ? heard[n - span] ** 2 : 0);
+    most = Math.max(most, sum);
+  });
+  return 10 * Math.log10(most / span);
+}
+
 describe('the sounds', () => {
   it.each(NAMES)('%s is short, clean and as loud as planned', (name) => {
     const samples = rendered.get(name)!;
     expect(dB(loudest(samples))).toBeCloseTo(SOUNDS[name].peak, 1);
     expect(samples.every(Number.isFinite)).toBe(true);
-    expect(samples.length / RATE).toBeLessThan(name === 'best' ? 0.9 : 0.45);
+    expect(samples.length / RATE).toBeLessThan(name === 'best' ? 0.65 : 0.45);
     // Starts and ends in silence, so nothing clicks.
     expect(dB(Math.abs(samples[0]))).toBeLessThan(-70);
     expect(dB(Math.abs(samples[samples.length - 1]))).toBeLessThan(-70);
@@ -53,6 +77,21 @@ describe('the sounds', () => {
     const peaks = Object.fromEntries(NAMES.map((name) => [name, loudest(rendered.get(name)!)]));
     expect(Math.min(...Object.values(peaks))).toBe(Math.min(peaks['turn-right'], peaks.step));
     expect(Math.max(...Object.values(peaks))).toBe(peaks['inspection-12']);
+  });
+
+  it('make wrong easier to hear than right, though lower', () => {
+    const lowest = (name: SoundName) => Math.min(...SOUNDS[name].strikes.map(({ hz }) => hz));
+    for (const [wrong, right] of [['turn-wrong', 'turn-right'], ['turn-wrong', 'scrambled'], ['drill-wrong', 'drill-right']] as const) {
+      expect(loudness(wrong)).toBeGreaterThan(loudness(right));
+      expect(lowest(wrong)).toBeLessThan(lowest(right));
+    }
+    expect(loudness('best')).toBeGreaterThan(loudness('solved'));
+  });
+
+  it('ring instead of beeping', () => {
+    // A beep is one pure tone. Struck glass keeps its second note.
+    const ringing = rendered.get('inspection-8')!.slice(0.03 * RATE, 0.1 * RATE);
+    expect(dB(strength(ringing, 1318.51 * 2.757) / strength(ringing, 1318.51))).toBeGreaterThan(-15);
   });
 
   it('last as long at any sample rate, and take no time to make', () => {

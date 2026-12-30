@@ -21,32 +21,35 @@ interface Sound { peak: number; strikes: Strike[] }
 
 /** A small bar that is struck rings at these multiples of its lowest note. */
 const BAR = [1, 2.757, 5.404];
-/** Wood loses its high ringing almost at once; glass keeps some of it. */
+/** Wood loses its high ringing almost at once; glass keeps it, which is what tells it from a beep. */
 const MATERIALS: Record<Material, { levels: number[]; decays: number[] }> = {
   wood: { levels: [1, 0.35, 0.12], decays: [1, 0.45, 0.25] },
-  glass: { levels: [1, 0.22, 0.1], decays: [1, 0.6, 0.35] },
+  glass: { levels: [1, 0.4, 0.18], decays: [1, 0.8, 0.5] },
 };
 const ATTACK_MS = 0.8;
 const KNOCK_MS = 6;
 const FADED = Math.log(1_000);
 
 /** All notes are from A major, so any two that meet still sound right together. */
-const [A4, C5, A5, C6, E6, A6, B6] = [440, 554.37, 880, 1108.73, 1318.51, 1760, 1975.53];
+const [C5, E5, A5, C6, E6, A6, B6] = [554.37, 659.26, 880, 1108.73, 1318.51, 1760, 1975.53];
 
 const wood = (at: number, hz: number, decay: number, knock: number): Strike => ({ at, hz, decay, material: 'wood', knock });
 const glass = (at: number, hz: number, decay: number, knock: number): Strike => ({ at, hz, decay, material: 'glass', knock });
 
-/** `peak` is in dB below the loudest a phone can play. The commonest sound is the quietest. */
+/**
+ * `peak` is in dB below the loudest a phone can play. The commonest sound is the quietest.
+ * Wrong is lower than right, but no lower than E5: a phone's small speaker loses the notes below.
+ */
 export const SOUNDS: Record<SoundName, Sound> = {
   'turn-right': { peak: -20, strikes: [wood(0, A6, 35, 0.5)] },
-  'turn-wrong': { peak: -13, strikes: [wood(0, A4, 90, 0.25)] },
+  'turn-wrong': { peak: -11.5, strikes: [wood(0, E5, 130, 0.25)] },
   scrambled: { peak: -17, strikes: [wood(0, A5, 60, 0.3), glass(90, E6, 220, 0.1)] },
   'inspection-8': { peak: -13, strikes: [glass(0, E6, 250, 0.15)] },
   'inspection-12': { peak: -11, strikes: [glass(0, E6, 120, 0.15), glass(140, E6, 250, 0.15)] },
   solved: { peak: -14, strikes: [wood(0, A5, 70, 0.3), glass(60, A6, 350, 0.08)] },
-  best: { peak: -14, strikes: [glass(0, A5, 100, 0.2), glass(90, C6, 120, 0.1), glass(180, E6, 160, 0.1), glass(270, A6, 600, 0.08)] },
+  best: { peak: -14, strikes: [wood(0, A5, 70, 0.3), glass(60, E6, 160, 0.1), glass(150, A6, 450, 0.08)] },
   'drill-right': { peak: -17, strikes: [wood(0, E6, 50, 0.3), glass(70, A6, 180, 0.1)] },
-  'drill-wrong': { peak: -14, strikes: [wood(0, C5, 80, 0.25), wood(100, A4, 100, 0.2)] },
+  'drill-wrong': { peak: -12, strikes: [wood(0, E5, 80, 0.25), wood(100, C5, 120, 0.2)] },
   step: { peak: -20, strikes: [glass(0, C6, 140, 0.12)] },
   heard: { peak: -19, strikes: [wood(0, A6, 30, 0.4), wood(50, A6, 30, 0.4)] },
   metronome: { peak: -14, strikes: [wood(0, B6, 20, 0.7)] },

@@ -73,15 +73,42 @@ describe('commands by turning', () => {
     }
   });
 
-  it('need still hands before and after, and an even pace', () => {
+  it('need still hands before and after', () => {
     expect(played('U U U U', { before: 300 })).toBeNull();
-    expect(played('U U U U', { gap: 780 })).toBe('next');
     expect(played('U U U U', { gap: 950 })).toBeNull();
-    expect(played('U U U U', { wait: 300 })).toBeNull();
-    expect(played('U U U U U')).toBeNull();
-    expect(played('U U U U U U U U')).toBeNull();
-    expect(played("U U' U U' U U' U U' U U' U U'")).toBeNull();
+    expect(played('U U U U', { wait: 400 })).toBeNull();
+    expect(played('U U U U', { gap: 700, wait: 900 })).toBeNull();
     expect(played("U U U U'")).toBeNull();
+    expect(played('U2 U2')).toBe('next');
+  });
+
+  it('are seen at any pace, but not in the middle of turning on and on', () => {
+    let seed = 5;
+    const between = (a: number, b: number) => { seed = (seed * 48_271) % 2_147_483_647; return a + (b - a) * (seed / 2_147_483_647); };
+    /** Share of tries in which this many turns gave a command. */
+    const share = (count: number, pace: () => number, turnAt: (i: number) => string) => Array.from({ length: 100 }, () => {
+      let at = 600;
+      let state = START;
+      const control = new CubeControl();
+      control.open(START, 0);
+      const seen = (end: number) => control.dueAt !== null && control.dueAt < end && control.check(control.dueAt) !== null;
+      for (let i = 0; i < count; i++) {
+        state = applyTurns(state, turnAt(i));
+        control.turn({ turn: turnAt(i), state, localTime: at, cubeTime: at }, at);
+        at += pace();
+        if (seen(i < count - 1 ? at : Infinity)) return true;
+      }
+      return false;
+    }).filter(Boolean).length / 100;
+    const round = () => 'R';
+    const toAndFro = (i: number) => (i % 2 ? "R'" : 'R');
+    for (const turnAt of [round, toAndFro]) {
+      for (const [from, to] of [[100, 350], [250, 500], [350, 650], [450, 750], [450, 450], [780, 780]]) {
+        const pace = () => between(from, to);
+        expect(share(4, pace, turnAt)).toBe(1);
+        for (const count of [5, 8, 11]) expect(share(count, pace, turnAt)).toBeLessThan(0.03);
+      }
+    }
   });
 
   /** Feeds turns by hand: [turn, arrival, cube's clock, whether it was recovered]. */
@@ -98,19 +125,24 @@ describe('commands by turning', () => {
 
   it('go by the cube’s clock when Bluetooth delivers turns in a burst', () => {
     const late = feed([['R', 600, 100], ['R', 1_500, 300], ['R', 1_510, 500], ['R', 1_520, 700]]);
-    expect(late.check(1_919)).toBeNull();
-    expect(late.check(1_920)).toBe('next');
+    expect(late.check(2_019)).toBeNull();
+    expect(late.check(2_020)).toBe('next');
   });
 
   it('ignore turns that were lost and recovered', () => {
     expect(feed([['R', 600], ['R', 800, 0, true], ['R', 810], ['R', 1_000]]).check(5_000)).toBeNull();
   });
 
-  it('can be given after a false start, once the cube is back and still', () => {
-    const slips: [string, number][] = [['U', 600], ["U'", 900]];
-    const four = (from: number): [string, number][] => [0, 1, 2, 3].map((i) => ['R', from + i * 200]);
-    expect(feed([...slips, ...four(1_500)]).check(5_000)).toBe('next');
-    expect(feed([['U', 600], ...four(1_500)]).check(5_000)).toBeNull();
+  it('can be given again after a miscount or a slip, once the hands have stopped, but not in a scramble', () => {
+    const row = (turns: string, from: number): [string, number][] => turns.split(' ').map((turn, i) => [turn, from + i * 200]);
+    for (const slip of ['U', "U U'", 'R R R', 'R R R R R', "R R' R", 'U2', "U U' U U' U"]) {
+      const slips = row(slip.replace('U2', 'U U'), 600);
+      expect(feed([...slips, ...row('R R R R', 2_600)]).check(5_000), slip).toBe('next');
+      expect(feed([...slips, ...row("F' F F' F", 2_600)]).check(5_000), slip).toBe('again');
+      expect(feed([...slips, ...row('R R R R', slips.at(-1)![1] + 900)]).check(5_000), slip).toBeNull();
+    }
+    expect(feed([...row('U R', 600), ...row('R R R R', 2_600)]).check(5_000)).toBeNull();
+    expect(feed([...row("U R R' U'", 600), ...row('R R R R', 2_600)]).check(5_000)).toBe('next');
   });
 
   it('happen once, and only if the screen wants them', () => {
@@ -128,7 +160,7 @@ describe('commands by turning', () => {
     control.open(SOLVED, 0);
     const report = (turn: string, state: string): ReportedTurn => ({ turn, state, localTime: 5, cubeTime: 5 });
     control.turn(report('R', SOLVED), 5);
-    expect([control.isOpen, control.possible]).toEqual([true, false]);
+    expect([control.isOpen, control.dueAt]).toEqual([true, null]);
     control.turn(report('R', applyTurns(SOLVED, 'U R')), 900);
     expect(control.isOpen).toBe(false);
   });
@@ -141,14 +173,15 @@ describe('tipping the cube over and back', () => {
   const axis = () => new Vector3(between(-1, 1), between(-1, 1), between(-1, 1)).normalize();
   const turned = (around: Vector3, degrees: number) => new Quaternion().setFromAxisAngle(around, (degrees * Math.PI) / 180);
 
-  /** Readings of a movement, given in degrees at each moment, with the noise, gaps and jitter of Bluetooth. */
-  function sees(move: (t: number) => number, { hz = 10, length = 3_000, around = axis() } = {}): boolean {
+  /** Readings of a movement, given in degrees about one axis (or as a pose) at each moment, with the noise, gaps and jitter of Bluetooth. */
+  function sees(move: (t: number) => number | Quaternion, { hz = 10, length = 3_000, around = axis() } = {}): boolean {
     const control = new CubeControl();
     control.open(START, 0, ['more']);
     const held = turned(axis(), between(0, 180));
     for (let t = 0; t < length; t += (1_000 / hz) * between(0.75, 1.25)) {
       if (random() < 0.03) continue;
-      const q = held.clone().multiply(turned(around, move(t))).multiply(turned(axis(), between(0, 2)));
+      const pose = move(t);
+      const q = held.clone().multiply(typeof pose === 'number' ? turned(around, pose) : pose).multiply(turned(axis(), between(0, 2)));
       if (random() < 0.5) q.set(-q.x, -q.y, -q.z, -q.w);
       control.tilt(q, t);
       if (control.check(t)) return true;
@@ -163,7 +196,32 @@ describe('tipping the cube over and back', () => {
   };
 
   it('is seen at ten readings a second, about any axis', () => {
-    expect(share(400, () => sees(over(between(165, 180), between(700, 1_400))))).toBeGreaterThan(0.97);
+    expect(share(400, () => sees(over(between(165, 180), between(500, 1_000))))).toBeGreaterThan(0.97);
+  });
+
+  const ease = (p: number) => { const x = Math.min(1, Math.max(0, p)); return x * x * (3 - 2 * x); };
+  /** Turned over in `each` milliseconds, held there for `look`, and turned back. */
+  const flip = (each: number, look: number, from: number) => {
+    const far = between(165, 180);
+    return (t: number) => far * (ease((t - from) / each) - ease((t - from - each - look) / each));
+  };
+
+  it('is seen from wherever the cube has been still for a moment', () => {
+    for (const still of [600, 900, 1_300]) for (const hz of [10, 25]) {
+      const seen = share(150, () => {
+        const [shift, tipped, by] = [axis(), axis(), between(12, 45)];
+        const go = flip(between(300, 450), between(0, 150), 1_200 + still);
+        return sees((t) => turned(shift, by * ease((t - 1_000) / 200)).multiply(turned(tipped, go(t))), { hz, length: 4_500 });
+      });
+      expect(seen).toBeGreaterThan(0.95);
+    }
+  });
+
+  it('isn’t a look at the bottom', () => {
+    for (const hz of [10, 25]) {
+      expect(share(300, () => sees(flip(between(400, 500), between(300, 600), 600), { hz }))).toBeLessThan(0.15);
+      expect(share(300, () => sees(flip(between(300, 500), between(600, 1_500), 600), { hz, length: 4_000 }))).toBe(0);
+    }
   });
 
   it('isn’t confused with shaking, looking around or picking the cube up', () => {
@@ -183,8 +241,9 @@ describe('tipping the cube over and back', () => {
   it('doesn’t count while turning, or once a scramble is under way', () => {
     const control = new CubeControl();
     control.open(START, 0);
-    const state = applyTurns(START, 'R');
-    control.turn({ turn: 'R', state, localTime: 100, cubeTime: 100 }, 100);
+    for (const [turns, at] of [['R', 100], ['R U', 200]] as const) {
+      control.turn({ turn: turns.at(-1)!, state: applyTurns(START, turns), localTime: at, cubeTime: at }, at);
+    }
     const across = new Vector3(1, 0, 0);
     let command: Command | null = null;
     for (let t = 200; t < 4_000; t += 100) {

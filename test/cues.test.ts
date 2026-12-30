@@ -18,61 +18,122 @@ const VOICES = [
   { name: 'Amélie', lang: 'fr-CA', voiceURI: 'f', localService: true },
 ];
 
-/** Everything that would be heard: [milliseconds, sound or words]. */
+/** Everything that is started: [milliseconds, sound or words]. */
 let heard: [number, string][] = [];
 const names = () => heard.map(([, what]) => what);
+/** How many milliseconds of each sound really came out, since audio that's turned off only pauses what's playing. */
+let playedFor = (_: string): number => 0;
+/** A finger on the screen. */
+let tap = () => {};
 
-/** A phone, as far as sound goes. `resumeAfter` is how long audio takes to come on; null means it never does. */
-function pretendPhone({ resumeAfter = 0 as number | null, voices = VOICES, speech = 'works' as 'works' | 'not-allowed' } = {}) {
+interface Phone {
+  /** How long audio takes to come on; null means it never does. */
+  resumeAfter?: number | null;
+  /** How long audio still says it's running after being turned off. */
+  suspendAfter?: number;
+  voices?: typeof VOICES;
+  /** 'refused' as in Chrome, with an error. 'stuck' accepts a line but never begins. */
+  speech?: 'works' | 'refused' | 'stuck';
+  /** An iPhone browser: before the first tap, speech is ignored without any error. In the installed app it just works. */
+  needsTap?: boolean;
+}
+
+/** A phone, as far as sound goes, following WebKit's AudioContext.cpp and SpeechSynthesis.cpp. */
+function pretendPhone({ resumeAfter = 0, suspendAfter = 0, voices = VOICES, speech = 'works', needsTap = false }: Phone = {}) {
   heard = [];
+  let tapping = false;
+  let allowed = !needsTap;
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal('document', page);
+  tap = () => {
+    tapping = true;
+    for (const event of ['pointerup', 'touchend', 'click']) page.dispatchEvent(new Event(event));
+    tapping = false;
+  };
+
   const known = new Map((Object.keys(SOUNDS) as SoundName[]).map((name) => [renderSound(name, RATE).join(), name]));
+  const later = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+  const sources: { name: string; from: number; to: number; audio: FakeAudio }[] = [];
+  playedFor = (name) => Math.round(1_000 * sources.filter((source) => source.name === name)
+    .reduce((sum, { from, to, audio }) => sum + Math.max(0, Math.min(audio.currentTime, to) - from), 0));
   class FakeAudio {
     state = 'suspended';
     sampleRate = RATE;
     destination = {};
-    private readonly born = performance.now();
-    get currentTime() { return (performance.now() - this.born) / 1_000; }
+    private played = 0;
+    private since: number | null = null;
+    /** Turning on and off happens in the order it was asked for. */
+    private turn = Promise.resolve();
+    get currentTime() { return this.played + (this.since === null ? 0 : (performance.now() - this.since) / 1_000); }
     resume() {
-      return new Promise<void>((resolve) => {
-        if (resumeAfter !== null) setTimeout(() => { this.state = 'running'; resolve(); }, resumeAfter);
-      });
+      if (resumeAfter === null) return new Promise<void>(() => {});
+      return (this.turn = this.turn.then(() => later(resumeAfter)).then(() => {
+        this.since ??= performance.now();
+        this.state = 'running';
+      }));
     }
-    async suspend() { this.state = 'suspended'; }
-    createBuffer = () => ({ name: '', copyToChannel(samples: Float32Array) { this.name = known.get(samples.join())!; } });
+    suspend() {
+      return (this.turn = this.turn.then(() => {
+        this.played = this.currentTime;
+        this.since = null;
+        return later(suspendAfter);
+      }).then(() => { this.state = 'suspended'; }));
+    }
+    createBuffer = (_: number, length: number) => ({ name: '', length, copyToChannel(samples: Float32Array) { this.name = known.get(samples.join())!; } });
     createGain = () => ({ gain: { value: 1 }, connect: (to: unknown) => to });
     createBufferSource = () => {
       const audio = this;
+      const sound = { name: '', from: 0, to: 0, audio };
       return {
-        buffer: null as { name: string } | null, playbackRate: { value: 1 }, connect: (to: unknown) => to,
-        start(when = 0) { heard.push([Math.round(performance.now() + Math.max(0, (when - audio.currentTime) * 1_000)), this.buffer!.name]); },
+        buffer: null as { name: string; length: number } | null, playbackRate: { value: 1 }, connect: (to: unknown) => to,
+        start(when = 0) {
+          const from = Math.max(when, audio.currentTime);
+          sources.push(Object.assign(sound, { name: this.buffer!.name, from, to: from + this.buffer!.length / RATE }));
+          heard.push([Math.round(performance.now() + (from - audio.currentTime) * 1_000), this.buffer!.name]);
+        },
+        stop() { sound.to = Math.min(sound.to, audio.currentTime); },
       };
     };
   }
   class Utterance {
     volume = 1;
+    onstart = () => {};
     onend = () => {};
     onerror = (_: { error: string }) => {};
     constructor(readonly text: string) {}
   }
-  let saying: { utterance: Utterance; timer: ReturnType<typeof setTimeout> } | null = null;
+  const queue: Utterance[] = [];
+  const begin = () => {
+    const [utterance] = queue;
+    if (!utterance || speech === 'stuck') return;
+    const words = utterance.text.trim();
+    if (words) heard.push([Math.round(performance.now()), `“${words}”`]);
+    setTimeout(() => utterance.onstart());
+    setTimeout(() => {
+      if (queue[0] !== utterance) return;
+      queue.shift();
+      utterance.onend();
+      begin();
+    }, 10 + words.length * 60);
+  };
   vi.stubGlobal('AudioContext', FakeAudio);
   vi.stubGlobal('SpeechSynthesisUtterance', Utterance);
   vi.stubGlobal('speechSynthesis', {
     getVoices: () => voices,
+    get speaking() { return queue.length > 0; },
+    get pending() { return queue.length > 1; },
     speak(utterance: Utterance) {
-      if (!utterance.text.trim()) return;
-      if (speech === 'not-allowed') { setTimeout(() => utterance.onerror({ error: speech })); return; }
-      if (saying) heard.push([performance.now(), 'TWO LINES AT ONCE']);
-      heard.push([Math.round(performance.now()), `“${utterance.text}”`]);
-      saying = { utterance, timer: setTimeout(() => { saying = null; utterance.onend(); }, utterance.text.length * 60) };
+      allowed ||= tapping;
+      if (!allowed) return;
+      queue.push(utterance);
+      if (speech === 'refused') setTimeout(() => { queue.shift(); utterance.onerror({ error: 'not-allowed' }); });
+      else if (queue.length === 1) begin();
+      else if (utterance.text.trim()) heard.push([performance.now(), 'TWO LINES AT ONCE']);
     },
     cancel() {
-      if (!saying) return;
-      clearTimeout(saying.timer);
-      const { utterance } = saying;
-      saying = null;
-      heard.push([Math.round(performance.now()), 'cut off']);
-      setTimeout(() => utterance.onerror({ error: 'canceled' }));
+      const [current] = queue.splice(0);
+      if (current?.text.trim() && speech === 'works') heard.push([Math.round(performance.now()), 'cut off']);
+      current?.onerror({ error: 'canceled' });
     },
   });
 }
@@ -118,7 +179,7 @@ describe('where nothing is supported', () => {
     vi.stubGlobal('SpeechSynthesisUtterance', refuse);
     everything(new Cues(speaking));
     await pass(20_000);
-    pretendPhone({ resumeAfter: null, speech: 'not-allowed' });
+    pretendPhone({ resumeAfter: null, speech: 'refused' });
     everything(new Cues(speaking));
     await pass(20_000);
     expect(heard).toEqual([]);
@@ -162,8 +223,68 @@ describe('sound', () => {
     expect(heard).toEqual([]);
   });
 
+  it('ends a sound that’s stopped, instead of playing the rest of it later', async () => {
+    const stops: [string, (cues: Cues) => void, (cues: Cues) => void][] = [
+      ['hushed', (cues) => cues.hush(), () => {}],
+      ['the cube is gone', (cues) => cues.cubeGone(), () => {}],
+      ['switched off and on', (cues) => { cues.settings = { ...CUE_SETTINGS, sound: false }; }, (cues) => { cues.settings = CUE_SETTINGS; }],
+      ['hidden and shown', () => { Object.assign(document, { hidden: true }); document.dispatchEvent(new Event('visibilitychange')); },
+        () => { Object.assign(document, { hidden: false }); document.dispatchEvent(new Event('visibilitychange')); }],
+    ];
+    for (const suspendAfter of [0, 15]) for (const [how, stop, back] of stops) {
+      pretendPhone({ suspendAfter });
+      const cues = new Cues();
+      cues.cue('best');
+      await pass(150);
+      stop(cues);
+      await pass(2_000);
+      back(cues);
+      cues.cue('turn-right');
+      await pass(1_000);
+      expect(playedFor('best'), how).toBeLessThanOrEqual(150);
+      expect(playedFor('turn-right'), how).toBe(35);
+    }
+  });
+
+  it('stops beats that were already on their way', async () => {
+    const cues = new Cues();
+    cues.metronome(120);
+    while (heard.length < 3) await pass(1);
+    cues.cubeGone();
+    const before = playedFor('metronome');
+    await pass(1_000);
+    cues.cue('step');
+    await pass(1_000);
+    expect(playedFor('metronome')).toBe(before);
+  });
+
+  it('plays a cue right after being hushed, though audio still says it’s running', async () => {
+    pretendPhone({ suspendAfter: 15 });
+    const cues = new Cues();
+    cues.cue('turn-right');
+    await pass(500);
+    cues.hush();
+    cues.cue('solved');
+    await pass(1_000);
+    expect(playedFor('solved')).toBe(410);
+  });
+
+  it('stays off if it’s hushed while still coming on', async () => {
+    pretendPhone({ resumeAfter: 50 });
+    const contexts: AudioContext[] = [];
+    const Audio = AudioContext;
+    vi.stubGlobal('AudioContext', class extends Audio { constructor() { super(); contexts.push(this); } });
+    const cues = new Cues();
+    cues.cue('solved');
+    await pass(20);
+    cues.hush();
+    await pass(1_000);
+    expect(heard).toEqual([]);
+    expect(contexts.map(({ state }) => state)).toEqual(['suspended']);
+  });
+
   it('turns audio off after three quiet minutes, and back on for the next cue', async () => {
-    const suspend = vi.spyOn((globalThis as unknown as { AudioContext: { prototype: AudioContext } }).AudioContext.prototype, 'suspend');
+    const suspend = vi.spyOn(AudioContext.prototype, 'suspend');
     const cues = new Cues();
     cues.cue('step');
     await pass(179_000);
@@ -177,22 +298,42 @@ describe('sound', () => {
 });
 
 describe('the phone', () => {
-  it('turns sound and speech on with a tap, and stops them when the app is hidden', async () => {
-    const page = Object.assign(new EventTarget(), { hidden: false });
-    vi.stubGlobal('document', page);
-    const speak = vi.spyOn(speechSynthesis, 'speak');
+  it('turns speech on with the first tap, whatever was tried before it', async () => {
+    const begins: [string, () => Cues][] = [
+      ['with voice on', () => new Cues(speaking)],
+      ['with settings that arrive later', () => { const cues = new Cues(); cues.settings = speaking; return cues; }],
+      ['after the app was left and reopened', () => { const cues = new Cues(speaking); document.dispatchEvent(new Event('visibilitychange')); return cues; }],
+      ['after trying to speak', () => { const cues = new Cues(speaking); cues.cue('explain', 'Never said.'); return cues; }],
+    ];
+    for (const [when, begin] of begins) {
+      pretendPhone({ needsTap: true });
+      const speak = vi.spyOn(speechSynthesis, 'speak');
+      const cues = begin();
+      await pass(100);
+      expect(names(), when).toEqual([]);
+      speak.mockClear();
+      tap();
+      tap();
+      expect(speak, when).toHaveBeenCalledOnce();
+      await pass(100);
+      tap();
+      expect(speak, when).toHaveBeenCalledOnce();
+      cues.cue('explain', 'Red first.');
+      await pass(2_000);
+      expect(names(), when).toEqual(['“Red first.”']);
+    }
+  });
+
+  it('stops everything when the app is hidden', async () => {
     const cues = new Cues(speaking);
-    await pass(100);
-    expect(speak).not.toHaveBeenCalled();
-    for (const event of ['pointerup', 'touchend', 'click', 'click']) page.dispatchEvent(new Event(event));
-    expect(speak).toHaveBeenCalledOnce();
+    tap();
     await pass(100);
     cues.metronome(120);
     await pass(1_200);
     cues.cue('explain', 'Red first. It brings blue round, ready for one more turn.');
     await pass(100);
-    page.hidden = true;
-    page.dispatchEvent(new Event('visibilitychange'));
+    Object.assign(document, { hidden: true });
+    document.dispatchEvent(new Event('visibilitychange'));
     expect(names()).toEqual(['metronome', 'metronome', 'metronome', '“Red first. It brings blue round, ready for one more turn.”', 'cut off']);
     await pass(5_000);
     expect(heard).toHaveLength(5);
@@ -225,22 +366,24 @@ describe('voice', () => {
     const now = performance.now();
     new Cues(speaking).cue('best', newBest(47_320));
     await pass(3_000);
-    expect(heard).toEqual([[now, 'best'], [now + 870, '“New best. 47.3.”']]);
+    expect(heard).toEqual([[now, 'best'], [now + 600, '“New best. 47.3.”']]);
   });
 
   it('speaks inspection calls instead of playing them, but plays them if it can’t', async () => {
-    const count = async () => {
+    const count = async (phone: Phone) => {
+      pretendPhone(phone);
       const cues = new Cues(speaking);
+      const now = performance.now();
       cues.inspection(7_010);
       cues.inspection(6_990);
-      await pass(500);
-      return names();
+      await pass(3_000);
+      return heard.map(([at, what]) => [Math.round((at - now) / 10) * 10, what]);
     };
-    expect(await count()).toEqual(['“8 seconds.”']);
-    pretendPhone({ voices: [] });
-    expect(await count()).toEqual(['inspection-8']);
-    pretendPhone({ speech: 'not-allowed' });
-    expect(await count()).toEqual(['inspection-8']);
+    expect(await count({})).toEqual([[0, '“8 seconds.”']]);
+    // Without a voice, refused with an error, ignored without one, or accepted but never begun.
+    const phones: Phone[] = [{ voices: [] }, { speech: 'refused' }, { needsTap: true }];
+    for (const phone of phones) expect(await count(phone)).toEqual([[0, 'inspection-8']]);
+    expect(await count({ speech: 'stuck' })).toEqual([[500, 'inspection-8']]);
   });
 
   it('never talks over itself: what matters more wins, and the rest is dropped', async () => {
@@ -265,18 +408,54 @@ describe('voice', () => {
     expect(names()).toEqual(['“Red first. It brings blue round, ready for one more turn.”', 'cut off']);
   });
 
-  it('never reads out turns, and keeps whole sentences up to 12 words', () => {
-    for (const text of ["Do R U R' U'.", 'Turn U2 first.', 'F R U then stop.', 'Finish with Rw.', 'R’ brings it back.', '', '  ']) {
-      expect(speakable(text)).toBeNull();
-    }
-    expect(speakable('Matching corners left, a pair on each side of them: T.')).toBe('Matching corners left, a pair on each side of them: T.');
-    expect(speakable('Hold the L at the back left.')).toBe('Hold the L at the back left.');
-    expect(speakable('The F perm swaps two edges.')).toBe('The F perm swaps two edges.');
-    expect(speakable('New best. 47.3.')).toBe('New best. 47.3.');
+  it('never reads out turns, however they’re written', () => {
+    for (const text of [
+      "Do R U R' U'.", 'Turn U2 first.', 'F R U then stop.', 'Finish with Rw.', 'R’ brings it back.', 'Turn R, then U.', 'U, then Sune.',
+      'U, then wide sexy move, M, sexy move backwards.', 'Next: R.', "R-U-R'", "(R'U')", 'RUR’U’ twice.', 'R′ then U', 'Turn R/L.', 'The L move, then U2.',
+      'The L move on its own.', 'Sune with r at both ends.', 'Start with an F turn.', '', '  ',
+    ]) expect(speakable(text), text).toBeNull();
+  });
+
+  it('knows letters that are names', () => {
+    for (const text of [
+      'Matching corners left, a pair on each side of them: T.', 'Hold the L at the back left.', 'The F perm swaps two edges.', 'Look for a U-perm or Ua perm.',
+      'Small L, back edge yellow, headlights on the right, no bar.', 'An L shape, front and right.', 'New best. 47.3.', 'I’d open blue first: it’s ready.',
+    ]) expect(speakable(text), text).toBe(text);
     expect(speakable('OLL took longest.')).toBe('O L L took longest.');
-    expect(speakable('Look for the second pair while you place the first. Start with blue and red.'))
+  });
+
+  it('can say every takeaway of a review', () => {
+    // One of each kind that src/review writes, as long as they get.
+    const takeaways = [
+      'Finding the red-green pair took 12.2 s, but its pieces never moved during the pair before.',
+      'Finding the red-green pair took 3.2 s: spot it while you finish the pair before.',
+      'You stopped for 12.3 s between pairs: turn slower and watch for the next one.',
+      'Your cross took 13 turns; every cross can be done in 8 or fewer.',
+      'You stopped for 7.1 s during the cross: plan all four edges before your first turn.',
+      'You stopped for 4.1 s after the cross: find a pair while you finish it.',
+      'You stopped for 8.2 s in the middle of pairs: plan each one before starting it.',
+      'Taking the red-green pair back out cost 3.2 s: open an empty slot instead.',
+      'The red-green pair took 14 turns; about 8 is usual.',
+      'You turned the whole cube 5 times during F2L: try filling back slots where they are.',
+      'An extra OLL algorithm cost 3.2 s: check which way the shape points before you start.',
+      'PLL went wrong partway and cost 3.2 s: repeat it slowly until your hands know it.',
+      'An extra PLL algorithm cost 3.2 s: match the side colours before you start.',
+      'You looked at OLL for 3.2 s: watch yellow as the last pair goes in.',
+      'You looked at PLL for 3.2 s: two sides are enough to tell which it is.',
+      'You stopped for 5.1 s partway through PLL: repeat it slowly until it flows.',
+      'This PLL took two looks; learning it whole would save about 7.9 s.',
+    ];
+    for (const text of takeaways) expect(speakable(text), text).not.toBeNull();
+    expect(speakable(takeaways[2])).toBe('You stopped for 12.3 seconds between pairs: turn slower and watch for the next one.');
+    expect(speakable(takeaways[16])).toBe('This P L L took two looks; learning it whole would save about 7.9 seconds.');
+  });
+
+  it('keeps whole sentences, up to 16 words', () => {
+    expect(speakable('Look for the second pair while you place the first. Start with the blue and red one.'))
       .toBe('Look for the second pair while you place the first.');
-    expect(speakable('one two three four five six seven eight nine ten eleven twelve thirteen')).toBeNull();
+    const words = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen';
+    expect(speakable(words)).toBe(words);
+    expect(speakable(`${words} seventeen`)).toBeNull();
   });
 
   it('picks a natural voice in the phone’s accent', () => {
@@ -327,6 +506,7 @@ describe.each(['before', 'after'] as const)('a whole session, with cues told %s 
   let flow: SolveFlow;
   const next = vi.fn();
   const again = vi.fn();
+  const more = vi.fn();
 
   async function turn(text: string, gap = 200) {
     for (const t of parseTurns(text)) for (const q of t.quarters === 2 ? [1, 1] as const : [t.quarters]) {
@@ -343,12 +523,13 @@ describe.each(['before', 'after'] as const)('a whole session, with cues told %s 
   beforeEach(async () => {
     next.mockClear();
     again.mockClear();
+    more.mockClear();
     state = SOLVED;
     cues = new Cues();
     let phase = '';
     flow = new SolveFlow({
       scrambler: { scramble: async () => SCRAMBLE, path: async (from, to) => pathBetween(from, to) },
-      save: () => { cues.cue('solved'); cues.openControl(state, { next, again }); },
+      save: () => { cues.cue('solved'); cues.openControl(state, { next, again, more }); },
       changed: () => {
         cues.follow(flow.guide);
         if (flow.phase === 'solving' && phase !== 'solving') cues.cue('start');
@@ -378,7 +559,7 @@ describe.each(['before', 'after'] as const)('a whole session, with cues told %s 
     heard = [];
     await turn('U U U U');
     expect(next).not.toHaveBeenCalled();
-    await pass(500);
+    await pass(550);
     expect(next).toHaveBeenCalledOnce();
     expect(names()).toEqual(['heard']);
     expect(state).toBe(SOLVED);
@@ -399,6 +580,43 @@ describe.each(['before', 'after'] as const)('a whole session, with cues told %s 
     await pass(2_000);
     expect(names()).toEqual(['turn-wrong', ...TICKS, 'scrambled']);
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('says a wrong first turn was wrong before the next one is made', async () => {
+    for (const wrong of ["R'", 'F']) {
+      await turn(SCRAMBLE);
+      await turn(invertTurns(SCRAMBLE));
+      await pass(1_500);
+      heard = [];
+      await turn(wrong);
+      const at = performance.now();
+      await pass(2_000);
+      expect(heard).toEqual([[at + 300, 'turn-wrong']]);
+      await turn(invertTurns(wrong));
+      expect(names()).toEqual(['turn-wrong']);
+    }
+  });
+
+  it('takes a command after a slip on another side, and after more', async () => {
+    await turn(SCRAMBLE);
+    await turn(invertTurns(SCRAMBLE));
+    await pass(1_500);
+    heard = [];
+    for (let i = 0; i < 2; i++) {
+      for (let t = 0; t <= 2_000; t += 50) {
+        await pass(50);
+        const half = (Math.PI / 2) * Math.max(0, Math.sin((Math.PI * (t - 500)) / 800)) * (t < 1_300 ? 1 : 0);
+        cues.cubeTilt({ x: Math.sin(half), y: 0, z: 0, w: Math.cos(half) });
+      }
+      expect(more).toHaveBeenCalledTimes(i + 1);
+    }
+    await turn('R');
+    await pass(1_100);
+    await turn('B B B B');
+    await pass(600);
+    expect(next).toHaveBeenCalledOnce();
+    expect(state).toBe(applyTurns(SOLVED, 'R'));
+    expect(names()).toEqual(['heard', 'heard', 'turn-right', 'heard']);
   });
 
   it('takes no commands while scrambling, ready or solving', async () => {

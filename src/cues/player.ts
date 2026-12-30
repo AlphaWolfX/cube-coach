@@ -17,7 +17,11 @@ type Timer = ReturnType<typeof setTimeout>;
 /** Plays the sounds with Web Audio. Where that's missing or refused, it stays silent. */
 export class Player {
   private context: AudioContext | null = null;
+  /** What audio was last told to be. Its own `state` only follows a moment later. */
+  private on = false;
   private readonly buffers = new Map<SoundName, AudioBuffer>();
+  /** Sounds that are playing or due. */
+  private readonly playing = new Set<AudioBufferSourceNode>();
   private sleep: Timer | undefined;
   private beat: { timer: Timer; interval: number; next: number } | null = null;
 
@@ -25,7 +29,7 @@ export class Player {
   wake(): void {
     const context = this.open();
     if (!context) return;
-    if (context.state !== 'running') context.resume().catch(() => {});
+    if (!this.isRunning(context)) this.turnOn(context).catch(() => {});
     this.stayAwake();
   }
 
@@ -33,13 +37,13 @@ export class Player {
     const context = this.open();
     if (!context) return;
     this.stayAwake();
-    if (context.state === 'running') {
+    if (this.isRunning(context)) {
       this.start(context, name);
       return;
     }
     const asked = performance.now();
-    context.resume().then(() => {
-      if (performance.now() - asked <= (WORTH_WAITING[name] ?? PATIENCE_MS)) this.start(context, name);
+    this.turnOn(context).then(() => {
+      if (this.on && performance.now() - asked <= (WORTH_WAITING[name] ?? PATIENCE_MS)) this.start(context, name);
     }).catch(() => {});
   }
 
@@ -51,7 +55,7 @@ export class Player {
       this.beat = null;
       return;
     }
-    if (context.state !== 'running') context.resume().catch(() => {});
+    if (!this.isRunning(context)) this.turnOn(context).catch(() => {});
     const interval = 60 / Math.min(300, Math.max(20, bpm));
     // A new speed starts from the beat that was coming anyway.
     const next = this.beat?.next ?? context.currentTime + 0.05;
@@ -64,7 +68,20 @@ export class Player {
   rest(): void {
     this.metronome(null);
     clearTimeout(this.sleep);
-    if (this.context?.state === 'running') this.context.suspend().catch(() => {});
+    // Turning audio off only pauses these: they'd carry on at the next sound.
+    for (const source of this.playing) source.stop();
+    this.playing.clear();
+    if (this.on) this.context?.suspend().catch(() => {});
+    this.on = false;
+  }
+
+  private isRunning(context: AudioContext): boolean { return this.on && context.state === 'running'; }
+
+  private async turnOn(context: AudioContext): Promise<void> {
+    this.on = true;
+    await context.resume();
+    // Told to rest while it was still coming on.
+    if (!this.on) await context.suspend();
   }
 
   private open(): AudioContext | null {
@@ -74,7 +91,9 @@ export class Player {
     const session = (globalThis.navigator as { audioSession?: { type: string } } | undefined)?.audioSession;
     if (session) session.type = 'ambient';
     this.context = new AudioContext();
+    this.on = false;
     this.buffers.clear();
+    this.playing.clear();
     this.prepare(this.context, Object.keys(SOUNDS) as SoundName[]);
     return this.context;
   }
@@ -111,12 +130,14 @@ export class Player {
       gain.gain.value = fromDecibels(1.5 * vary());
       source.connect(gain).connect(context.destination);
     } else source.connect(context.destination);
+    source.onended = () => this.playing.delete(source);
     source.start(when);
+    this.playing.add(source);
   }
 
   private addBeats(context: AudioContext): void {
     const { beat } = this;
-    if (!beat || context.state !== 'running') return;
+    if (!beat || !this.isRunning(context)) return;
     // After a stall, carry on in time instead of catching up.
     const missed = Math.ceil((context.currentTime - beat.next) / beat.interval);
     if (missed > 0) beat.next += missed * beat.interval;
