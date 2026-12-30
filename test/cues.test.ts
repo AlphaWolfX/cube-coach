@@ -440,7 +440,7 @@ describe('voice', () => {
       'You turned the whole cube 5 times during F2L: try filling back slots where they are.',
       'An extra OLL algorithm cost 3.2 s: check which way the shape points before you start.',
       'PLL went wrong partway and cost 3.2 s: repeat it slowly until your hands know it.',
-      'An extra PLL algorithm cost 3.2 s: match the side colours before you start.',
+      'An extra PLL algorithm cost 3.2 s: match the side colors before you start.',
       'You looked at OLL for 3.2 s: watch yellow as the last pair goes in.',
       'You looked at PLL for 3.2 s: two sides are enough to tell which it is.',
       'You stopped for 5.1 s partway through PLL: repeat it slowly until it flows.',

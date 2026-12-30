@@ -53,7 +53,7 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
     ...(seeMs !== null && turnMs !== null ? [{ name: 'Seeing', value: tenths(seeMs) }, { name: 'Turning', value: tenths(turnMs) }] : []),
   ];
   return (
-    <WalkPage walks={walks} waits action={<Button onPress={practise}>Practise</Button>} corner={(
+    <WalkPage walks={walks} waits action={<Button onPress={practise}>Practice</Button>} corner={(
       <div class="case-corner">
         {!goes && <Button kind="quiet" onPress={know}>{isKnown ? 'I don’t know it' : 'I know it'}</Button>}
         {all.length > 1 && <IconButton icon="more" label="Other algorithms" onPress={() => setChoosing(true)} />}

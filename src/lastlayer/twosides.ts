@@ -107,7 +107,7 @@ function nameOf(place: number, seen: readonly number[]): string {
 }
 
 const ANSWERS: Record<Relation, string> = {
-  same: 'match', opposite: 'are opposite colours', neighbours: 'are neighbouring colours',
+  same: 'match', opposite: 'are opposite colors', neighbours: 'are neighboring colors',
 };
 
 /** Which PLLs could give exactly these colours on the front, or on the front and the right side. */

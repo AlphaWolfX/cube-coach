@@ -132,7 +132,7 @@ const CHECKS: [RegExp, Check][] = [
 
   [/^They touch but clash: hide the (corner|edge) while the (corner|edge) moves away\.$/, (s, [down], around) =>
     !s.whiteUp(0) && s.same(0) === 0 && parts(s, down as Piece, around)],
-  [/^Only one colour matches: hide the (corner|edge) while the (corner|edge) moves away\.$/, (s, [down], around) =>
+  [/^Only one color matches: hide the (corner|edge) while the (corner|edge) moves away\.$/, (s, [down], around) =>
     !s.whiteUp(0) && s.same(0) === 1 && parts(s, down as Piece, around)],
   [/^White’s up, so they don’t match yet: hide the (corner|edge) to part them\.$/, (s, [down], around) =>
     s.whiteUp(0) && s.same(0) < 2 && parts(s, down as Piece, around)],
@@ -194,7 +194,7 @@ const CHECKS: [RegExp, Check][] = [
     return s.together(0) && s.lined === 1 && opens(s, side) && !s.moves('corner', 1, 2) && !s.moves('edge', 1, 2)
       && (straight.moves('corner', 0, 1) || straight.moves('edge', 0, 1));
   }],
-  [/^They match: just open (\w+)( towards you)?\.$/, (s, [side, towards], { hold }) =>
+  [/^They match: just open (\w+)( toward you)?\.$/, (s, [side, towards], { hold }) =>
     s.together(0) && s.end === 1 && opens(s, side) && s.together(1) && isTowardsYou(s, hold) === !!towards],
   [/^Slide them into the gap and close\.$/, (s) => s.end === 2 && s.turns[0].face === 'D' && s.together(0) && pairSolved(s.states[2], s.slot)],
 ];
@@ -296,7 +296,7 @@ describe('what the coach says', () => {
   it('says what’s to be seen when they touch', () => {
     const first = (held: string) => steps(from(held), 'FL')[0].split(': ').slice(1).join(': ');
     expect(first("R U' R' F' U2 F R U' R'")).toBe('White’s up, so they don’t match yet: hide the corner to part them.');
-    expect(first("R U' R' U2 R U' R' U' R U' R'")).toBe('Only one colour matches: hide the edge while the corner moves away.');
+    expect(first("R U' R' U2 R U' R' U' R U' R'")).toBe('Only one color matches: hide the edge while the corner moves away.');
   });
 
   it('says why the cube is turned', () => {

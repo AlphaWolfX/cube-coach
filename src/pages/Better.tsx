@@ -33,7 +33,7 @@ export function BetterPage({ params }: PageProps) {
   };
   return (
     <WalkPage walks={better.walks} headline={() => <Headline now={now} before={before} />}
-      action={choice ? <Button onPress={() => { prefer(choice.alg); toast('You’ll practise this one now'); }}>Use this one</Button> : <Button onPress={tryIt}>Try it</Button>}>
+      action={choice ? <Button onPress={() => { prefer(choice.alg); toast('You’ll practice this one now'); }}>Use this one</Button> : <Button onPress={tryIt}>Try it</Button>}>
       {choice && (
         <div class="better-choice">
           <Button kind="quiet" onPress={tryIt}>Try it</Button>

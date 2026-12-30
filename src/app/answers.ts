@@ -4,7 +4,6 @@ import { SOLVING_HOLD, type Hold } from '../cube/hold';
 import { SOLVED } from '../cube/state';
 import { type PairWish, chooseNext, practiceAll, practicePair } from '../f2l';
 import { learningOrder, recognise } from '../lastlayer';
-import { stepChart } from '../progress';
 import { reviewSolve, summarise } from '../review';
 import type { ItemId } from '../training';
 import { type Preferred, catalogue, coachFor, quizCubes } from './coaches';
@@ -24,7 +23,7 @@ export const answers = {
 
   reviewSolve, summarise, lessonsOf, planFor, storyOf,
 
-  overview, stepChart, readSolveFile,
+  overview, readSolveFile,
 
   catalogue, quizCubes,
   setups: (item: ItemId, state: string, preferred?: Preferred) => coachFor(item, preferred).setups(item, state),

@@ -28,7 +28,7 @@ export function CubeChoices() {
   return (
     <List>
       <Row detail={<span role="status">{recentred || 'First hold it white up, green facing you'}</span>}
-        onPress={() => { link.recentre(); setRecentred('Done. White is up, green is facing you'); }}>Recentre</Row>
+        onPress={() => { link.recentre(); setRecentred('Done. White is up, green is facing you'); }}>Recenter</Row>
       <Row detail={<span role="status">{marked || 'If yours is solved and the one on screen isn’t'}</span>}
         onPress={() => void link.markSolved().then((worked) => setMarked(worked ? 'Done. Both are solved' : FAILED))}>Mark as solved</Row>
       {!simulator && (

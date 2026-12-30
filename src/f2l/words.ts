@@ -36,7 +36,7 @@ export const say = {
     : `Turning ${side} lifts the edge out and tips white to the side.`),
   clash: (down: Piece, sees: 'white' | 'one' | 'none') => (sees === 'white'
     ? `White’s up, so they don’t match yet: hide the ${down} to part them.`
-    : `${sees === 'one' ? 'Only one colour matches' : 'They touch but clash'}: hide the ${down} while the ${other(down)} moves away.`),
+    : `${sees === 'one' ? 'Only one color matches' : 'They touch but clash'}: hide the ${down} while the ${other(down)} moves away.`),
   tuck: (down: Piece) => `Hide the ${down}, so the next top turn moves only the ${other(down)}.`,
   swingFirst: () => 'Swing the corner round first, so it’s right when the edge comes out.',
 
@@ -69,7 +69,7 @@ export const say = {
 
   // Insert.
   clear: (side: string) => `They match. Move them clear, so opening ${side} doesn’t drag them along.`,
-  straightIn: (side: string, towardsYou: boolean) => `They match: just open ${side}${towardsYou ? ' towards you' : ''}.`,
+  straightIn: (side: string, towardsYou: boolean) => `They match: just open ${side}${towardsYou ? ' toward you' : ''}.`,
   close: () => 'Slide them into the gap and close.',
 
   /** `side` was at the back, and it's the one the turns need. */

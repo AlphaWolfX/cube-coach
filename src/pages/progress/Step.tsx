@@ -52,7 +52,7 @@ function StepDetails({ step, averages, last, leave }: Pick<StepSheetProps, 'step
           To average {formatSeconds(next)}, get {IN_WORDS[step]} to {(aim.time / 1_000).toFixed(1)}{aim.mostly && `, mostly by ${{ looking: 'looking less', turning: 'turning faster' }[aim.mostly]}`}.
         </p>
       )}
-      {training.value && <Button onPress={() => { leave(); router.go(`train/${step}`); }}>Practise</Button>}
+      {training.value && <Button onPress={() => { leave(); router.go(`train/${step}`); }}>Practice</Button>}
     </div>
   );
 }

@@ -122,7 +122,7 @@ function pllPhrase(phrase: string, state: string): boolean {
   const homeOf = (name: Side) => side(state, name)[0];
   switch (phrase) {
     case 'Headlights on every side': return kinds.every((k) => k === 'headlights');
-    case 'opposite colour between': return ALL.every((name) => side(state, name)[1] === OPPOSITE[side(state, name)[0] as Face]);
+    case 'opposite color between': return ALL.every((name) => side(state, name)[1] === OPPOSITE[side(state, name)[0] as Face]);
     case 'front and right edges swapped': return side(state, 'F')[1] === homeOf('R') && side(state, 'R')[1] === homeOf('F');
     case 'No headlights': return !kinds.includes('headlights') && !kinds.includes('bar');
     case 'No blocks or headlights': return kinds.every((k) => k === 'nothing');
@@ -141,7 +141,7 @@ function pllPhrase(phrase: string, state: string): boolean {
     case 'at the left end': return kinds.every((k) => k === 'left block');
     case 'The front edge belongs on the right': return side(state, 'F')[1] === homeOf('R');
     case 'The front edge belongs on the left': return side(state, 'F')[1] === homeOf('L');
-    case 'The front’s corner colours are on the left and right edges':
+    case 'The front’s corner colors are on the left and right edges':
       return side(state, 'F')[0] === side(state, 'L')[1] && side(state, 'F')[2] === side(state, 'R')[1];
   }
   if (phrase.startsWith('one block ')) return blocks === 1 && kind(sideIn(phrase)).includes('block');
@@ -547,8 +547,8 @@ describe('a PLL from two sides', () => {
         const colours = stickers.map((i) => state[i] as Face);
         const [a, b, c] = colours;
         if (see.endsWith(' match.')) expect(a).toBe(b);
-        else if (see.endsWith('opposite colours.')) expect(OPPOSITE[a]).toBe(b);
-        else if (see.endsWith('neighbouring colours.')) expect([a, OPPOSITE[a]]).not.toContain(b);
+        else if (see.endsWith('opposite colors.')) expect(OPPOSITE[a]).toBe(b);
+        else if (see.endsWith('neighboring colors.')) expect([a, OPPOSITE[a]]).not.toContain(b);
         else if (see.startsWith('Headlights')) expect(a === c && a !== b).toBe(true);
         else if (see.startsWith('Bar')) expect(a === b && b === c).toBe(true);
         else if (/on the left\.|near you/.test(see)) expect(a === b && b !== c).toBe(true);

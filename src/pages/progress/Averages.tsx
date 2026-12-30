@@ -47,7 +47,7 @@ function Calendar() {
   }, [solves]);
   const days = weeks.flat();
   return (
-    <div class="calendar small second" role="img" aria-label={`Practised on ${days.filter(({ count }) => count).length} of the last ${days.length} days`}>
+    <div class="calendar small second" role="img" aria-label={`Practiced on ${days.filter(({ count }) => count).length} of the last ${days.length} days`}>
       {weeks.flatMap((week, w) => [
         ...week.map(({ date, shade }) => <i key={date.getTime()} style={{ '--shade': shade, gridArea: `${((date.getDay() + 6) % 7) + 1} / ${w + 1}` }} />),
         // Named where it begins, unless there's no room for the name.

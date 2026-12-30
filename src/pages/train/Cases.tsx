@@ -21,7 +21,7 @@ function Cases({ step }: { step: 'oll' | 'pll' }) {
   const cases = training.catalogue.filter(({ id }) => kindOf(id) === step).map((info) => ({ ...info, stands: standing(training, info.id) }));
   const next = cases.find(({ stands }) => stands === 'learning') ?? cases.find(({ stands }) => stands === 'new');
   const open = (id: ItemId) => router.go(`train/case/${encodeURIComponent(id)}`);
-  const action = cases.filter(({ stands }) => stands !== 'new').length > 1 ? <Button onPress={() => router.go(`train/practise/${step}`)}>Practise</Button>
+  const action = cases.filter(({ stands }) => stands !== 'new').length > 1 ? <Button onPress={() => router.go(`train/practise/${step}`)}>Practice</Button>
     : next && <Button onPress={() => open(next.id)}>{`Learn ${next.name}`}</Button>;
   return (
     <Page back scroll action={action}>

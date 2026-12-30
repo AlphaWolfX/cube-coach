@@ -223,7 +223,7 @@ function Charts() {
       <TrendChart data={many} goal={{ at: 40_000, text: '40 in 8 to 20 weeks', onPress: () => toast('Goal') }} describe={describe} label="Solves" />
       <TrendChart data={few} describe={describe} label="Solves" height={160} />
       <SplitChart onRow={(row) => toast(`Row ${row + 1}`)} rows={[
-        { kind: 'cross', name: 'Cross', thinking: 900, turning: 6_500 }, { kind: 'f2l', name: 'F2L', thinking: 11_900, turning: 17_000, first: true },
+        { kind: 'cross', name: 'Cross', thinking: 900, turning: 6_500 }, { kind: 'f2l', name: 'F2L', thinking: 11_900, turning: 17_000 },
         { kind: 'oll', name: 'OLL', thinking: 2_800, turning: 4_300 }, { kind: 'pll', name: 'PLL', thinking: 2_600, turning: 5_600 }]} />
     </Section>
   );
