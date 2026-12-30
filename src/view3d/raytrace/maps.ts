@@ -21,7 +21,7 @@ uniform sampler2D uPoints;
 uniform sampler2D uNormals;
 flat in ivec4 vTile;
 void point(out vec3 p, out vec3 n) {
-  ivec2 at = ivec2(gl_FragCoord.xy) % N + ivec2(vTile.y, vTile.z) * N;
+  ivec2 at = ivec2(gl_FragCoord.xy) % SIZE + ivec2(vTile.y, vTile.z) * SIZE;
   vec3 q = texelFetch(uPoints, at, 0).xyz, m = texelFetch(uNormals, at, 0).xyz;
   p = layerOut(vTile.w, pieceOut(vTile.x, q) + slotCell(vTile.x));
   n = layerOut(vTile.w, pieceOut(vTile.x, m));
@@ -92,9 +92,9 @@ void main() {
     float t;
     int slot = trace(p + n * 1e-3, d, vTile.x, at, t);
     if (slot < 0) { open += 1.0; continue; }
-    vec2 corner, uv = mapAt(slot, at, corner) / MAP;
-    vec3 light = texture(uLight, uv).rgb;
-    if (uAgain) light += texture(uBefore, uv).rgb;
+    vec2 corner;
+    vec3 light = texture(uLight, mapAt(slot, at, float(N), corner) / (SHEET * float(N))).rgb;
+    if (uAgain) light += texture(uBefore, mapAt(slot, at, float(M), corner) / (SHEET * float(M))).rgb;
     sum += albedo(slot, at, insideOf(slot)) * light;
   }
   vec3 all = (sum + open * uInside.w) / float(RAYS);

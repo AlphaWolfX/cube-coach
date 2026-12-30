@@ -13,8 +13,8 @@ export { STUDIO, type Studio } from './studio';
  */
 export type Quality = 'full' | 'light';
 export const QUALITY: Record<Quality, Fineness & { density: number }> = {
-  full: { texels: 32, parts: 4, rays: 16, density: 3 },
-  light: { texels: 24, parts: 4, rays: 8, density: 2 },
+  full: { texels: 24, bounceTexels: 16, parts: 4, rays: 16, density: 3 },
+  light: { texels: 16, bounceTexels: 10, parts: 4, rays: 12, density: 2 },
 };
 
 export interface Options {

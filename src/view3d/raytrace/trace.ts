@@ -257,18 +257,18 @@ vec3 albedo(int slot, vec3 q, vec3 inside) {
   return mix(inside, uSide[slot * 3 + side].rgb, on);
 }
 
-// Where a point of a piece is kept in the light maps, in texels, and the start of its square.
-vec2 mapAt(int slot, vec3 q, out vec2 corner) {
+// Where a point of a piece is kept in a map whose squares are "size" texels wide, and the start of its square.
+vec2 mapAt(int slot, vec3 q, float size, out vec2 corner) {
   vec3 a = abs(q);
   int axis = a.x > max(a.y, a.z) ? 0 : a.y > a.z ? 1 : 2;
   vec3 r = axis == 0 ? q.xyz : axis == 1 ? q.yzx : q.zxy;
   vec2 u = r.yz / abs(r.x), u2 = u * u, u4 = u2 * u2;
   vec2 s = u * (${f(WARP)} + ${f(1 - WARP)} * u4 * u4);
   int tile = slot * 6 + axis * 2 + (r.x < 0.0 ? 1 : 0);
-  corner = vec2(tile % ${TILES_ACROSS}, tile / ${TILES_ACROSS}) * float(N);
-  return corner + 0.5 + (clamp(s, -1.0, 1.0) * 0.5 + 0.5) * float(N - 1);
+  corner = vec2(tile % ${TILES_ACROSS}, tile / ${TILES_ACROSS}) * size;
+  return corner + 0.5 + (clamp(s, -1.0, 1.0) * 0.5 + 0.5) * (size - 1.0);
 }
-const vec2 MAP = vec2(${TILES_ACROSS} * N, ${TILES_DOWN} * N);
+const vec2 SHEET = vec2(${TILES_ACROSS}, ${TILES_DOWN});
 
 // Light arriving from a panel nothing blocks, facing n, as a share of its brightness.
 // Fades out as the panel sinks below the surface's own horizon.

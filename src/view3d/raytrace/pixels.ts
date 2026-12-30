@@ -243,8 +243,9 @@ uniform sampler2D uMarkMap;
 out vec4 oColour;
 
 vec3 lightOn(int slot, vec3 at) {
-  vec2 corner, uv = mapAt(slot, at, corner) / MAP;
-  return texture(uLight, uv).rgb + texture(uBounce, uv).rgb;
+  vec2 corner;
+  return texture(uLight, mapAt(slot, at, float(N), corner) / (SHEET * float(N))).rgb
+    + texture(uBounce, mapAt(slot, at, float(M), corner) / (SHEET * float(M))).rgb;
 }
 ` + REFLECTION + /* glsl */ `
 // Share of light a clear surface reflects (index 1.5), at any angle.
@@ -254,8 +255,9 @@ float mirror(float c) {
 }
 
 // Four soft reads: evens out the pattern of rays, which repeats every two texels.
-vec4 smoothly(sampler2D map, vec2 at, vec2 corner) {
-  vec4 s = vec4(max(at - 0.5, corner + 0.5), min(at + 0.5, corner + float(N) - 0.5)) / MAP.xyxy;
+vec4 smoothly(sampler2D map, int slot, vec3 q, float size) {
+  vec2 corner, at = mapAt(slot, q, size, corner);
+  vec4 s = vec4(max(at - 0.5, corner + 0.5), min(at + 0.5, corner + size - 0.5)) / (SHEET * size).xyxy;
   return 0.25 * (texture(map, s.xy) + texture(map, s.zy) + texture(map, s.xw) + texture(map, s.zw));
 }
 
@@ -328,9 +330,8 @@ void main() {
   vec4 plastic = slot == 13 ? uPlastic[3] : mix(mix(uPlastic[0], uPlastic[2], inside), uPlastic[1], black);
 
   // Matt light, from the maps.
-  vec2 corner, at = mapAt(slot, q, corner);
-  vec4 seen = smoothly(uSeen, at, corner);
-  vec3 matt = smoothly(uBounce, at, corner).rgb, flux[4];
+  vec4 seen = smoothly(uSeen, slot, q, float(N));
+  vec3 matt = smoothly(uBounce, slot, q, float(M)).rgb, flux[4];
   for (int i = 0; i < 4; i++) flux[i] = fluxAt(i, world);
   if (dimple) {
     // A dimple shades itself, and passes its own colour around inside.

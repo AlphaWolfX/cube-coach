@@ -2,11 +2,9 @@ import { check, program, target, texture, type GL } from './gl';
 import { SHINE } from './shine';
 import { MOST_TILES, SceneData } from './scene';
 import { source, type Fineness } from './shaders';
-import { pointGrid } from './shape';
+import { MESH_STEPS, meshGrid, pointGrid } from './shape';
 import { TILES_ACROSS, TILES_DOWN } from './trace';
 
-/** Squares along each side of a piece's side in the mesh. Only outlines depend on it. */
-const STEPS = 20;
 /** Times bounced light is followed within each picture. */
 const RUNS = 2;
 const MARK_SIZE = 1024;
@@ -20,8 +18,8 @@ export class Renderer {
   private readonly scene: WebGLBuffer;
   private readonly tiles: WebGLBuffer;
   private readonly shape: WebGLVertexArrayObject;
-  private readonly points: WebGLTexture;
-  private readonly normals: WebGLTexture;
+  private readonly points: [WebGLTexture, WebGLTexture];
+  private readonly bouncePoints: [WebGLTexture, WebGLTexture];
   private readonly mesh: WebGLTexture;
   private readonly mark: WebGLTexture;
   private readonly shine: WebGLTexture;
@@ -42,21 +40,24 @@ export class Renderer {
     this.bounce = program(gl, map, source('bounce', fineness, wide));
     this.view = program(gl, source('view', fineness, wide), source('pixel', fineness, wide));
 
-    const { texels } = fineness;
-    const grid = pointGrid(texels);
+    const { texels, bounceTexels } = fineness;
     const fixed = { internal: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT };
-    this.points = texture(gl, { ...fixed, width: grid.width, height: grid.height, data: grid.points });
-    this.normals = texture(gl, { ...fixed, width: grid.width, height: grid.height, data: grid.normals });
-    const mesh = pointGrid(STEPS + 1);
+    const pointsAt = (size: number): [WebGLTexture, WebGLTexture] => {
+      const { width, height, points, normals } = pointGrid(size);
+      return [texture(gl, { ...fixed, width, height, data: points }), texture(gl, { ...fixed, width, height, data: normals })];
+    };
+    this.points = pointsAt(texels);
+    this.bouncePoints = pointsAt(bounceTexels);
+    const mesh = meshGrid();
     this.mesh = texture(gl, { ...fixed, width: mesh.width, height: mesh.height, data: mesh.points });
     this.shine = texture(gl, { internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, width: 16, height: 3, data: SHINE, smooth: true });
     this.mark = this.drawMark();
 
-    const size = { width: TILES_ACROSS * texels, height: TILES_DOWN * texels, smooth: true };
-    const half = { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, ...size };
-    this.seen = texture(gl, { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, ...size });
-    this.light = texture(gl, half);
-    this.bounced = [texture(gl, half), texture(gl, half)];
+    const sheet = (size: number) => ({ width: TILES_ACROSS * size, height: TILES_DOWN * size, smooth: true });
+    const half = { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT };
+    this.seen = texture(gl, { internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, ...sheet(texels) });
+    this.light = texture(gl, { ...half, ...sheet(texels) });
+    this.bounced = [texture(gl, { ...half, ...sheet(bounceTexels) }), texture(gl, { ...half, ...sheet(bounceTexels) })];
     this.directTarget = target(gl, [this.seen, this.light]);
     this.bounceTargets = [target(gl, [this.bounced[0]]), target(gl, [this.bounced[1]])];
 
@@ -111,7 +112,7 @@ export class Renderer {
     }
     this.again = gl.getUniformLocation(this.bounce, 'uAgain');
     gl.useProgram(this.view);
-    gl.uniform1i(gl.getUniformLocation(this.view, 'uSteps'), STEPS);
+    gl.uniform1i(gl.getUniformLocation(this.view, 'uSteps'), MESH_STEPS);
     this.ready = true;
   }
 
@@ -127,7 +128,7 @@ export class Renderer {
   draw(scene: SceneData, width: number, height: number): void {
     const { gl } = this;
     if (!this.ready) this.prepare(scene);
-    const texels = this.fineness.texels;
+    const { texels, bounceTexels } = this.fineness;
 
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.scene);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, scene.block.data);
@@ -140,15 +141,16 @@ export class Renderer {
     gl.viewport(0, 0, TILES_ACROSS * texels, TILES_DOWN * texels);
     gl.useProgram(this.direct);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.directTarget);
-    this.bind(this.points, this.normals);
+    this.bind(...this.points);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.lit);
 
+    gl.viewport(0, 0, TILES_ACROSS * bounceTexels, TILES_DOWN * bounceTexels);
     gl.useProgram(this.bounce);
     for (let run = 0; run < RUNS; run++) {
       const into = (RUNS + run) & 1;
       gl.uniform1i(this.again, run);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.bounceTargets[into]);
-      this.bind(this.points, this.normals, this.light, this.bounced[1 - into]);
+      this.bind(...this.bouncePoints, this.light, this.bounced[1 - into]);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.lit);
     }
 
@@ -160,7 +162,7 @@ export class Renderer {
     gl.enable(gl.CULL_FACE);
     gl.useProgram(this.view);
     this.bind(this.mesh, this.seen, this.light, this.bounced[1], this.mark, this.shine);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, STEPS * STEPS * 6, scene.seen);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, MESH_STEPS * MESH_STEPS * 6, scene.seen);
     gl.bindVertexArray(null);
   }
 
@@ -169,7 +171,7 @@ export class Renderer {
     for (const p of [this.direct, this.bounce, this.view]) gl.deleteProgram(p);
     for (const b of [this.scene, this.tiles]) gl.deleteBuffer(b);
     for (const f of [this.directTarget, ...this.bounceTargets]) gl.deleteFramebuffer(f);
-    for (const t of [this.points, this.normals, this.mesh, this.mark, this.shine, this.seen, this.light, ...this.bounced]) {
+    for (const t of [...this.points, ...this.bouncePoints, this.mesh, this.mark, this.shine, this.seen, this.light, ...this.bounced]) {
       gl.deleteTexture(t);
     }
     gl.deleteVertexArray(this.shape);

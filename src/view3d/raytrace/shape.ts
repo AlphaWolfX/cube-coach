@@ -103,8 +103,12 @@ export function chartPoint(kind: Kind, chart: number, s: number, t: number): P3 
   return [d[0] * k, d[1] * k, d[2] * k];
 }
 
-/** Points and normals for every kind and chart, laid out as 6 charts across and 4 kinds down. */
-export function pointGrid(size: number): { points: Float32Array; normals: Float32Array; width: number; height: number } {
+/**
+ * Points and normals for every kind and chart, laid out as 6 charts across and 4 kinds down.
+ * `spot` says where the points sit along a chart; by default they're evenly spread, as texels are.
+ */
+export function pointGrid(size: number, spot = (_: number, i: number) => (2 * i) / (size - 1) - 1): { points: Float32Array; normals: Float32Array; width: number; height: number;
+} {
   const width = 6 * size;
   const height = 4 * size;
   const points = new Float32Array(width * height * 4);
@@ -113,7 +117,7 @@ export function pointGrid(size: number): { points: Float32Array; normals: Float3
     for (let chart = 0; chart < 6; chart++) {
       for (let j = 0; j < size; j++) {
         for (let i = 0; i < size; i++) {
-          const p = chartPoint(kind as Kind, chart, (2 * i) / (size - 1) - 1, (2 * j) / (size - 1) - 1);
+          const p = chartPoint(kind as Kind, chart, spot(kind, i), spot(kind, j));
           const at = ((kind * size + j) * width + chart * size + i) * 4;
           points.set(p, at);
           normals.set(normal(kind as Kind, p), at);
@@ -123,3 +127,16 @@ export function pointGrid(size: number): { points: Float32Array; normals: Float3
   }
   return { points, normals, width, height };
 }
+
+/**
+ * The mesh only finds which pixels a piece covers; the shader then slides each one onto the
+ * exact surface. So it needs few triangles, placed where an outline can bend: with these it's
+ * never more than about a tenth of a pixel out. Few and large ones are also quicker to fill.
+ */
+const FLAT = [0, 0, 0, 0.3, 0.6, 0.9, 0.925, 0.95, 0.975, 1];
+const OVAL = [0, 0.16, 0.31, 0.46, 0.6, 0.73, 0.84, 0.92, 0.96, 1];
+export const MESH_STEPS = 2 * (OVAL.length - 1);
+export const meshGrid = () => pointGrid(MESH_STEPS + 1, (kind, i) => {
+  const k = i - MESH_STEPS / 2;
+  return Math.sign(k) * pack((kind === 3 ? FLAT : OVAL)[Math.abs(k)]);
+});

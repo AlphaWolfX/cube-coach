@@ -3,8 +3,10 @@ import { VIEW_FRAGMENT, VIEW_VERTEX } from './pixels';
 import { SCENE, TRACE } from './trace';
 
 export interface Fineness {
-  /** Points along each side of a light map square. */
+  /** Points along each side of a square in the shadow maps. */
   texels: number;
+  /** The same for bounced light, which is softer and needs fewer. */
+  bounceTexels: number;
   /** Parts each panel is split into for its shadow. */
   parts: 4 | 6;
   /** Rays gathered per point for bounced light. */
@@ -19,11 +21,13 @@ const PARTS: Record<Fineness['parts'], string> = {
 
 const STAGES = { map: MAP_VERTEX, direct: DIRECT_FRAGMENT, bounce: BOUNCE_FRAGMENT, view: VIEW_VERTEX, pixel: VIEW_FRAGMENT };
 
-export const source = (stage: keyof typeof STAGES, { texels, parts, rays }: Fineness, wide: boolean): string => `#version 300 es
+export const source = (stage: keyof typeof STAGES, { texels, bounceTexels, parts, rays }: Fineness, wide: boolean): string => `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 #define N ${texels}
+#define M ${bounceTexels}
+#define SIZE ${stage === 'bounce' ? 'M' : 'N'}
 #define PARTS ${parts}
 #define PART(s, k) ${PARTS[parts]}
 #define RAYS ${rays}
