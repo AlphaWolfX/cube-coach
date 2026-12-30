@@ -102,6 +102,30 @@ describe('a pair to play', () => {
     expect(pairStory(made(start, cubeTurns(walk)), SOLVING_HOLD)).toMatchObject({ fine: true, used: countOf(walk), best: countOf(walk), yours: null });
   });
 
+  it('is as good with one turn more', () => {
+    const { start, slot } = pair();
+    const turns = `D ${cubeTurns(pairPlan(applyTurns(start, 'D'), slot, SOLVING_HOLD)!.walk)}`;
+    const best = countOf(pairPlan(start, slot, SOLVING_HOLD)!.walk);
+    const story = pairStory(made(start, turns), SOLVING_HOLD)!;
+    if (story.used <= best + 1) expect(story).toMatchObject({ best: story.used, fine: true, better: null });
+  });
+
+  it('has one breath to remember it by, and a line for every turn', () => {
+    for (let i = 0; i < 40; i++) {
+      const { start, slot } = pair();
+      const { recap } = pairPlan(start, slot, SOLVING_HOLD)!.walk;
+      expect(recap).toMatch(/^[A-Z].*easy insert\.$/);
+      const { walk, hints: [hint] } = planFor(`f2l:${pairCaseOf(start, slot)}` as 'f2l:elsewhere', start, start, SOLVING_HOLD, {})!;
+      expect(walk.recap).toBe(recap);
+      expect(hint).toEqual(walk.ideas[0]);
+      for (const { look, text, turns } of walk.ideas) {
+        expect(turns.length).toBeLessThanOrEqual(1);
+        // What's wrong and what to do about it are two things.
+        if (look) expect(text).not.toContain(look.slice(0, -1));
+      }
+    }
+  });
+
   it('compares a long way with a good one, without repeating the numbers above it', () => {
     let long = 0;
     for (let i = 0; i < 12; i++) {
@@ -113,7 +137,7 @@ describe('a pair to play', () => {
       if (!story.better) continue;
       long++;
       expect(countOf(story.better)).toBe(story.best);
-      expect(story.used).toBeGreaterThan(story.best);
+      expect(story.used).toBeGreaterThan(story.best + 1);
     }
     expect(long).toBeGreaterThan(5);
   });

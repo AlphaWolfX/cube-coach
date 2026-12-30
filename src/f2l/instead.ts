@@ -17,12 +17,19 @@ function partsOf(start: string, codes: readonly TurnCode[], slot: number): Part[
   const spotOf = (state: string) => readSpots(state)[slot];
   let state = start;
   let part: Part = { from: spotOf(start), to: 0, turns: [], at: 0 };
-  codes.forEach((code, i) => {
+  const make = (code: TurnCode, next: number) => {
     state = applyTurn(state, turnOf(code));
     part.turns.push(code);
     if (part.turns.every(isTop) || !crossDone(state)) return;
     parts.push({ ...part, to: spotOf(state), turns: mergeTurns(part.turns) });
-    part = { from: parts.at(-1)!.to, to: 0, turns: [], at: i + 1 };
+    part = { from: parts.at(-1)!.to, to: 0, turns: [], at: next };
+  };
+  codes.forEach((code, i) => {
+    const { face, quarters } = turnOf(code);
+    // A half turn can close a side and open it again.
+    const half = quarters === 2 && !isTop(code) && ([1, 3] as const).map((quarter) => ({ face, quarters: quarter })).find((turn) => crossDone(applyTurn(state, turn)));
+    if (half) make(turnCode(half), i);
+    make(half ? turnCode(half) : code, i + 1);
   });
   // Opened and closed again without anything in between is nothing.
   return parts.filter(({ turns }) => !turns.every(isTop));

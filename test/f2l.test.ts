@@ -147,9 +147,9 @@ describe('ways to solve a pair', () => {
     const [way] = waysToSolve(state, 'BL', SOLVING_HOLD, 1);
     expect(way.held).toBe("R' U' L U L' R");
     expect(way.steps.map(({ held, say }) => `${held}: ${say}`)).toEqual([
-      "R': Open orange and keep it open: the edge comes up.",
-      "U' L U L': Now lift the corner out to meet it.",
-      'R: They’re already over the gap: just close.',
+      "R': The edge comes up. Leave it open.",
+      "U' L U L': The corner comes up beside its edge.",
+      'R: They match: just close orange.',
     ]);
     expect(solved(applyTurns(state, way.turns))).toEqual(expect.arrayContaining(['BL', ...solved(state)]));
   });
@@ -162,7 +162,8 @@ describe('ways to solve a pair', () => {
       expect(new Set(ways.map((way) => way.turns)).size).toBe(ways.length);
       ways.forEach((way, i) => {
         expect(solved(applyTurns(state, way.turns))).toContain(slot);
-        if (i) expect(way.effort).toBeGreaterThanOrEqual(ways[i - 1].effort);
+        // The first is the one for this case. The others follow by how easy they are.
+        if (i > 1) expect(way.effort).toBeGreaterThanOrEqual(ways[i - 1].effort);
       });
     }
   });
@@ -173,8 +174,8 @@ describe('ways to solve a pair', () => {
     expect(best("L D2 L' D2")).toBe("U R U' R'");
     expect(best("L D2 L' D L D' L' D")).toBe("U' R U R' U2 R U' R'");
     expect(best("L D' L' D' F L' F' L D'")).toBe("F' U F U2 R U R'");
-    expect(best("L D L' D' L D' L' D2")).toBe("R U' R' U2 R U R'");
-    expect(best("L D' L' D L D' L' D2")).toBe("F' U F R U R'");
+    expect(best("L D L' D' L D' L' D2")).toBe("U2 R U R' U R U' R'");
+    expect(best("L D' L' D L D' L' D2")).toBe("U2 R U R' U' R U R'");
     expect(best("L D' L' D' L D2 L' D")).toBe("U R U R' U2 R U R'");
     expect(best("L' D' L D' L' D' L", 'BL')).toBe("R' U' R");
   });

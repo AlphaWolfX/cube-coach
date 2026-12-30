@@ -1,221 +1,181 @@
 import { describe, expect, it } from 'vitest';
-import { COLOUR, type Hold, SOLVING_HOLD, algTurns, heldFace, rotateHold } from '../src/cube/hold';
+import { planFor } from '../src/app/walks';
+import { COLOUR, SOLVING_HOLD, algTurns, heldFace, rotateHold } from '../src/cube/hold';
 import {
   CORNER_SLOTS, EDGE_SLOTS, FACELETS, FACES, type Face, SOLVED, type Turn, applyTurn, applyTurns, formatTurns, fromPieces,
   invertTurns, parseTurns, toPieces,
 } from '../src/cube/state';
-import { SLOTS, type Slot, type Way, pairSolved, waysToSolve } from '../src/f2l';
+import { SLOTS, type Slot, type Way, caseOf, pairCases, pairSolved, recapOf, waysToSolve } from '../src/f2l';
 
 /**
- * Reads what the coach says about each step and checks it turn by turn on the stickers,
- * without using the coach's own tables. A sentence nothing here knows is a failure.
+ * Reads what the coach says about each turn and checks it on the stickers, without using the coach's own tables.
+ * A line nothing here knows is a failure.
  */
 type Piece = 'corner' | 'edge';
-/** The side each of a piece's colours is showing on. */
-type Shown = Record<string, Face>;
 
 const sideOf = (facelet: number) => FACES[Math.floor(facelet / 9)];
-const find = (state: string, places: number[][], colours: string): number[] =>
-  places.find((place) => place.length === colours.length && place.every((i) => colours.includes(state[i])))!;
 const faceOf = (colour: string): Face => (Object.keys(COLOUR) as Face[]).find((face) => COLOUR[face] === colour)!;
-const slotOf = (name: string): Slot => SLOTS.find((slot) => name.split('-').every((colour) => slot.includes(faceOf(colour))))!;
 const crossWhole = (state: string) => [1, 3, 5, 7, 10, 19, 37, 46].every((i) => state[i] === SOLVED[i]);
+const other = (piece: Piece): Piece => (piece === 'corner' ? 'edge' : 'corner');
 
-/** The cube through one step. `lined` is just before the first side is opened, and `opened` just after. */
-class Seen {
-  readonly states: string[];
-  readonly turns: Turn[];
-  readonly lined: number;
-  readonly opened: number;
-  readonly end: number;
-  constructor(readonly slot: Slot, before: string, turns: string) {
-    this.turns = parseTurns(turns);
-    this.states = [before];
-    for (const turn of this.turns) this.states.push(applyTurn(this.states.at(-1)!, turn));
-    this.end = this.turns.length;
-    this.lined = this.turns.findIndex(({ face }) => face !== 'D');
-    this.opened = this.lined + 1;
+/** The two pieces of a pair, on one cube. */
+class Look {
+  constructor(readonly slot: Slot, readonly state: string) {}
+  private at(piece: Piece): number[] {
+    const [places, colours] = piece === 'corner' ? [CORNER_SLOTS, `U${this.slot}`] : [EDGE_SLOTS, this.slot];
+    return places.find((place) => place.length === colours.length && place.every((i) => colours.includes(this.state[i])))!;
   }
-  private at(piece: Piece, i: number): number[] {
-    return piece === 'corner' ? find(this.states[i], CORNER_SLOTS, `U${this.slot}`) : find(this.states[i], EDGE_SLOTS, this.slot);
-  }
-  shown(piece: Piece, i: number): Shown {
-    return Object.fromEntries(this.at(piece, i).map((facelet) => [this.states[i][facelet], sideOf(facelet)]));
-  }
-  top = (piece: Piece, i: number): boolean => Object.values(this.shown(piece, i)).includes('D');
-  /** The slot a piece is in, or null. */
-  in = (piece: Piece, i: number): Slot | null =>
-    SLOTS.find((slot) => !this.top(piece, i) && [...slot].every((face) => Object.values(this.shown(piece, i)).includes(face as Face))) ?? null;
-  home = (piece: Piece, i: number): boolean => Object.entries(this.shown(piece, i)).every(([colour, face]) => colour === face);
-  moves = (piece: Piece, i: number, j: number): boolean => JSON.stringify(this.shown(piece, i)) !== JSON.stringify(this.shown(piece, j));
-  /** How many colours the two show on the same side. */
-  same = (i: number): number => [...this.slot].filter((colour) => this.shown('corner', i)[colour] === this.shown('edge', i)[colour]).length;
-  touch(i: number): boolean {
-    const [a, b] = [this.at('corner', i), this.at('edge', i)].map((place) => FACELETS[place[0]].position);
+  /** The side each of a piece's colours is showing on. */
+  shown = (piece: Piece): Record<string, Face> => Object.fromEntries(this.at(piece).map((facelet) => [this.state[facelet], sideOf(facelet)]));
+  on = (piece: Piece, face: Face): boolean => Object.values(this.shown(piece)).includes(face);
+  up = (piece: Piece): boolean => this.on(piece, 'D');
+  inOwn = (piece: Piece): boolean => !this.up(piece) && [...this.slot].every((face) => this.on(piece, face as Face));
+  home = (piece: Piece): boolean => Object.entries(this.shown(piece)).every(([colour, face]) => colour === face);
+  get touch(): boolean {
+    const [a, b] = [this.at('corner'), this.at('edge')].map((place) => FACELETS[place[0]].position);
     return a.reduce((sum, v, axis) => sum + Math.abs(v - b[axis]), 0) === 1;
   }
-  match = (i: number): boolean => this.touch(i) && this.same(i) === 2;
-  together = (i: number): boolean => this.match(i) && this.top('corner', i) && this.top('edge', i);
-  whiteUp = (i: number): boolean => this.shown('corner', i).U === 'D';
+  get match(): boolean { return this.touch && [...this.slot].every((colour) => this.shown('corner')[colour] === this.shown('edge')[colour]); }
+  get whiteUp(): boolean { return this.shown('corner').U === 'D'; }
+  get solved(): boolean { return pairSolved(this.state, this.slot); }
+  after = (turn: Turn): Look => new Look(this.slot, applyTurn(this.state, turn));
 }
 
-/** What a sentence can look back or forward to. */
-interface Around { hold: Hold; earlier: Seen[]; later: Seen[] }
-type Check = (seen: Seen, said: string[], around: Around) => boolean;
+/** One turn: the cube before and after it. `begin` is when its step began. */
+interface Moment { a: Look; b: Look; turn: Turn; next?: Turn; afterNext?: Turn; begin: Look }
 
-const other = (piece: Piece): Piece => (piece === 'corner' ? 'edge' : 'corner');
-const opens = (s: Seen, colour: string) => s.turns[s.lined].face === faceOf(colour);
-const isTowardsYou = (s: Seen, hold: Hold): boolean => {
-  const { face, quarters } = s.turns[s.lined];
-  const held = heldFace(hold, face);
-  return (held === 'R' && quarters === 3) || (held === 'L' && quarters === 1);
-};
-/** The first turn is of the top and moves only this piece. */
-const setsOnly = (s: Seen, piece: Piece) => s.lined === 1 && s.moves(piece, 0, 1) && !s.moves(other(piece), 0, 1);
-const liftsOut = (s: Seen, piece: Piece) => !s.top(piece, 0) && s.top(piece, s.end);
-/** The next turn of the top, in this step or the one after, moves only this piece. */
-function nextTopMovesOnly(s: Seen, from: number, piece: Piece, later: Seen[]): boolean {
-  const [step, i] = from < s.end ? [s, from] : [later[0], 0];
-  return step.turns[i].face === 'D' && step.moves(piece, i, i + 1) && !step.moves(other(piece), i, i + 1);
-}
-/** Where a piece is when it's next on top with the cross whole. */
-const nextOnTop = (piece: Piece, later: Seen[]): [Seen, number] => {
-  for (const step of later) for (let i = 1; i <= step.end; i++) if (crossWhole(step.states[i]) && step.top(piece, i)) return [step, i];
-  throw new Error('It never comes out');
-};
-const topColour = (s: Seen, i: number) => Object.entries(s.shown('edge', i)).find(([, face]) => face === 'D')![0];
-/** Then white is what the step is for, and that has to be what's said. */
-const tipsWhite = (s: Seen) => s.whiteUp(0) && s.top('corner', s.end) && !s.whiteUp(s.end);
-const wasParked = (piece: Piece, earlier: Seen[]) => earlier.some((step) => step.top(piece, 0) && !step.top(piece, step.end));
+const moves = (piece: Piece, a: Look, b: Look) => JSON.stringify(a.shown(piece)) !== JSON.stringify(b.shown(piece));
+const onlyMoves = (piece: Piece, a: Look, b: Look) => moves(piece, a, b) && !moves(other(piece), a, b);
+const rises = (piece: Piece, a: Look, b: Look) => !a.up(piece) && b.up(piece);
+const hides = (piece: Piece, a: Look, b: Look) => a.up(piece) && !b.up(piece);
+const stays = (piece: Piece, a: Look, b: Look) => a.up(piece) && b.up(piece);
+const bothUp = (look: Look) => look.up('corner') && look.up('edge');
+const isWhole = (look: Look) => crossWhole(look.state);
+const isTop = (turn?: Turn) => turn?.face === 'D';
+/** A side is opened, or closed. */
+const opens = ({ a, b, turn }: Moment) => !isTop(turn) && isWhole(a) && !isWhole(b);
+const closes = ({ a, turn }: Moment) => !isTop(turn) && !isWhole(a);
+const tips = (a: Look, b: Look) => a.whiteUp && b.up('corner') && !b.whiteUp;
 
-const CHECKS: [RegExp, Check][] = [
-  [/^Both are in the (\S+) slot: lift them out\.$/, (s, [slot]) =>
-    s.in('corner', 0) === slotOf(slot) && s.in('edge', 0) === slotOf(slot) && slotOf(slot) !== s.slot && liftsOut(s, 'corner') && liftsOut(s, 'edge')],
-  [/^The (corner|edge) is (twisted|flipped): lift both out to fix it\.$/, (s, [piece, word]) =>
-    s.in('corner', 0) === s.slot && s.in('edge', 0) === s.slot && !s.home(piece as Piece, 0) && s.home(other(piece as Piece), 0)
-    && word === (piece === 'corner' ? 'twisted' : 'flipped') && liftsOut(s, 'corner') && liftsOut(s, 'edge')],
-  [/^The corner’s twisted and the edge is flipped: lift both out\.$/, (s) =>
-    s.in('corner', 0) === s.slot && s.in('edge', 0) === s.slot && !s.home('corner', 0) && !s.home('edge', 0) && liftsOut(s, 'corner') && liftsOut(s, 'edge')],
-  [/^They’re already together in the (\S+) slot: lift them out as one\.$/, (s, [slot]) =>
-    s.in('corner', 0) === slotOf(slot) && s.in('edge', 0) === slotOf(slot) && s.states.every((_, i) => s.match(i)) && s.top('corner', s.end) && s.top('edge', s.end)],
+const CHECKS: [RegExp, (now: Moment, ...said: string[]) => boolean][] = [
+  // Turns of the top.
+  [/^Bring the corner above its slot\.$/, ({ a, b, turn, next }) => isTop(turn) && moves('corner', a, b) && isAbove(b) && !isTop(next)],
+  [/^They match\. Slide them off the (\w+) side\.$/, ({ a, b, turn, next }, side) => isTop(turn) && a.match && bothUp(a) && next!.face === faceOf(side)
+    && !moves('corner', b, b.after(next!)) && !moves('edge', b, b.after(next!)) && (moves('corner', a, a.after(next!)) || moves('edge', a, a.after(next!)))],
+  [/^Slide them in\.$/, ({ a, b, turn, next }) => isTop(turn) && a.match && bothUp(a) && b.after(next!).solved],
+  [/^Bring the (corner|edge) to the (\w+) side, to hide it\.$/, ({ a, b, turn, next }, piece, side) => isTop(turn) && next!.face === faceOf(side)
+    && moves(piece as Piece, a, b) && b.on(piece as Piece, faceOf(side)) && hides(piece as Piece, b, b.after(next!))],
+  [/^Move (them|the corner|the edge) out of the way first\.$/, ({ a, b, turn, next }, what) => isTop(turn) && isWhole(a)
+    && (what === 'them' ? ['corner', 'edge'] as const : [what.slice(4) as Piece]).some((piece) => moves(piece, a, a.after(next!)) && moves(piece, a, b))
+    && (what === 'them' || stays(what.slice(4) as Piece, b, b.after(next!)))],
+  [/^Bring the (corner|edge) into place first\.$/, ({ a, b, turn, next }, piece) => isTop(turn) && isWhole(a) && onlyMoves(piece as Piece, a, b) && !isTop(next)],
+  [/^Bring the (corner|edge) across\.$/, ({ a, b, turn }, piece) => isTop(turn) && !isWhole(a) && onlyMoves(piece as Piece, a, b) && !b.up(other(piece as Piece))],
+  [/^The corner slides over its edge\.$/, ({ a, b, turn }) => isTop(turn) && onlyMoves('corner', a, b) && !a.match && b.match && !b.up('edge')],
+  [/^Bring the edge to its corner: now they match\.$/, ({ a, b, turn }) => isTop(turn) && onlyMoves('edge', a, b) && !a.match && b.match],
+  [/^Bring the corner to the (\w+) side\.$/, ({ a, b, turn, next }, side) => isTop(turn) && moves('corner', a, b) && b.on('corner', faceOf(side))
+    && next!.face === faceOf(side) && moves('corner', b, b.after(next!))],
+  [/^Slide the corner onto the (\w+) side\.$/, ({ a, b, turn, next }, side) => isTop(turn) && moves('corner', a, b) && b.on('corner', faceOf(side))
+    && next!.face === faceOf(side) && tips(b, b.after(next!))],
+  [/^Bring the (corner|edge) over the slot\.$/, ({ a, b, turn, next }, piece) => isTop(turn) && !isWhole(a) && moves(piece as Piece, a, b)
+    && hides(piece as Piece, b, b.after(next!)) && isWhole(b.after(next!))],
+  [/^Slide them aside, so they stay up\.$/, ({ a, b, turn, next }) => isTop(turn) && bothUp(b.after(next!)) && !bothUp(a.after(next!))],
+  [/^Slide the (corner|edge) aside: it stays up\.$/, ({ a, b, turn, next }, piece) => isTop(turn) && onlyMoves(piece as Piece, a, b)
+    && stays(piece as Piece, b, b.after(next!)) && hides(piece as Piece, a, a.after(next!))],
+  [/^Slide them aside: white stays sideways\.$/, ({ a, b, turn, next }) => isTop(turn) && !a.whiteUp && !b.after(next!).whiteUp && a.after(next!).whiteUp],
+  [/^Turn the top to line them up\.$/, ({ turn }) => isTop(turn)],
 
-  [/^The (corner|edge)’s in the (\S+) slot: lift it out\.$/, (s, [piece, slot]) =>
-    s.in(piece as Piece, 0) === slotOf(slot) && slotOf(slot) !== s.slot && liftsOut(s, piece as Piece)],
-  [/^Turn the (corner|edge) into place, then lift the (corner|edge) out of the (\S+) slot\.$/, (s, [set, piece, slot]) =>
-    setsOnly(s, set as Piece) && set !== piece && s.in(piece as Piece, 0) === slotOf(slot) && slotOf(slot) !== s.slot && liftsOut(s, piece as Piece)],
-  [/^The (corner|edge) went in without the (corner|edge): lift it back out\.$/, (s, [piece, without], { earlier }) =>
-    s.home(piece as Piece, 0) && !s.home(without as Piece, 0) && !wasParked(piece as Piece, earlier) && liftsOut(s, piece as Piece)],
-  [/^Turn the (corner|edge) into place, then lift the (corner|edge) back out\.$/, (s, [set, piece], { earlier }) =>
-    setsOnly(s, set as Piece) && set !== piece && s.home(piece as Piece, 0) && !wasParked(piece as Piece, earlier) && liftsOut(s, piece as Piece)],
-  [/^The (corner|edge)’s in its slot, but (twisted|flipped): lift it out\.$/, (s, [piece, word], { earlier }) =>
-    s.in(piece as Piece, 0) === s.slot && !s.home(piece as Piece, 0) && word === (piece === 'corner' ? 'twisted' : 'flipped')
-    && !wasParked(piece as Piece, earlier) && liftsOut(s, piece as Piece)],
-  [/^Turn the (corner|edge) into place, then lift out the (twisted|flipped) (corner|edge)\.$/, (s, [set, word, piece], { earlier }) =>
-    setsOnly(s, set as Piece) && set !== piece && s.in(piece as Piece, 0) === s.slot && !s.home(piece as Piece, 0)
-    && word === (piece === 'corner' ? 'twisted' : 'flipped') && !wasParked(piece as Piece, earlier) && liftsOut(s, piece as Piece)],
-  [/^Lift the (corner|edge) out while the (corner|edge) ducks down\.$/, (s, [piece, down]) =>
-    s.lined === 0 && !s.top(piece as Piece, 0) && s.top(piece as Piece, 1) && s.top(down as Piece, 0) && !s.top(down as Piece, 1)],
-  [/^(Corner|Edge) to the (\w+) side: it ducks down as the (corner|edge) comes up\.$/, (s, [down, side, piece]) => {
-    const ducks = down.toLowerCase() as Piece;
-    return setsOnly(s, ducks) && Object.values(s.shown(ducks, 1)).includes(faceOf(side)) && opens(s, side)
-      && !s.top(ducks, 2) && !s.top(piece as Piece, 1) && s.top(piece as Piece, 2);
-  }],
+  // Opening a side.
+  [/^The edge is (\w+) on top, so open (\w+)\.$/, (now, top, side) => opens(now) && now.turn.face === faceOf(side) && isAbove(now.a) && now.a.up('edge')
+    && now.a.shown('edge')[faceOf(top)] === 'D' && top !== side && now.a.slot.includes(faceOf(side)) && now.b.match],
+  [/^They match: just open (\w+)\.$/, (now, side) => opens(now) && now.turn.face === faceOf(side) && now.a.match && bothUp(now.a) && now.b.match && isTop(now.next)],
+  [/^The slot comes up\.$/, (now) => opens(now) && now.a.match && !moves('corner', now.a, now.b) && now.a.slot.includes(now.turn.face)],
+  [/^Hide the (corner|edge): now only the (corner|edge) moves\.$/, (now, piece, rest) => opens(now) && hides(piece as Piece, now.a, now.b) && rest === other(piece as Piece)
+    && isTop(now.next) && onlyMoves(rest as Piece, now.b, now.b.after(now.next!))],
+  [/^Hide the (corner|edge), so they split up\.$/, (now, piece) => opens(now) && now.a.touch && !now.a.match && hides(piece as Piece, now.a, now.b)
+    && !now.b.after(now.next!).after(now.afterNext!).touch],
+  [/^Lift the (corner|edge) out\.$/, (now, piece) => opens(now) && rises(piece as Piece, now.a, now.b) && stays(other(piece as Piece), now.a, now.b) === now.a.up(other(piece as Piece))],
+  [/^Lift the (twisted corner|flipped edge) out\.$/, (now, what) => opens(now) && [what.split(' ')[1] as Piece]
+    .every((piece) => rises(piece, now.a, now.b) && now.a.inOwn(piece) && !now.a.home(piece))],
+  [/^Lift the (corner|edge) back out\.$/, (now, piece) => opens(now) && rises(piece as Piece, now.a, now.b)],
+  [/^The (corner|edge) comes up too\.$/, ({ a, b }, piece) => rises(piece as Piece, a, b) && !isWhole(a)],
+  [/^Lift both out\.$/, (now) => opens(now) && rises('corner', now.a, now.b) && rises('edge', now.a, now.b)],
+  [/^Lift them out as one\.$/, (now) => opens(now) && rises('corner', now.a, now.b) && rises('edge', now.a, now.b) && now.a.match && now.b.match],
+  [/^The (corner|edge) comes up\. Leave it open\.$/, (now, piece) => opens(now) && rises(piece as Piece, now.a, now.b) && ![now.next, now.afterNext].some((turn) => turn?.face === now.turn.face)],
+  [/^Open (\w+)\.$/, (now, side) => opens(now) && now.turn.face === faceOf(side)],
 
-  [/^White can’t go in facing up: turning (\w+) tips it to the side\.$/, (s, [side]) =>
-    s.whiteUp(0) && opens(s, side) && s.lined === 0 && s.top('corner', s.end) && !s.whiteUp(s.end)],
-  [/^White’s facing up\. Bring it round so turning (\w+) tips it sideways\.$/, (s, [side]) =>
-    s.lined === 1 && s.moves('corner', 0, 1) && s.whiteUp(1) && opens(s, side) && s.top('corner', s.end) && !s.whiteUp(s.end)],
-  [/^Turning (\w+) lifts the edge out and tips white to the side\.$/, (s, [side]) =>
-    opens(s, side) && s.lined === 0 && s.whiteUp(0) && !s.whiteUp(s.end) && liftsOut(s, 'edge')],
-  [/^Turn the corner into place: opening (\w+) lifts the edge and tips white sideways\.$/, (s, [side]) =>
-    setsOnly(s, 'corner') && opens(s, side) && s.whiteUp(1) && !s.whiteUp(s.end) && s.top('corner', s.end) && !s.top('edge', 1) && s.top('edge', 2)],
+  // Either way.
+  [/^The (corner|edge) hides, the (corner|edge) (comes|stays) up\.$/, ({ a, b }, down, up, how) => hides(down as Piece, a, b) && (how === 'comes' ? rises : stays)(up as Piece, a, b)],
+  [/^The (corner|edge) comes up beside its (corner|edge)\.$/, ({ a, b }, piece) => rises(piece as Piece, a, b) && !a.match && b.match],
+  [/^The edge comes up with its corner\.$/, ({ a, b }) => rises('edge', a, b) && b.match],
+  [/^White tips to the side(, the edge hides)?\.$/, ({ a, b }, down) => tips(a, b) && hides('edge', a, b) === !!down],
+  [/^White tips, the edge comes up\.$/, ({ a, b }) => tips(a, b) && rises('edge', a, b)],
+  [/^Both tip over together\.$/, ({ a, b }) => tips(a, b) && a.match && b.match],
+  [/^The corner swings around( to its edge)?\.$/, ({ a, b }, meets) => stays('corner', a, b) && moves('corner', a, b) && (!a.match && b.match) === !!meets],
 
-  [/^They touch but clash: hide the (corner|edge) while the (corner|edge) moves away\.$/, (s, [down], around) =>
-    !s.whiteUp(0) && s.same(0) === 0 && parts(s, down as Piece, around)],
-  [/^Only one color matches: hide the (corner|edge) while the (corner|edge) moves away\.$/, (s, [down], around) =>
-    !s.whiteUp(0) && s.same(0) === 1 && parts(s, down as Piece, around)],
-  [/^White’s up, so they don’t match yet: hide the (corner|edge) to part them\.$/, (s, [down], around) =>
-    s.whiteUp(0) && s.same(0) < 2 && parts(s, down as Piece, around)],
-  [/^Hide the (corner|edge), so the next top turn moves only the (corner|edge)\.$/, (s, [down, moved], { later }) =>
-    s.top(down as Piece, s.lined) && !s.top(down as Piece, s.opened) && nextTopMovesOnly(s, s.opened, moved as Piece, later)],
-  [/^Swing the corner round first, so it’s right when the edge comes out\.$/, (s, _, { later }) => {
-    const [step, i] = nextOnTop('edge', later);
-    return s.top('corner', 0) && s.top('corner', s.end) && s.moves('corner', 0, s.end) && !s.top('edge', 0) && !s.top('edge', s.end) && !step.whiteUp(i);
-  }],
-
-  [/^Drop the corner in for now, so white comes back out sideways\.$/, (s, _, { later }) => {
-    const [step, i] = nextOnTop('corner', later);
-    return s.whiteUp(0) && !s.top('corner', s.end) && !step.whiteUp(i);
-  }],
-  [/^Drop the edge in for now: it comes back out turned over\.$/, (s, _, { later }) =>
-    s.top('edge', 0) && !s.top('edge', s.end) && !tipsWhite(s) && topColour(s, 0) !== topColour(...nextOnTop('edge', later))],
-  [/^Drop the (corner|edge) in for now: the next top turn moves only the (corner|edge)\.$/, (s, [piece, moved], { later }) =>
-    s.top(piece as Piece, 0) && !s.top(piece as Piece, s.end) && !tipsWhite(s) && nextTopMovesOnly(s, s.end, moved as Piece, later)],
-  [/^Now lift the (corner|edge) back out\.$/, (s, [piece], { earlier }) => wasParked(piece as Piece, earlier) && liftsOut(s, piece as Piece)],
-
-  [/^Open (\w+) and keep it open: the (corner|edge) comes up\.$/, (s, [side, piece], { later }) =>
-    opens(s, side) && s.end === 1 && liftsOut(s, piece as Piece) && !opens(later[0], side)],
-  [/^Now lift the (corner|edge) out too, then close\.$/, (s, [piece], { earlier }) =>
-    !crossWhole(s.states[0]) && liftsOut(s, piece as Piece) && s.top(other(piece as Piece), s.end) && closes(s, earlier)],
-  [/^Now lift the (corner|edge) out to meet it(, then close)?\.$/, (s, [piece, close], { earlier }) =>
-    liftsOut(s, piece as Piece) && !s.match(s.lined) && s.together(s.end) && closes(s, earlier) === !!close],
-  [/^Turn the (corner|edge) to its (corner|edge), then lift them out together( and close)?\.$/, (s, [set, piece, close], { earlier }) =>
-    setsOnly(s, set as Piece) && !s.match(0) && s.match(1) && liftsOut(s, piece as Piece) && s.together(s.end) && closes(s, earlier) === !!close],
-  [/^Now lift the (corner|edge) out: closing (\w+) brings them together\.$/, (s, [piece, side], { earlier }) =>
-    liftsOut(s, piece as Piece) && s.turns.at(-1)!.face === faceOf(side) && closes(s, earlier) && !s.match(s.end - 1) && s.together(s.end)],
-  [/^They’re already over the gap: just close\.$/, (s) => s.end === 1 && s.together(0) && pairSolved(s.states[1], s.slot)],
-
-  [/^Opening (\w+) lifts the corner straight to its edge\.$/, (s, [side]) =>
-    opens(s, side) && s.in('corner', 0) === s.slot && s.top('corner', s.opened) && !s.match(s.lined) && s.match(s.opened)],
-  [/^The corner’s in the (\S+) slot: opening (\w+) lifts it to its edge\.$/, (s, [slot, side]) =>
-    opens(s, side) && s.in('corner', 0) === slotOf(slot) && slotOf(slot) !== s.slot && s.top('corner', s.opened) && !s.match(s.lined) && s.match(s.opened)],
-  [/^White’s facing up: opening (\w+) tips the corner and lifts its edge to it\.$/, (s, [side]) =>
-    opens(s, side) && s.whiteUp(0) && !s.whiteUp(s.opened) && !s.top('edge', s.lined) && s.top('edge', s.opened) && !s.match(0) && s.match(s.opened)],
-  [/^They match, but white’s facing up: opening (\w+) tips them over together\.$/, (s, [side]) =>
-    opens(s, side) && s.lined === 0 && s.whiteUp(0) && s.match(0) && s.match(1) && !s.whiteUp(1)],
-  [/^Slide them away, so closing doesn’t take them back down\.$/, (s) => {
-    const straight = new Seen(s.slot, s.states[0], formatTurns([s.turns[1]]));
-    return s.end === 2 && s.turns[0].face === 'D' && s.match(0) && s.together(2) && !straight.together(1);
-  }],
-  [/^The (corner|edge) slides over; closing lifts the (corner|edge) to meet it\.$/, (s, [slider, piece]) =>
-    s.end === 2 && setsOnly(s, slider as Piece) && !s.moves(slider as Piece, 1, 2) && !s.top(piece as Piece, 1) && !s.match(1) && s.together(2)],
-  [/^The corner slides over its edge; closing lifts them together\.$/, (s) =>
-    s.end === 2 && setsOnly(s, 'corner') && !s.match(0) && s.match(1) && !s.top('edge', 1) && s.together(2)],
-  [/^Turn the top, then close: the corner swings round to its edge\.$/, (s) =>
-    s.end === 2 && s.turns[0].face === 'D' && s.top('corner', 1) && s.moves('corner', 1, 2) && !s.moves('edge', 1, 2) && !s.match(1) && s.together(2)],
-  [/^(Put the corner|The corner’s) above its slot\. The edge’s side is (\w+), so open (\w+)\.$/, (s, [how, shows, side]) => {
-    const above = (['D', ...s.slot] as Face[]).every((face) => Object.values(s.shown('corner', s.lined)).includes(face));
-    return above && (how === 'Put the corner') === (s.lined === 1) && s.top('edge', s.lined) && s.shown('edge', s.lined)[faceOf(shows)] !== 'D' && shows === side && opens(s, side)
-      && !s.match(s.lined) && s.match(s.opened) && !s.moves('edge', s.lined, s.opened) && s.top('corner', s.opened);
-  }],
-
-  [/^They match\. Move them clear, so opening (\w+) doesn’t drag them along\.$/, (s, [side]) => {
-    const straight = new Seen(s.slot, s.states[0], formatTurns([s.turns[s.lined]]));
-    return s.together(0) && s.lined === 1 && opens(s, side) && !s.moves('corner', 1, 2) && !s.moves('edge', 1, 2)
-      && (straight.moves('corner', 0, 1) || straight.moves('edge', 0, 1));
-  }],
-  [/^They match: just open (\w+)( toward you)?\.$/, (s, [side, towards], { hold }) =>
-    s.together(0) && s.end === 1 && opens(s, side) && s.together(1) && isTowardsYou(s, hold) === !!towards],
-  [/^Slide them into the gap and close\.$/, (s) => s.end === 2 && s.turns[0].face === 'D' && s.together(0) && pairSolved(s.states[2], s.slot)],
+  // Closing it.
+  [/^The pair drops in\.$/, ({ b }) => b.solved],
+  [/^They match: just close (\w+)\.$/, (now, side) => closes(now) && now.turn.face === faceOf(side) && now.a.match && now.b.solved],
+  [/^The (corner|edge) goes in, for now\.$/, (now, piece) => closes(now) && hides(piece as Piece, now.a, now.b) && !now.b.solved],
+  [/^Both go in, for now\.$/, (now) => closes(now) && hides('corner', now.a, now.b) && hides('edge', now.a, now.b) && !now.b.solved],
+  [/^The (corner|edge) comes back up\.$/, (now, piece) => closes(now) && rises(piece as Piece, now.a, now.b) && now.begin.up(piece as Piece)],
+  [/^Close (\w+): they stay up\.$/, (now, side) => closes(now) && now.turn.face === faceOf(side) && stays('corner', now.a, now.b) && stays('edge', now.a, now.b)],
+  [/^Close (\w+): the (corner|edge) stays up\.$/, (now, side, piece) => closes(now) && now.turn.face === faceOf(side) && stays(piece as Piece, now.a, now.b)],
+  [/^Close (\w+) again\.$/, (now, side) => closes(now) && now.turn.face === faceOf(side)],
 ];
+const isAbove = (look: Look) => (['D', ...look.slot] as Face[]).every((face) => look.on('corner', face));
 
-/** One goes down as a side opens, and by the time it's back they don't touch any more. */
-const parts = (s: Seen, down: Piece, { later }: Around): boolean =>
-  s.touch(0) && s.top(down, s.lined) && !s.top(down, s.opened) && nextTopMovesOnly(s, s.opened, other(down), later) && !s.touch(s.end);
-/** The step ends by closing the side the one before it opened. */
-const closes = (s: Seen, earlier: Seen[]): boolean => crossWhole(s.states[s.end]) && s.turns.at(-1)!.face === earlier.at(-1)!.turns[0].face;
+/** What's wrong with the two, on the cube as it is before the turn. */
+const WRONG: Record<string, (look: Look) => boolean> = {
+  'White’s up.': (look) => look.whiteUp,
+  'They don’t match.': (look) => look.touch && !look.match,
+  'They’re apart.': (look) => !look.touch,
+  'The corner’s stuck in a slot.': (look) => !look.up('corner'),
+  'The edge is stuck in a slot.': (look) => !look.up('edge'),
+  'Both are in, but wrong.': (look) => look.inOwn('corner') && look.inOwn('edge') && !look.solved,
+  'Both are in the wrong slot.': (look) => !look.up('corner') && !look.up('edge') && !look.inOwn('corner') && !look.inOwn('edge'),
+  'Free them up.': () => true, 'Pair them up.': () => true, 'Easy insert.': (look) => look.match,
+};
+
+const words = (text: string) => text.split(' ').length;
+/** These need a few more. */
+const LONG = /^(The edge is \w+ on top, so|They match\. Slide|Bring the \w+ to the \w+ side, to hide it|Bring the edge to its corner: now|Move the \w+ out of the way|Hide the \w+: now only|White tips to the side, the edge hides)/;
 
 /** What's wrong with what's said about a way, if anything. */
 function wrong(start: string, way: Way): string[] {
-  const steps: Seen[] = [];
-  for (const { turns } of way.steps) steps.push(new Seen(way.slot, steps.at(-1)?.states.at(-1) ?? start, turns));
-  return way.steps.flatMap(({ say }, i) => {
-    const found = CHECKS.flatMap(([pattern, check]) => {
-      const said = pattern.exec(say);
-      return said ? [check(steps[i], said.slice(1), { hold: way.hold, earlier: steps.slice(0, i), later: steps.slice(i + 1) })] : [];
+  const turns = way.steps.flatMap((step) => parseTurns(step.turns));
+  let [state, at] = [start, 0];
+  let before = '';
+  return way.steps.flatMap((step) => {
+    const begin = new Look(way.slot, state);
+    expect(step.lines).toHaveLength(parseTurns(step.turns).length);
+    return step.lines.flatMap(({ look, text }) => {
+      const turn = turns[at];
+      // A half turn that closes a side and opens it again: it's about opening it.
+      const half = (one: Turn | undefined, on: string) => (one?.quarters === 2 && one.face !== 'D'
+        ? ([1, 3] as const).map((quarters): Turn => ({ face: one.face, quarters })).find((quarter) => crossWhole(applyTurn(on, quarter))) : undefined);
+      const closing = half(turn, state);
+      const a = new Look(way.slot, closing ? applyTurn(state, closing) : state);
+      state = applyTurn(state, turn);
+      const [next, afterNext] = [turns[at + 1], turns[at + 2]];
+      const now = {
+        a, b: new Look(way.slot, state), turn, next: half(next, state) ?? next, afterNext: next && (half(afterNext, applyTurn(state, next)) ?? afterNext), begin: closing ? a : begin,
+      };
+      at++;
+      const found = CHECKS.flatMap(([pattern, check]) => {
+        const said = pattern.exec(text);
+        return said ? [check(now, ...said.slice(1))] : [];
+      });
+      const problems = [
+        ...(found.length === 1 && found[0] ? [] : [found.length ? 'False' : 'Unknown']),
+        ...(WRONG[look]?.(a) ? [] : [`Not so: ${look}`]),
+        ...(words(text) > (LONG.test(text) ? 10 : 7) ? ['Too long'] : []),
+        ...(text === before ? ['Twice'] : []),
+        // Only when they go in.
+        ...(/\bgap\b/.test(text) ? ['Gap'] : []),
+      ];
+      before = text;
+      return problems.map((problem) => `${problem}: "${text}" ${way.held}, turn ${at}`);
     });
-    const long = say.split(' ').length > 14;
-    return found.length === 1 && found[0] && !long ? [] : [`${long ? 'Too long' : found.length ? 'False' : 'Unknown'}: "${say}" ${way.held}`];
   });
 }
 
@@ -231,86 +191,142 @@ function place(slot: number, cornerPlace: number, twist: number, edgePlace: numb
 const everyPlace = (slot: number): string[] => [0, 1, 2, 3, 4, 5, 6, 7].flatMap((c) => [0, 1, 2].flatMap((twist) =>
   [4, 5, 6, 7, 8, 9, 10, 11].flatMap((e) => [0, 1].map((flip) => place(slot, c, twist, e, flip)))))
   .filter((state) => !pairSolved(state, SLOTS[slot]));
+/** The 41 cases, with the top turned any way. */
+const cases = SLOTS.flatMap((slot, i) => {
+  const known = new Map<string, string[]>(pairCases().map(({ id }) => [id, []]));
+  for (const state of everyPlace(i)) known.get(caseOf(state, slot)!)?.push(state);
+  return [...known].map(([id, states]) => ({ id, slot, states }));
+});
+const best = (state: string, slot: Slot): Way => waysToSolve(state, slot, SOLVING_HOLD, 1)[0];
+const recap = (way: Way) => recapOf(way.steps.map(({ key }) => key));
 
 const cube = (held: string, hold = SOLVING_HOLD) => formatTurns(algTurns(held, hold));
 const from = (held: string) => applyTurns(SOLVED, cube(held));
-const steps = (state: string, slot: Slot, hold = SOLVING_HOLD, rank = 0) =>
-  waysToSolve(state, slot, hold)[rank].steps.map(({ held, say }) => `${held}: ${say}`);
+const lines = (state: string, slot: Slot) => best(state, slot).steps.flatMap(({ held, lines: told }) => told.map(({ look, text }, i) => `${held.split(' ')[i]}: ${look} ${text}`));
 
-describe('what the coach says', () => {
-  it('is true and short for the best way from every position', () => {
-    const keys = new Set<string>();
-    // Every position for a front and a back slot. The other two are mirror images, so some will do.
-    for (const [slot, step] of [[1, 1], [2, 1], [0, 7], [3, 7]]) {
-      for (const state of everyPlace(slot).filter((_, i) => i % step === 0)) {
-        const [way] = waysToSolve(state, SLOTS[slot], SOLVING_HOLD, 1);
-        way.steps.forEach(({ key }) => keys.add(key));
-        expect(wrong(state, way), state).toEqual([]);
-      }
-    }
-    expect(keys.size).toBeGreaterThan(35);
+describe('what the coach says about each turn', () => {
+  it('is true and short in all 41 cases, for every slot, however the top is turned', () => {
+    expect(cases).toHaveLength(4 * 41);
+    for (const { id, slot, states } of cases) for (const state of states) expect(wrong(state, best(state, slot)), id).toEqual([]);
   }, 20_000);
 
-  it('is true for the other ways it offers too', () => {
+  it('is true with a piece in another slot, and for the other ways it knows', () => {
     for (const slot of [0, 1, 2, 3]) {
-      for (const state of everyPlace(slot).filter((_, i) => i % 11 === slot)) {
+      for (const [i, state] of everyPlace(slot).entries()) {
+        if (i % 3 === 0) expect(wrong(state, best(state, SLOTS[slot])), state).toEqual([]);
+        if (i % 11 !== slot) continue;
         for (const way of waysToSolve(state, SLOTS[slot], rotateHold(SOLVING_HOLD, 'y', ((slot % 3) + 1) as 1))) expect(wrong(state, way), state).toEqual([]);
       }
     }
   }, 20_000);
 
-  it('says the top turn joins the two, when it does', () => {
-    expect(steps(from(invertTurns("R U' R' U R U' R'")), 'FL')).toEqual([
-      'R: Lift the corner out while the edge ducks down.',
-      'U\' R\': The corner slides over its edge; closing lifts them together.',
-      'U R: They match. Move them clear, so opening orange doesn’t drag them along.',
-      'U\' R\': Slide them into the gap and close.',
+  it('goes from what’s wrong to an easy insert', () => {
+    expect(lines(from(invertTurns("R U R' U2 R U' R'")), 'FL')).toEqual([
+      'R: They’re apart. Hide the corner: now only the edge moves.',
+      'U: Pair them up. Bring the edge across.',
+      "R': Pair them up. The corner comes up beside its edge.",
+      'U2: Easy insert. They match. Slide them off the orange side.',
+      'R: Easy insert. The slot comes up.',
+      "U': Easy insert. Slide them in.",
+      "R': Easy insert. The pair drops in.",
+    ]);
+    expect(lines(from(invertTurns("U R U R'")), 'FL').slice(0, 2)).toEqual([
+      'U: Pair them up. Bring the corner above its slot.',
+      'R: Pair them up. The edge is green on top, so open orange.',
     ]);
   });
 
-  it('gives the real reason for putting a piece in for now, and never calls it a mistake', () => {
-    const first = (slot: Slot, held: string) => {
-      const way = waysToSolve(from(invertTurns(held)), slot, SOLVING_HOLD, 20).find((each) => each.held === held)!;
-      return way.steps.slice(0, 2).map(({ say }) => say);
-    };
-    expect(first('FL', "R U R' F' U F R U R'")).toEqual(['Drop the corner in for now, so white comes back out sideways.', 'Now lift the corner back out.']);
-    expect(first('BL', "R' U' R U R' U2 R U' R' U' R")).toEqual(['Drop the edge in for now: the next top turn moves only the corner.', 'Now lift the edge back out.']);
-    expect(first('FL', "R U R' F' U2 F R U R'")).toEqual([
-      'Drop the edge in for now: it comes back out turned over.', 'Turning green lifts the edge out and tips white to the side.',
-    ]);
-  });
-
-  it('never talks about an edge coming out when it’s on top', () => {
-    const state = 'UUUUUUUUBLRRLRRRFBFFDFFDDFUFDFDDRLRRLLLLLLDBRBBBBBBDDF';
-    for (const way of waysToSolve(state, 'FR', { up: 'D', front: 'L' }, 20)) {
-      expect(way.steps.map(({ say }) => say).join(' ')).not.toMatch(/edge (comes|back) out/);
-    }
+  it('says it all in one sentence for a whole step, too', () => {
+    const [split] = best(from("R U' R' U2 R U' R' U' R U' R'"), 'FL').steps;
+    expect(split.lines.some(({ look }) => look === 'They don’t match.')).toBe(true);
+    expect(split.say).toMatch(/^They don’t match: hide the (corner|edge) to split them\.$/);
+    for (const { slot, states: [state] } of cases) for (const { say } of best(state, slot).steps) expect(say).toMatch(/^[A-Z].*\.$/);
   });
 
   it('names what’s wrong with a pair in its own slot', () => {
-    const first = (held: string) => steps(from(invertTurns(held)), 'FL')[0];
-    expect(first("F' U F U' R U2 R' U2 R U' R'")).toBe("F' U F: The edge is flipped: lift both out to fix it.");
-    expect(first("R U R' U' R U2 R' U' R U R'")).toBe("R U R': The corner is twisted: lift both out to fix it.");
-  });
-
-  it('says what’s to be seen when they touch', () => {
-    const first = (held: string) => steps(from(held), 'FL')[0].split(': ').slice(1).join(': ');
-    expect(first("R U' R' F' U2 F R U' R'")).toBe('White’s up, so they don’t match yet: hide the corner to part them.');
-    expect(first("R U' R' U2 R U' R' U' R U' R'")).toBe('Only one color matches: hide the edge while the corner moves away.');
+    const first = (held: string) => lines(from(invertTurns(held)), 'FL')[0];
+    expect(first("F' U F U' R U2 R' U2 R U' R'")).toMatch(/^\S+: Both are in, but wrong\. Lift both out\.$/);
   });
 
   it('says why the cube is turned', () => {
-    const [way] = waysToSolve(from("R' U R U R' U2 R B U B'"), 'BL', SOLVING_HOLD, 1);
-    expect(way.rotation).toEqual({ text: 'y', say: 'Turn the cube so blue is on your right, where it opens easily.' });
+    expect(best(from("R' U R U R' U2 R B U B'"), 'BL').rotation).toEqual({ text: 'y', say: 'Turn the cube: blue to your right.' });
     for (const slot of [2, 3]) {
       for (const state of everyPlace(slot).filter((_, i) => i % 5 === 0)) {
         for (const { rotation, hold, turns, held } of waysToSolve(state, SLOTS[slot], SOLVING_HOLD)) {
           if (!rotation) continue;
-          const [, colour, where] = /^Turn the cube so (\w+) is (on your right|on your left|in front), where it opens easily\.$/.exec(rotation.say)!;
+          const [, colour, where] = /^Turn the cube: (\w+) (to your right|to your left|in front)\.$/.exec(rotation.say)!;
           expect(heldFace(SOLVING_HOLD, faceOf(colour))).toBe('B');
-          expect(heldFace(hold, faceOf(colour))).toBe({ 'on your right': 'R', 'on your left': 'L', 'in front': 'F' }[where]);
+          expect(heldFace(hold, faceOf(colour))).toBe({ 'to your right': 'R', 'to your left': 'L', 'in front': 'F' }[where]);
           expect(turns, held).toContain(faceOf(colour));
         }
+      }
+    }
+  });
+});
+
+describe('a whole pair in one breath', () => {
+  it('has at most three things to remember', () => {
+    for (const { id, slot, states } of cases) {
+      for (const state of states) {
+        const text = recap(best(state, slot));
+        expect([id, text]).toEqual([id, expect.stringMatching(/^[A-Z].*easy insert\.$/)]);
+        expect(text.length, text).toBeLessThanOrEqual(60);
+        // One of them goes down as the other comes up: that's one.
+        expect(text.replace(/(edge|corner) down, (edge|corner) up/i, 'past').split(', ').length, text).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it('is what someone would say', () => {
+    const said = (held: string) => recap(best(from(invertTurns(held)), 'FL'));
+    expect(said("R U R' U2 R U' R'")).toBe('Hide the corner, bring the edge to it, easy insert.');
+    expect(said("U R U R'")).toBe('Corner above its slot, easy insert.');
+    expect(said("U F' U F")).toBe('Already a pair: easy insert.');
+    expect(said("R U2 R' U R U' R'")).toBe('Hide the edge, slide the corner over it, easy insert.');
+    expect(said("R U' R' U R U' R'")).toBe('Edge down, corner up, slide it over the edge, easy insert.');
+  });
+});
+
+describe('one way for each case', () => {
+  const isMatched = (id: string) => ['top-front/right-r', 'top-right/front-f'].includes(id);
+  const plain = (way: Way) => way.held.split(' ').slice(way.held.startsWith('U') ? 1 : 0).join(' ');
+
+  it('is the same however the top is turned', () => {
+    // Those that already match just go in: there's nothing to learn by heart.
+    for (const { id, slot, states } of cases.filter((one) => !isMatched(one.id))) {
+      const all = states.map((state) => best(state, slot));
+      expect([id, slot, new Set(all.map((way) => `${way.rotation?.text ?? ''} ${plain(way)}`)).size]).toEqual([id, slot, 1]);
+      // Nobody has to open a second slot for it.
+      for (const { turns } of all) expect(new Set(parseTurns(turns).map(({ face }) => face)).size).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('costs almost nothing', () => {
+    let [ours, easiest, count] = [0, 0, 0];
+    for (const { slot, states } of cases) for (const state of states) {
+      const ways = waysToSolve(state, slot, SOLVING_HOLD);
+      ours += ways[0].count;
+      easiest += ways.reduce((a, b) => (b.effort < a.effort - 1e-9 ? b : a)).count;
+      count++;
+    }
+    expect((ours - easiest) / count).toBeLessThan(0.3);
+  });
+
+  it('is what good solvers do', () => {
+    const at = (id: string) => plain(best(cases.find((one) => one.id === id && one.slot === 'FL')!.states[0], 'FL'));
+    expect(at('in-right/top-r')).toBe("R U R' U' R U R'");
+    expect(at('top-front/in-flipped')).toBe("R U R' U F' U' F");
+    expect(at('top-right/in')).toBe("R U R' U2 R U R'");
+    expect(at('top-right/left-r')).toBe("R U R' U R U R'");
+  });
+
+  it('never has the same side twice in a row', () => {
+    for (const slot of [0, 1, 2, 3]) {
+      for (const state of everyPlace(slot).filter((_, i) => i % 3 === 1)) {
+        const { walk } = planFor('f2l:elsewhere', state, state, SOLVING_HOLD, {})!;
+        const faces = walk.ideas.flatMap(({ turns }) => turns.flatMap(({ turns: made }) => made.map(({ face }) => face)));
+        faces.forEach((face, i) => expect([face, state]).not.toEqual([faces[i - 1], state]));
+        expect(walk.ideas.every(({ turns }) => turns.length === 1)).toBe(true);
       }
     }
   });

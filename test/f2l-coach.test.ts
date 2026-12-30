@@ -186,7 +186,7 @@ describe('reviewing a pair', () => {
       slot: 'FL', name: 'green-orange', turns: 4, rotations: null, time: 1250, pace: 250, costs: [], better: null, say: 'Clean.',
     });
     // Two turns more than the best way isn't worth a word.
-    const start = from("L D' L' D L D' L' D2");
+    const start = from("L D' L' F' D2 F");
     const [best, ...others] = waysToSolve(start, 'FL', HOLD);
     const longer = others.find((way) => way.count === best.count + 2)!;
     expect(reviewPair(attempt(start, longer.held, steady(500)))).toMatchObject({ turns: best.count + 2, say: 'Clean.', better: null });
