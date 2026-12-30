@@ -16,6 +16,11 @@ export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   lit?: Highlight | null;
 }
 
+/** After a result, the cube on screen stays as it is for this long before it shows how the next one is set up. */
+const NEXT_AFTER_MS = 2_000;
+/** The second half of a double turn usually follows at once. */
+const HALF_MS = 500;
+
 const NO_HINTS = { state: '', list: [] as readonly Hint[], given: 0 };
 
 /** Practice with a coach beside it: hints before, a sentence for every turn that's shown, and a look back afterwards. Give it to `useCube`. */
@@ -49,6 +54,11 @@ export class Coached implements CubeListener {
   });
   /** The way that's shown as help, and how many of its turns are done. */
   readonly shown: ReadonlySignal<{ walk: Walk; done: number } | null>;
+  /** The turn to show on the cube, and how many milliseconds it can wait, for `useNextTurn`. */
+  readonly next = computed(() => {
+    const { next: { value: turn }, phase } = this.practice;
+    return { turn, wait: turn?.whole ? HALF_MS : phase.value === 'setup' && this.last.value ? NEXT_AFTER_MS : 0 };
+  });
   /** The part of it that's due. */
   readonly idea: ReadonlySignal<Hint | null>;
 
