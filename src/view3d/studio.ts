@@ -28,14 +28,13 @@ const place = (right: number, up: number, near: number): Vec =>
 const unit = (v: Vec): Vec => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
 
 interface Lamp { at: Vec; strength: number; soft: number }
-/** Soft boxes that light the cube: a large one above and to the left, a fill on the right, one behind each side. */
+/** A soft box above and to the left, and a smaller one on the right. */
 const LAMPS: Lamp[] = [
-  { at: place(-5, 9.5, 9), strength: 146, soft: 0.28 },
-  { at: place(6, 5, 9), strength: 52, soft: 0.28 },
-  { at: place(10, 4, -1), strength: 44, soft: 0.3 },
-  { at: place(-10, 4, -2), strength: 43, soft: 0.3 },
+  { at: place(-4, 9, 5), strength: 34, soft: 0.28 },
+  { at: place(6, 5, 9), strength: 23, soft: 0.28 },
 ];
-const AMBIENT = 0.2;
+/** The pale walls and floor of the studio. Most of the light comes from these, so no side is ever dark, not even the bottom. */
+const AMBIENT = 0.73;
 
 /** What the gloss reflects: a panel is a rectangle facing the cube, with soft edges. */
 interface Panel {
@@ -47,17 +46,17 @@ interface Panel {
   flat: number;
 }
 const PANELS: Panel[] = [
-  { at: place(-3, 7, -10), width: 11, height: 6, glow: 1.6, edge: 0.25, flat: 0.32 },
-  { at: place(-5, 11, 7), width: 7, height: 5, glow: 15, edge: 0.5, flat: 0.06 },
-  { at: place(6, 5, 9), width: 4, height: 4, glow: 5, edge: 0.5, flat: 0.1 },
-  { at: place(10, 4, -1), width: 1.4, height: 9, glow: 10, edge: 0.35, flat: 0.35 },
-  { at: place(-10, 4, -2), width: 1.4, height: 9, glow: 10, edge: 0.35, flat: 0.35 },
+  { at: place(-3, 7, -10), width: 11, height: 6, glow: 1.6, edge: 0.25, flat: 0.07 },
+  { at: place(-5, 11, 7), width: 7, height: 5, glow: 15, edge: 0.5, flat: 0.01 },
+  { at: place(6, 5, 9), width: 4, height: 4, glow: 5, edge: 0.5, flat: 0.03 },
+  { at: place(10, 4, -1), width: 1.4, height: 9, glow: 10, edge: 0.35, flat: 0.06 },
+  { at: place(-10, 4, -2), width: 1.4, height: 9, glow: 10, edge: 0.35, flat: 0.06 },
 ];
 /** Broad, dim glows. They give flat sides a gentle gradient without a visible lamp. */
 const GLOWS: { towards: Vec; glow: number; tight: number }[] = [
-  { towards: place(-0.35, 0.75, -1), glow: 0.12, tight: 4 },
-  { towards: place(-1, -0.35, 0.55), glow: 0.3, tight: 5 },
-  { towards: place(1, -0.3, 0.6), glow: 0.25, tight: 5 },
+  { towards: place(-0.35, 0.75, -1), glow: 0.06, tight: 4 },
+  { towards: place(-1, -0.35, 0.55), glow: 0.1, tight: 5 },
+  { towards: place(1, -0.3, 0.6), glow: 0.08, tight: 5 },
 ];
 
 const panelCode = ({ at, width, height, glow, edge, flat }: Panel): string => {
@@ -96,7 +95,7 @@ float panel(vec3 at, vec3 ray, vec3 centre, vec3 right, vec3 up, vec2 size, floa
 }
 /* The light arriving along a ray. blur is 0 for a mirror, curved is 0 on a flat side. */
 float studio(vec3 at, vec3 ray, float blur, float curved) {
-  float light = 0.02;
+  float light = 0.01;
 ${GLOWS.map(({ towards, glow, tight }) => `  light += ${glsl(glow)} * pow(max(dot(ray, ${vec(unit(towards))}), 0.0), ${glsl(tight)} / (1.0 + 4.0 * blur));`).join('\n')}
   ${PANELS.map(panelCode).join('\n  ')}
   return light;

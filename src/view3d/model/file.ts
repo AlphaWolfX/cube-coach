@@ -20,6 +20,8 @@ export interface PieceData {
 }
 
 export const KINDS: readonly Kind[] = ['corner', 'edge', 'centre'];
+/** Half the width of a piece. The rest of the half unit is the hairline gap. */
+export const HALF = 0.497;
 /** Positions are stored as whole numbers. One unit is this many. */
 export const SCALE = 32_000;
 

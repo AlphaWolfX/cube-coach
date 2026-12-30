@@ -5,20 +5,20 @@
  * A corner's coloured sides face +x, +y and +z, an edge's +x and +z, a centre's +z.
  * Only the bake uses this file; the app loads the finished meshes.
  */
+import { HALF } from './file';
+
 export type Kind = 'corner' | 'edge' | 'centre';
 export type Point = [number, number, number];
 
-/** Half the width of a piece. The rest of the half unit is the hairline gap. */
-export const HALF = 0.4945;
-/** Radius where two faces of a piece meet. */
-const SOFT = 0.04;
+/** Radius where two faces of a piece meet. Wide enough to see: these rims are much of what makes it look moulded. */
+const SOFT = 0.072;
 /** Radius of the corner piece's inner edges, which face the centres. */
 const INNER_SOFT = 0.07;
 /** How much a face bulges, so that reflections slide over it. */
 const CROWN = 0.014;
 /** Edge piece: the two rounded corners of the D, as radius and squareness (2 is a circle). */
 const TONGUE = { radius: 0.39, power: 2.4 };
-const CAP = { half: 0.4895, radius: 0.4, power: 2.25, top: 0.503, dome: 0.045, soft: 0.05, depth: 0.42 };
+const CAP = { half: 0.492, radius: 0.4, power: 2.25, top: 0.503, dome: 0.045, soft: 0.05, depth: 0.42 };
 
 /** The inside of several planes at once, rounded where they meet. */
 function join(radius: number, ...planes: number[]): number {
@@ -75,12 +75,12 @@ function lines(low: number[], middle: number[], high: number[]): number[] {
   return [...low.map((d) => d - HALF), ...middle, ...high.map((d) => HALF - d).reverse()];
 }
 
-const OUTER = [...rim(SOFT, 3), 0.085, 0.15];
+const OUTER = [...rim(SOFT, 4), 0.11, 0.2];
 const mirror = (half: number[]): number[] => [...half.map((v) => -v).reverse(), ...half];
 const GRID: Record<Kind, readonly [number[], number[], number[]]> = (() => {
   const corner = lines([...rim(INNER_SOFT, 2), 0.13, 0.26], [0, 0.2], OUTER);
-  const tongue = lines([...rim(SOFT, 2), 0.1, 0.19, 0.3], [0, 0.2], OUTER);
-  const across = mirror([0, 0.12, 0.22, 0.32, 0.4, ...rim(SOFT, 2).map((d) => HALF - d).reverse()]).filter((v, i, all) => i === 0 || v !== all[i - 1]);
+  const tongue = lines([...rim(SOFT, 2), 0.12, 0.2, 0.3], [0, 0.2], OUTER);
+  const across = mirror([0, 0.12, 0.22, 0.32, 0.39, ...rim(SOFT, 3).map((d) => HALF - d).reverse()]).filter((v, i, all) => i === 0 || v !== all[i - 1]);
   const cap = mirror([0, 0.12, 0.22, 0.32, 0.39, ...rim(CAP.soft, 2).map((d) => CAP.half - d).reverse()]).filter((v, i, all) => i === 0 || v !== all[i - 1]);
   const height = [-CAP.depth, -0.1, 0.12, 0.27, 0.36, 0.42, ...rim(CAP.soft, 3).map((d) => 0.4945 - d).reverse()];
   return { corner: [corner, corner, corner], edge: [tongue, across, tongue], centre: [cap, cap, height] };

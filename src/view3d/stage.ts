@@ -1,6 +1,6 @@
 /** Draws the cube with three.js. Loaded only when it's needed. */
 import {
-  BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NeutralToneMapping,
+  BufferAttribute, BufferGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NoToneMapping,
   PerspectiveCamera, Scene, ShaderMaterial, SRGBColorSpace, SphereGeometry, Vector3, Vector4, WebGLRenderer, type Texture,
 } from 'three';
 import { FACES } from '../cube/state';
@@ -62,7 +62,8 @@ export class Stage implements Painter {
 
   constructor(readonly canvas: HTMLCanvasElement, pieces: Record<'corner' | 'edge' | 'centre', PieceData>) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
-    this.renderer.toneMapping = NeutralToneMapping;
+    // The shader does its own.
+    this.renderer.toneMapping = NoToneMapping;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.camera.position.z = DISTANCE;
     this.shared.uLogo.value = logoTexture(this.renderer.capabilities.getMaxAnisotropy());
@@ -237,7 +238,7 @@ function pieceGeometry(data: PieceData): InstancedBufferGeometry {
   return geometry;
 }
 
-/** The mechanism: only ever seen as a dark shape deep in the gaps. */
+/** The mechanism: only ever seen in shadow, deep in the gaps. */
 function coreGeometry(): InstancedBufferGeometry {
   const sphere = new SphereGeometry(1.12, 24, 16);
   const geometry = new InstancedBufferGeometry();

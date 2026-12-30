@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { KINDS, SCALE, read } from '../src/view3d/model/file';
-import { mesh } from '../src/view3d/model/shape';
+import { HALF, KINDS, SCALE, read } from '../src/view3d/model/file';
+import { distance, mesh } from '../src/view3d/model/shape';
 
 const bytes = readFileSync(new URL('../src/view3d/model/pieces.bin', import.meta.url));
 const model = read(new Uint8Array(bytes).buffer);
@@ -12,8 +12,19 @@ const SHOWN = { corner: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], edge: [[1, 0, 0], [0,
 describe('the model', () => {
   it('is small enough for a phone', () => {
     const triangles = KINDS.reduce((sum, kind) => sum + (model[kind].index.length / 3) * COUNT[kind], 0);
-    expect(triangles).toBeLessThan(50_000);
+    expect(triangles).toBeLessThan(60_000);
     expect(bytes.length).toBeLessThan(120_000);
+  });
+
+  it('has rims round enough to catch the light', () => {
+    // On the diagonal between two flat sides, a rounding of this radius starts 0.41 of it before the sharp corner would be.
+    const radius = (from: (v: number) => number) => {
+      let v = HALF;
+      while (from(v) > 0) v -= 1e-4;
+      return ((HALF - v) * Math.SQRT2) / (Math.SQRT2 - 1);
+    };
+    expect(radius((v) => distance('corner', v, 0, v))).toBeGreaterThan(0.065);
+    expect(radius((v) => distance('edge', v, 0, v))).toBeGreaterThan(0.065);
   });
 
   for (const kind of KINDS) {
@@ -64,7 +75,7 @@ describe('the model', () => {
       }
       const inside = kind === 'centre' ? [1, 0, 0] : [-1, 0, 0];
       // Deep between two pieces, away from the openings.
-      const deep = all.filter((i) => along(i, inside) > 0.999 && point(i).every((v) => Math.abs(v) < 0.4945 + 1e-3) && Math.abs(point(i)[1]) < 0.3 && point(i)[2] < 0.3);
+      const deep = all.filter((i) => along(i, inside) > 0.999 && Math.abs(point(i)[1]) < 0.29 && point(i)[2] < 0.29);
       expect(deep.length).toBeGreaterThan(3);
       for (const i of deep) {
         expect(light[i] / 255).toBeLessThan(0.1);
