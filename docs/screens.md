@@ -66,9 +66,9 @@ At the bottom, the speed, play or pause, and one white button. Where something w
 | OLL, PLL done with an awkward algorithm | A clearly easier one, until they've chosen it or kept theirs |
 | OLL | In two looks if it took more. In one look only for a case they know, or once every PLL is known |
 
-"Try it" brings the real cube there in a few turns: the same cross, the same pair where it was, or the same case. It's the drill screen from Train, coach included. After a good one it's back to the review, where the button now says "Next step".
+It's the drill screen from Train, coach included. One case goes on until it's gone right three times in a row; a cross or a pair comes once. Then it's back to the review, where the button now says "Next step".
 
-Another algorithm is theirs to choose: the white button is "Use this one", with "Try it" and "Keep mine" below the turns. Trying it comes back here. Either choice goes back to the review, and nothing is suggested for that case again.
+Another algorithm is theirs to choose, once they've felt it: the white button is "Use this one", with "Again" and "Keep mine" below the turns. Either choice goes back to the review, and nothing is suggested for that case again.
 
 The corner has the date, a few facts, the scramble with "Solve it again", penalties and delete. What an imported solve doesn't have isn't mentioned.
 
@@ -80,7 +80,7 @@ Four rows with a small cube each and clear space between them: Cross, F2L, OLL, 
 
 There are two kinds of screen for all teaching, in `src/pages/coach`, and both look the same wherever they're opened from, a review, a session, a step or a case. One line under the cube, the turns or empty places for them in the middle, one button at the bottom.
 
-- **Watching** (`WalkPage`): a better way, the look back after a go, and a case that's new.
+- **Seeing** (`WalkPage`): the look back after a go, a case that's new, and the choice between two algorithms.
 - **Doing** (`Trainer`): the cube goes from where it is to the next exercise in a few guided turns, naming the hold until it's right; solve it; see how it went; on to the next, without touching the screen.
 
 - **Cross**: everything black but the cross edges and their centres. How many turns away it is follows how it goes, or is chosen along the bottom. Plan as long as you like: an empty place shows for every turn it takes, and fills as you turn. "Hint" gives away one thing at a time: which edge to look at, the idea, the turns. Someone who stays stuck gets the first one without asking, but never the turns; the same goes for a pair, and for "Steady", where it's the pair to go for. The eye, top right, is from memory: the cube goes dark at the first turn. It switches itself on once a length goes well three times, and a dark one that goes well three times brings the next length.
