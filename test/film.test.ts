@@ -147,6 +147,15 @@ describe('the film of a solve', () => {
     expect(film.step(1)).toBeNull();
   });
 
+  it('goes along with a finger from step to step and back, and says so once for each', () => {
+    const film = new Film(review);
+    film.choose([twice]);
+    expect([twice, twice + 1, twice + 1, twice, twice].map((step) => film.reach(step))).toEqual([false, true, false, true, false]);
+    expect(film.steps.value).toEqual([twice]);
+    film.choose(null);
+    expect([film.reach(twice), film.steps.value]).toEqual([false, null]);
+  });
+
   it('keeps only the pieces in colour that a step on its own is about', () => {
     const film = new Film(review);
     const seen = watch(film);

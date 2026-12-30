@@ -37,28 +37,25 @@ export function ReviewPage({ params }: PageProps) {
   const active = useActive().value;
   const [id, asked] = params.solve.split(':');
   const { solve, review, lessons } = useReviewed(id);
-  /** The steps being looked at. Null is the whole solve. */
-  const [chosen, setChosen] = useState<readonly number[] | null>(null);
   /** The better way has been shown, so it's on to the next step. */
   const [seen, setSeen] = useState(false);
   const [editing, setEditing] = useState(false);
   const speed = settings.of('replaySpeed', 1, readSpeed);
   const [steps, film] = useMemo(() => (review?.steps.length ? [stepsOf(review, progress.pace.peek()), new Film(review, () => speed.peek())] : [null, null]), [review]);
+  /** The steps being looked at. Null is the whole solve. */
+  const chosen = film?.steps.value ?? null;
   usePicture((picture) => film?.on(picture), [film]);
   useEffect(() => (active ? undefined : film?.pause()), [film, active]);
   const now = useComputed(() => (steps ? stepAt(steps, film.position.value) : -1));
 
-  /** They've moved on to this step by themselves. The whole solve stays the whole solve. */
+  /** They've moved on to this step by themselves. */
   const reach = (step: number) => {
-    if (!chosen || chosen.includes(step)) return;
+    if (!film!.reach(step)) return;
     cues.cue('tap');
-    setChosen([step]);
     setSeen(false);
-    film!.choose([step]);
   };
   /** Shows these steps from the start or another moment, or the whole solve. */
   const look = (which: readonly number[] | null, from?: number) => {
-    setChosen(which);
     setSeen(false);
     film!.choose(which);
     film!.go(from);

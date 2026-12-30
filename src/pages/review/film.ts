@@ -15,6 +15,8 @@ export class Film {
   readonly playing = signal(false);
   /** Milliseconds along the bar, which has every go at a pair in one place. */
   readonly position = signal(0);
+  /** The steps being looked at. Null is the whole solve. */
+  readonly steps = signal<readonly number[] | null>(null);
   /** The pieces a step on its own is about. The others are black, as when it's practised, so it's clear which corner is meant. */
   private readonly lit = signal<Highlight | null>(null);
 
@@ -39,8 +41,17 @@ export class Film {
 
   /** From here on, only these steps are played, or everything. */
   choose(steps: readonly number[] | null): void {
+    this.steps.value = steps;
     this.chosen = this.parts.filter(({ step }) => !steps || steps.includes(step)).toSorted((a, b) => a.start - b.start);
     this.lit.value = steps?.length === 1 ? this.piecesOf(steps[0]) : null;
+  }
+
+  /** A finger or a turn has moved on to this step. The whole solve stays the whole solve. Says whether that's another one than before. */
+  reach(step: number): boolean {
+    const steps = this.steps.peek();
+    if (!steps || steps.includes(step)) return false;
+    this.choose([step]);
+    return true;
   }
 
   /** Goes to a moment, or to where what's chosen begins. */
