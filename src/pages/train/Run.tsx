@@ -6,7 +6,7 @@ import { useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
 import type { Run, Training } from '../../app/training';
 import { type Attempt, isClean, median } from '../../training';
-import { Button, Icon, toast } from '../../ui';
+import { Button, toast } from '../../ui';
 import { Trainer } from '../coach/Trainer';
 import { tenths } from '../numbers';
 import { StillCube } from '../StillCube';
@@ -61,7 +61,7 @@ function Came({ training, aim: { item, name, usualMs, targetMs, choice }, now }:
       <StillCube of={pictureOf(item)} />
       <div>
         {name && <p class="body strong">{name}</p>}
-        <p class="result" aria-label={`${tenths(now)} seconds, was ${tenths(usualMs)}`}><span class="second">{tenths(usualMs)}</span> <Icon name="next" size={20} /> {tenths(now)}</p>
+        <p class="result" aria-label={`${tenths(now)} seconds, was ${tenths(usualMs)}`}><span class="second">{tenths(usualMs)}</span> <span class="run-to">→</span> {tenths(now)}</p>
         <p class="small second">{isThere ? 'On target' : `Target ${tenths(targetMs)}`}</p>
         {isAsked && (
           <div class="run-choice">

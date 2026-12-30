@@ -2,4 +2,5 @@
 .run li { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: var(--6); }
 .run .still-cube { width: 112px; height: 112px; }
 .run .result { display: flex; align-items: center; gap: var(--2); font-variant-numeric: tabular-nums; }
+.run-to { font-size: var(--size-body); font-weight: 400; color: var(--text-2); }
 .run-choice { display: flex; gap: var(--4); margin-left: calc(-1 * var(--4)); }
