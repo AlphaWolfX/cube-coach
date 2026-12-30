@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import type { Quaternion } from 'three';
 import type { Hold } from '../cube/hold';
 import type { Face, Turn } from '../cube/state';
+import type { CubeView } from '../view3d';
 
 /** What an entry may report about itself. All optional: the page measures web entries on its own. */
 export interface EntryStats {
@@ -58,6 +59,7 @@ export interface Loaded { entry: CubeEntry; canvas: HTMLCanvasElement; native: b
 /** Starts an entry in this box. */
 export async function load(name: EntryName, box: HTMLElement): Promise<Loaded> {
   const module = await FILES[PATHS[name]]?.();
+  if (name === 'C' && module) return startC(module as { CubeView: typeof CubeView }, box);
   const create = module?.create as Create | undefined;
   if (!create) throw new Error('it isn’t in this build');
   const canvas = document.createElement('canvas');
@@ -74,4 +76,25 @@ function forgiving(entry: CubeEntry): CubeEntry {
       return value ?? (() => (key === 'stats' ? {} : undefined));
     },
   });
+}
+
+/** C is the app's own cube, which makes its canvas itself. Seen from the same side as the others. */
+async function startC(module: { CubeView: typeof CubeView }, box: HTMLElement): Promise<Loaded> {
+  const view = new module.CubeView(box, { drag: false });
+  view.setLook({ turn: 40, height: 32 }, true);
+  await view.ready;
+  const canvas = box.querySelector('canvas');
+  if (!canvas) throw new Error('this browser can’t draw it');
+  const entry: CubeEntry = {
+    show: (state) => view.show(state),
+    turn: (turn) => view.turn(turn),
+    setTurn: (face, progress) => view.setTurn(face, progress),
+    hold: (orientation) => view.hold(orientation),
+    setHold: (hold) => view.setHold(hold),
+    highlight: (pieces) => view.highlight(pieces && { pieces }),
+    resize() {},
+    dispose: () => view.dispose(),
+    stats: () => ({}),
+  };
+  return { entry, canvas, native: false };
 }
