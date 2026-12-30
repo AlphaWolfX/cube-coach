@@ -2,9 +2,10 @@ import { type ReadonlySignal, batch, computed, effect, signal, untracked } from 
 import type { CubeMove } from '../bluetooth/session';
 import { type Hold, SOLVING_HOLD, heldText } from '../cube/hold';
 import { SOLVED, type Turn, formatTurns, parseTurn } from '../cube/state';
+import { DOT_MOVE, LINE_MOVE } from '../lastlayer';
 import { type Attempt, type ItemId, isLastLayer, kindOf } from '../training';
 import type { Highlight } from '../view3d';
-import type { Preferred } from './coaches';
+import { type Preferred, itemOf } from './coaches';
 import type { CubeLink, CubeListener } from './link';
 import { Practice, type PracticeOptions } from './practice';
 import { type Hint, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, drilled, litFor, turnsIn } from './walks';
@@ -17,6 +18,10 @@ export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
 }
 
 const NO_HINTS = { state: '', list: [] as readonly Hint[], given: 0 };
+/** Without a turn for this long, someone is stuck, and the first hint comes by itself. Planning a cross takes a while. */
+const STUCK_MS = { planning: 25_000, looking: 12_000, turning: 8_000 };
+/** In two looks, these are done the same from any side that shows a line or a dot. Only one of those is the whole case. */
+const STRAIGHT: readonly ItemId[] = [LINE_MOVE, DOT_MOVE].map((id) => itemOf('oll', id));
 
 /** Practice with a coach beside it: hints before, a sentence for every turn that's shown, and a look back afterwards. Give it to `useCube`. */
 export class Coached implements CubeListener {
@@ -45,7 +50,9 @@ export class Coached implements CubeListener {
   readonly nextHint = computed(() => {
     const { list, given } = this.hints.value;
     const { task, hint } = this.practice;
-    return hint.value.length || !task.value || kindOf(task.value.item) === 'look' ? null : given && given === list.length ? 'The turns' : given ? 'The idea' : 'Hint';
+    if (hint.value.length || !task.value) return null;
+    if (!given) return 'Hint';
+    return given < list.length ? 'The idea' : kindOf(task.value.item) === 'look' ? null : 'The turns';
   });
   /** The way that's shown as help, and how many of its turns are done. */
   readonly shown: ReadonlySignal<{ walk: Walk; done: number } | null>;
@@ -59,13 +66,16 @@ export class Coached implements CubeListener {
   /** What came of it. */
   private readonly plans = new Map<string, Plan>();
   private state = SOLVED;
+  private stuck: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly options: CoachedOptions) {
     this.lit.value = options.lit ?? null;
     const practice = this.practice = new Practice({
       ...options,
+      coach: { straight: (item) => STRAIGHT.includes(item), ...options.coach },
       way: async (item, state) => {
-        const plan = await this.planFor(item, state);
+        // All four pairs can go in any order, so there are hints but no one way.
+        const plan = kindOf(item) === 'look' ? null : await this.planFor(item, state);
         return plan && heldText(SOLVING_HOLD, formatTurns(turnsIn(plan.walk).flatMap(({ turns }) => turns)));
       },
     });
@@ -114,6 +124,16 @@ export class Coached implements CubeListener {
       }));
     });
     effect(() => {
+      const [phase, task, { given }] = [practice.phase.value, practice.task.value, this.hints.value];
+      this.turned.value;
+      clearTimeout(this.stuck);
+      const isRunning = phase === 'ready' || phase === 'turning';
+      // An algorithm is shown by the drill itself, and a blind cross is planned for as long as they like.
+      if (!isRunning || !task || given || isLastLayer(task.item) || task.mode === 'blind') return;
+      const wait = phase === 'turning' ? STUCK_MS.turning : kindOf(task.item) === 'cross' ? STUCK_MS.planning : STUCK_MS.looking;
+      this.stuck = setTimeout(() => { if (!practice.hint.peek().length) void this.giveHint(false); }, wait);
+    });
+    effect(() => {
       const last = practice.last.value;
       if (last) untracked(() => void this.lookBack(last));
     });
@@ -127,8 +147,8 @@ export class Coached implements CubeListener {
     });
   }
 
-  /** Gives away a little more each time: what to look at, the idea, and then the turns. */
-  async giveHint(): Promise<void> {
+  /** Gives away a little more each time: what to look at, the idea, and then the turns, unless they didn't ask for it. */
+  async giveHint(isAsked = true): Promise<void> {
     const { state, practice } = this;
     const task = practice.task.peek();
     if (!task) return;
@@ -140,7 +160,7 @@ export class Coached implements CubeListener {
     }
     const { list, given } = this.hints.peek();
     if (given < list.length) this.hints.value = { state, list, given: given + 1 };
-    else await practice.show();
+    else if (isAsked) await practice.show();
   }
 
   cubeState(state: string): void {

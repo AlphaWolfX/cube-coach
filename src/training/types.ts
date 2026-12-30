@@ -100,6 +100,8 @@ export interface Coach {
   twin?(item: ItemId): ItemId | null;
   /** How to tell which way to hold it, such as "Headlights on the left." */
   angle?(item: ItemId): string;
+  /** Its first look is the same from sides that end differently, so it always starts the way it's taught. */
+  straight?(item: ItemId): boolean;
 }
 
 /** Something to learn or keep. The list is in learning order. */

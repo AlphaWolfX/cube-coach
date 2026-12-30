@@ -2,7 +2,7 @@
 export { type Alg, type Chunk, type Written, readChunks, recipe, turnsOf } from './algs';
 export { type Suggestion, describe, nameOfWay, nameWay, suggestion } from './better';
 export {
-  CASES, type Case, type CaseId, OLL, type OllId, PLL, type PllId, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf, mentions,
+  CASES, type Case, type CaseId, OLL, type OllId, PLL, type PllId, DOT_MOVE, LINE_MOVE, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf, mentions,
 } from './cases';
 export { type Ease, easeOf, easiestWay } from './ease';
 export { type Step, type Swaps, does, follow, misturned, readyState, swaps } from './effects';
