@@ -8,15 +8,12 @@ import { TILES_ACROSS, TILES_DOWN } from './trace';
  */
 export const MAP_VERTEX = /* glsl */ `
 layout(location = 0) in ivec4 aTile;      // slot, chart, kind, layer
-layout(location = 1) in uvec4 aBlockers;  // per panel, up to six slots that may be in the way
 flat out ivec4 vTile;
-flat out uvec4 vBlockers;
 void main() {
   int tile = aTile.x * 6 + aTile.y;
   vec2 at = vec2(gl_VertexID & 1, gl_VertexID >> 1) + vec2(tile % ${TILES_ACROSS}, tile / ${TILES_ACROSS});
   gl_Position = vec4(at / vec2(${TILES_ACROSS}, ${TILES_DOWN}) * 2.0 - 1.0, 0, 1);
   vTile = aTile;
-  vBlockers = aBlockers;
 }`;
 
 const POINT = /* glsl */ `
@@ -33,13 +30,12 @@ void point(out vec3 p, out vec3 n) {
 
 /** First: how much of each panel every point sees. The contact shadows. */
 export const DIRECT_FRAGMENT = POINT + /* glsl */ `
-flat in uvec4 vBlockers;
 layout(location = 0) out vec4 oSeen;
 layout(location = 1) out vec4 oLight;
 
 // Share of panel i that's visible. The panel is split into parts with soft
 // edges that join up, so the shadow has no steps.
-float panelSeen(int i, uint blockers, vec3 p, vec3 n) {
+float panelSeen(int i, vec3 p, vec3 n) {
   bool strip = uPanelU[i].w > 0.5;
   float sum = 0.0, all = 0.0;
   for (int k = 0; k < PARTS; k++) {
@@ -48,16 +44,7 @@ float panelSeen(int i, uint blockers, vec3 p, vec3 n) {
     float far = length(d);
     d /= far;
     float weight = max(dot(n, d) + 0.02, 0.0);
-    if (weight <= 0.0) continue;
-    float left = 1.0;
-    uint list = blockers;
-    for (int j = 0; j < 6; j++) {
-      int s = int(list & 31u);
-      if (s == 31 || left <= 0.0) break;
-      left *= leaves(s, p, d, uPanelV[i].w / far);
-      list = (list >> 5) | (31u << 25);
-    }
-    sum += left * weight;
+    if (weight > 0.0) sum += weight * shade(p, d, vTile.x, uPanelV[i].w / far);
     all += weight;
   }
   return all > 0.0 ? sum / all : 0.0;
@@ -70,8 +57,7 @@ void main() {
   float light = 0.0;
   for (int i = 0; i < 4; i++) {
     float arriving = facing(fluxAt(i, p), n);
-    if (arriving <= 0.0) seen[i] = 0.0;
-    else if (vBlockers[i] != 0xffffffffu) seen[i] = panelSeen(i, vBlockers[i], p, n);
+    seen[i] = arriving > 0.0 ? panelSeen(i, p, n) : 0.0;
     light += arriving * seen[i] * uPanelAt[i].w;
   }
   oSeen = seen;
@@ -109,7 +95,7 @@ void main() {
     vec2 corner, uv = mapAt(slot, at, corner) / MAP;
     vec3 light = texture(uLight, uv).rgb;
     if (uAgain) light += texture(uBefore, uv).rgb;
-    sum += albedo(slot, at) * light;
+    sum += albedo(slot, at, insideOf(slot)) * light;
   }
   vec3 all = (sum + open * uInside.w) / float(RAYS);
   if (uAgain) {

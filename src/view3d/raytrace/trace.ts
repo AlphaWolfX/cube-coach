@@ -32,10 +32,11 @@ layout(std140) uniform Scene {
   vec4 uPatchPower;    // strengths; w = base
   vec4 uPlastic[4];    // coloured, black, inside, core: blur (GGX alpha), reflectance, coat
   vec4 uInside;        // rgb; w = light from everywhere
+  vec4 uBlackInside;   // rgb of a black piece's inside; w = grey that reflections show for any inside
   vec4 uCore;
   vec4 uRim;
   vec4 uMark;
-  vec4 uCount;         // layers; 1 when some pieces are black
+  vec4 uCount;         // layers
 };
 `;
 
@@ -43,8 +44,8 @@ layout(std140) uniform Scene {
  * Exact tracing against the 26 pieces. To use it elsewhere, bind the Scene block and call:
  *
  *   trace(from, towards, self, at, t)  the first piece a ray meets: its slot, where on it, how far
- *   leaves(slot, from, towards, w)     share of a round light that a piece leaves visible; w is
- *                                      the light's radius over its distance. Multiply over pieces.
+ *   shade(from, towards, self, w)      contact shadow: the share of a small round light that's
+ *                                      left visible; w is its radius over its distance
  *
  * Positions are in the world. `self` is the slot the ray starts on, or -1. No pass needs
  * noise, history or blur: every answer is solved, not sampled.
@@ -156,32 +157,76 @@ int trace(vec3 o, vec3 d, int self, out vec3 at, out float t) {
   return slot;
 }
 
-float leaves(int s, vec3 o, vec3 d, float spread) {
-  int l = int(uPieceY[s].w);
-  vec3 qo = pieceIn(s, layerIn(l, o) - slotCell(s)), qd = pieceIn(s, layerIn(l, d));
-  float b = -dot(qo, qd), off = dot(qo, qo) - b * b, reach = 0.87 + spread * max(b, 0.0);
-  if (off > reach * reach || b < -0.87) return 1.0;
-  float h = sqrt(reach * reach - off);
-  int kind = int(uPieceX[s].w);
-  vec3 g;
-  float t0 = max(b - h, 0.004), t1 = max(b + h, 0.01);
-  float e = piece(kind, qo + qd * t0, g), v0 = dot(g, qd), c0 = e - v0 * t0, least = e / t0;
-  if (c0 > 0.0) {
-    e = piece(kind, qo + qd * t1, g);
-    float v1 = dot(g, qd), c1 = e - v1 * t1;
-    least = min(least, e / t1);
-    // The tightest point is where the tangent line passes through the start.
-    // Distance is convex, so the two tangents close in on it from both sides.
-    for (int i = 0; i < 3; i++) {
-      if (least < -spread || v0 >= v1) break;
-      float t = clamp((c1 - c0) / (v0 - v1), t0, t1);
-      e = piece(kind, qo + qd * t, g);
-      float v = dot(g, qd), c = e - v * t;
-      least = min(least, e / t);
-      if (c > 0.0) { c0 = c; v0 = v; } else { c1 = c; v1 = v; }
-    }
+// How close a ray comes to a convex shape, as distance over how far along it is: below 0
+// it goes through. That's the shape's outline as seen from the ray's start, so it says how
+// much of a soft-edged cone gets past. The tightest point is where the tangent of the
+// distance passes through the start; two tangents close in on it from both sides.
+#define APPROACH(DISTANCE) \
+  vec3 g; \
+  float t0 = 0.004, e = DISTANCE(o + d * t0), v0 = dot(g, d), c0 = e - v0 * t0, least = e / t0; \
+  at = t0; \
+  if (c0 <= 0.0 || t1 <= t0) return least; \
+  e = DISTANCE(o + d * t1); \
+  float v1 = dot(g, d), c1 = e - v1 * t1; \
+  if (e / t1 < least) { least = e / t1; at = t1; } \
+  for (int i = 0; i < 4; i++) { \
+    if (least < -wide || v0 >= v1) break; \
+    float t = clamp((c1 - c0) / (v0 - v1), t0, t1); \
+    e = DISTANCE(o + d * t); \
+    float v = dot(g, d), c = e - v * t; \
+    if (e / t < least) { least = e / t; at = t; } \
+    if (c > 0.0) { c0 = c; v0 = v; } else { c1 = c; v1 = v; } \
+  } \
+  return least;
+
+float box(vec3 q, vec3 half_, out vec3 g) {
+  vec3 a = abs(q) - half_ + R, m = max(a, 0.0);
+  float l = length(m);
+  if (l > 1e-5) { g = m / l * sign(q); return l - R; }
+  g = a.x > max(a.y, a.z) ? vec3(sign(q.x), 0, 0) : a.y > a.z ? vec3(0, sign(q.y), 0) : vec3(0, 0, sign(q.z));
+  return max(a.x, max(a.y, a.z)) - R;
+}
+float approachPiece(int kind, vec3 o, vec3 d, float wide, out float at) {
+  float t1 = max(-dot(o, d), 0.0) + 0.9;
+  #define TO_PIECE(q) piece(kind, q, g)
+  APPROACH(TO_PIECE)
+}
+// A whole layer at once: from outside, nine pieces side by side are one rounded slab.
+float approachLayer(int l, vec3 o, vec3 d, float wide, out float at) {
+  vec3 half_ = 0.5 * (uHigh[l].xyz - uLow[l].xyz) + H;
+  o = layerIn(l, o) - 0.5 * (uHigh[l].xyz + uLow[l].xyz);
+  d = layerIn(l, d);
+  float t1 = max(-dot(o, d), 0.0) + 2.3;
+  #define TO_BOX(q) box(q, half_, g)
+  APPROACH(TO_BOX)
+}
+
+float shade(vec3 o, vec3 d, int self, float wide) {
+  float left = 1.0, at;
+  int own = self < 0 ? -1 : int(uPieceY[self].w), layers = int(uCount.x);
+  for (int l = 0; l < layers; l++) {
+    if (l != own) left *= clamp(0.5 + 0.5 * approachLayer(l, o, d, wide, at) / wide, 0.0, 1.0);
   }
-  return clamp(0.5 + 0.5 * least / spread, 0.0, 1.0);
+  if (own < 0 || left <= 0.0) return left;
+
+  // Then its neighbours in the same layer, which matter in the gaps.
+  vec3 lo = uLow[own].xyz, hi = uHigh[own].xyz;
+  o = layerIn(own, o);
+  d = layerIn(own, d);
+  d = mix(d, vec3(1e-5), lessThan(abs(d), vec3(1e-5)));
+  vec3 inv = 1.0 / d, far = max((lo - 0.52 - o) * inv, (hi + 0.52 - o) * inv);
+  float t = 0.0, end = min(far.x, min(far.y, far.z));
+  vec3 cell = slotCell(self), way = sign(d), next = (cell + 0.5 * way - o) * inv;
+  for (int i = 0; i < 4; i++) {
+    t = min(next.x, min(next.y, next.z));
+    vec3 go = next.x <= t ? vec3(1, 0, 0) : next.y <= t ? vec3(0, 1, 0) : vec3(0, 0, 1);
+    cell += go * way;
+    next += go * abs(inv);
+    if (t >= end || left <= 0.0 || any(lessThan(cell, lo)) || any(greaterThan(cell, hi))) return left;
+    int s = int(cell.x + 3.0 * cell.y + 9.0 * cell.z) + 13;
+    if (s != 13) left *= clamp(0.5 + 0.5 * approachPiece(int(uPieceX[s].w), pieceIn(s, o - cell), pieceIn(s, d), wide, at) / wide, 0.0, 1.0);
+  }
+  return left;
 }
 
 // Which side's colour a point shows, and whether it's coloured shell (1) or the plastic behind it (0).
@@ -203,11 +248,13 @@ float shell(int kind, vec3 q, float blur, out int side) {
   return clamp((top - H + depth) / blur + 0.5, 0.0, 1.0);
 }
 
-vec3 albedo(int slot, vec3 q) {
+vec3 insideOf(int slot) { return uSide[slot * 3].w > 0.5 ? uBlackInside.rgb : uInside.rgb; }
+
+vec3 albedo(int slot, vec3 q, vec3 inside) {
   if (slot == 13) return uCore.rgb;
   int side;
   float on = shell(int(uPieceX[slot].w), q, 0.02, side);
-  return mix(uInside.rgb, uSide[slot * 3 + side].rgb, on);
+  return mix(inside, uSide[slot * 3 + side].rgb, on);
 }
 
 // Where a point of a piece is kept in the light maps, in texels, and the start of its square.

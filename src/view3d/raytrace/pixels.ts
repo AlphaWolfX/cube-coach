@@ -78,14 +78,18 @@ float surface(int kind, vec3 q, bool pitted, out vec3 g) {
  * It needs only the Scene block, `uShine` and a way to look up the matt light on
  * a neighbour, so it can be joined to stored light:
  *
- *   reflection(world, n, away, slot, plastic, coat, soft)
+ *   reflection(world, n, nx, ny, away, slot, plastic, row, panels, coat, soft)
  *
- * gives what the clear coat (`coat`) and the plastic under it (`soft`) mirror.
+ * gives what the clear coat (`coat`) and the plastic under it (`soft`) mirror at a
+ * point of the piece in `slot`. nx and ny are the normals one pixel across and down,
+ * `away` points to the camera, `plastic` is an entry of uPlastic and `row` its row in uShine;
+ * `panels` is the share of each panel seen from there (the contact shadow).
  * Before including it, define `vec3 lightOn(int slot, vec3 at)`: the matt light
  * arriving at a point of another piece, in that piece's own axes.
  */
 const REFLECTION = /* glsl */ `
 uniform sampler2D uShine;
+const float BLUR = 2.5;
 
 // How much of a pixel, w wide and centred on x, lies within -1..1.
 vec2 within(vec2 x, vec2 w) { return clamp((min(x + 0.5 * w, 1.0) - max(x - 0.5 * w, -1.0)) / w, 0.0, 1.0); }
@@ -99,13 +103,20 @@ float patches(vec3 d, float blur) {
 }
 
 // A strip in the sharp coat, filtered to the pixel so a thin line never sparkles.
-float sharpStrip(int i, vec3 p, vec3 d) {
+// dx and dy are how far the reflection swings from one pixel to the next.
+float sharpStrip(int i, vec3 p, vec3 d, vec3 dx, vec3 dy) {
   vec3 c = uPanelAt[i].xyz - p, z = normalize(uPanelAt[i].xyz), u = uPanelU[i].xyz, v = uPanelV[i].xyz;
-  float k = dot(c, z) / max(dot(d, z), 1e-3);
+  float down = dot(d, z);
+  if (down < 1e-2) return 0.0;
+  float k = dot(c, z) / down;
   vec3 onto = d * k - c;
-  vec2 uv = vec2(dot(onto, u) / dot(u, u), dot(onto, v) / dot(v, v));
-  vec2 w = within(uv, clamp(abs(dFdx(uv)) + abs(dFdy(uv)), 0.05, 40.0));
-  return dot(d, z) > 1e-3 ? w.x * w.y : 0.0;
+  u /= dot(u, u);
+  v /= dot(v, v);
+  dx = (dx - d * (dot(dx, z) / down)) * k;
+  dy = (dy - d * (dot(dy, z) / down)) * k;
+  vec2 size = vec2(length(vec2(dot(dx, u), dot(dy, u))), length(vec2(dot(dx, v), dot(dy, v))));
+  vec2 w = within(vec2(dot(onto, u), dot(onto, v)), clamp(size * 1.3, 0.05, 40.0));
+  return w.x * w.y;
 }
 
 // A strip in the rougher plastic: bent into the shape of the blur, then solved (linearly transformed cosines).
@@ -123,21 +134,101 @@ float softStrip(int i, vec3 p, vec3 n, vec3 v, float row) {
   return facing(dot(sum, c) < 0.0 ? -sum : sum, vec3(0, 0, 1));
 }
 
-void reflection(vec3 world, vec3 n, vec3 away, int slot, vec4 plastic, float row, out vec3 coat, out vec3 soft) {
-  vec3 d = reflect(-away, n), at;
-  float t;
-  int hit = trace(world + n * 2e-3, d, slot, at, t);
-  if (hit >= 0) {
-    coat = soft = albedo(hit, at) * lightOn(hit, at) * 0.93;
-    return;
+// How much of a cone around a reflection the cube itself fills, for a wide and a narrow cone,
+// and the piece nearest to its middle.
+vec2 filled(vec3 o, vec3 d, int self, vec2 wide, out int slot, out vec3 at) {
+  vec2 left = vec2(1);
+  float nearest = 1e3, t;
+  slot = -1;
+  int own = int(uPieceY[self].w), layers = int(uCount.x);
+  for (int l = 0; l < layers; l++) {
+    if (l == own) continue;
+    float gap = approachLayer(l, o, d, wide.x, t);
+    if (gap >= wide.x) continue;
+    left *= clamp(0.5 + 0.5 * gap / wide, 0.0, 1.0);
+    if (gap < nearest) {
+      nearest = gap;
+      vec3 q = layerIn(l, o + d * t), cell = clamp(floor(q + 0.5), uLow[l].xyz, uHigh[l].xyz);
+      slot = int(cell.x + 3.0 * cell.y + 9.0 * cell.z) + 13;
+      at = pieceIn(slot, q - cell);
+    }
   }
-  coat = vec3(patches(d, 0.0));
-  soft = vec3(patches(d, plastic.x));
+  vec3 lo = uLow[own].xyz, hi = uHigh[own].xyz, p = layerIn(own, o), v = layerIn(own, d);
+  v = mix(v, vec3(1e-5), lessThan(abs(v), vec3(1e-5)));
+  vec3 inv = 1.0 / v, far = max((lo - 0.52 - p) * inv, (hi + 0.52 - p) * inv);
+  float end = min(far.x, min(far.y, far.z));
+  vec3 cell = slotCell(self), way = sign(v), next = (cell + 0.5 * way - p) * inv;
+  for (int i = 0; i < 3; i++) {
+    float reach = min(next.x, min(next.y, next.z));
+    vec3 go = next.x <= reach ? vec3(1, 0, 0) : next.y <= reach ? vec3(0, 1, 0) : vec3(0, 0, 1);
+    cell += go * way;
+    next += go * abs(inv);
+    if (reach >= end || left.x <= 0.0 || any(lessThan(cell, lo)) || any(greaterThan(cell, hi))) break;
+    int s = int(cell.x + 3.0 * cell.y + 9.0 * cell.z) + 13;
+    if (s == 13) continue;
+    vec3 q = pieceIn(s, p - cell), w = pieceIn(s, v);
+    float gap = approachPiece(int(uPieceX[s].w), q, w, wide.x, t);
+    left *= clamp(0.5 + 0.5 * gap / wide, 0.0, 1.0);
+    if (gap < min(nearest, wide.x)) { nearest = gap; slot = s; at = q + w * t; }
+  }
+  return 1.0 - left;
+}
+
+// A piece's colours as a blurred reflection shows them: sides run into each other.
+vec3 blurredAlbedo(int slot, vec3 q, float blur) {
+  if (slot == 13) return uCore.rgb;
+  int side;
+  float on = shell(int(uPieceX[slot].w), q, blur, side);
+  vec3 w = clamp(0.5 + (q - max(q.yzx, q.zxy)) / blur, 0.0, 1.0);
+  int i = slot * 3;
+  vec3 colour = (w.x * uSide[i].rgb + w.y * uSide[i + 1].rgb + w.z * uSide[i + 2].rgb) / max(w.x + w.y + w.z, 1e-3);
+  return mix(vec3(uBlackInside.w), colour, on);
+}
+
+void reflection(vec3 world, vec3 n, vec3 nx, vec3 ny, vec3 away, int slot, vec4 plastic, float row, vec4 panels, out vec3 coat, out vec3 soft) {
+  vec3 d = reflect(-away, n), dx = reflect(-away, nx) - d, dy = reflect(-away, ny) - d, at, o = world + n * 2e-3;
+  // The cone for the coat is only as wide as the pixel; the one for the plastic follows its blur.
+  vec2 wide = vec2(BLUR * plastic.x, clamp(0.5 * sqrt(dot(dx, dx) + dot(dy, dy)), 0.004, 0.3));
+  coat = soft = vec3(0);
+  int near = -1;
+  vec2 cube = slot == 13 ? vec2(1) : filled(o, d, slot, wide, near, at);
+  if (cube.x > 0.0) {
+    vec3 where;
+    float t;
+    int hit = trace(o, d, slot, where, t);
+    if (hit == 13) cube = vec2(1);
+    if (hit < 0) { hit = near; where = at; }
+    if (hit >= 0) {
+      vec3 light = lightOn(hit, where) * 0.93;
+      coat = albedo(hit, where, vec3(uBlackInside.w)) * light * cube.y;
+      soft = blurredAlbedo(hit, where, 0.02 + 2.0 * wide.x * min(t, 1.0)) * light * cube.x;
+    }
+  }
+  vec2 open = 1.0 - cube;
+  float sharp = 0.0, blurred = patches(d, plastic.x) * open.x;
+  if (open.y > 0.0) {
+    // Where a rounded edge is only a pixel or two wide, its reflection swings too far
+    // across the pixel for one look, so take four, each covering a quarter.
+    int looks = dot(dx, dx) + dot(dy, dy) > 0.01 ? 4 : 1;
+    for (int k = 0; k < looks; k++) {
+      vec3 e = d, ex = dx, ey = dy;
+      if (looks == 4) {
+        vec3 m = normalize(n + (nx - n) * (float(k & 1) - 0.5) * 0.5 + (ny - n) * (float(k >> 1) - 0.5) * 0.5);
+        e = reflect(-away, m);
+        ex *= 0.5;
+        ey *= 0.5;
+      }
+      sharp += patches(e, 0.0);
+      for (int i = 0; i < 4; i++) if (uPanelU[i].w > 0.5) sharp += uPanelAt[i].w * sharpStrip(i, world, e, ex, ey);
+    }
+    sharp /= float(looks);
+  }
   for (int i = 0; i < 4; i++) {
     if (uPanelU[i].w < 0.5) continue;
-    coat += uPanelAt[i].w * sharpStrip(i, world, d);
-    soft += uPanelAt[i].w * softStrip(i, world, n, away, row);
+    blurred += uPanelAt[i].w * panels[i] * softStrip(i, world, n, away, row);
   }
+  coat += sharp * open.y;
+  soft += blurred;
 }
 `;
 
@@ -191,16 +282,29 @@ void main() {
   vec3 pit = vec3(abs(q.xy) - ${f(CAP.dimple)}, q.z - 0.5);
   bool dimple = kind == 1 && q.z > 0.4 && dot(pit, pit) < ${f(CAP.dimpleRadius ** 2)};
   if (dimple) {
+    // Walk in; unless the near lip is in the way, jump to where the ray leaves the round hollow.
     vec3 into = look * vec3(sign(q.xy), 1);
-    float b = dot(pit, into);
-    q += look * (sqrt(b * b - dot(pit, pit) + ${f(CAP.dimpleRadius ** 2)}) - b);
-    q += look * surface(kind, q, true, g);
+    float b = dot(pit, into), out_ = sqrt(b * b - dot(pit, pit) + ${f(CAP.dimpleRadius ** 2)}) - b, t = 0.0, e = 1.0;
+    for (int i = 0; i < 3 && e > 5e-4; i++) { e = surface(kind, q + look * t, true, g); t += e; }
+    q += look * (e > 5e-4 ? out_ : t);
     pit = vec3(abs(q.xy) - ${f(CAP.dimple)}, q.z - 0.5) / ${f(CAP.dimpleRadius)};
   }
   surface(kind, q, true, g);
   g = normalize(g);
   vec3 n = layerOut(layer, pieceOut(slot, g)), world = layerOut(layer, pieceOut(slot, q) + cell);
   float nv = dot(n, away);
+
+  // The normal one pixel across and one down, from the shape itself. The chip's own
+  // differences between pixels are wrong along every outline.
+  vec3 nx = n, ny = n;
+  if (max(abs(g.x), max(abs(g.y), abs(g.z))) < 0.9995) {
+    vec3 across = normalize(vec3(away.z, 0, -away.x)), down = cross(away, across), k;
+    float step_ = uEye.w, slope = 1.0 / max(nv, 0.15);
+    surface(kind, q + step_ * pieceIn(slot, layerIn(layer, across - away * dot(n, across) * slope)), true, k);
+    nx = layerOut(layer, pieceOut(slot, normalize(k)));
+    surface(kind, q + step_ * pieceIn(slot, layerIn(layer, down - away * dot(n, down) * slope)), true, k);
+    ny = layerOut(layer, pieceOut(slot, normalize(k)));
+  }
   if (nv < 0.01) { n = normalize(n + away * (0.01 - nv)); nv = 0.01; }
 
   // What it's made of.
@@ -210,15 +314,15 @@ void main() {
     int side;
     float on = shell(kind, q, min(uEye.w / nv, 0.03), side);
     vec4 face = uSide[slot * 3 + side];
-    base = mix(uInside.rgb, face.rgb, on);
-    black = uCount.y > 0.5 ? mix(1.0, face.w, on) : 0.0;
+    black = face.w;
     inside = 1.0 - on;
+    // Black pieces are a touch lighter where they curve, so their shape reads.
+    float bend = clamp((0.985 - max(abs(g.x), max(abs(g.y), abs(g.z)))) / 0.185, 0.0, 1.0);
+    base = mix(insideOf(slot), mix(face.rgb, uRim.rgb, bend * black), on);
     if (uPieceZ[slot].w > 0.5 && q.z > 0.45) {
       vec2 flip = vec2(1, -1);
       base = mix(base, uMark.rgb, textureGrad(uMarkMap, 0.5 + q.xy * flip, dFdx(vWhere.xy) * flip, dFdy(vWhere.xy) * flip).r);
     }
-    float bend = clamp((0.985 - max(abs(g.x), max(abs(g.y), abs(g.z)))) / 0.185, 0.0, 1.0);
-    base = mix(base, uRim.rgb, bend * black);
   }
   vec4 plastic = slot == 13 ? uPlastic[3] : mix(mix(uPlastic[0], uPlastic[2], inside), uPlastic[1], black);
 
@@ -229,23 +333,33 @@ void main() {
   for (int i = 0; i < 4; i++) flux[i] = fluxAt(i, world);
   if (dimple) {
     // A dimple shades itself, and passes its own colour around inside.
-    float deep = clamp(-pit.z * 3.0, 0.0, 1.0), lit = 0.0;
+    float deep = clamp(-pit.z * 6.0, 0.0, 1.0), lit = 0.0;
     vec3 flat_ = layerOut(layer, pieceOut(slot, vec3(0, 0, 1)));
     for (int i = 0; i < 4; i++) {
       lit += seen[i] * uPanelAt[i].w * facing(flux[i], flat_);
       vec3 l = pieceIn(slot, layerIn(layer, normalize(flux[i])));
       l.xy *= sign(q.xy);
-      seen[i] *= mix(1.0, smoothstep(-0.35, 0.35, pit.z - 2.0 * dot(pit, l) * l.z), deep);
+      seen[i] *= mix(1.0, smoothstep(-0.45, 0.35, pit.z - 2.0 * dot(pit, l) * l.z), deep);
     }
-    matt = mix(matt, 0.5 * matt + 0.5 * base * (0.5 * matt + 0.6 * lit), deep);
+    matt = mix(matt, (0.55 * matt + 0.25 * base * lit) / (1.0 - 0.45 * base), deep);
   }
   for (int i = 0; i < 4; i++) matt += seen[i] * uPanelAt[i].w * facing(flux[i], n);
 
   vec3 coat, soft;
-  reflection(world, n, away, slot, plastic, black > 0.5 ? 0.5 : inside > 0.5 ? 0.8333 : 0.1667, coat, soft);
+  reflection(world, n, nx, ny, away, slot, plastic, black > 0.5 ? 0.5 : inside > 0.5 ? 0.8333 : 0.1667, seen, coat, soft);
+  vec3 rim = vec3(abs(q.xy) - ${f(CAP.dimple)}, q.z - 0.5) / ${f(CAP.dimpleRadius)};
+  if (kind == 1 && q.z > 0.4 && dot(rim, rim) < 1.3) {
+    // A dimple and its lip mirror the dimple itself.
+    vec3 d = pieceIn(slot, layerIn(layer, reflect(-away, n)));
+    d.xy *= sign(q.xy);
+    float own = 1.0 - smoothstep(-0.25, 0.15, rim.z + 2.0 * max(-dot(rim, d), 0.0) * d.z);
+    coat = mix(coat, base * matt, own);
+    soft = mix(soft, base * matt, own);
+  }
   // A pixel on a rounded edge covers many angles; without this, outlines sparkle.
-  vec3 bend2 = abs(dFdx(n)) + abs(dFdy(n));
-  float shine = mirror(min(sqrt(nv * nv + 0.12 * min(dot(bend2, bend2), 1.0)), 1.0)), top = shine * plastic.z, under = plastic.y + (1.0 - plastic.y) * (shine - 0.04) / 0.96;
+  nx -= n;
+  ny -= n;
+  float shine = mirror(min(sqrt(nv * nv + 0.25 * min(dot(nx, nx) + dot(ny, ny), 0.5)), 1.0)), top = shine * plastic.z, under = plastic.y + (1.0 - plastic.y) * (shine - 0.04) / 0.96;
   under *= 1.0 - (0.683 + 0.76 * plastic.x) * pow(1.0 - nv, 4.78 - 11.1 * plastic.x);
   vec3 colour = tone(coat * top + (1.0 - top) * (soft * under + (1.0 - under) * base * matt));
 #ifdef WIDE

@@ -19,7 +19,6 @@ export class Renderer {
   private readonly view: WebGLProgram;
   private readonly scene: WebGLBuffer;
   private readonly tiles: WebGLBuffer;
-  private readonly blockers: WebGLBuffer;
   private readonly shape: WebGLVertexArrayObject;
   private readonly points: WebGLTexture;
   private readonly normals: WebGLTexture;
@@ -63,7 +62,6 @@ export class Renderer {
 
     this.scene = gl.createBuffer();
     this.tiles = gl.createBuffer();
-    this.blockers = gl.createBuffer();
     this.shape = gl.createVertexArray();
     gl.bindVertexArray(this.shape);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.tiles);
@@ -71,11 +69,6 @@ export class Renderer {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribIPointer(0, 4, gl.BYTE, 0, 0);
     gl.vertexAttribDivisor(0, 1);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.blockers);
-    gl.bufferData(gl.ARRAY_BUFFER, MOST_TILES * 16, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_INT, 0, 0);
-    gl.vertexAttribDivisor(1, 1);
     gl.bindVertexArray(null);
   }
 
@@ -140,8 +133,6 @@ export class Renderer {
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, scene.block.data);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.tiles);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, scene.tiles, 0, scene.lit * 4);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.blockers);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, scene.blockers, 0, scene.lit * 4);
     gl.bindVertexArray(this.shape);
 
     gl.disable(gl.DEPTH_TEST);
@@ -176,7 +167,7 @@ export class Renderer {
   dispose(): void {
     const { gl } = this;
     for (const p of [this.direct, this.bounce, this.view]) gl.deleteProgram(p);
-    for (const b of [this.scene, this.tiles, this.blockers]) gl.deleteBuffer(b);
+    for (const b of [this.scene, this.tiles]) gl.deleteBuffer(b);
     for (const f of [this.directTarget, ...this.bounceTargets]) gl.deleteFramebuffer(f);
     for (const t of [this.points, this.normals, this.mesh, this.mark, this.shine, this.seen, this.light, ...this.bounced]) {
       gl.deleteTexture(t);

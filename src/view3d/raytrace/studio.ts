@@ -34,15 +34,14 @@ export interface Studio {
   /** Degrees the held cube is turned, so three sides show. */
   yaw: number;
   light: Light;
-  /** Used while some pieces are black: dimmer reflections, so black stays black. */
-  blackLight: Light;
   /** sRGB, by colour letter. */
   colours: Record<'W' | 'Y' | 'G' | 'B' | 'R' | 'O', string>;
   mark: string;
   shell: { ior: number; roughness: number; coat: number };
-  inner: { colour: string; roughness: number; coat: number };
+  /** `reflectedAs` is how light the frosted inner plastic looks in the gloss beside it (linear grey). */
+  inner: { colour: string; reflectedAs: number; roughness: number; coat: number };
   core: { colour: string; roughness: number };
-  black: { colour: string; edge: string; roughness: number; specular: number; coat: number; inner: string; core: string };
+  black: { colour: string; edge: string; roughness: number; specular: number; coat: number; inner: string };
 }
 
 export const STUDIO: Studio = {
@@ -58,34 +57,17 @@ export const STUDIO: Studio = {
     ambient: 0.16,
     sheen: 0.03,
     patches: [
-      { towards: [-0.35, 0.75, -1], strength: 0.85, tightness: 7 },
-      { towards: [-1, -0.35, 0.55], strength: 0.6, tightness: 6 },
-      { towards: [1, -0.3, 0.6], strength: 0.5, tightness: 6 },
-    ],
-  },
-  blackLight: {
-    panels: [
-      { at: [-5, 11, 7], size: [8, 6], watts: 1500, reflected: false },
-      { at: [6, 4, 9], size: [7, 7], watts: 480, reflected: false },
-      { at: [10, 4, -1], size: [1.4, 9], watts: 330, reflected: true },
-      { at: [-10, 4, -2], size: [1.4, 9], watts: 330, reflected: true },
-    ],
-    ambient: 0.24,
-    sheen: 0.01,
-    patches: [
-      { towards: [-0.35, 0.75, -1], strength: 0.36, tightness: 5 },
-      { towards: [-1, -0.35, 0.55], strength: 0.22, tightness: 5 },
-      { towards: [1, -0.3, 0.6], strength: 0.16, tightness: 5 },
+      { towards: [-0.35, 0.75, -1], strength: 0.16, tightness: 4 },
+      { towards: [-1, -0.35, 0.55], strength: 0.45, tightness: 6 },
+      { towards: [1, -0.3, 0.6], strength: 0.4, tightness: 6 },
     ],
   },
   colours: { W: '#eeeeec', Y: '#ffec00', G: '#12bf1c', B: '#0063d8', R: '#d8100c', O: '#ff7600' },
   mark: '#0b3fe6',
   shell: { ior: 1.49, roughness: 0.34, coat: 1 },
-  inner: { colour: '#b4b6b9', roughness: 0.55, coat: 0.15 },
+  inner: { colour: '#76797e', reflectedAs: 0.012, roughness: 0.55, coat: 0.15 },
   core: { colour: '#3a3c40', roughness: 0.5 },
-  black: {
-    colour: '#232528', edge: '#2c2f33', roughness: 0.36, specular: 0.45, coat: 0.35, inner: '#17181b', core: '#101113',
-  },
+  black: { colour: '#232528', edge: '#2c2f33', roughness: 0.36, specular: 0.45, coat: 0.35, inner: '#17181b' },
 };
 
 /** sRGB hex to linear light. */

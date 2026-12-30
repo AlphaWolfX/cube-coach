@@ -1,4 +1,4 @@
-import { NORMALS, SOLVED, applyTurn, toPieces, type Face, type Turn } from '../../cube/state';
+import { NORMALS, applyTurn, toPieces, type Face, type Turn } from '../../cube/state';
 import { OPPOSITE, SOLVING_HOLD, type Hold } from '../../cube/hold';
 import { Renderer } from './renderer';
 import { SceneData, about, compose, fromQuaternion, slotOf, type Turned } from './scene';
@@ -25,7 +25,7 @@ export interface Options {
 }
 
 export interface CubeRenderer {
-  /** Jump straight to a state (54 letters, cube names). */
+  /** Jump straight to a state (54 letters, cube names). The mark on the white centre stays as turned as it was. */
   show(state: string): void;
   /** Play a turn (cube names). */
   turn(turn: Turn): void;
@@ -210,7 +210,6 @@ export function create(canvas: HTMLCanvasElement, options: Options = {}): CubeRe
       playing = [];
       waiting = [];
       posed = null;
-      if (state === SOLVED) scene.markTurns = 0;
       scene.state = state;
       recolour();
       ask();

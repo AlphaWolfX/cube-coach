@@ -153,24 +153,19 @@ class Block {
 
 const LAYOUT = {
   clip: 4, eye: 1, layerX: 3, layerY: 3, layerZ: 3, low: 3, high: 3, pieceX: 27, pieceY: 27, pieceZ: 27, side: 81,
-  panelAt: 4, panelU: 4, panelV: 4, flux: 40, patch: 3, patchPower: 1, plastic: 4, inside: 1, core: 1, rim: 1, mark: 1, count: 1,
+  panelAt: 4, panelU: 4, panelV: 4, flux: 40, patch: 3, patchPower: 1, plastic: 4, inside: 1, blackInside: 1, core: 1, rim: 1, mark: 1, count: 1,
 };
 
-const FAR = 0xffffffff;
 export const MOST_TILES = 27 * 6;
 const MARK_SLOT = slotOf(NORMALS.U);
-const NO_BLOCKERS = 31;
 
 export class SceneData {
   readonly block = new Block(LAYOUT);
   /** Per light map square: slot, chart, kind, layer. */
   readonly tiles = new Int8Array(MOST_TILES * 4);
-  readonly blockers = new Uint32Array(MOST_TILES * 4);
   /** Squares that need light, and how many of them, first in the list, the camera can see. */
   lit = 0;
   seen = 0;
-  /** The most pieces in the way of one panel, before the list is cut to six. For tests. */
-  crowded = 0;
 
   state = SOLVED;
   hold: Turned = UNTURNED;
@@ -180,20 +175,18 @@ export class SceneData {
   /** Clockwise quarter turns that the white centre, and its mark, has made. */
   markTurns = 0;
 
-  private panels: Placed[] = [];
-  private placedFor: unknown = null;
   private eye: Triple = [0, 0, 17];
   private readonly faceColour: Record<Face, Triple>;
 
   constructor(private readonly parts: number, private readonly studio: Studio = STUDIO) {
     const { W, Y, G, B, R, O } = studio.colours;
     this.faceColour = { U: linear(W), D: linear(Y), F: linear(G), B: linear(B), R: linear(R), L: linear(O) };
+    this.placeLights();
   }
 
   /** Works out everything for a picture this many pixels wide and high. */
   update(width: number, height: number): void {
     this.placeCamera(width, height);
-    this.placeLights();
     this.placePieces();
     this.chooseTiles();
   }
@@ -225,12 +218,8 @@ export class SceneData {
 
   private placeLights(): void {
     const { studio, block } = this;
-    const coach = this.coloured !== null;
-    const light = coach ? studio.blackLight : studio.light;
-    if (light === this.placedFor) return;
-    this.placedFor = light;
-    this.panels = light.panels.map((p) => place(p, this.parts));
-    this.panels.forEach((p, i) => {
+    const { light } = studio;
+    light.panels.map((p) => place(p, this.parts)).forEach((p, i) => {
       block.set('panelAt', i, p.at, p.radiance);
       block.set('panelU', i, p.u, p.reflected ? 1 : 0);
       block.set('panelV', i, p.v, p.part);
@@ -247,8 +236,9 @@ export class SceneData {
     block.set('plastic', 1, [spread(black.roughness), base * black.specular, black.coat]);
     block.set('plastic', 2, [spread(inner.roughness), base, inner.coat]);
     block.set('plastic', 3, [spread(core.roughness), reflectance(1.45), 0]);
-    block.set('inside', 0, linear(coach ? black.inner : inner.colour), light.ambient);
-    block.set('core', 0, linear(coach ? black.core : core.colour));
+    block.set('inside', 0, linear(inner.colour), light.ambient);
+    block.set('blackInside', 0, linear(black.inner), inner.reflectedAs);
+    block.set('core', 0, linear(core.colour));
     block.set('rim', 0, linear(black.edge));
     block.set('mark', 0, linear(studio.mark));
     this.blackColour = linear(black.colour);
@@ -260,6 +250,7 @@ export class SceneData {
   private layerOf = new Int8Array(27);
   private turned: Turned[] = [];
   private centres: Triple[] = [];
+  private seats: Turned[] = [];
 
   private placePieces(): void {
     const { block } = this;
@@ -273,7 +264,7 @@ export class SceneData {
       block.set('low', i, l.low);
       block.set('high', i, l.high);
     });
-    block.set('count', 0, [all.length, this.coloured ? 1 : 0]);
+    block.set('count', 0, [all.length]);
     for (let slot = 0; slot < 27; slot++) {
       const cell = cellOf(slot);
       const layer = all.findIndex((l) => cell.every((v, i) => v >= l.low[i] && v <= l.high[i]));
@@ -284,6 +275,7 @@ export class SceneData {
         const up = apply(about(NORMALS.U, (-this.markTurns * Math.PI) / 2), NORMALS.B).map(Math.round) as unknown as Triple;
         seat = [cross(up, NORMALS.U), up, NORMALS.U];
       }
+      this.seats[slot] = seat;
       const black = this.coloured !== null && !this.coloured.has(slot);
       block.set('pieceX', slot, seat[0], kindOf(slot));
       block.set('pieceY', slot, seat[1], layer);
@@ -296,7 +288,7 @@ export class SceneData {
     }
   }
 
-  /** Which squares of the light maps are worth working out, and what might shade each. */
+  /** Which squares of the light maps are worth working out. */
   private chooseTiles(): void {
     const lit: { slot: number; chart: number; seen: boolean }[] = [];
     for (let slot = 0; slot < 27; slot++) {
@@ -309,7 +301,7 @@ export class SceneData {
       if (!near) continue;
       for (let chart = 0; chart < 6; chart++) {
         if (kind === 1 && chart === 5) continue;
-        const own = scale(SEATS[slot][chart >> 1], chart & 1 ? -1 : 1);
+        const own = scale(this.seats[slot][chart >> 1], chart & 1 ? -1 : 1);
         const seen = dot(apply(turned, own), towards) > -0.72;
         lit.push({ slot, chart, seen });
       }
@@ -317,41 +309,6 @@ export class SceneData {
     lit.sort((a, b) => Number(b.seen) - Number(a.seen));
     this.lit = lit.length;
     this.seen = lit.filter((t) => t.seen).length;
-    this.crowded = 0;
-    lit.forEach(({ slot, chart }, i) => {
-      this.tiles.set([slot, chart, kindOf(slot), this.layerOf[slot]], i * 4);
-      const axis = apply(this.turned[this.layerOf[slot]], scale(SEATS[slot][chart >> 1], chart & 1 ? -1 : 1));
-      const middle = add(this.centres[slot], scale(axis, slot === 13 ? 1.1 : 0.45));
-      const size = slot === 13 ? 1 : 0.71;
-      this.panels.forEach((panel, p) => { this.blockers[i * 4 + p] = this.inTheWay(slot, middle, size, axis, panel); });
-    });
-  }
-
-  private inTheWay(self: number, middle: Triple, size: number, axis: Triple, panel: Placed): number {
-    const to = add(panel.at, scale(middle, -1));
-    const far = Math.hypot(...to);
-    const d = scale(to, 1 / far);
-    // Even the side's rounded rim faces away from the panel.
-    if (dot(axis, d) < -0.9) return FAR;
-    const wide = Math.hypot(Math.hypot(...panel.u), Math.hypot(...panel.v)) / far;
-    const found: { slot: number; off: number }[] = [];
-    for (let slot = 0; slot < 27; slot++) {
-      if (slot === self || slot === 13) continue;
-      const c = add(this.centres[slot], scale(middle, -1));
-      const along = dot(c, d);
-      if (along < -0.9) continue;
-      const off = Math.sqrt(Math.max(dot(c, c) - along * along, 0)) - wide * Math.max(along, 0);
-      if (off > size + 0.75) continue;
-      // Nothing of it rises above this side as the panel sees it.
-      const t = this.turned[this.layerOf[slot]];
-      const reach = 0.5 * (Math.abs(dot(t[0], axis)) + Math.abs(dot(t[1], axis)) + Math.abs(dot(t[2], axis)));
-      if (dot(c, axis) + reach < -0.1) continue;
-      found.push({ slot, off });
-    }
-    this.crowded = Math.max(this.crowded, found.length);
-    found.sort((a, b) => a.off - b.off);
-    let list = 0;
-    for (let i = 5; i >= 0; i--) list = (list << 5) | (found[i]?.slot ?? NO_BLOCKERS);
-    return found.length ? (list | (3 << 30)) >>> 0 : FAR;
+    lit.forEach(({ slot, chart }, i) => this.tiles.set([slot, chart, kindOf(slot), this.layerOf[slot]], i * 4));
   }
 }
