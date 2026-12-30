@@ -68,7 +68,11 @@ async function draw(chrome: string): Promise<void> {
     const stop = () => { server.closeAllConnections(); child.kill(); };
   });
   // Chrome's last helpers may still be writing to it.
-  rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  try {
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch {
+    // Chrome's helpers can still be writing after it exits. A leftover temporary folder does no harm.
+  }
 }
 
 type Colour = [number, number, number];
