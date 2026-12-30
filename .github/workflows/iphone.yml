@@ -3,6 +3,10 @@ name: iPhone app
 # Run by hand: Mac minutes are limited while the repository is private.
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Which of GitHub's Macs. macos-26-intel is often free when the others aren't.
+        default: macos-latest
   push:
     tags: ['iphone-*']
 
@@ -11,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -37,6 +41,8 @@ jobs:
           test "$(read_key CFBundleIdentifier)" = io.github.alphawolfx.cubecoach
           test -n "$(read_key NSBluetoothAlwaysUsageDescription)"
           test -f "$APP/public/index.html"
+          test -s "$APP/default.metallib"
+          test -s "$APP/cube.mesh"
           lipo -archs "$APP/App" | grep -qw arm64
           echo "Version $(read_key CFBundleShortVersionString) ($(read_key CFBundleVersion)), iOS $(read_key MinimumOSVersion) or later"
       - name: Package
