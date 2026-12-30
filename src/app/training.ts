@@ -1,6 +1,7 @@
 import { type ReadonlySignal, computed, effect, signal } from '@preact/signals';
 import { TWO_LOOK_OLL } from '../lastlayer';
 import type { Reviewed } from '../progress';
+import type { Solve } from '../solve/solve';
 import {
   type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, type SessionPart,
   type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, isKnown, isLastLayer, isSolid, planSession, skillOf, skillsOf, tasksFor,
@@ -89,6 +90,8 @@ export class Training {
   private readonly running = signal<Session | null>(null);
   private reports: SolveReport[] = [];
   private fromSolves: Attempt[] = [];
+  /** What each solve says. Only the new ones are worked out, or there'd be thousands to do again after every solve. */
+  private readonly told = new WeakMap<Solve, { steps: Reviewed['steps']; report: SolveReport; goes: Attempt[] }>();
 
   /** Reads every go so far. */
   static async open(options: TrainingOptions): Promise<Training> {
@@ -109,8 +112,9 @@ export class Training {
       const said = new Set(this.said.value);
       this.reloads.value; this.goal;
       return quietly(() => {
-        this.reports = reviewed.map(reportOf);
-        this.fromSolves = fromSolves(this.reports);
+        const told = reviewed.map((one) => this.tellOf(one));
+        this.reports = told.map(({ report }) => report);
+        this.fromSolves = told.flatMap(({ goes }) => goes);
         const { attempts } = this;
         const skills = skillsOf(this.catalogue, attempts, this.goal, Date.now(), said);
         const goes = new Map<ItemId, Attempt[]>();
@@ -233,6 +237,15 @@ export class Training {
       save(attempt).then(this.options.saved, console.error);
       this.lookAt(attempt.item);
     };
+  }
+
+  private tellOf(one: Reviewed) {
+    let told = this.told.get(one.solve);
+    if (told?.steps !== one.steps) {
+      const report = reportOf(one);
+      this.told.set(one.solve, told = { steps: one.steps, report, goes: fromSolves([report]) });
+    }
+    return told;
   }
 
   /** Works out again at once how well one thing is known. */

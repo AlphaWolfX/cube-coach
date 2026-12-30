@@ -63,6 +63,28 @@ describe('a cross with a coach', () => {
     expect(practice.phase.value).toMatch(/setup|ready/);
   });
 
+  it('leaves the cube alone for a moment after a result, and between the halves of a double turn', async () => {
+    const { coached, practice, hands, best } = await crosses('cross:3');
+    expect(coached.next.value).toEqual({ turn: practice.setup.value[0], wait: 0 });
+    await hands.setUp();
+    await hands.turn(best());
+    await settle();
+    expect([practice.phase.value, coached.next.value.wait]).toEqual(['setup', 2_000]);
+    await hands.turn(practice.setup.value[0].text[0]);
+    expect(coached.next.value.wait).toBe(practice.setup.value[0].whole ? 500 : 0);
+    // The same for turns that are shown as help.
+    await hands.setUp();
+    await practice.show();
+    for (let hint = practice.hint.value; hint.length; hint = practice.hint.value) {
+      if (hint[0].text.endsWith('2')) {
+        await hands.turn(hint[0].text[0]);
+        expect(coached.next.value).toMatchObject({ turn: { id: hint[0].id, whole: hint[0].text }, wait: 500 });
+      }
+      await hands.turn(practice.hint.value[0].text);
+    }
+    expect(practice.phase.value).toBe('done');
+  });
+
   it('forgives a turn that’s taken straight back', async () => {
     const { coached, hands, best } = await crosses('cross:3');
     await hands.setUp();

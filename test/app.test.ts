@@ -175,6 +175,43 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(solving.phase.value).toBe('no-cube');
   });
 
+  it('writes a double turn the same until both halves are done, also one that undoes a mistake', async () => {
+    const { link, solving, simulator } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await until(() => solving.turns.value.length > 0);
+    const [{ text: due }] = solving.turns.value;
+    const wrong = ['U', 'D'].includes(due[0]) ? 'R' : 'U';
+    simulator.turn(`${wrong} ${wrong}`);
+    await until(() => solving.turns.value[0].text === `${wrong}2`);
+    const [{ id }] = solving.turns.value;
+    simulator.turn(wrong);
+    await until(() => solving.turns.value[0].text !== `${wrong}2`);
+    expect(solving.turns.value[0]).toMatchObject({ id, whole: `${wrong}2`, wrong: true });
+    simulator.turn(wrong);
+    await until(() => !solving.turns.value[0].wrong);
+    expect(solving.turns.value[0]).toMatchObject({ text: due });
+    expect(solving.turns.value[0].whole).toBeUndefined();
+    // The next mistake is another one.
+    simulator.turn(wrong);
+    await until(() => !!solving.turns.value[0].wrong);
+    expect(solving.turns.value[0].whole).toBeUndefined();
+  });
+
+  it('has nothing new to say about the scramble for the turns of a solve', async () => {
+    const { link, solving, simulator } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await until(() => solving.phase.value === 'ready');
+    let told = 0;
+    const stop = solving.turns.subscribe(() => { told++; });
+    await simulator.solve(0.4, 0.3);
+    expect(link.turns.value.length).toBeGreaterThan(5);
+    expect(told).toBe(1);
+    stop();
+  });
+
   it('keeps a solve as a DNF when the cube stays away, with the steps so far', async () => {
     const { link, solving, simulator, library } = setUp();
     link.follow(solving);

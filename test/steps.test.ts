@@ -111,6 +111,9 @@ describe('laying the steps along a line', () => {
     expect(stepAt(solve, 0)).toBe(0);
     expect(stepAt(solve, 13_000)).toBe(3);
     expect(stepAt(solve, 99_000)).toBe(6);
+    // Given up in the second pair.
+    const cut = data('stopped', [5_000, 6_000], 15_000);
+    expect([4_999, 10_999, 11_000, 15_000].map((ms) => stepAt(cut, ms))).toEqual([0, 1, 2, 2]);
     expect(stepStart(solve, 3)).toBe(13_000);
     expect(stepName(solve.steps, 3)).toBe('Pair 3');
     expect(stepName(solve.steps, 6)).toBe('PLL');

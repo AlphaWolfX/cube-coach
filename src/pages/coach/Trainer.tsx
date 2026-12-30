@@ -18,10 +18,6 @@ import { tenths } from '../numbers';
 import { ConnectButton, Headline, Line, WalkTurns } from './parts';
 import { WalkPage } from './WalkPage';
 
-/** After a result, the cube on screen stays as it is for this long before it shows how the next one is set up. */
-const NEXT_AFTER_MS = 2_000;
-/** The second half of a double turn usually follows at once. */
-const HALF_MS = 500;
 /** Nothing in colour: the cube is still there, but it gives nothing away. */
 const HIDDEN: Highlight = { pieces: [] };
 
@@ -49,10 +45,7 @@ export function Trainer({ coached, corner, choice, always, why, tip, onOver }: T
   const story = coached.story.value;
   const [idea, hinted] = [coached.idea.value, hint.value];
   useCube(coached);
-  useNextTurn(() => {
-    const turn = practice.next.value;
-    return { turn, wait: turn?.whole ? HALF_MS : phase === 'setup' && coached.last.value ? NEXT_AFTER_MS : 0 };
-  });
+  useNextTurn(() => coached.next.value);
   useHighlight(practice.hidden.value ? HIDDEN : (idea ?? hinted)?.lit ?? coached.lit.value);
   useImmersive(phase === 'turning');
   useEffect(() => { if (hinted) void showPieces(picture.live, hinted.about, hinted.lit.colour); }, [hinted]);
