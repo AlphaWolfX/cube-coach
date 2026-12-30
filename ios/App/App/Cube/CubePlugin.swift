@@ -35,10 +35,11 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
         let size: CGSize
     }
 
-    // Getting the graphics chip ready takes a moment, so it starts with the app and nothing waits for it on the main thread.
+    // Getting the graphics chip ready takes a moment, so nothing waits for it on the main thread. It starts with the first
+    // cube, not with the app: whatever goes wrong here must never keep the app from opening.
     private let starting = DispatchQueue(label: "cube.start", qos: .userInitiated)
     private let drawing = DispatchQueue(label: "cube.pictures", qos: .userInitiated)
-    private var renderer: Result<CubeRenderer, Error> = .failure(CubeRenderer.Problem.noMetal)
+    private var renderer: Result<CubeRenderer, Error>?
     private var pictures: CubeRenderer.Workspace?
 
     // Only used on the main thread.
@@ -47,20 +48,23 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
     /// The page these cubes are on. Another page starts without any.
     private var page = 0.0
 
-    override func load() {
-        starting.async { [self] in
-            renderer = Result {
-                guard let device = MTLCreateSystemDefaultDevice() else { throw CubeRenderer.Problem.noMetal }
-                guard let library = device.makeDefaultLibrary() else { throw CubeRenderer.Problem.missing("shaders") }
-                guard let mesh = Bundle.main.url(forResource: "cube", withExtension: "mesh") else { throw CubeRenderer.Problem.missing("cube.mesh") }
-                return try CubeRenderer(device: device, library: library, mesh: Data(contentsOf: mesh))
-            }
+    /// The one renderer. Only called on the starting queue, which makes it the first time.
+    private func ready() -> Result<CubeRenderer, Error> {
+        if let renderer { return renderer }
+        let made: Result<CubeRenderer, Error> = Result {
+            guard let device = MTLCreateSystemDefaultDevice() else { throw CubeRenderer.Problem.noMetal }
+            guard let library = device.makeDefaultLibrary() else { throw CubeRenderer.Problem.missing("shaders") }
+            guard let mesh = Bundle.main.url(forResource: "cube", withExtension: "mesh") else { throw CubeRenderer.Problem.missing("cube.mesh") }
+            return try CubeRenderer(device: device, library: library, mesh: Data(contentsOf: mesh))
         }
+        renderer = made
+        return made
     }
 
     /// Runs on the main thread, in the order the page asked, with this call's cube.
     private func withView(_ call: CAPPluginCall, _ then: @escaping (Int, CubeView) throws -> Void) {
         starting.async { [self] in
+            let renderer = ready()
             DispatchQueue.main.async { [self] in
                 do {
                     guard let id = call.getInt("id") else { return call.reject("Which cube?") }
@@ -189,9 +193,10 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
     /// A still picture for a list, drawn just like the live cube.
     @objc func picture(_ call: CAPPluginCall) {
         starting.async { [self] in
+            let made = ready()
             drawing.async { [self] in
                 do {
-                    let renderer = try self.renderer.get()
+                    let renderer = try made.get()
                     let work = try pictures ?? renderer.makeWorkspace()
                     pictures = work
                     var motion = CubeMotion()

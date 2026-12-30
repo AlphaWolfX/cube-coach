@@ -112,7 +112,9 @@ final class CubeRenderer {
 
         // The mesh file: eight pairs of counts (vertices, indices), then each part. Full shapes first, then simple ones for shadows.
         guard mesh.count > 64 else { throw Problem.missing("cube.mesh") }
-        let counts = mesh.withUnsafeBytes { raw in (0..<16).map { Int(UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: $0 * 4, as: UInt32.self))) } }
+        let head = [UInt8](mesh.prefix(64))
+        var counts = [Int](repeating: 0, count: 16)
+        for (i, byte) in head.enumerated() { counts[i / 4] |= Int(byte) << (i % 4 * 8) }
         var at = 64
         for i in 0..<8 {
             let vertices = at
@@ -121,9 +123,10 @@ final class CubeRenderer {
             at += (counts[i * 2 + 1] * 2 + 15) / 16 * 16
         }
         guard at == mesh.count else { throw Problem.failed("cube.mesh has the wrong length") }
-        let meshBuffer = try device.buffer(mesh.count)
-        mesh.withUnsafeBytes { meshBuffer.contents().copyMemory(from: $0.baseAddress!, byteCount: mesh.count) }
-        self.meshBuffer = meshBuffer
+        // Not with a `withUnsafeBytes` around the copying: Xcode 26.6's optimiser then takes the buffer's address for a
+        // thrown error, and the finished app closes while it starts.
+        let meshBytes = mesh as NSData
+        meshBuffer = try device.buffer(from: meshBytes.bytes, meshBytes.length)
 
         mark = try Self.drawMark(device, queue)
         placeBuffer = try device.buffer(Self.storeSize.width * 4 * Self.texels * 32, .storageModePrivate)
@@ -161,8 +164,8 @@ final class CubeRenderer {
         work.turn = (work.turn + 1) % Self.framesAtOnce
         let rows = work.rows[work.turn], pieces = work.pieces[work.turn]
         let studioRows = studio.rows(pose, wideColour: wideColour, apart: Self.apart(size), skipClear: skipClear), pieceRows = studio.pieces(pose)
-        studioRows.withUnsafeBytes { rows.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
-        pieceRows.withUnsafeBytes { pieces.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+        rows.contents().copyMemory(from: studioRows, byteCount: studioRows.count * MemoryLayout<SIMD4<Float>>.stride)
+        pieces.contents().copyMemory(from: pieceRows, byteCount: pieceRows.count * MemoryLayout<PieceRow>.stride)
 
         // 1. Depth maps from every point of light, side by side in one big picture
         let s = MTLRenderPassDescriptor()
@@ -321,8 +324,7 @@ final class CubeRenderer {
     private func updateLights() throws {
         let rows = studio.lights()
         lightCount = rows.count
-        lightBuffer = try device.buffer(rows.count * MemoryLayout<LightRow>.stride)
-        rows.withUnsafeBytes { lightBuffer.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
+        lightBuffer = try device.buffer(from: rows, rows.count * MemoryLayout<LightRow>.stride)
         lightsChanged = false
     }
 
@@ -412,6 +414,11 @@ private func finishBlit(_ queue: MTLCommandQueue, _ work: (MTLBlitCommandEncoder
 private extension MTLDevice {
     func buffer(_ length: Int, _ options: MTLResourceOptions = .storageModeShared) throws -> MTLBuffer {
         guard let b = makeBuffer(length: length, options: options) else { throw CubeRenderer.Problem.failed("memory") }
+        return b
+    }
+
+    func buffer(from bytes: UnsafeRawPointer, _ length: Int) throws -> MTLBuffer {
+        guard let b = makeBuffer(bytes: bytes, length: length, options: .storageModeShared) else { throw CubeRenderer.Problem.failed("memory") }
         return b
     }
 }

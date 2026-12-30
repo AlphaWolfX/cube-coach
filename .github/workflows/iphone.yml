@@ -2,6 +2,7 @@ name: iPhone app
 
 # Run by hand: Mac minutes are limited while the repository is private.
 on:
+  workflow_call:
   workflow_dispatch:
     inputs:
       mac:
@@ -31,7 +32,7 @@ jobs:
         run: |
           xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CURRENT_PROJECT_VERSION=$(date -u +%y%m%d%H%M) \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=''
       # A changed app id would make the phone treat this as a new app, without the old data.
       - name: Check

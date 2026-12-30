@@ -1,0 +1,90 @@
+name: Test app
+
+# The app with both cubes: only shared once its finished version has opened and run in a simulated iPhone.
+on:
+  push:
+    branches: [compare]
+    paths-ignore: ['**.md']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: test-app
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/iphone.yml
+
+  open:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      ID: io.github.alphawolfx.cubecoach
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Start the simulator
+        run: |
+          PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([p['udid'] for r in sorted(d) if 'iOS' in r for p in d[r] if p['name']=='iPhone 17 Pro'][-1])")
+          echo "PHONE=$PHONE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$PHONE"
+      - run: npm ci && npm run sync:ios
+      - name: Build
+        run: |
+          xcodebuild build -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination "id=$PHONE" -derivedDataPath build
+          xcrun simctl bootstatus "$PHONE" -b >/dev/null
+      - name: Open it
+        run: |
+          APP=build/Build/Products/Release-iphonesimulator/App.app
+          mkdir shots
+          running() { xcrun simctl spawn "$PHONE" launchctl list | grep "$ID" | cut -f1; }
+          xcrun simctl install "$PHONE" "$APP"
+          for n in 1 2 3; do
+            xcrun simctl launch --terminate-running-process "$PHONE" $ID
+            sleep 6
+            test -n "$(running)" && echo "Opened, time $n" || { echo "CLOSED, time $n"; touch closed; }
+          done
+          xcrun simctl io "$PHONE" screenshot shots/0-open.png
+      - name: Use both cubes
+        run: |
+          APP=build/Build/Products/Release-iphonesimulator/App.app
+          cp ios/render/page/tour.js "$APP/public/tour.js"
+          sed -i '' 's|</body>|<script src="/tour.js"></script></body>|' "$APP/public/index.html" "$APP/public/lab/index.html"
+          xcrun simctl install "$PHONE" "$APP"
+          xcrun simctl launch --terminate-running-process "$PHONE" $ID
+          sleep 3
+          FIRST=$(xcrun simctl spawn "$PHONE" launchctl list | grep "$ID" | cut -f1)
+          for n in $(seq 10 27); do
+            sleep 3.5
+            xcrun simctl io "$PHONE" screenshot "shots/$n.png" 2>/dev/null
+          done
+          NOW=$(xcrun simctl spawn "$PHONE" launchctl list | grep "$ID" | cut -f1)
+          echo "Process $FIRST at the start, $NOW at the end" | tee shots/result.txt
+          test -n "$NOW" && test "$FIRST" = "$NOW" || touch closed
+      - name: Crash reports
+        if: always()
+        run: |
+          find ~/Library/Logs/DiagnosticReports -name 'App*' -newer package.json -exec sh -c 'echo "== $1"; head -c 6000 "$1"' _ {} \; | tee shots/crash.txt
+          git init -q pictures && cp shots/* pictures/ && cd pictures
+          git add . && git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "Pictures from ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:compare-shots
+          cd .. && test ! -e closed
+
+  share:
+    needs: [build, open]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: CubeCoach-iphone
+      - run: gh release upload test-app CubeCoach.ipa --clobber
