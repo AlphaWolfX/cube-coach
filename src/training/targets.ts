@@ -16,11 +16,14 @@ const NEAR_MS = 1_000;
 export const nextTarget = (averageMs: number): number =>
   Math.max(STEP_MS, Math.floor((averageMs - NEAR_MS) / STEP_MS) * STEP_MS);
 
+/** How long a step may take in a solve of `goalMs`. The four add up to it. */
+export const stepTarget = (step: Step, goalMs: number): number => SHARES[step] * goalMs;
+
 /** How long one go at this item may take, looking included, for a solve in `goalMs`. */
 export function itemTarget({ id, looks }: Pick<CatalogueItem, 'id' | 'looks'>, goalMs: number): number {
   const kind = kindOf(id);
   if (kind === 'look') return Infinity;
-  return (SHARES[kind] * goalMs) / (looks ?? (kind === 'f2l' ? PAIRS : 1));
+  return stepTarget(kind, goalMs) / (looks ?? (kind === 'f2l' ? PAIRS : 1));
 }
 
 export const median = (values: readonly number[]): number => middle(values.toSorted((a, b) => a - b));

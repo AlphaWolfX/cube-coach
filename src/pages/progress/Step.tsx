@@ -1,6 +1,7 @@
 import { useMemo } from 'preact/hooks';
 import { useApp, useRouter } from '../../app/context';
 import { type StepAverages, formatSeconds, stepAim, stepChart } from '../../progress';
+import { stepTarget } from '../../training';
 import { Button, GROUP_NAMES, NumberDisplay, Sheet, SplitChart, type StepGroup } from '../../ui';
 import { LookingKey, TurningKey, splitSeconds } from '../../ui/SplitChart';
 import { StepHistory } from './StepHistory';
@@ -27,8 +28,8 @@ function StepDetails({ step, averages, last, leave }: Pick<StepSheetProps, 'step
   const { turning, turns } = averages[step];
   const time = splitSeconds(averages[step]);
   const reviewed = progress.reviewed.value;
-  const next = progress.goal.next.value;
-  const aim = useMemo(() => stepAim(reviewed, step, next), [reviewed, step, next]);
+  const goal = progress.goal.time.value;
+  const aim = useMemo(() => stepAim(reviewed, step, stepTarget(step, goal)), [reviewed, step, goal]);
   const chart = useMemo(() => stepChart(reviewed, step, { last, goal: aim?.time }), [reviewed, step, last, aim]);
   const pairs = step === 'f2l';
   // The pairs right below already have both beside their shades.
@@ -49,7 +50,7 @@ function StepDetails({ step, averages, last, leave }: Pick<StepSheetProps, 'step
       {chart && <StepHistory step={step} data={chart} aim={aim?.time} label={`${GROUP_NAMES[step]} over time`} />}
       {aim && (
         <p class="body centre step-how">
-          To average {formatSeconds(next)}, get {IN_WORDS[step]} to {(aim.time / 1_000).toFixed(1)}{aim.mostly && `, mostly by ${{ looking: 'looking less', turning: 'turning faster' }[aim.mostly]}`}.
+          To average {formatSeconds(goal)}, get {IN_WORDS[step]} to {(aim.time / 1_000).toFixed(1)}{aim.mostly && `, mostly by ${{ looking: 'looking less', turning: 'turning faster' }[aim.mostly]}`}.
         </p>
       )}
       {training.value && <Button onPress={() => { leave(); router.go(`train/${step}`); }}>Practice</Button>}

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   Averages, type Reviewed, STEP_NAMES, type StepName, Summaries, addsUp, afterSolve, formatDay,
-  practiceDays, stepAim, stepAverages, stepChanges, stepChart, stepTargets, timeChanges, timeChart, timeOf, towardsTarget, usualSteps, whatChanged,
+  practiceDays, stepAim, stepAverages, stepChanges, stepChart, timeChanges, timeChart, timeOf, towardsTarget, usualSteps, whatChanged,
 } from '../src/progress';
 import { stretch } from '../src/progress/trends';
 import type { StepSummary, StepTotals } from '../src/review';
@@ -195,27 +195,18 @@ describe('steps', () => {
     expect(usualSteps(someone(5).slice(-4))).toBeNull();
   });
 
-  it('share out a target by how much better each one can already be', () => {
-    const reviewed = someone(6);
-    for (const target of [45_000, 30_000]) {
-      const targets = stepTargets(reviewed, target)!;
-      expect(targets.map(({ name }) => name).sort()).toEqual([...STEP_NAMES].sort());
-      expect(Math.abs(targets.reduce((sum, step) => sum + step.target, 0) - target)).toBeLessThanOrEqual(2);
-      expect(targets.every((step) => step.target > 0 && step.target <= step.now)).toBe(true);
-      expect(targets[0].name).toBe('f2l');
-    }
-    expect(stepTargets(reviewed, 80_000)).toBeNull();
-  });
-
   it('say what to get one to, and whether that’s mostly looking or turning', () => {
     const reviewed = someone(6);
     /** The same solves, with one part of F2L always alike: nothing to win there. */
     const alike = (part: 'thinking' | 'turning') => reviewed.map(({ solve, steps }) => ({ solve, steps: { ...steps, f2l: { ...steps.f2l, [part]: 13_000 } } }));
-    expect(stepAim(reviewed, 'f2l', 45_000)!.time).toBe(stepTargets(reviewed, 45_000)!.find(({ name }) => name === 'f2l')!.target);
-    expect(stepAim(alike('turning'), 'f2l', 45_000)!.mostly).toBe('looking');
-    expect(stepAim(alike('thinking'), 'f2l', 45_000)!.mostly).toBe('turning');
-    expect(stepAim(reviewed, 'f2l', 80_000)).toBeNull();
-    expect(stepAim(reviewed.slice(0, 19), 'f2l', 45_000)).toBeNull();
+    expect(stepAim(reviewed, 'f2l', 20_000)!.time).toBe(20_000);
+    expect(stepAim(alike('turning'), 'f2l', 20_000)!.mostly).toBe('looking');
+    expect(stepAim(alike('thinking'), 'f2l', 20_000)!.mostly).toBe('turning');
+    // It's there already.
+    expect(stepAim(reviewed, 'f2l', 40_000)).toBeNull();
+    // Too few to say how, and then too few to say anything.
+    expect(stepAim(reviewed.slice(0, 19), 'f2l', 20_000)).toEqual({ time: 20_000, mostly: null });
+    expect(stepAim(reviewed.slice(0, 4), 'f2l', 20_000)).toBeNull();
   });
 
   it('are kept, and worked out again only when the version changes', async () => {
