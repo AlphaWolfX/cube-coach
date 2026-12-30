@@ -641,6 +641,23 @@ describe('looking back', () => {
     expect(progress.overview.value!.chart!.y.from).toBeLessThanOrEqual(20_000);
   });
 
+  it('works out again what an older version kept about a solve, and leaves the solve as it was', async () => {
+    const { simulator, store, library, reviews } = setUp();
+    await simulator.fill(6);
+    const before = await store.everything();
+    const [solve] = library.current.value;
+    await store.set(`review-${solve.id}`, { version: 3, time: 1, finished: true, takeaway: { text: 'From before' }, findings: null, centre: null });
+    await store.set(`steps-${solve.at.slice(0, 7)}`, { version: 3, steps: Object.fromEntries(library.current.value.map(({ id }) => [id, [[1, 2], null]])) });
+    const review = await reviews.of(solve);
+    expect(review!.steps).not.toEqual([]);
+    expect(review!.takeaway?.text).not.toBe('From before');
+    const progress = new Progress(library, store, ask);
+    await until(() => progress.loaded.value);
+    const { steps } = progress.reviewed.value.at(-1)!;
+    expect(steps.cross.turning).toBeGreaterThan(100);
+    expect(await store.everything()).toEqual(before);
+  });
+
   it('works a solve out once, and tells it the same way after the app was closed', async () => {
     const { library, store, reviews, link } = await solved();
     const asked: string[] = [];
