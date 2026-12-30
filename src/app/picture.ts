@@ -31,7 +31,8 @@ export interface DrawnCube extends CubePicture { rest?(resting: boolean): void }
 /** Remembers what it was told, so it can be shown again after someone else had the picture. */
 class Remembered implements CubePicture {
   private part: { face: Face; progress: number } | null = null;
-  private coming: Turn | null = null;
+  /** The turn being asked for. */
+  coming: Turn | null = null;
   private wrong = false;
   private lit: Highlight | null = null;
   private looking: { pieces: readonly string[] | null; colour?: Face } = { pieces: null };
@@ -78,7 +79,7 @@ export interface BorrowedPicture extends CubePicture { release(): void }
  */
 export class Picture implements StageCube {
   /** What the real cube does. */
-  readonly live: CubePicture;
+  readonly live: CubePicture & Readonly<Pick<Remembered, 'coming'>>;
   private view: DrawnCube | null = null;
   private readonly users: Remembered[] = [];
 

@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import type { SimulatedCube } from '../bluetooth/simulated';
 import { type AskAddress, CubeError, type CubeTransport, normaliseAddress } from '../bluetooth/transport';
 import { SOLVING_HOLD, algTurns } from '../cube/hold';
-import { SOLVED, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
+import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
 import type { Scrambler } from '../scramble/scrambler';
 import { type SolveEntry, countTurns } from '../solve/solve';
 
@@ -101,7 +101,7 @@ export class Simulator {
 
   constructor(
     readonly cube: SimulatedCube,
-    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; add(entries: SolveEntry[]): Promise<void> },
+    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; turnShown(): Turn | null; add(entries: SolveEntry[]): Promise<void> },
     private readonly random: Random = Math.random,
   ) {}
 
@@ -189,6 +189,16 @@ export class Simulator {
       if (left && left.length <= leave) return;
       if (left) this.cube.turn(left[0]);
       await wait(gap);
+    }
+  }
+
+  /** Makes every turn the cube on screen asks for, until it has asked for nothing for a while. */
+  async follow(gap = 250, patience = 1_500): Promise<void> {
+    for (let since = performance.now(); performance.now() - since < patience; await wait(gap)) {
+      const turn = this.app.turnShown();
+      if (!turn) continue;
+      this.cube.turn(formatTurn(turn));
+      since = performance.now();
     }
   }
 

@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { effect } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Library } from '../src/app/library';
 import type { Practice } from '../src/app/practice';
@@ -156,6 +157,31 @@ describe('today’s session', () => {
     expect(training.plan.value.at(-1)!.part).toBe('solves');
   });
 
+  it('shows at once how a go changed things, and plans again once practice is over, or on another day', async () => {
+    const { training } = await setUp();
+    let plans = 0;
+    const stop = effect(() => { training.plan.value; plans++; });
+    const practice = training.practise({ next: list({ item: 'pll:T', mode: 'learn' }, { item: 'pll:T', mode: 'learn' }) });
+    const hands = new Hands(practice);
+    await hands.setUp();
+    await hands.followHints();
+    expect(training.skills.value.get('pll:T')!.goes).toBe(1);
+    await hands.setUp();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(plans).toBe(1);
+    practice.cubeGone();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(plans).toBe(2);
+    training.wake();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(plans).toBe(2);
+    vi.setSystemTime(Date.now() + 86_400_000);
+    training.wake();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(plans).toBe(3);
+    stop();
+  });
+
   it('goes from part to part, and remembers the goes next time', async () => {
     const { training, name } = await setUp(12);
     const session = training.session();
@@ -173,9 +199,18 @@ describe('today’s session', () => {
       await session.next();
     }
     expect(parts.length).toBeGreaterThan(0);
+    // Real solves are done on another page.
+    expect(training.session()).toBe(session);
     expect([session.practice.value, session.quiz.value]).toEqual([null, null]);
     const drilled = training.attempts.filter(({ source }) => source === 'drill');
     expect(drilled.length).toBeGreaterThan(0);
+    // There's time for more of them until the ten minutes are over.
+    await session.next();
+    expect(session.part.value?.part).toBe('solves');
+    await vi.advanceTimersByTimeAsync(600_000);
+    await session.next();
+    expect(session.part.value).toBeNull();
+    expect(training.session()).not.toBe(session);
     vi.useRealTimers();
     await new Promise((done) => setTimeout(done, 50));
     const again = new Store(name, ['github']);

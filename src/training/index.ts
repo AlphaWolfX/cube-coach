@@ -25,5 +25,5 @@ export {
   type Piece, type Question, type QuizOptions, type QuizSource, Quiz, ask, pieceText, placeText, questionText, turnsAhead, whereIs,
 } from './quiz';
 export { blindItem, blindLevel, wasPlanned } from './blind';
-export { practiceDays, practiceDaysText } from './days';
+export { dayOf, practiceDays, practiceDaysText } from './days';
 export { ownWay } from './say';

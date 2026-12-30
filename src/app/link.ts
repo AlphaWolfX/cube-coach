@@ -16,6 +16,8 @@ export interface CubeListener {
   cubeTilt(q: Quat): void;
   /** It disconnected, or something else follows it now. */
   cubeGone(): void;
+  /** How to ask for the cube to be held while that isn't known. `SCRAMBLE_HOLD` if left out. */
+  readonly hold?: Hold;
   /** Whether something is running that a short break in the connection shouldn't end. */
   waits?(): boolean;
 }
@@ -57,9 +59,10 @@ export class CubeLink {
   readonly grip = signal<Grip | null>(null);
   /**
    * How it's held, for naming turns to the person holding it. It follows once they've held it that way for
-   * a moment. Null while it isn't known which way is up: then ask for `SCRAMBLE_HOLD`.
+   * a moment. Null while it isn't known which way is up: then ask for `asked`, and name turns as if they do.
    */
   readonly hold = signal<Hold | null>(null);
+  readonly asked = signal<Hold>(SCRAMBLE_HOLD);
   readonly info = signal<CubeInfo>({});
   /** For the technical details in Settings. */
   readonly turns = signal<readonly string[]>([]);
@@ -94,12 +97,14 @@ export class CubeLink {
   follow(listener: CubeListener): () => void {
     this.listener?.cubeGone();
     this.listeners.push(listener);
+    this.askFor(listener);
     if (this.session) listener.cubeState(this.session.state, this.name.peek());
     return () => {
       const wasLatest = this.listener === listener;
       this.listeners.splice(this.listeners.indexOf(listener), 1);
       if (!wasLatest) return;
       listener.cubeGone();
+      if (this.listener) this.askFor(this.listener);
       if (this.session) this.listener?.cubeState(this.session.state, this.name.peek());
     };
   }
@@ -135,6 +140,7 @@ export class CubeLink {
   /** A cube that may be another one, or may have been anywhere since. */
   private async first(opening: Promise<CubeTransport>): Promise<void> {
     this.orientation = new Orientation();
+    this.orientation.recentre(this.asked.peek());
     this.forgetHold();
     batch(() => {
       this.status.value = 'connecting';
@@ -216,22 +222,31 @@ export class CubeLink {
     if (waiting) this.tell((listener) => listener.cubeGone());
   }
 
-  /** Call while the cube is held white up, green in front. */
-  recentre(): void {
+  /** Call while the cube is held white up, green in front, or another way that's known. */
+  recentre(held = SCRAMBLE_HOLD): void {
     this.centred = true;
     this.tiltStart++;
-    this.orientation.recentre();
+    this.orientation.recentre(held);
     this.showHold();
-    this.hold.value = this.grip.peek() && SCRAMBLE_HOLD;
+    this.hold.value = this.grip.peek() && held;
+  }
+
+  /** Until it's known how the cube is held, it's shown the way it should be. */
+  private askFor({ hold = SCRAMBLE_HOLD }: CubeListener): void {
+    if (this.centred || same(this.asked.peek(), hold)) return;
+    this.asked.value = hold;
+    this.tiltStart++;
+    this.orientation.recentre(hold);
+    if (this.session) this.showHold();
   }
 
   /**
-   * They turned `face` when a scramble asked for it. Someone holding the cube another way gets some letters right by
-   * chance, but only on opposite sides. So two that aren't opposite show it's held as the scramble was written.
+   * They turned `face` when it was asked for. Someone holding the cube another way gets some letters right by
+   * chance, but only on opposite sides. So two that aren't opposite show it's held as they were asked to.
    */
   turnedAsAsked(face: Face): void {
     if (this.centred) return;
-    if (this.turnedRight && this.turnedRight !== face && this.turnedRight !== OPPOSITE[face]) this.recentre();
+    if (this.turnedRight && this.turnedRight !== face && this.turnedRight !== OPPOSITE[face]) this.recentre(this.asked.peek());
     this.turnedRight = face;
   }
 

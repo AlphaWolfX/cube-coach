@@ -43,6 +43,20 @@ describe('how the cube is held', () => {
     expect(o.grip()).toEqual({ up: 'U', front: 'L' });
   });
 
+  it('can be counted from any known hold, also before the first reading', () => {
+    for (const hold of HOLDS) {
+      const o = new Orientation();
+      o.recentre(hold);
+      expect(o.grip()).toEqual(hold);
+      o.update(turnAbout('z', 137));
+      expect(o.grip()).toEqual(hold);
+      o.recentre({ up: 'U', front: 'F' });
+      expect(o.grip()).toEqual({ up: 'U', front: 'F' });
+      o.recentre(hold);
+      expect(o.grip()).toEqual(hold);
+    }
+  });
+
   it('knows how every way of holding it looks', () => {
     for (const hold of HOLDS) {
       const to = (face: Face) => new Vector3(...NORMALS[face]).applyQuaternion(drawnAs(hold)).round().toArray().map((v) => v + 0);

@@ -60,9 +60,12 @@ States are 54 letters in the order U R F D L B (`src/cube/state.ts`). The cross 
 
 Where separately built parts plug in:
 
-- `App.training` (`src/app/training.ts`): today's session, one step, and a small picture of each step. The Train tab appears once it's set.
-- `Solving`'s options `tracker` and `takeaway`: the live steps of a running solve, and the one thing to say about it.
-- `CubePicture` (`src/app/picture.ts`): whatever draws the cube. It must also show the next turn (`next`).
+- `App.ask` (`src/app/answers.ts`): every coach question that can take more than a moment, answered in a worker. Add one to the table there; what goes in and out is plain data.
+- `App.reviews` and `App.progress`: the only places that take a stored solve apart, so all screens say the same about it.
+- `App.training` (`src/app/training.ts`): what to practise, today's session, and `practise` for any drill on the cube. The Train tab appears once it's set. `coachFor` (`src/app/coaches.ts`) joins the training engine to the coaches.
+- `App.cues`: hears the cube by itself; screens only report what happened.
+- `CubePicture` (`src/app/picture.ts`): whatever draws the cube.
+- A page that follows the cube is a `CubeListener`. Its `hold` says how to ask for the cube to be held while that isn't known.
 
 Everything outside `src/view3d`, `src/ui`, `src/app`, `src/pages` and `src/cues` is plain logic: no DOM, no storage, no clocks or randomness that can't be passed in. That's what makes it testable.
 

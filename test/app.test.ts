@@ -50,6 +50,7 @@ function setUp() {
   const simulator: Simulator = new Simulator(cube, {
     connect: () => link.connect(),
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
+    turnShown: () => onScreen.live.coming,
     add: async (entries) => { await store.merge(entries); await library.reload(); },
   }, repeatable(5));
   const scrambler = simulator.scrambler({ scramble: async () => 'R', path: async (from, to) => pathBetween(from, to) });
@@ -330,6 +331,27 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     link.turnedAsAsked('R');
     link.turnedAsAsked('U');
     expect(link.hold.value).toEqual(link.grip.value);
+  });
+
+  it('asks for the cube the way whatever follows it needs it, until it’s known', async () => {
+    const { link, simulator } = setUp();
+    const nothing = { cubeState: () => {}, cubeTurn: () => {}, cubeTilt: () => {}, cubeGone: () => {} };
+    const yellowUp = { up: 'D', front: 'F' } as const;
+    link.follow(nothing);
+    await simulator.connect();
+    simulator.tilt(0);
+    const leave = link.follow({ ...nothing, hold: yellowUp });
+    expect([link.asked.value, link.grip.value, link.hold.value]).toEqual([yellowUp, yellowUp, null]);
+    leave();
+    expect([link.asked.value, link.grip.value]).toEqual([{ up: 'U', front: 'F' }, { up: 'U', front: 'F' }]);
+    link.follow({ ...nothing, hold: yellowUp });
+    link.turnedAsAsked('R');
+    link.turnedAsAsked('U');
+    expect(link.hold.value).toEqual(yellowUp);
+    // Known now, so nothing asks again.
+    const over = link.follow(nothing);
+    expect([link.asked.value, link.hold.value, link.grip.value]).toEqual([yellowUp, yellowUp, yellowUp]);
+    over();
   });
 
   it('learns the solver’s own pace', async () => {

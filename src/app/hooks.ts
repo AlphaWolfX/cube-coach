@@ -1,6 +1,6 @@
 import { type ReadonlySignal, computed, effect } from '@preact/signals';
 import { useContext, useEffect, useMemo } from 'preact/hooks';
-import { SCRAMBLE_HOLD, heldText } from '../cube/hold';
+import { heldText } from '../cube/hold';
 import { parseTurn } from '../cube/state';
 import { PageContext, type StripTurn } from '../ui';
 import type { Highlight } from '../view3d';
@@ -15,9 +15,10 @@ export function useActive(): ReadonlySignal<boolean> {
   return useMemo(() => computed(() => router.current.value.id === id), [router, id]);
 }
 
-/** Names turns the way the cube is held right now, or as for a scramble while that isn't known. */
+/** Names turns the way the cube is held right now, or the way it was asked for while that isn't known. */
 export function useHeld(): (cubeTurns: string) => string {
-  const hold = useApp().link.hold.value ?? SCRAMBLE_HOLD;
+  const { link } = useApp();
+  const hold = link.hold.value ?? link.asked.value;
   return (cubeTurns) => heldText(hold, cubeTurns);
 }
 

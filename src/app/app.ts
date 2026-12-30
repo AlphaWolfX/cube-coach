@@ -1,9 +1,10 @@
 import { Capacitor } from '@capacitor/core';
 import { type Signal, effect, signal } from '@preact/signals';
+import { askWorker } from '../background';
 import { openKnownCube, openNativeCube } from '../bluetooth/native';
 import { SimulatedCube } from '../bluetooth/simulated';
 import { openWebCube, webBluetoothAvailable } from '../bluetooth/web';
-import { askWorker } from '../background';
+import type { Face } from '../cube/state';
 import { Cues } from '../cues';
 import { type Scrambler, startScrambler } from '../scramble/scrambler';
 import { Backup } from '../storage/backup';
@@ -89,6 +90,7 @@ export function createApp({ simulate = false } = {}): App {
   const simulator: Simulator | null = cube && new Simulator(cube, {
     connect: () => link.connect(),
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
+    turnShown: () => picture.live.coming,
     add: async (entries) => {
       await store.merge(entries);
       await library.reload();
@@ -99,12 +101,13 @@ export function createApp({ simulate = false } = {}): App {
     store.add = (solve, recording) => (simulator.savingFails.peek() ? Promise.reject(new Error('Pretending there’s no room')) : add(solve, recording));
   }
   const real = startScrambler();
+  const asAsked = (face: Face) => link.turnedAsAsked(face);
   const solving: Solving = new Solving({
     scrambler: simulator?.scrambler(real) ?? real,
-    library, settings, progress, reviews, cues,
-    asAsked: (face) => link.turnedAsAsked(face),
+    library, settings, progress, reviews, cues, asAsked,
   });
 
+  const training = signal<Training | null>(null);
   /** Solving doesn't touch the screen, so the phone would otherwise lock. Not every browser allows this. */
   const keepScreenOn = () => {
     if (link.status.peek() === 'on' && !document.hidden) navigator.wakeLock?.request('screen').catch(() => {});
@@ -113,6 +116,7 @@ export function createApp({ simulate = false } = {}): App {
     if (document.hidden) return;
     keepScreenOn();
     void link.find();
+    training.peek()?.wake();
   });
   void link.find();
 
@@ -134,14 +138,14 @@ export function createApp({ simulate = false } = {}): App {
     ];
     for (const step of rest) await Promise.resolve().then(step).catch(console.error);
   }
-  const training = signal<Training | null>(null);
-  /** Also after a backup was restored, because it may have brought more practice. */
+
+  /** Opens practice, and reads it again after a backup was restored, because that may have brought more. */
   let opening = Promise.resolve();
   effect(() => {
     if (!library.reloads.value) return;
     opening = opening.then(async () => {
       if (training.peek()) return training.peek()!.reload();
-      training.value = await Training.open({ ask, path: real.path, settings, progress, notes: store, cues, saved });
+      training.value = await Training.open({ ask, path: real.path, settings, progress, notes: store, cues, asAsked, saved });
     }).catch(console.error);
   });
   // Asks the browser not to clear this app's data when space runs low.

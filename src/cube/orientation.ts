@@ -6,14 +6,17 @@ export interface RawQuaternion { x: number; y: number; z: number; w: number }
 /** Which cube faces point up and towards you. */
 export interface Grip { up: Face; front: Face }
 
+const WHITE_UP: Grip = { up: 'U', front: 'F' };
+
 /**
  * Turns the cube's gyro readings into "how the cube is held, as you see it".
  *
  * The cube only knows its rotation relative to an arbitrary start, so you hold
- * it white up, green front once and that reading becomes zero.
+ * it a known way once and everything is counted from there.
  */
 export class Orientation {
   private zero: Quaternion | null = null;
+  private known: Grip = WHITE_UP;
   private latest: Quaternion | null = null;
 
   /** GAN axes (+X red, +Y blue, +Z white) to view axes (+x red, +y white, +z green). */
@@ -23,17 +26,18 @@ export class Orientation {
 
   update(raw: RawQuaternion): Quaternion {
     this.latest = Orientation.fromGan(raw);
-    this.zero ??= this.latest.clone();
+    if (!this.zero) this.recentre(this.known);
     return this.current();
   }
 
-  /** Call while the cube is held white up, green front. */
-  recentre(): void {
-    this.zero = this.latest?.clone() ?? null;
+  /** Call while the cube is held like this, or before its first reading to say how it will be. */
+  recentre(held = WHITE_UP): void {
+    this.known = held;
+    this.zero = this.latest?.clone().multiply(drawnAs(held).invert()) ?? null;
   }
 
   current(): Quaternion {
-    if (!this.latest || !this.zero) return new Quaternion();
+    if (!this.latest || !this.zero) return drawnAs(this.known);
     return this.zero.clone().invert().multiply(this.latest);
   }
 

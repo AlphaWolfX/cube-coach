@@ -1,7 +1,8 @@
 import { batch, computed, signal } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
 import type { Cues } from '../cues';
-import { formatTurn } from '../cube/state';
+import { SOLVING_HOLD } from '../cube/hold';
+import { type Face, formatTurn, parseTurn } from '../cube/state';
 import type { Scrambler } from '../scramble/scrambler';
 import { type Attempt, type Coach, Drill, type DrillOptions, type DrillPhase, type ItemId, type Task, isClean, isLastLayer, kindOf } from '../training';
 import type { StripTurn } from '../ui';
@@ -14,6 +15,8 @@ export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'e
   ask: AskCoach;
   path: Scrambler['path'];
   cues?: Cues;
+  /** They turned this side when it was asked for: see `CubeLink.turnedAsAsked`. */
+  asAsked?: (face: Face) => void;
   /** Set things up or judge them another way than usual. */
   coach?: Partial<Coach>;
   now?: () => number;
@@ -37,6 +40,7 @@ function coachIn(ask: AskCoach, item: ItemId, own: Partial<Coach>): Coach {
 
 /** Runs one go after another on the cube, and makes visible what's happening. The rules are in Drill. Give it to `useCube`. */
 export class Practice implements CubeListener {
+  readonly hold = SOLVING_HOLD;
   readonly phase = signal<DrillPhase>('no-cube');
   readonly task = signal<Task | null>(null);
   /** The way to the next start, in cube names. */
@@ -85,7 +89,13 @@ export class Practice implements CubeListener {
   }
 
   cubeState(state: string): void { this.state = state; this.drill.cubeState(state); }
-  cubeTurn(move: CubeMove): void { this.state = move.state; this.drill.cubeTurn(move); }
+  cubeTurn(move: CubeMove): void {
+    this.state = move.state;
+    const turn = parseTurn(move.turn);
+    const { phase, guide } = this.drill;
+    if (phase === 'setup' && !guide.wrong && guide.expects(turn)) this.options.asAsked?.(turn.face);
+    this.drill.cubeTurn(move);
+  }
   cubeTilt(): void {}
   cubeGone(): void {
     this.drill.cubeGone();

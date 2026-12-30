@@ -1,6 +1,6 @@
 import { DAY_MS, dayOf } from './days';
 import { type Memory, review } from './fsrs';
-import { itemTarget, median } from './targets';
+import { insert, itemTarget, median, middle } from './targets';
 import { type Attempt, type CatalogueItem, type ItemId, type SolveReport, kindOf } from './types';
 
 /**
@@ -98,6 +98,7 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
   let strongOn = 0;
   let failed = false;
   let learnedOn: number | null = null;
+  /** Kept in order, because its middle is needed again every day. */
   const seen: number[] = [];
 
   for (const [day, today] of byDay(goes)) {
@@ -106,7 +107,7 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
     const first = today[0].mode !== 'learn' ? today[0] : memory ? null : today.find(({ mode }) => mode !== 'learn');
     if (first) {
       const right = isClean(first);
-      const unsure = first.slips > 0 || (first.seeMs !== null && seen.length >= ENOUGH && first.seeMs > SLOW_TO_SEE * median(seen));
+      const unsure = first.slips > 0 || (first.seeMs !== null && seen.length >= ENOUGH && first.seeMs > SLOW_TO_SEE * middle(seen));
       memory = review(memory, !right ? 'again' : unsure ? 'hard' : 'good', lastTry === null ? 0 : day - lastTry);
       if (lastTry === null) {
         // Tested before it was ever taught: the solver says they know it. One slip doesn't prove them wrong.
@@ -129,7 +130,7 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
       stage = 'first check';
       strongOn = day;
     }
-    seen.push(...today.filter(isClean).flatMap(({ seeMs }) => seeMs ?? []));
+    for (const go of today) if (isClean(go) && go.seeMs !== null) insert(seen, go.seeMs);
   }
 
   const clean = goes.filter(isClean);
@@ -166,7 +167,9 @@ export function skillsOf(
 }
 
 /** Cases met in real solves count as goes too. */
-export const fromSolves = (reports: readonly SolveReport[]): Attempt[] => reports.flatMap(({ at, steps }) =>
-  steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns }): Attempt => ({
-    item, at, ok, turns, source: 'solve', mode: 'test', helped: false, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0,
-  }))));
+export const fromSolves = (reports: readonly SolveReport[]): Attempt[] => reports.flatMap(({ at, steps }) => {
+  const day = dayOf(at);
+  return steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns }): Attempt => ({
+    item, at, day, ok, turns, source: 'solve', mode: 'test', helped: false, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0,
+  })));
+});

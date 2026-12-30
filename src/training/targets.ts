@@ -23,11 +23,24 @@ export function itemTarget({ id, looks }: Pick<CatalogueItem, 'id' | 'looks'>, g
   return (SHARES[kind] * goalMs) / (looks ?? (kind === 'f2l' ? PAIRS : 1));
 }
 
-export const median = (values: readonly number[]): number => {
-  const sorted = values.toSorted((a, b) => a - b);
+export const median = (values: readonly number[]): number => middle(values.toSorted((a, b) => a - b));
+
+/** The median of numbers already in order. */
+export const middle = (sorted: readonly number[]): number => {
   const half = sorted.length >> 1;
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 };
+
+/** Adds a number where it keeps the order. */
+export function insert(sorted: number[], value: number): void {
+  let [from, to] = [0, sorted.length];
+  while (from < to) {
+    const half = (from + to) >> 1;
+    if (sorted[half] < value) from = half + 1;
+    else to = half;
+  }
+  sorted.splice(from, 0, value);
+}
 
 /** finding: looking for pairs and stopping during them. pairs: turning them. */
 export type Spot = 'cross' | 'finding' | 'pairs' | 'oll' | 'pll';

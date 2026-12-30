@@ -39,6 +39,7 @@ function OnTheCube({ practice }: { practice: Practice }) {
   if (link.status.value !== 'on') return <Button onPress={() => void link.connect()}>Connect cube</Button>;
   return (
     <>
+      {practice.phase.value === 'setup' && !link.hold.value && <p class="body centre">Yellow up, green facing you</p>}
       <TurnStrip turns={turns.map((turn) => ({ ...turn, text: held(turn.text) }))} />
       <p class="body centre" role="status">{practice.problem.value || practice.remark.value}</p>
     </>
