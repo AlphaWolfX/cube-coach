@@ -2,7 +2,7 @@ import { isPhone } from './device';
 import { GAN_CIC_LIST } from './gan/definitions';
 import {
   type AskAddress, CUBE_NAME_PREFIXES, CUBE_SERVICES, CubeError, type CubeTransport,
-  addressFromAdvert, isGanCompany, normaliseAddress, rememberedAddress,
+  addressFromAdvert, isCubeName, isGanCompany, normaliseAddress, rememberedAddress,
 } from './transport';
 
 /** Web Bluetooth: Bluefy on iPhone, Chrome or Edge elsewhere. */
@@ -36,31 +36,51 @@ export async function openWebCube(askAddress: AskAddress): Promise<CubeTransport
     }
     throw error;
   }
-  wider = false;
 
   const name = device.name ?? 'GAN cube';
-  const address = rememberedAddress.get(name)
-    ?? await readAddress(device)
-    ?? normaliseAddress(await askAddress(name) ?? '');
+  let address = rememberedAddress.get(name) ?? await readAddress(device);
+  if (!address) {
+    // The wider list has everything in it, and nobody should have to look up the address of their headphones.
+    if (!isCubeName(device.name)) (await openCube(device)).server.disconnect();
+    address = normaliseAddress(await askAddress(name) ?? '');
+  }
   if (!address) throw new CubeError('The cube’s address is needed to read its data.');
 
-  return connect(device, name, address);
+  const cube = await connect(device, name, address);
+  wider = computer && !isCubeName(device.name);
+  return cube;
+}
+
+/** Connects, and lets go again of anything that isn't a cube. */
+async function openCube(device: BluetoothDevice) {
+  const server = await device.gatt!.connect();
+  try {
+    const services = await server.getPrimaryServices().catch((error: unknown) => {
+      // That's how a browser says there's none of those it was asked about.
+      if (error instanceof DOMException && error.name === 'NotFoundError') return [];
+      throw error;
+    });
+    for (const service of services) {
+      const spec = CUBE_SERVICES.find((s) => s.service === service.uuid.toLowerCase());
+      if (spec) return { server, service, spec };
+    }
+    throw new CubeError(isCubeName(device.name) ? 'This cube uses a Bluetooth protocol the app doesn’t know yet.' : 'That isn’t a GAN cube. Choose another.');
+  } catch (error) {
+    server.disconnect();
+    throw error;
+  }
 }
 
 async function connect(device: BluetoothDevice, name: string, address: string): Promise<CubeTransport> {
-  const server = await device.gatt!.connect();
+  const { server, service, spec } = await openCube(device);
   try {
-    const found = (await server.getPrimaryServices())
-      .map((service) => ({ service, spec: CUBE_SERVICES.find((s) => s.service === service.uuid.toLowerCase()) }))
-      .find((s) => s.spec);
-    if (!found) throw new CubeError('This cube uses a Bluetooth protocol the app doesn’t know yet.');
-    const command = await found.service.getCharacteristic(found.spec!.command);
-    const state = await found.service.getCharacteristic(found.spec!.state);
+    const command = await service.getCharacteristic(spec.command);
+    const state = await service.getCharacteristic(spec.state);
 
     return {
       name,
       address,
-      generation: found.spec!.generation,
+      generation: spec.generation,
       async listen(onPacket, onClosed) {
         state.addEventListener('characteristicvaluechanged', () => {
           const view = state.value;

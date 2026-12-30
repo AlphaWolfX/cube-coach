@@ -216,7 +216,10 @@ export class CubeLink {
     if (!this.left) this.status.value = 'connecting';
     while (!this.left && Date.now() < until) {
       try {
-        return await this.start(await inTime(transport.reopen(), until - Date.now()));
+        const again = await inTime(transport.reopen(), until - Date.now());
+        // Whatever was said about how it's held while it was away, it wasn't there to be told.
+        this.forgetHold();
+        return await this.start(again);
       } catch {
         await pause(Math.min(TRY_AGAIN_MS, Math.max(0, until - Date.now())));
       }
