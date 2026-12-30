@@ -1,6 +1,15 @@
-.train { display: flex; flex: 1; flex-direction: column; justify-content: space-evenly; min-height: 0; padding-top: var(--12); }
+.train { display: flex; flex: 1; flex-direction: column; justify-content: space-evenly; min-height: 0; }
 .train button { display: flex; align-items: center; width: 100%; gap: var(--6); text-align: left; }
-.train button:active { opacity: .5; }
+.train button:active, .train-goal:active { opacity: .5; }
 /* The pictures shrink on a short screen, so all four and the button always fit. */
-.train img { width: min(108px, 14dvh); height: min(108px, 14dvh); }
-.train .second { margin-left: auto; }
+.train img { width: min(108px, 13dvh); height: min(108px, 13dvh); }
+/* The chevron hangs, or the words wouldn't be in the middle. */
+.train-goal { display: flex; align-items: center; justify-content: center; align-self: center; min-height: var(--touch); margin-top: calc(var(--8) + var(--spare) * .1); padding: 0 var(--6); }
+.train-goal svg { margin-right: -18px; color: var(--text-2); }
+/* What it takes, then what it may take. The step with the most to win stands out. */
+.train-times { display: grid; grid-template-columns: auto 28px 48px; align-items: center; justify-items: end; margin-left: auto; color: var(--text-2); }
+.train-times > :last-child { grid-column: 3; }
+.train-to { justify-self: center; font-size: var(--size-body); font-weight: 400; color: var(--text-2); }
+.train [data-worst] .train-times { color: var(--text); }
+.train [data-worst] .train-target { color: var(--tone); }
+.train-why { min-height: 1.3em; margin-bottom: var(--3); text-wrap: balance; }

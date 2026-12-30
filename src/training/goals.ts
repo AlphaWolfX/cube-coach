@@ -25,12 +25,6 @@ const TRIES = 100;
 /** A date further off than this is a guess. */
 const FARTHEST_WEEKS = 26;
 
-/** The time to aim for next on the way to a goal, and how far along the whole way is, from 0 to 1. */
-export function wayTo(goalMs: number, averageMs: number, startMs: number): { next: number; share: number } {
-  const share = averageMs <= goalMs ? 1 : startMs <= averageMs ? 0 : Math.log(startMs / averageMs) / Math.log(startMs / goalMs);
-  return { next: Math.max(goalMs, nextTarget(averageMs)), share };
-}
-
 /**
  * early: too little to say. holding: no clear change. gaining: getting faster, with a range of
  * weeks until the next target if that's near enough to say.

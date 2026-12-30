@@ -10,11 +10,13 @@ import { Trainer } from '../coach/Trainer';
 import { CaseLesson } from './Case';
 import { Dots } from './Dots';
 import { LookAhead } from './LookAhead';
+import { useReady } from './ready';
 
 /** Today's session, one part after another. */
 export function SessionPage() {
   const training = useApp().training.value;
-  const session = useMemo(() => training?.session(), [training]);
+  const isReady = useReady();
+  const session = useMemo(() => (isReady ? training?.session() : undefined), [training, isReady]);
   const router = useRouter();
   const part = session?.part.value;
   useEffect(() => { if (session?.isOver) router.back(); }, [part]);
@@ -30,7 +32,10 @@ function Part({ training, session, part, coached }: { training: Training; sessio
   const { part: kind, items: [item], why } = part;
   const [seen, setSeen] = useState(kind !== 'new' || !isLastLayer(item) || !!training.skills.peek().get(item)!.goes);
   const next = () => void session.next();
-  return seen ? <Trainer coached={coached} why={why} corner={kind === 'new' && <Dots practice={coached.practice} item={item} />} onOver={next} />
+  const { aims } = session;
+  const at = coached.practice.task.value?.item;
+  const aim = aims?.find((one) => one.item === at);
+  return seen ? <Trainer coached={coached} why={aims ? '' : why} aims={aims} corner={(kind === 'new' || aim) && <Dots practice={coached.practice} item={aim?.item ?? item} aim={aim} />} onOver={next} />
     : <CaseLesson training={training} item={item} onPractise={() => setSeen(true)} onKnown={next} />;
 }
 

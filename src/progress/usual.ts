@@ -91,45 +91,24 @@ export function beaten(averages: Averages, target: number, last: number): number
   return count;
 }
 
-export interface StepTarget { name: StepName; /** Average time now. */ now: number; target: number }
-
-/**
- * What each step would take in a solve of `target`, going by this solver's own good solves:
- * a step gives up more time the further its best quarter is from its average. The first is
- * where time is easiest to win. Null under 20 solves, or if the target is already met.
- */
-export function stepTargets(reviewed: readonly Reviewed[], target: number): StepTarget[] | null {
-  const recent = reviewed.slice(-LATEST);
-  if (recent.length < 20) return null;
-  const steps = STEP_NAMES.map((name) => {
-    const times = recent.map(({ steps }) => timeOf(steps[name])).sort((a, b) => a - b);
-    const now = times.reduce((a, b) => a + b, 0) / times.length;
-    return { name, now, good: Math.min(now, quantile(times, 0.25)) };
-  });
-  const [now, good] = (['now', 'good'] as const).map((of) => steps.reduce((sum, step) => sum + step[of], 0));
-  if (target >= now) return null;
-  // A target beyond even the good solves needs every step to shrink alike.
-  const targetOf = (step: { now: number; good: number }) => (target >= good
-    ? step.now - (step.now - step.good) * (now - target) / (now - good) : step.good * target / good);
-  return steps.map((step) => ({ name: step.name, now: Math.round(step.now), target: Math.round(targetOf(step)) }))
-    .sort((a, b) => b.now - b.target - (a.now - a.target));
-}
-
 export interface StepAim { /** Average time to get to. */ time: number; /** Where most of it is to be won, if one of the two clearly has more in it. */ mostly: 'looking' | 'turning' | null }
 /** This much of what's to be won, and it's mostly that. */
 const MOSTLY = 0.6;
 /** Closer than this, there's nothing to say. */
 const THERE_MS = 100;
 
-/** What to get one step to for a solve of `target`, and how, going by the solver's own good solves. Null if it's fine as it is, or as for `stepTargets`. */
+/** Under this many solves, a good quarter of them says little about what there is to win. */
+const ENOUGH = 20;
+
+/** What to get one step to, and how, going by the solver's own good solves. `target`: what it may take. Null if it's there already, or under five solves. */
 export function stepAim(reviewed: readonly Reviewed[], name: StepName, target: number): StepAim | null {
-  const step = stepTargets(reviewed, target)?.find((one) => one.name === name);
-  if (!step || step.now - step.target < THERE_MS) return null;
-  const toWin = (part: 'thinking' | 'turning') => {
-    const times = reviewed.slice(-LATEST).map(({ steps }) => steps[name][part]).sort((a, b) => a - b);
-    return Math.max(0, times.reduce((a, b) => a + b, 0) / times.length - quantile(times, 0.25));
-  };
+  const recent = reviewed.slice(-LATEST);
+  const steps = stepAverages(recent);
+  if (!steps || timeOf(steps[name]) - target < THERE_MS) return null;
+  if (recent.length < ENOUGH) return { time: target, mostly: null };
+  const toWin = (part: 'thinking' | 'turning') =>
+    Math.max(0, steps[name][part] - quantile(recent.map((one) => one.steps[name][part]).sort((a, b) => a - b), 0.25));
   const [looking, turning] = [toWin('thinking'), toWin('turning')];
   const share = looking / (looking + turning || 1);
-  return { time: step.target, mostly: share >= MOSTLY ? 'looking' : share <= 1 - MOSTLY ? 'turning' : null };
+  return { time: target, mostly: share >= MOSTLY ? 'looking' : share <= 1 - MOSTLY ? 'turning' : null };
 }

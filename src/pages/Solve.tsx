@@ -39,10 +39,6 @@ export function SolvePage() {
   const { steps } = solving;
   const screen = solving.screen.value;
   useImmersive(screen === 'solving');
-  useEffect(() => {
-    solving.review = ({ id }) => router.go(`review/${id}`);
-    return () => { solving.review = null; };
-  }, [solving, router]);
 
   useEffect(() => {
     if (!stopping) return;

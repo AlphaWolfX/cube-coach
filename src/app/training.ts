@@ -1,4 +1,4 @@
-import { type ReadonlySignal, computed, effect, signal } from '@preact/signals';
+import { type ReadonlySignal, batch, computed, effect, signal, untracked } from '@preact/signals';
 import { DOT_MOVE, LINE_MOVE, L_MOVE, TWO_LOOK_OLL } from '../lastlayer';
 import type { Reviewed } from '../progress';
 import type { Solve } from '../solve/solve';
@@ -73,6 +73,8 @@ export class Training {
   get current(): Practice | null { return this.latest.value; }
   /** The parts of a session, if it began now. The first says best what today is about. */
   get plan(): ReadonlySignal<readonly SessionPart[]> { return this.planned; }
+  /** Whether the plan knows every solve. */
+  get isPlanned(): boolean { return this.upToDate.value; }
 
   private readonly said = signal<readonly ItemId[]>([]);
   private readonly chosen = signal<Preferred>({});
@@ -93,35 +95,51 @@ export class Training {
   private readonly theirs = signal<Preferred>({});
   private readonly shown = computed<Preferred>(() => ({ ...this.theirs.value, ...this.chosen.value }));
   private readonly planned = signal<readonly SessionPart[]>([]);
+  /** The skills it was planned by, and the solves those are from. */
+  private readonly plannedBy = signal<unknown>(null);
+  private readonly basis = signal<unknown>(null);
+  private readonly upToDate = computed(() => {
+    const { ready, reviewed } = this.options.progress;
+    return ready.value && this.basis.value === reviewed.value && this.plannedBy.value === this.known.value;
+  });
   private readonly today = signal(dayOf(Date.now()));
   private readonly reloads = signal(0);
   private readonly latest = signal<Practice | null>(null);
   private readonly isBusy = computed(() => !['no-cube', 'finished'].includes(this.latest.value?.phase.value ?? 'no-cube'));
   private readonly running = signal<Session | null>(null);
+  /** What's waiting for a quiet moment. */
+  private due: (() => void) | null = null;
   private reports: SolveReport[] = [];
   private fromSolves: Attempt[] = [];
   /** What each solve says. Only the new ones are worked out, or there'd be thousands to do again after every solve. */
   private readonly told = new WeakMap<Solve, { steps: Reviewed['steps']; report: SolveReport; goes: Attempt[] }>();
 
-  /** Reads every go so far. */
+  /** Reads every go so far. The latest solves say what to work on, so it waits for those. */
   static async open(options: TrainingOptions): Promise<Training> {
     const [catalogue, log] = await Promise.all([options.ask('catalogue'), PracticeLog.open(options.notes)]);
     const training = new Training(options, catalogue, log);
     await training.readNotes();
+    await comesTrue(options.progress.ready);
+    training.begin();
     return training;
   }
 
-  private constructor(private readonly options: TrainingOptions, readonly catalogue: readonly CatalogueItem[], private log: PracticeLog) {
-    // The first time a page may be waiting for it.
-    const quietly = (work: () => void, first: boolean) => {
-      const timer = setTimeout(work, first ? 0 : QUIET_MS);
+  private constructor(private readonly options: TrainingOptions, readonly catalogue: readonly CatalogueItem[], private log: PracticeLog) {}
+
+  /** From now on it's worked out again after every change. */
+  private begin(): void {
+    const { options } = this;
+    const after = (ms: number, work: () => void) => {
+      const timer = setTimeout(work, ms);
       return () => clearTimeout(timer);
     };
     effect(() => {
       const reviewed = options.progress.reviewed.value;
       const said = new Set(this.said.value);
       this.reloads.value; this.goal;
-      return quietly(() => {
+      if (!options.progress.ready.value) return;
+      const work = this.due = () => {
+        this.due = null;
         const told = reviewed.map((one) => this.tellOf(one));
         this.reports = told.map(({ report }) => report);
         this.fromSolves = told.flatMap(({ goes }) => goes);
@@ -138,12 +156,17 @@ export class Training {
           return theirs ? [[item, theirs]] : [];
         }));
         this.known.value = skills;
-      }, !this.known.peek().size);
+        this.basis.value = reviewed;
+      };
+      // No page can do without it the first time.
+      if (!this.known.peek().size) return untracked(work);
+      return after(QUIET_MS, () => { if (this.due === work) work(); });
     });
     effect(() => {
       options.settings.minutes.value; this.said.value; this.today.value;
       if (!this.known.value.size || this.isBusy.value) return;
-      return quietly(() => { this.planned.value = this.partsAfter(0, []); }, !this.planned.peek().length);
+      const known = this.known.value;
+      return after(known === this.plannedBy.peek() ? QUIET_MS : 0, () => batch(() => { this.planned.value = this.partsAfter(0, []); this.plannedBy.value = known; }));
     });
   }
 
@@ -201,10 +224,14 @@ export class Training {
    * where there is one. Null if nothing's over the target, or nothing is known yet.
    */
   run(step: 'f2l' | 'oll' | 'pll'): Run | null {
-    const aims = forOneRun(this.focus(step)).map((focus) => aimOf(focus, this.catalogue.find(({ id }) => id === focus.item)!, this.preferred.peek()[focus.item], this.goesAt(focus.item)));
-    if (!aims.length) return null;
-    const preferred = Object.fromEntries(aims.flatMap(({ item, choice }) => (choice ? [[item, choice.alg]] : [])));
-    return { aims, coached: this.practise({ next: focusRun(aims), preferred }) };
+    this.due?.();
+    const aims = this.aimsOf(forOneRun(this.focus(step)));
+    return aims.length ? { aims, coached: this.practise({ next: focusRun(aims), preferred: easierOf(aims) }) } : null;
+  }
+
+  /** What there is to say about each. */
+  aimsOf(focuses: readonly Focus[]): Aim[] {
+    return focuses.map((focus) => aimOf(focus, this.catalogue.find(({ id }) => id === focus.item)!, this.preferred.peek()[focus.item], this.goesAt(focus.item)));
   }
 
   /** Whether there's a solve to go by. */
@@ -235,6 +262,7 @@ export class Training {
 
   /** Today's session: the one that's under way, also after a visit to another page, or else a new one. */
   session(): Session {
+    this.due?.();
     if (!this.running.peek() || this.running.peek()!.isOver) this.running.value = new Session(this);
     return this.running.peek()!;
   }
@@ -294,6 +322,14 @@ export class Training {
   }
 }
 
+/** The easier algorithms among them, to practise those. */
+const easierOf = (aims: readonly Aim[]): Preferred => Object.fromEntries(aims.flatMap(({ item, choice }) => (choice ? [[item, choice.alg]] : [])));
+
+const comesTrue = (condition: ReadonlySignal<boolean>) => new Promise<void>((done) => {
+  if (condition.peek()) return done();
+  const stop = condition.subscribe((is) => { if (is) { done(); stop(); } });
+});
+
 const USUAL_PAIR_TURNS = 8;
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 
@@ -304,6 +340,8 @@ export class Session {
   /** For the parts on the cube, and for the one that's only on screen. While both are null it's time for real solves. */
   readonly coached = signal<Coached | null>(null);
   readonly quiz = signal<Quiz | null>(null);
+  /** The cases a part is about, if it's about some that cost a lot of time. */
+  aims: readonly Aim[] | undefined;
 
   private readonly began = Date.now();
   private readonly done: SessionPart['part'][] = [];
@@ -322,9 +360,10 @@ export class Session {
     this.ended = !part;
     const isQuiz = part?.items[0] === LOOK_QUIZ;
     const quiz = isQuiz ? await this.training.quiz(part.goes, 'weak', part.spot) : null;
+    const aims = this.aims = part?.focus && this.training.aimsOf(part.focus);
     this.quiz.value = quiz;
     this.coached.value = !part || isQuiz || part.part === 'solves' ? null
-      : this.training.practise({ next: this.training.tasksFor(part), part: part.part, spot: part.spot });
+      : this.training.practise({ next: this.training.tasksFor(aims ? { ...part, focus: aims } : part), part: part.part, spot: part.spot, ...(aims && { preferred: easierOf(aims) }) });
     this.part.value = part;
   }
 }

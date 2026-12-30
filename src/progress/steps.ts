@@ -72,6 +72,11 @@ export class Summaries {
 
   get(id: string): StepSummary | null { return this.known.get(id) ?? null; }
 
+  /** Whether the latest solves that count are all worked out. */
+  knowsLatest(solves: readonly Solve[], count: number): boolean {
+    return counted(solves).filter(({ complete }) => complete).slice(-count).every(({ id }) => this.known.has(id));
+  }
+
   /** Recorded solves that still have to be worked out, newest first. */
   missing(solves: readonly Solve[]): Solve[] {
     return solves.filter((solve) => solve.complete && solve.deletedAt === null && !this.known.has(solve.id))

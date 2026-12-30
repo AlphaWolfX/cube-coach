@@ -61,13 +61,13 @@ States are 54 letters in the order U R F D L B (`src/cube/state.ts`). The cross 
 Where separately built parts plug in:
 
 - `App.ask` (`src/app/answers.ts`): every coach question that can take more than a moment, answered in a worker. Add one to the table there; what goes in and out is plain data.
-- `App.reviews` and `App.progress`: the only places that take a stored solve apart, so all screens say the same about it. `App.progress.goal` is the average they're working towards; `goal.next` is the nearer one practice aims for.
+- `App.reviews` and `App.progress`: the only places that take a stored solve apart, so all screens say the same about it. `App.progress.goal` is the average they're working towards.
 - `App.files` (`src/app/files.ts`): import and export. Reading a file is worked out in the worker, and storing it is one step: all of it or none.
 - `App.training` (`src/app/training.ts`): what to practise, today's session, and `practise` for any drill on the cube. The Train tab appears once it's set. `coachFor` (`src/app/coaches.ts`) joins the training engine to the coaches. `prefer` keeps the algorithm someone chose for a case, in one note, and every drill teaches that one. `knows` is what they say they know together with what their solves show: a last-layer case done in one look twice in its last three solves. Once is a hunch, and gets checked. `summarise` notes which algorithm it was, `suggestion` (`src/lastlayer/better.ts`) finds one that's clearly easier on the hands, and once `prefer` was called for a case nothing is suggested there again.
 - `src/app/walks.ts`: what every coach says, as a `Walk`: a cube, and ideas of a few turns each with a sentence and the pieces it's about. It's the only form anything is taught in: hints, the way shown when someone is stuck, the look back on a go, a better way in a review, a case. `Player` (`src/app/player.ts`) plays walks on the cube and `WalkPage` shows one.
 - `Coached` (`src/app/coached.ts`): one go after another on the real cube, with those walks beside it. `training.practise` returns it and `Trainer` shows it. While `practice.stays` is true the last go stays in view and nothing new is set up.
 - `counted` (`src/progress/averages.ts`): which solves say how fast someone is. Averages, usual times, charts and training all go by it.
-- `App.cues`: hears the cube by itself; screens only report what happened. Its commands stay off until they've been learned at `settings/gestures`, so never offer one as the only way.
+- `App.cues`: sounds, vibration and voice. Screens only report what happened.
 - `CubePicture` (`src/app/picture.ts`): whatever draws the cube.
 - A page that follows the cube is a `CubeListener`. Its `hold` says how to ask for the cube to be held while that isn't known.
 

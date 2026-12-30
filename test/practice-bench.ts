@@ -18,23 +18,28 @@ import { ask } from './ask';
 /** They hold it the way they're asked to. */
 export const HELD = { hold: signal<Hold | null>(SOLVING_HOLD), asked: signal(SOLVING_HOLD) };
 
-let stores = 0;
-/** An app's training, with this many solves behind it. */
-export async function setUp(solves = 0, name = `practice-test-${++stores}`) {
-  const store = new Store(name, ['github']);
+/** This many solves, an hour apart, with the last layer in two looks. */
+export async function addSolves(store: Store, solves: number): Promise<void> {
   const random = seeded(7);
   for (let i = 0; i < solves; i++) {
     const start = applyTurns(SOLVED, randomScramble(random));
     const { solve, recording } = perform(start, solution(start, random, { twoLookPll: true }), random);
     await store.add({ ...solve, id: `solve-${i}`, at: new Date(Date.now() - (solves - i) * 3_600_000).toISOString() }, { ...recording, id: `solve-${i}` });
   }
+}
+
+let stores = 0;
+/** An app's training, with this many solves behind it. */
+export async function setUp(solves = 0, name = `practice-test-${++stores}`) {
+  const store = new Store(name, ['github']);
+  await addSolves(store, solves);
   const library = new Library(store, () => {});
   const settings = new Settings(store);
   const progress = new Progress(library, store, ask);
   await library.reload();
   await vi.waitFor(() => { if (!progress.loaded.value) throw new Error('Not yet'); });
   const saved = vi.fn();
-  const cues = new Cues({ ...CUE_SETTINGS, control: true });
+  const cues = new Cues();
   const training = await Training.open({ ask, path: async (from, to) => pathBetween(from, to), link: HELD, settings, progress, notes: store, cues, saved });
   await vi.advanceTimersByTimeAsync(10);
   return { store, name, library, progress, training, saved, cues };

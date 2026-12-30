@@ -7,7 +7,7 @@ import {
   type Attempt, type SolveReport,
   PracticeLog, Race, ask, firstTempo, fromSolves, gapText, isClean, learning, learningText, loadAims, missedBeats,
   nextTarget, nextTempo, pace, paceText, placeText, practiceDays, practiceDaysText,
-  rival, saveAim, skillOf, skillsOf, tempoNow, turnsAhead, wayTo, weakSpots,
+  rival, saveAim, skillOf, skillsOf, tempoNow, turnsAhead, weakSpots,
 } from '../src/training';
 import { dayOf } from '../src/training/days';
 import { type Grade, type Memory, recall, review } from '../src/training/fsrs';
@@ -196,10 +196,6 @@ describe('skill', () => {
 describe('targets', () => {
   it('aims for the next 5 seconds, not the end of the road', () => {
     expect([50_300, 48_000, 45_900, 46_100, 21_500].map(nextTarget)).toEqual([45_000, 45_000, 40_000, 45_000, 20_000]);
-    expect(wayTo(20_000, 48_000, 50_000).next).toBe(45_000);
-    expect(wayTo(20_000, 20_400, 50_000).next).toBe(20_000);
-    expect(wayTo(25_000, Math.sqrt(50_000 * 25_000), 50_000).share).toBeCloseTo(0.5);
-    expect([wayTo(20_000, 55_000, 50_000).share, wayTo(20_000, 19_000, 50_000).share]).toEqual([0, 1]);
   });
 
   it('finds the step that costs the most over its share', () => {

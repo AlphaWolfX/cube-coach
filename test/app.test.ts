@@ -54,8 +54,8 @@ function setUp() {
   const shown: string[] = [];
   const view: DrawnCube = picture({ show: (state) => { shown.push(state); } });
   const onScreen = new Picture(() => view, 1);
-  const cues = new Cues({ ...CUE_SETTINGS, control: true });
-  const link = new CubeLink({ open: async () => cube, picture: onScreen.live, patience: 1_500, always: cues });
+  const cues = new Cues();
+  const link = new CubeLink({ open: async () => cube, picture: onScreen.live, patience: 1_500, gone: () => cues.hush() });
   const progress = new Progress(library, store, ask);
   const reviews = new Reviews({ ask, library, store, tiltStart: () => link.tiltStart });
   const simulator: Simulator = new Simulator(cube, {
@@ -590,23 +590,6 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     await until(() => solving.screen.value === 'finished');
     expect(solving.difference.value!.than).toBe('usual');
     expect(solving.difference.value!.ms).toBeCloseTo(solving.finished.value!.time - usual);
-  });
-
-  // The turns have to follow each other quickly, which a busy computer can't always do.
-  it('shows the same scramble again when the cube asks for it', { retry: 2 }, async () => {
-    const { link, solving, simulator } = setUp();
-    link.follow(solving);
-    await simulator.connect();
-    await until(() => solving.screen.value === 'scrambling');
-    const scramble = solving.scramble.value.turns.join(' ');
-    await simulator.scramble(1);
-    await simulator.solve(0.2);
-    await until(() => solving.screen.value === 'finished' && solving.phase.value === 'scrambling');
-    expect(solving.scramble.value.turns.join(' ')).not.toBe(scramble);
-    await new Promise((done) => setTimeout(done, 1_000));
-    for (const turn of ['L', "L'", 'L', "L'"]) { simulator.turn(turn); await new Promise((done) => setTimeout(done, 60)); }
-    await until(() => solving.screen.value === 'scrambling' && solving.scramble.value.turns.join(' ') === scramble);
-    expect(solving.scramble.value.done).toBe(0);
   });
 
   it('can also be solved clumsily, with something to say about it', async () => {

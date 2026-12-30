@@ -46,12 +46,12 @@ describe('how a case stands', () => {
     expect(records([...others, ...days(3).map((day) => met('oll:27', day, { turnMs: 6_000 }))])('oll:27').standing).toBe('good');
   });
 
-  it('messes up when it goes wrong twice and one time in three, of the last eight', () => {
+  it('messes up when it goes wrong twice in the last eight', () => {
     const after = (...turns: boolean[]) => records(turns.map((ok, day) => (ok ? met('pll:T', day) : wrong('pll:T', day))))('pll:T');
     const [right, bad] = [true, false];
     expect(after(right, bad)).toMatchObject({ standing: 'known', wrong: 1 });
     expect(after(right, bad, bad)).toMatchObject({ standing: 'messy', times: 1, wrong: 2, lately: { wrong: 2, of: 3 }, averageMs: 3_000 });
-    expect(after(...days(5).map(() => right), bad, bad)).toMatchObject({ standing: 'good', wrong: 2 });
+    expect(after(...days(5).map(() => right), bad)).toMatchObject({ standing: 'good', wrong: 1 });
     expect(after(...days(5).map(() => right), bad, bad, bad)).toMatchObject({ standing: 'messy', lately: { wrong: 3, of: 8 } });
     // It's over once it goes right again.
     expect(after(right, bad, bad, ...days(7).map(() => right))).toMatchObject({ standing: 'good', wrong: 2, times: 8 });
@@ -83,7 +83,9 @@ describe('how a case stands', () => {
 
   it('counts an algorithm that was held the wrong way as wrong, not as done', () => {
     const held = [met('pll:T', 1), wrong('pll:T', 1)];
-    expect(records([met('pll:T', 0), ...held])('pll:T')).toMatchObject({ times: 1, wrong: 1 });
+    expect(records([met('pll:T', 0), ...held])('pll:T')).toMatchObject({ times: 1, wrong: 1, clean: 0 });
+    // Done over after it went wrong, it was done.
+    expect(records([met('pll:T', 0), ...held.toReversed()])('pll:T')).toMatchObject({ times: 2, wrong: 1, clean: 1 });
   });
 
   it('averages the latest twelve, without the fastest and the slowest', () => {

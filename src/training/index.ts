@@ -20,8 +20,8 @@ export { type Part, type PracticeSet, PracticeLog } from './log';
 export { type SessionInput, type SessionPart, SESSION_MINUTES, newItem, planSession } from './session';
 export { LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ } from './weak';
 export { type BlockFacts, type WeakFacts, NEW_GOES, crosses, mixed, newCase, reviews, tasksFor, toTheBeat, weakCases } from './blocks';
-export { type Spot, type WeakSpot, SHARES, itemTarget, median, nextTarget, weakSpots } from './targets';
-export { type Aim, type Pace, learning, learningText, loadAims, pace, paceText, saveAim, wayTo, weeksText } from './goals';
+export { type Spot, type WeakSpot, itemTarget, median, nextTarget, stepTarget, weakSpots } from './targets';
+export { type Aim, type Pace, learning, learningText, loadAims, pace, paceText, saveAim, weeksText } from './goals';
 export { type Run, Race, gapText, rival, runOf } from './race';
 export { firstTempo, missedBeats, nextTempo, tempoNow, wasTooFast } from './lookahead';
 export {

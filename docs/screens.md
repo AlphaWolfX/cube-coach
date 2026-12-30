@@ -77,7 +77,7 @@ The corner has the date, a few facts, the scramble with "Solve it again", penalt
 
 ## Train
 
-Four rows with a small cube each and clear space between them: Cross, F2L, OLL, PLL, each with the one number that matters. Today's session is the one main button, at the bottom above the tabs like every other main button.
+At the top the time they're working towards, "Under 40"; tapping it changes it. Below it four rows with a small cube each and clear space between them: Cross, F2L, OLL, PLL, each with what it takes on average and what it may take for that time, or a tick if it's fast enough. The one with the most to win stands out. Before there are solves, only what each may take. Today's session is the one main button, at the bottom above the tabs like every other main button, with one line above it on what it starts with and why.
 
 **Today's session** takes 5, 10 or 20 minutes and runs its parts one after another, with real solves at the end. Between two parts nothing has to be tapped, and leaving it keeps the place: the button then says "Carry on".
 
@@ -101,17 +101,19 @@ From the top, each only when there's enough to say it honestly:
 - One line: what changed most, if something really did; otherwise how often the goal was already reached; otherwise nothing.
 - "Last 50" or "All", from 100 solves. The steps, their sheets and the chart all go by it.
 - What cross, F2L, OLL and PLL take on average: seconds looking, seconds turning and both together, over a bar of the two in the step's colour, looking pale and turning solid. All bars are on one scale. It goes by solves whose turns are known, without DNFs, and a skipped step counts as nothing, so the four and the mistakes add up. How many mistakes there were, and what one costs, is one line below, only if there were any.
-- Tapping a step opens its sheet: the average, looking, turning, turns and turns a second; the four pairs, for F2L; looking and turning over time in at most 16 columns, which read out when touched; what to get it to for the next goal, and whether by looking less or turning faster if one clearly has more in it (from 20 solves); and "Practise".
+- Tapping a step opens its sheet: the average, looking, turning, turns and turns a second; the four pairs, for F2L; looking and turning over time in at most 16 columns, which read out when touched; what to get it to for the goal, and whether by looking less or turning faster if one clearly has more in it (from 20 solves); and "Practise".
 - "Algorithms", with how many of the 78 are known. It opens every PLL or OLL as a small cube, in groups with the worst first: mess up, slow, learning, known, good, never done in one look. Below each are how often it was done in solves and the average; tapping one opens its case page.
 - Every solve as a dot, a line through them, a band where 8 in 10 lie, and a ring for each record. The goal is a dotted line that says how many weeks it's away, but only when the last six weeks show it. Tapping that changes the goal; touching the chart reads a solve.
 - If the solves are only on this phone, or the backup hasn't worked for a day: one line that opens the backup.
 - Every solve. Tapping one opens its review. Swipe to delete, with undo. Only the rows near the screen exist, so 10,000 are as quick as ten.
 
+The goal is under 40 until they choose one, then under 30, and from there on the next whole five seconds. A step may take a fixed share of it (`SHARES` in `src/training/targets.ts`), the same here, on Train and in practice.
+
 **How a case stands** (`src/training/record.ts`) comes from every solve whose turns are known, and changes as soon as one is done:
 
 | Group | When |
 | --- | --- |
-| Mess up | It went wrong at least twice, and one time in three, of the last eight |
+| Mess up | It went wrong twice or more in the last eight |
 | Slow | Done three times or more, and the average is over 1.3 times what they usually take for as many turns in that step |
 | Learning | Practiced, and not known yet |
 | Known | Done in one look once or twice, or known from practice or because they say so |
@@ -126,9 +128,7 @@ What takes more than a moment is worked out by `overview` in the worker.
 
 ## Settings
 
-Three groups without titles: solving (goal, inspection, how long today's session takes), what it says and hears (sounds, vibration, voice, gestures), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
-
-**Gestures** are off at first. Their page shows one at a time on the cube, and the person does it on theirs; what they do is shown instead while they try. Once all three have worked, they're on.
+Three groups without titles: solving (goal, inspection, how long today's session takes), what it says and hears (sounds, vibration, voice), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
 
 **Backup** takes three taps besides GitHub's own pages: one opens a new private repository, already named; one opens a new key, already filled in; "Paste the key" does the rest, and brings back what was there. The key is only ever kept on the phone. Where an app may not read what was copied, a field appears instead.
 

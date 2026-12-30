@@ -91,7 +91,7 @@ export function createApp({ simulate = false } = {}): App {
     known: native && !cube ? openKnownCube : undefined,
     picture: picture.live,
     keepScreenOn: () => keepScreenOn(),
-    always: cues,
+    gone: () => cues.hush(),
   });
   const simulator: Simulator | null = cube && new Simulator(cube, {
     connect: () => link.connect(),

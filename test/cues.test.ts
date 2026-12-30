@@ -145,7 +145,6 @@ vi.mock('@capacitor/haptics', () => ({
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const speaking = { ...CUE_SETTINGS, voice: true };
-const listening = { ...CUE_SETTINGS, control: true };
 
 beforeEach(() => { vi.useFakeTimers(); pretendPhone(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -159,10 +158,7 @@ describe('where nothing is supported', () => {
     cues.inspection(6_990);
     cues.settings = { ...speaking, sound: false };
     cues.settings = speaking;
-    cues.openControl(SOLVED, { next: () => {} });
-    cues.cubeTilt({ x: 0, y: 0, z: 0, w: 1 });
-    cues.cubeState(SOLVED);
-    cues.cubeGone();
+    cues.hush();
   };
 
   it('stays silent and never fails', async () => {
@@ -227,7 +223,6 @@ describe('sound', () => {
   it('ends a sound that’s stopped, instead of playing the rest of it later', async () => {
     const stops: [string, (cues: Cues) => void, (cues: Cues) => void][] = [
       ['hushed', (cues) => cues.hush(), () => {}],
-      ['the cube is gone', (cues) => cues.cubeGone(), () => {}],
       ['switched off and on', (cues) => { cues.settings = { ...CUE_SETTINGS, sound: false }; }, (cues) => { cues.settings = CUE_SETTINGS; }],
       ['hidden and shown', () => { Object.assign(document, { hidden: true }); document.dispatchEvent(new Event('visibilitychange')); },
         () => { Object.assign(document, { hidden: false }); document.dispatchEvent(new Event('visibilitychange')); }],
@@ -251,7 +246,7 @@ describe('sound', () => {
     const cues = new Cues();
     cues.metronome(120);
     while (heard.length < 3) await pass(1);
-    cues.cubeGone();
+    cues.hush();
     const before = playedFor('metronome');
     await pass(1_000);
     cues.cue('step');
@@ -470,30 +465,6 @@ describe('voice', () => {
   });
 });
 
-it('takes no commands once something starts, or while that’s switched off', async () => {
-  const next = vi.fn();
-  const give = async (cues: Cues, begin?: Cue, learning = false) => {
-    next.mockClear();
-    cues.openControl(SOLVED, { next }, { learning });
-    if (begin) cues.cue(begin);
-    await pass(600);
-    let state = SOLVED;
-    for (let i = 0; i < 4; i++) {
-      await pass(200);
-      state = applyTurns(state, 'U');
-      cues.cubeTurn({ turn: 'U', state, localTime: performance.now(), cubeTime: null });
-    }
-    await pass(1_000);
-    return next.mock.calls.length;
-  };
-  expect(await give(new Cues(listening), 'start')).toBe(0);
-  expect(await give(new Cues(listening), 'scrambled')).toBe(0);
-  expect(await give(new Cues(listening))).toBe(1);
-  // It's off at first, except for someone who's trying it out.
-  expect(await give(new Cues())).toBe(0);
-  expect(await give(new Cues(), undefined, true)).toBe(1);
-});
-
 it('words a record and a pace', () => {
   expect([47_320, 47_990, 60_000, 62_340, 125_000].map(newBest))
     .toEqual(['New best. 47.3.', 'New best. 47.9.', 'New best. 1 minute.', 'New best. 1 minute 2.3.', 'New best. 2 minutes 5.0.']);
@@ -505,14 +476,11 @@ it('reads saved settings, whatever they are', () => {
   expect(readCueSettings({ sound: false, voice: true, old: 1 })).toEqual({ ...speaking, sound: false });
 });
 
-describe.each(['before', 'after'] as const)('a whole session, with cues told %s the solve', (order) => {
+describe('a whole session', () => {
   const SCRAMBLE = "R U2 F' L D2 B'";
   let state = SOLVED;
   let cues: Cues;
   let flow: SolveFlow;
-  const next = vi.fn();
-  const again = vi.fn();
-  const more = vi.fn();
 
   async function turn(text: string, gap = 200) {
     for (const t of parseTurns(text)) for (const q of t.quarters === 2 ? [1, 1] as const : [t.quarters]) {
@@ -520,22 +488,17 @@ describe.each(['before', 'after'] as const)('a whole session, with cues told %s 
       state = applyTurn(state, { face: t.face, quarters: q });
       const now = performance.now();
       const move: CubeMove = { turn: t.face + (q === 3 ? "'" : ''), state, localTime: now, cubeTime: now };
-      if (order === 'before') cues.cubeTurn(move);
       flow.cubeTurn(move);
-      if (order === 'after') cues.cubeTurn(move);
     }
   }
 
   beforeEach(async () => {
-    next.mockClear();
-    again.mockClear();
-    more.mockClear();
     state = SOLVED;
-    cues = new Cues(listening);
+    cues = new Cues();
     let phase = '';
     flow = new SolveFlow({
       scrambler: { scramble: async () => SCRAMBLE, path: async (from, to) => pathBetween(from, to) },
-      save: () => { cues.cue('solved'); cues.openControl(state, { next, again, more }); },
+      save: () => cues.cue('solved'),
       changed: () => {
         cues.follow(flow.guide);
         if (flow.phase === 'solving' && phase !== 'solving') cues.cue('start');
@@ -558,34 +521,16 @@ describe.each(['before', 'after'] as const)('a whole session, with cues told %s 
     expect(names()).toEqual(['solved']);
   });
 
-  it('takes a command after the solve, without calling its turns wrong', async () => {
-    await turn(SCRAMBLE);
-    await turn(invertTurns(SCRAMBLE));
-    await pass(600);
-    heard = [];
-    await turn('U U U U');
-    expect(next).not.toHaveBeenCalled();
-    await pass(550);
-    expect(next).toHaveBeenCalledOnce();
-    expect(names()).toEqual(['heard']);
-    expect(state).toBe(SOLVED);
-  });
-
-  it('still says a turn was wrong once it can’t be a command', async () => {
+  it('says a turn after the solve was wrong at once, and the next scramble as usual', async () => {
     await turn(SCRAMBLE);
     await turn(invertTurns(SCRAMBLE));
     await pass(600);
     heard = [];
     await turn('U');
-    expect(heard).toEqual([]);
-    await turn('F');
-    await pass(5);
     expect(names()).toEqual(['turn-wrong']);
-    await turn("F' U'");
+    await turn("U'");
     await turn(SCRAMBLE);
-    await pass(2_000);
     expect(names()).toEqual(['turn-wrong', ...TICKS, 'scrambled']);
-    expect(next).not.toHaveBeenCalled();
   });
 
   it('says a wrong first turn was wrong before the next one is made', async () => {
@@ -597,45 +542,9 @@ describe.each(['before', 'after'] as const)('a whole session, with cues told %s 
       await turn(wrong);
       const at = performance.now();
       await pass(2_000);
-      expect(heard).toEqual([[at + 300, 'turn-wrong']]);
+      expect(heard).toEqual([[at, 'turn-wrong']]);
       await turn(invertTurns(wrong));
       expect(names()).toEqual(['turn-wrong']);
     }
-  });
-
-  it('takes a command after a slip on another side, and after more', async () => {
-    await turn(SCRAMBLE);
-    await turn(invertTurns(SCRAMBLE));
-    await pass(1_500);
-    heard = [];
-    for (let i = 0; i < 2; i++) {
-      for (let t = 0; t <= 2_000; t += 50) {
-        await pass(50);
-        const half = (Math.PI / 2) * Math.max(0, Math.sin((Math.PI * (t - 500)) / 800)) * (t < 1_300 ? 1 : 0);
-        cues.cubeTilt({ x: Math.sin(half), y: 0, z: 0, w: Math.cos(half) });
-      }
-      expect(more).toHaveBeenCalledTimes(i + 1);
-    }
-    await turn('R');
-    await pass(1_100);
-    await turn('B B B B');
-    await pass(600);
-    expect(next).toHaveBeenCalledOnce();
-    expect(state).toBe(applyTurns(SOLVED, 'R'));
-    expect(names()).toEqual(['heard', 'heard', 'turn-right', 'heard']);
-  });
-
-  it('takes no commands while scrambling, ready or solving', async () => {
-    await turn('U U U U');
-    await pass(1_000);
-    await turn(SCRAMBLE);
-    await pass(1_000);
-    await turn("U U' U U'");
-    await pass(1_000);
-    expect(flow.phase).toBe('ready');
-    await turn('U U U U');
-    await pass(1_000);
-    expect(state).toBe(applyTurns(SOLVED, SCRAMBLE));
-    expect([next.mock.calls.length, again.mock.calls.length]).toEqual([0, 0]);
   });
 });

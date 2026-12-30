@@ -144,7 +144,7 @@ describe('the order of goes', () => {
 });
 
 const plan = (more: Partial<SessionInput> = {}) => planSession({
-  minutes: 10, now: at(20), catalogue: CATALOGUE, attempts: [], reports: usual(19), goalMs: 45_000, ...more,
+  minutes: 10, now: at(20), catalogue: CATALOGUE, attempts: [], reports: usual(19), goalMs: 40_000, ...more,
 });
 const seconds = (parts: readonly SessionPart[]) => parts.reduce((sum, part) => sum + part.seconds, 0);
 const find = (parts: readonly SessionPart[], name: SessionPart['part']) => parts.find(({ part }) => part === name);
@@ -154,11 +154,11 @@ const facts = (attempts: readonly Attempt[], day = 20) => ({ now: at(day, 9), sk
 describe('today’s session', () => {
   const two = [...learned('pll:T', 1), ...learned('pll:Ja', 14)];
 
-  it('goes over what’s due, adds one new case, works on the weak spot, and ends with solves', () => {
+  it('begins with the weak spot, goes over what’s due, adds one new case, and ends with solves', () => {
     expect(plan({ attempts: two }).map(({ part, items, goes, why }) => [part, items.join(' '), goes, why])).toEqual([
+      ['weak', LOOK_FIRST, 7, 'Finding the first pair costs you 4 seconds.'],
       ['review', 'pll:T', 1, 'Last seen 16 days ago.'],
       ['new', 'pll:Jb', 8, 'Ja is solid, so here’s Jb.'],
-      ['weak', LOOK_FIRST, 7, 'Finding the first pair costs you 4 seconds.'],
       ['solves', '', 2, ''],
     ]);
   });
@@ -200,17 +200,18 @@ describe('today’s session', () => {
     const started = [...two, go('pll:T', 19), go('pll:Jb', 19, 0, { mode: 'learn', helped: true }), go('pll:Jb', 19, 1, { ok: false })];
     // Yesterday was about the new one, so today it's only gone over.
     expect(plan({ minutes: 4, spots: spots(['cross', 18]), attempts: started })).toMatchObject([
-      { part: 'review', items: expect.arrayContaining(['pll:Jb']) }, { part: 'weak' }, { part: 'solves' },
+      { part: 'weak' }, { part: 'review', items: expect.arrayContaining(['pll:Jb']) }, { part: 'solves' },
     ]);
     expect(plan({ minutes: 4, spots: spots(['cross', 19]), attempts: started })).toMatchObject([{ part: 'new', items: ['pll:Jb'] }, { part: 'solves' }]);
   });
 
   it('starts nothing new while something else is shaky', () => {
-    const settling = plan({ attempts: [...learned('pll:T', 14), ...learned('pll:Ja', 19).slice(0, 4)] });
+    const parts = plan({ attempts: [...learned('pll:T', 14), ...learned('pll:Ja', 19).slice(0, 4)] });
+    const settling = find(parts, 'review')!;
     // The sentence would give the case away if it came alone, so a known one comes with it.
-    expect(settling[0]).toMatchObject({ part: 'review', why: 'Did yesterday’s new one stick?' });
-    expect(settling[0].items.toSorted()).toEqual(['pll:Ja', 'pll:T']);
-    expect(find(settling, 'new')).toBeUndefined();
+    expect(settling).toMatchObject({ why: 'Did yesterday’s new one stick?' });
+    expect(settling.items.toSorted()).toEqual(['pll:Ja', 'pll:T']);
+    expect(find(parts, 'new')).toBeUndefined();
     // Not three in a row yet: carry on with it.
     const unfinished = [...learned('pll:T', 14), ...learned('pll:Ja', 19).slice(0, 2)];
     expect(find(plan({ attempts: unfinished }), 'new')).toMatchObject({ items: ['pll:Ja'], why: 'Ja isn’t solid yet.' });
@@ -241,7 +242,7 @@ describe('today’s session', () => {
   it('checks what the solver says they know, instead of teaching it', () => {
     const knows = new Set<ItemId>(['pll:T', 'oll:27']);
     const parts = plan({ knows });
-    expect(parts[0]).toMatchObject({ part: 'review', items: ['oll:27', 'pll:T'], why: 'A quick check of the ones you know.' });
+    expect(find(parts, 'review')).toMatchObject({ items: ['oll:27', 'pll:T'], why: 'A quick check of the ones you know.' });
     expect(find(parts, 'new')).toBeUndefined();
     // OLLs still to be checked are no reason to hold back a PLL.
     const next = (checked: Attempt[]) => newItem(CATALOGUE, skillsOf(CATALOGUE, checked, 45_000, at(20)), knows);
@@ -251,8 +252,8 @@ describe('today’s session', () => {
 
   it('gives a slow case a second go', () => {
     const attempts = [...learned('pll:T', 1).map((attempt) => ({ ...attempt, turnMs: 9_000 })), go('pll:H', 19)];
-    const [part] = plan({ attempts });
-    expect(part).toMatchObject({ part: 'review', items: ['pll:T', 'pll:T'], goes: 2, seconds: 40 });
+    const part = find(plan({ attempts }), 'review')!;
+    expect(part).toMatchObject({ items: ['pll:T', 'pll:T'], goes: 2, seconds: 40 });
     expect(text(play(tasksFor(part, facts(attempts))))).toBe('T test, T test');
   });
 
@@ -297,31 +298,25 @@ describe('today’s session', () => {
     it('learns a new case if too few are known, instead of drilling those', () => {
       const parts = plan({ reports, attempts: [...learned('pll:T', 1), go('pll:T', 19)] });
       expect(find(parts, 'new')).toMatchObject({ items: ['pll:Ja'], why: 'PLL takes you 14 seconds, so here’s Ja.' });
-      expect(find(parts, 'weak')).toBeUndefined();
+      expect(parts.map(({ part }) => part)).toEqual(['new', 'weak', 'solves']);
+      expect(find(parts, 'weak')!.spot).toBe('finding');
     });
 
-    it('drills the known ones if they’re what’s slow: the worst most, in no order, and not for long', () => {
+    it('works on the known ones that cost the most if they’re what’s slow, one after the other', () => {
       const catalogue = CATALOGUE.slice(0, 4).map((info) => ({ ...info, share: 1 / 4 }));
-      const slow = { 'pll:T': 16_000, 'pll:Ja': 10_000, 'pll:Jb': 9_000, 'pll:H': 9_000 } as Record<ItemId, number>;
+      const slow = { 'pll:T': 10_000, 'pll:Ja': 16_000, 'pll:Jb': 9_000, 'pll:H': 9_000 } as Record<ItemId, number>;
       const attempts = catalogue.flatMap(({ id }) => [...learned(id, 5), go(id, 19)].map((attempt) => ({ ...attempt, turnMs: slow[id] })));
-      const orders = Array.from({ length: 12 }, (_, i) => 20 + i).map((day) => {
-        const part = find(plan({ reports, catalogue, attempts, now: at(day) }), 'weak')!;
-        expect(part).toMatchObject({ spot: 'pll', goes: 8, why: 'PLL takes you 14 seconds.' });
-        expect(part.items).toHaveLength(8);
-        for (let i = 2; i < 8; i++) expect(new Set(part.items.slice(i - 2, i + 1)).size).toBeGreaterThan(1);
-        return part.items;
-      });
-      const count = (item: ItemId) => orders.flat().filter((other) => other === item).length;
-      // Half of the time that's lost goes to T.
-      expect(count('pll:T') / (12 * 8)).toBeGreaterThan(0.35);
-      expect(new Set(orders.map(String)).size).toBeGreaterThan(1);
+      const part = find(plan({ reports, catalogue, attempts }), 'weak')!;
+      expect(part).toMatchObject({ spot: 'pll', items: ['pll:Ja', 'pll:T'], why: 'PLL takes you 14 seconds.' });
+      const goes = play(tasksFor(part, facts(attempts)), [], () => ({ seeMs: 1_000, turnMs: 4_000 }));
+      expect(text(goes)).toMatch(/^Ja test, Ja test, Ja test, T test, T test, T test, (Ja test, T test|T test, Ja test)$/);
     });
   });
 
   it('welcomes a solver back with something that goes well, and no words', () => {
     const attempts = [...learned('pll:T', 0), go('pll:T', 19), ...learned('pll:Ja', 14)];
-    const [first] = plan({ attempts, now: at(36) });
-    expect(first).toMatchObject({ part: 'review', why: '' });
+    const first = find(plan({ attempts, now: at(36) }), 'review')!;
+    expect(first.why).toBe('');
     expect(first.items[0]).toBe('pll:T');
   });
 
@@ -348,7 +343,7 @@ describe('today’s session', () => {
       spent += part.part === 'solves' ? 1.5 : part.seconds / 120;
       attempts = [...attempts, ...play(tasksFor(part, facts(attempts))).map((attempt, k) => ({ ...attempt, at: at(20, 10 + 10 * i + k) }))];
     }
-    expect(done).toEqual(['review', 'new', 'weak', 'solves', 'solves', 'solves', 'solves', 'solves']);
+    expect(done).toEqual(['weak', 'review', 'new', 'solves', 'solves', 'solves', 'solves', 'solves']);
     expect(spent).toBeGreaterThan(9);
     expect(spent).toBeLessThan(11);
     // Once the solves have started, nothing else comes in between.

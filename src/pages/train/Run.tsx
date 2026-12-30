@@ -6,12 +6,13 @@ import { useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
 import type { Run, Training } from '../../app/training';
 import { type Attempt, isClean, median } from '../../training';
-import { Button, Icon, toast } from '../../ui';
+import { Button, CubeStage, toast } from '../../ui';
 import { Trainer } from '../coach/Trainer';
 import { tenths } from '../numbers';
 import { StillCube } from '../StillCube';
 import { pictureOf } from './Cases';
 import { Dots } from './Dots';
+import { useReady } from './ready';
 
 /**
  * The cases of a step that cost the most against the target: why, an easy way, and then to time. Afterwards, what came
@@ -22,7 +23,9 @@ export function RunPage({ training, step, choice, otherwise }: {
 }) {
   const [round, setRound] = useState(0);
   const [isOver, setOver] = useState(false);
-  const run = useMemo(() => training.run(step), [training, step, round]);
+  const isReady = useReady();
+  const run = useMemo(() => isReady && training.run(step), [training, step, round, isReady]);
+  if (!isReady) return <Page back><CubeStage label="Your cube" /></Page>;
   if (!run) return <>{otherwise()}</>;
   const more = () => { setOver(false); setRound(round + 1); };
   if (isOver) return <Outcome training={training} run={run} onMore={more} />;
@@ -61,7 +64,7 @@ function Came({ training, aim: { item, name, usualMs, targetMs, choice }, now }:
       <StillCube of={pictureOf(item)} />
       <div>
         {name && <p class="body strong">{name}</p>}
-        <p class="result" aria-label={`${tenths(now)} seconds, was ${tenths(usualMs)}`}><span class="second">{tenths(usualMs)}</span> <Icon name="next" size={20} /> {tenths(now)}</p>
+        <p class="result" aria-label={`${tenths(now)} seconds, was ${tenths(usualMs)}`}><span class="second">{tenths(usualMs)}</span> <span class="run-to">→</span> {tenths(now)}</p>
         <p class="small second">{isThere ? 'On target' : `Target ${tenths(targetMs)}`}</p>
         {isAsked && (
           <div class="run-choice">

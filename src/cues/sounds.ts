@@ -2,7 +2,7 @@
 
 export type SoundName =
   | 'turn-right' | 'turn-wrong' | 'scrambled' | 'inspection-8' | 'inspection-12' | 'solved' | 'best'
-  | 'drill-right' | 'drill-wrong' | 'step' | 'heard' | 'metronome';
+  | 'drill-right' | 'drill-wrong' | 'step' | 'metronome';
 
 type Material = 'wood' | 'glass';
 
@@ -51,7 +51,6 @@ export const SOUNDS: Record<SoundName, Sound> = {
   'drill-right': { peak: -17, strikes: [wood(0, E6, 50, 0.3), glass(70, A6, 180, 0.1)] },
   'drill-wrong': { peak: -12, strikes: [wood(0, E5, 80, 0.25), wood(100, C5, 120, 0.2)] },
   step: { peak: -20, strikes: [glass(0, C6, 140, 0.12)] },
-  heard: { peak: -19, strikes: [wood(0, A6, 30, 0.4), wood(50, A6, 30, 0.4)] },
   metronome: { peak: -14, strikes: [wood(0, B6, 20, 0.7)] },
 };
 

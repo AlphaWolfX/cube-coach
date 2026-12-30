@@ -1,4 +1,5 @@
 import { reviews } from './blocks';
+import { shuffled } from './random';
 import type { CaseRecord } from './record';
 import { IN_A_ROW, type Skill, group, isClean, isKnown, usualMs } from './skill';
 import { SEEING, itemTarget, median } from './targets';
@@ -165,7 +166,7 @@ export function focusRun(focuses: readonly Focus[], random = Math.random): NextT
       if (task) return task;
     }
     if (focuses.length < 2) return null;
-    last ??= reviews(focuses.map(({ item }) => item).toSorted(() => random() - 0.5));
+    last ??= reviews(shuffled(focuses.map(({ item }) => item), random));
     return last(done, skipped);
   };
 }

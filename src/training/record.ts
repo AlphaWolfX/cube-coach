@@ -29,9 +29,9 @@ export interface CaseRecord {
   against: number | null;
 }
 
-/** It went wrong at least twice, and one time in three, in the last few. */
+/** Going wrong once can happen to anyone. Twice in the last few is messing it up. */
 const LATELY = 8;
-const MESSY = { times: 2, share: 1 / 3 };
+const MESSY = 2;
 /** Done fewer times than this, it may just have been a good or a bad day. */
 const JUDGED_FROM = 3;
 const SLOW = 1.3;
@@ -70,21 +70,21 @@ export function recordsOf(
   return new Map(cases.map(({ id, goes, done }) => {
     // Before it ever went right they were doing something else, such as PLL in two looks.
     const from = knows.has(id) ? 0 : goes.findIndex(isClean);
-    const wrong = new Set(from < 0 ? [] : goes.slice(from).filter(isWrong).map(({ at }) => at));
-    const all = [...done.map(({ at }) => ({ at, isWrong: false })), ...[...wrong].map((at) => ({ at, isWrong: true }))]
-      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    const isDone = new Set(done);
+    const all = goes.filter((go, i) => isDone.has(go) || (from >= 0 && i >= from && isWrong(go)));
+    const wrong = all.filter(isWrong).length;
     const last = all.slice(-LATELY);
-    const lately = { wrong: last.filter((one) => one.isWrong).length, of: last.length };
+    const lately = { wrong: last.filter(isWrong).length, of: last.length };
 
     const some = counted(done);
     const averageMs = some.length ? mean(some.map(timeOf)) : null;
     const against = averageMs === null ? null : averageMs / usual.get(kindOf(id))!(mean(some.map(({ turns }) => turns)));
     const skill = skills.get(id)!;
-    const standing: Standing = lately.wrong >= MESSY.times && lately.wrong >= MESSY.share * lately.of ? 'messy'
+    const standing: Standing = lately.wrong >= MESSY ? 'messy'
       : !isKnown(skill, knows) ? (skill.goes ? 'learning' : 'never')
         : done.length < JUDGED_FROM ? 'known' : against! > SLOW ? 'slow' : 'good';
     return [id, {
-      item: id, standing, times: done.length, wrong: wrong.size, lately, clean: all.length - 1 - all.findLastIndex((one) => one.isWrong), averageMs,
+      item: id, standing, times: done.length, wrong, lately, clean: all.length - 1 - all.findLastIndex(isWrong), averageMs,
       seeMs: some.length ? mean(some.map(({ seeMs }) => seeMs ?? 0)) : null, turnMs: some.length ? mean(some.map(({ turnMs }) => turnMs)) : null, against,
     }];
   }));
