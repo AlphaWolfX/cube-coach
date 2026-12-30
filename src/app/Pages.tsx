@@ -48,9 +48,11 @@ export function Pages() {
 
   useEffect(() => { document.title = `${top.route.name} – Cube Coach`; }, [top]);
 
-  // So a screen reader starts at the new page.
+  // So a screen reader starts at the new page, also on the way back. Not when the app has only just opened.
+  const begun = useRef<typeof top | null>(top);
   useEffect(() => {
-    if (move || router.stack.peek().length + router.scrolled.size === 1) return;
+    if (move || begun.current === top) return;
+    begun.current = null;
     (root.current!.querySelector(`[data-page="${top.id}"]`) as HTMLElement).focus({ preventScroll: true });
   }, [top.id, move]);
 
