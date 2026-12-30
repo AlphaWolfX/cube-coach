@@ -8,6 +8,8 @@ import { HALF } from './model/file';
 const INNER = '#dedad5';
 const CORE = '#d6d0c8';
 const BLACK = '#1f1f20';
+/** For stickers without a colour that still have to be seen as places, in small pictures. */
+export const GRAY = '#5c6067';
 
 export const VERTEX = /* glsl */ `
 attribute vec4 gaps;
@@ -245,7 +247,9 @@ void main() {
     inner = mix(${vec(light(CORE))}, dark * 0.5, uFocus);
   }
   vec3 colour = mix(inner * mix(vec3(1.0), nearby, 0.95 * closed), skin, shell);
-  colour = mix(dark, colour * shade, lit);
+  float plain = max(-lit, 0.0);
+  lit = max(lit, 0.0);
+  colour = mix(mix(dark, ${vec(light(GRAY))} * shade, plain), colour * shade, lit);
 
   // Moulded plastic is never perfectly flat, and no two pieces sit exactly alike.
   float seed = vInfo.x;
