@@ -168,7 +168,9 @@ export function create(canvas: HTMLCanvasElement, options: Options = {}): CubeRe
     const d = held.reduce((sum, v, i) => sum + v * target[i], 0);
     if (Math.abs(d) > 0.9999995) { held = target; return false; }
     const k = 1 - Math.exp(-elapsed / GLIDE_MS);
-    const mixed = held.map((v, i) => v + (Math.sign(d) * target[i] - v) * k) as Quaternion;
+    // Exactly half a turn away either way round is as short, and a sign of 0 would never arrive.
+    const side = d < 0 ? -1 : 1;
+    const mixed = held.map((v, i) => v + (side * target[i] - v) * k) as Quaternion;
     const l = Math.hypot(...mixed);
     held = mixed.map((v) => v / l) as Quaternion;
     return true;
