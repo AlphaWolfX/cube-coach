@@ -5,14 +5,25 @@
  * Commands return whether anything changed, so the view can stay asleep when nothing did.
  */
 import type { Hold } from '../cube/hold';
-import { type Face, NORMALS, type Turn } from '../cube/state';
+import { type Face, NORMALS, type Turn, type Vec } from '../cube/state';
 import {
-  type Band, type Look, USUAL_LOOK, arrowBand, clearerSide, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers, readable,
+  type Band, type Look, type Placed, USUAL_LOOK, arrowBand, clearerSide, facing, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers,
+  readable,
 } from './look';
 import { Motion, axisOf, axisVector, glide, settle } from './motion';
-import type { Picture } from './painter';
+import type { Ghost, Path, Picture } from './painter';
 import { PIECES, type Sticker, pieceIndex, posesOf, stickersOf } from './pieces';
-import { type Quat, STILL, around, dot, multiply } from './quat';
+import { type Quat, STILL, around, dot, invert, multiply, rotate } from './quat';
+
+/** A piece, and the place it goes to. That's named by its sides too, each in the place of the piece's side that gets there. */
+export interface Goal {
+  piece: string;
+  place: string;
+  /** The place goes along when white turns. */
+  rides?: boolean;
+  /** The piece stays where it is, and white brings the place here. */
+  comesTo?: string;
+}
 
 /** Which stickers keep their colour. */
 export interface Highlight {
@@ -24,8 +35,8 @@ export interface Highlight {
   quiet?: readonly string[];
   /** Single stickers that keep all of it, whatever else is said: the side of a piece, both by name. */
   stickers?: readonly { piece: string; side: Face }[];
-  /** An empty outline in a side's colour, on that side of whatever is at this place now: where a piece belongs. */
-  gap?: { place: string; colour: Face };
+  /** Where pieces go. */
+  goals?: readonly Goal[];
   /** What happens to the rest. Ghosts let you see pieces behind them. */
   others?: 'black' | 'ghost';
 }
@@ -45,6 +56,15 @@ const SPRING_MS = 350;
 const GHOST = 0.13;
 const QUIET = 0.35;
 
+/** The way of a piece shows once everything else has come to rest, and grows from there. */
+const PATH_WAIT_MS = 260;
+const PATH_MS = 520;
+/** The second one comes after the first. */
+const PATH_NEXT_MS = 300;
+const PATH_OUT_MS = 120;
+/** It stays on the same stickers unless others show clearly better. */
+const PATH_STAY = 0.3;
+
 /** The next turn's layer leans this far, in quarter turns, this often, and then rests. */
 const NUDGE = 12 / 90;
 const NUDGE_EVERY_MS = 1_600;
@@ -57,14 +77,14 @@ const progress = ({ start, ms }: { start: number; ms: number }, now: number) => 
 const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 const ZERO: Look = { turn: 0, height: 0 };
 
-interface Lights { stickers: Float32Array; focus: number; solid: number; /** How much of the outline is there. */ outline: number }
+interface Lights { stickers: Float32Array; focus: number; solid: number; /** How much of the places is there. */ goals: number }
 
 /** From 0 for black to 1 for each sticker, three to a piece in the order of its own directions. */
 function lightsFor(highlight: Highlight | null): Lights {
   const stickers = new Float32Array(PIECES.length * 3).fill(1);
-  const { pieces, colour, quiet, stickers: single = [], gap, others } = highlight ?? {};
-  const outline = gap ? 1 : 0;
-  if (!pieces && !colour) return { stickers, focus: 0, solid: 1, outline };
+  const { pieces, colour, quiet, stickers: single = [], others } = highlight ?? {};
+  const goals = highlight?.goals?.length ? 1 : 0;
+  if (!pieces && !colour) return { stickers, focus: 0, solid: 1, goals };
   const wanted = pieces && new Set(pieces.map(pieceIndex));
   const lesser = new Set(quiet?.map(pieceIndex));
   PIECES.forEach(({ sides }, i) => {
@@ -75,7 +95,7 @@ function lightsFor(highlight: Highlight | null): Lights {
     const i = pieceIndex(piece);
     stickers[i * 3 + PIECES[i].sides.indexOf(side)] = 1;
   }
-  return { stickers, focus: 1, solid: others === 'ghost' ? GHOST : 1, outline };
+  return { stickers, focus: 1, solid: others === 'ghost' ? GHOST : 1, goals };
 }
 
 /** Where a turn of the white side takes a place on it. */
@@ -99,8 +119,12 @@ export class Director {
   /** What tells a case, if it isn't all in one colour. It's looked at from where that shows. */
   private telling: NonNullable<Highlight['stickers']> = [];
   private hasStickers = false;
-  /** A white turn takes the place that's meant along. */
-  private gap: Highlight['gap'];
+  /** Where they are by now: a white turn takes some of them along. They stay while they fade away. */
+  private goals: readonly Goal[] = [];
+  private hasGoals = false;
+  private paths: { sticker: number; path: Path }[] = [];
+  private pathsFrom = 0;
+  private pathsGone: number | null = null;
 
   private next: { turn: Turn; wrong: boolean; since: number } | null = null;
   private band: Band | null = null;
@@ -123,7 +147,8 @@ export class Director {
   turn(turn: Turn, now: number, ms?: number): boolean {
     this.motion.turn(turn, now, ms);
     this.next = null;
-    if (this.gap && turn.face === 'U') this.gap = { ...this.gap, place: afterWhite(this.gap.place, turn.quarters) };
+    if (turn.face === 'U') this.goals = this.goals.map((goal) => (goal.rides ? { ...goal, place: afterWhite(goal.place, turn.quarters) } : goal));
+    this.pathsFrom = now + PATH_WAIT_MS;
     return true;
   }
 
@@ -147,14 +172,15 @@ export class Director {
 
   highlight(highlight: Highlight | null, now: number): boolean {
     const key = JSON.stringify(highlight);
-    const { gap, stickers = [], colour } = highlight ?? {};
-    const isElsewhere = !!gap && (gap.place !== this.gap?.place || gap.colour !== this.gap.colour);
+    const { goals = [], stickers = [], colour } = highlight ?? {};
+    const isElsewhere = goals.length > 0 && JSON.stringify(goals) !== JSON.stringify(this.goals);
     if (key === this.highlighted && !isElsewhere) return false;
     this.highlighted = key;
     this.hasStickers = stickers.length > 0;
     this.telling = stickers.filter(({ side }) => side !== colour);
-    if (gap) this.gap = gap;
-    if (isElsewhere) this.lights = { ...this.lights, outline: 0 };
+    if (isElsewhere) [this.goals, this.lights] = [goals, { ...this.lights, goals: 0 }];
+    if (isElsewhere || !this.hasGoals) this.pathsFrom = now + PATH_WAIT_MS;
+    this.hasGoals = goals.length > 0;
     this.lightsGlide = { from: this.lights, to: lightsFor(highlight), start: now, ms: LIGHT_MS, ease: glide };
     return true;
   }
@@ -164,6 +190,7 @@ export class Director {
     if (same || (!turn && !this.next)) return false;
     this.next = turn && { turn, wrong, since: now + NUDGE_WAIT_MS };
     this.band = null;
+    this.pathsFrom = now + PATH_WAIT_MS;
     return true;
   }
 
@@ -174,7 +201,7 @@ export class Director {
   }
 
   /**
-   * Looks from the left or the right, whichever shows more of these pieces. Says whether all of them can be seen.
+   * Looks from the left or the right, whichever shows more of these pieces and where they go. Says whether they can all be seen, and where the first goes.
    * Single stickers in colour come first: they're all there is to see, and yellow ones show from where it's always looked at.
    */
   bringIntoView(pieces: readonly string[], now: number, colour?: Face): boolean {
@@ -184,19 +211,22 @@ export class Director {
       this.setLook(clearerSide(this.placed((sticker) => own.includes(`${sticker.piece}${sticker.colour}`)), hold, this.lookGlide?.to ?? this.look), now);
       return true;
     }
-    const placed = this.placedPieces(pieces, colour);
+    const goals = this.hasGoals ? this.goals.map(({ place }) => this.stickersAt(place)) : [];
+    const placed = [...this.placedPieces(pieces, colour), ...goals.flat()];
     const hold = holdTurn(this.heldAs);
     const look = clearerSide(placed, hold, this.lookGlide?.to ?? this.look);
     this.setLook(look, now);
-    const seen = new Set(readable(placed, multiply(lookTurn(look), hold)).map(({ sticker }) => sticker.piece));
-    return pieces.every((name) => seen.has(pieceIndex(name)));
+    const seen = readable(placed, multiply(lookTurn(look), hold));
+    return pieces.every((name) => seen.some(({ sticker }) => sticker.piece === pieceIndex(name)))
+      // A place that's on its way to a piece ends up in view with it, and the second one comes along.
+      && (!goals.length || !!this.goals[0].comesTo || goals[0].some((sticker) => seen.includes(sticker)));
   }
 
   /** Swings round to show pieces that can't be seen, waits, and comes back. Without names, shows the far side. */
   peek(pieces: readonly string[] | null, now: number, back: () => void): boolean {
     this.endPeek(now);
     const from = this.lookGlide?.to ?? this.look;
-    const to = pieces ? peekLook(this.placedPieces(pieces), this.motion.goal, from) : fromBehind(from);
+    const to = pieces ? peekLook([...this.placedPieces(pieces), ...(this.hasGoals ? this.goals.flatMap(({ place }) => this.stickersAt(place)) : [])], this.motion.goal, from) : fromBehind(from);
     const ms = this.calm ? 0 : PEEK_MS;
     this.moveAside({ turn: to.turn - from.turn, height: to.height - from.height }, now, ms, glide);
     this.peeking = { until: now + ms + PEEK_STAY_MS, back };
@@ -249,7 +279,7 @@ export class Director {
         stickers: p === 1 ? b.stickers : a.stickers.map((v, i) => mix(v, b.stickers[i], p)),
         focus: mix(a.focus, b.focus, p),
         solid: mix(a.solid, b.solid, p),
-        outline: mix(a.outline, b.outline, p),
+        goals: mix(a.goals, b.goals, p),
       };
     });
 
@@ -282,6 +312,8 @@ export class Director {
         lean: turning.axis === axis ? around(axisVector(axis), turning.angles[end]) : STILL,
       };
     }
+    const isStill = !this.motion.busy && !turning.angles.some(Boolean);
+    const paths = this.pathsAt(now, isStill && !this.next && this.hasGoals, toCamera, wake);
     this.wakeAt = wakeAt;
     return {
       toCamera,
@@ -292,7 +324,8 @@ export class Director {
       focus: this.lights.focus,
       solid: this.lights.solid,
       arrow,
-      outline: this.outline(),
+      ghosts: this.lights.goals ? this.goals.flatMap((goal) => this.ghosts(goal)) : [],
+      paths,
     };
   }
 
@@ -315,15 +348,60 @@ export class Director {
     return this.placed((sticker) => wanted.has(sticker.piece) && (!colour || sticker.colour === colour));
   }
 
-  /** The side sticker of whatever is, or is on its way, where something belongs. */
-  private outline(): Picture['outline'] {
-    const { gap, lights: { outline: strength } } = this;
-    if (!gap || !strength) return null;
-    const home = PIECES[pieceIndex(gap.place)].home;
-    const sides = [...gap.place].filter((one) => ROUND.includes(one));
-    const side = NORMALS[(sides.includes(gap.colour) ? gap.colour : sides[0]) as Face];
-    const [{ sticker }] = this.placed(() => true).filter(({ sticker: { normal }, at }) => dot(side, normal) > 0.9 && at.every((v, k) => v === home[k]));
-    return { piece: sticker.piece, axis: sticker.axis, colour: gap.colour, strength };
+  /** The stickers that are, or are on their way, at a place, side by side as it's named. */
+  private stickersAt(place: string): Placed[] {
+    const { home } = PIECES[pieceIndex(place)];
+    const there = this.placed(() => true).filter(({ at }) => at.every((v, k) => v === home[k]));
+    return [...place].map((side) => there.find(({ sticker: { normal } }) => dot(NORMALS[side as Face], normal) > 0.9)!);
+  }
+  /** The same for a piece, wherever it is. */
+  private stickersOf(piece: string): Placed[] {
+    const own = this.placedPieces([piece]);
+    return [...piece].map((side) => own.find(({ sticker }) => sticker.colour === side)!);
+  }
+
+  private ghosts({ piece, place }: Goal): Ghost[] {
+    const there = this.stickersAt(place);
+    if (there.every(({ sticker }, i) => sticker.piece === pieceIndex(piece) && sticker.colour === piece[i])) return [];
+    return there.map(({ sticker }, i) => ({ piece: sticker.piece, axis: sticker.axis, colour: piece[i] as Face, strength: this.lights.goals }));
+  }
+
+  /** The ways of the pieces, while no arrow for a turn says how. */
+  private pathsAt(now: number, isMeant: boolean, toCamera: Quat, wake: (ms: number) => void): Path[] {
+    const { goals: strength } = this.lights;
+    if (!isMeant) {
+      if (!this.paths.length) return [];
+      const share = 1 - (now - (this.pathsGone ??= now)) / PATH_OUT_MS;
+      if (share <= 0) this.paths = [];
+      wake(0);
+      return this.paths.map(({ path }) => ({ ...path, strength: path.strength * share }));
+    }
+    this.pathsGone = null;
+    const since = now - this.pathsFrom;
+    if (since < 0) { wake(-since); return []; }
+    if (since < PATH_MS + PATH_NEXT_MS * (this.goals.length - 1)) wake(0);
+    const middle = ({ sticker: { normal }, at }: Placed) => at.map((v, k) => v + Math.round(normal[k]) / 2) as unknown as Vec;
+    let isRoundHalf = false;
+    this.paths = this.goals.flatMap(({ piece, place, comesTo }, i) => {
+      const grown = glide(Math.min(1, Math.max(0, since - i * PATH_NEXT_MS) / PATH_MS));
+      if (!grown) return [];
+      const starts = comesTo ? this.stickersAt(place) : this.stickersOf(piece);
+      const ends = this.stickersAt(comesTo ?? place);
+      const colour = piece[1] as Face;
+      const before = this.paths.find(({ path }) => path.colour === colour);
+      const score = (k: number) => [starts, ends].reduce((sum, { [k]: { sticker, at } }) => sum + Math.max(0, facing(sticker, at, toCamera)), before?.sticker === k ? PATH_STAY : 0);
+      const sticker = score(1) >= score(0) ? 1 : 0;
+      const [from, to] = [middle(starts[sticker]), middle(ends[sticker])];
+      // It's there already.
+      if (from.every((v, k) => v === to[k])) return [];
+      // With half a turn of one layer, two ways would lie on top of each other.
+      const isHalf = from.some((v, k) => Math.abs(v) === 1 && v === to[k]) && from.some((v, k) => Math.abs(v) === 1.5 && v === -to[k]);
+      if (isHalf && isRoundHalf) return [];
+      isRoundHalf ||= isHalf;
+      const over = before?.sticker === sticker ? before.path.over : rotate(invert(toCamera), [0, 0, 1]);
+      return [{ sticker, path: { from, to, over, colour, ...(this.calm ? { reach: 1, strength: strength * grown } : { reach: grown, strength }) } }];
+    });
+    return this.paths.map(({ path }) => path);
   }
 
   private moveAside(to: Look, now: number, ms: number, ease: (p: number) => number): void {

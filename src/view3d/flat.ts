@@ -2,7 +2,8 @@
 import { type Vec } from '../cube/state';
 import { DISTANCE, FIELD, type Band } from './look';
 import { turnedPose } from './motion';
-import { ARROW_COLOURS, type Painter, type Picture } from './painter';
+import { ARROW_COLOURS, type Painter, type Path, type Picture } from './painter';
+import { pathPoints } from './points';
 import { PIECES } from './pieces';
 import { type Quat, cross, dot, multiply, rotate } from './quat';
 import { GRAY } from './shader';
@@ -11,7 +12,7 @@ import { PLASTIC } from './studio';
 const BLACK = '#1b1c1f';
 const INSIDE = '#8f9194';
 const HALF = 0.47;
-/** The outline of an empty place lies inside its side. */
+/** A place that a piece goes to lies inside its side. */
 const LINE = 0.33;
 
 const add = (a: Vec, b: Vec, by = 1): Vec => [a[0] + b[0] * by, a[1] + b[1] * by, a[2] + b[2] * by];
@@ -35,7 +36,7 @@ function side(toCamera: Quat, at: Vec, out: Vec, up: Vec, colour: string, line =
   };
   return {
     depth: middle[2],
-    path: `<path d="${square(HALF)}" fill="${colour}" stroke="${colour}"/>${line && `<path d="${square(LINE)}" fill="none" stroke="${line}" stroke-width="2"/>`}`,
+    path: `<path d="${square(HALF)}" fill="${colour}" stroke="${colour}"/>${line && `<path d="${square(LINE)}" fill="${line}" fill-opacity=".3" stroke="${line}" stroke-width="2"/>`}`,
   };
 }
 
@@ -49,7 +50,17 @@ function arrow(toCamera: Quat, { axis, from, to, half }: Band, colour: string): 
     `<path d="${line}" fill="none" stroke="${c}" stroke-width="${i ? 3.5 : 6}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
 }
 
-export function flatDrawing({ toCamera, pieces, turning, lit, focus, arrow: next, outline }: Picture): string {
+/** The way of a piece, as a plain line with a head. */
+function way(toCamera: Quat, path: Path): string {
+  const points = pathPoints(path, 12).map((point) => onPaper(rotate(toCamera, point)));
+  const [[x, y], [px, py]] = points.slice(-2).toReversed().map((point) => point.split(' ').map(Number));
+  const angle = Math.atan2(y - py, x - px);
+  const head = [2.5, -2.5].map((by) => `M${x} ${y}L${(x + 8 * Math.cos(angle + by)).toFixed(1)} ${(y + 8 * Math.sin(angle + by)).toFixed(1)}`).join('');
+  return ['#000', PLASTIC[path.colour]].map((colour, i) =>
+    `<path d="M${points.join('L')}${head}" fill="none" stroke="${colour}" stroke-width="${i ? 2.5 : 5}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+}
+
+export function flatDrawing({ toCamera, pieces, turning, lit, focus, arrow: next, ghosts, paths }: Picture): string {
   const sides = PIECES.flatMap((piece, i) => {
     const { at, turned } = turnedPose(pieces[i], turning);
     const whole = multiply(turned, piece.placed);
@@ -57,12 +68,12 @@ export function flatDrawing({ toCamera, pieces, turning, lit, focus, arrow: next
       const colour = sign > 0 ? piece.sides[axis] : null;
       const out = rotate(whole, [own[0] * sign, own[1] * sign, own[2] * sign]);
       const fill = colour ? (lit[i * 3 + axis] > 0.5 ? PLASTIC[colour] : lit[i * 3 + axis] < -0.5 ? GRAY : BLACK) : focus > 0.5 ? BLACK : INSIDE;
-      const line = sign > 0 && outline?.piece === i && outline.axis === axis ? PLASTIC[outline.colour] : '';
-      return side(toCamera, at, out, rotate(whole, AXES[(axis + 1) % 3]), fill, line) ?? [];
+      const ghost = sign > 0 && ghosts.find((one) => one.piece === i && one.axis === axis);
+      return side(toCamera, at, out, rotate(whole, AXES[(axis + 1) % 3]), fill, ghost ? PLASTIC[ghost.colour] : '') ?? [];
     }));
   });
   sides.sort((a, b) => a.depth - b.depth);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="100%" height="100%" stroke-width="1.5" stroke-linejoin="round">${sides.map(({ path }) => path).join('')}${next ? arrow(toCamera, next.band, ARROW_COLOURS[next.colour]) : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="100%" height="100%" stroke-width="1.5" stroke-linejoin="round">${sides.map(({ path }) => path).join('')}${next ? arrow(toCamera, next.band, ARROW_COLOURS[next.colour]) : ''}${paths.map((path) => way(toCamera, path)).join('')}</svg>`;
 }
 
 export class FlatPainter implements Painter {

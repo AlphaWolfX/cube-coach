@@ -14,7 +14,7 @@ for (const [i, { size, look, hold, angles, black }] of shots.entries()) {
   stage.draw({
     toCamera: multiply(lookTurn(look), holdTurn(hold)), pieces: posesOf(SOLVED),
     turning: { axis: 1, angles: angles ?? [0, 0] }, lit: new Float32Array(78).fill(black ? 0 : 1),
-    solid: 1, focus: black ? 1 : 0, behind: null, arrow: null, outline: null,
+    solid: 1, focus: black ? 1 : 0, behind: null, arrow: null, ghosts: [], paths: [],
   });
   const gl = canvas.getContext('webgl2')!;
   const pixels = new Uint8Array(size * size * 4);

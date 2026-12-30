@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { planFor } from '../src/app/walks';
 import { HOLDS, SCRAMBLE_HOLD, SOLVING_HOLD } from '../src/cube/hold';
-import { FACES, NORMALS, SOLVED, applyTurns, parseTurn } from '../src/cube/state';
+import { FACES, NORMALS, SOLVED, applyTurn, applyTurns, parseTurn } from '../src/cube/state';
 import { Director, type Highlight } from '../src/view3d/director';
 import { flatDrawing } from '../src/view3d/flat';
 import { ARROW_COLOURS } from '../src/view3d/painter';
 import { holdTurn, placedStickers, readable } from '../src/view3d/look';
 import type { Picture } from '../src/view3d/painter';
 import { PIECES, pieceIndex, stickersOf } from '../src/view3d/pieces';
-import { DEGREE, STILL, angleBetween } from '../src/view3d/quat';
+import { DEGREE, STILL, angleBetween, rotate } from '../src/view3d/quat';
 import { Sharpness } from '../src/view3d/sharpness';
 import { pictureOf } from '../src/view3d/stills';
 
@@ -201,47 +202,156 @@ describe('highlighting', () => {
   });
 });
 
-describe('the outline of an empty place', () => {
-  /** Where it is now, as the middle of the piece it's on and the way it faces, before the turning layer. */
-  const at = (picture: Picture) => {
-    const { piece, axis } = picture.outline!;
-    return { at: picture.pieces[piece].at, normal: stickersOf(picture.pieces).find((sticker) => sticker.piece === piece && sticker.axis === axis)!.normal };
+describe('where pieces go', () => {
+  /** What's shown of a place, by the side each part is on now and its color: `U:U F:R` for white-red to the front of the white side. */
+  const shown = (picture: Picture) => picture.ghosts.map(({ piece, axis, colour }) => {
+    const { normal } = stickersOf(picture.pieces).find((sticker) => sticker.piece === piece && sticker.axis === axis)!;
+    return `${FACES.find((face) => NORMALS[face].every((v, k) => Math.abs(v - normal[k]) < 1e-6))}:${colour}`;
+  }).join(' ');
+  const where = (picture: Picture) => new Set(picture.ghosts.map(({ piece }) => picture.pieces[piece].at.join()));
+  const started = (state: string, goals: Highlight['goals'], calm = false) => {
+    const director = new Director({ hold: SOLVING_HOLD, calm });
+    director.show(state);
+    director.highlight({ pieces: ['U'], goals }, 0);
+    return director;
   };
-  const facing = (normal: readonly number[]) => FACES.find((face) => NORMALS[face].every((v, k) => Math.abs(v - normal[k]) < 1e-6));
+  const UR = { piece: 'UR', place: 'UF' };
 
-  it('is on the side of whatever is there, the one of its own colour if it has that', () => {
-    for (const state of [SOLVED, applyTurns(SOLVED, "R U F' L2 B")]) for (const [place, colour, side] of [['UF', 'R', 'F'], ['UL', 'R', 'L'], ['RF', 'R', 'R'], ['UBR', 'R', 'R'], ['UBR', 'L', 'B']] as const) {
-      const director = new Director({ hold: SCRAMBLE_HOLD });
-      director.show(state);
-      director.highlight({ pieces: ['U'], gap: { place, colour } }, 0);
-      const picture = director.picture(1_000);
-      expect(picture.outline).toMatchObject({ colour, strength: 1 });
-      expect([place, at(picture).at, facing(at(picture).normal)]).toEqual([place, PIECES[pieceIndex(place)].home, side]);
+  it('fills both sides of the place in the colors that belong there, whatever is there now', () => {
+    for (const state of [SOLVED, applyTurns(SOLVED, "R U F' L2 B")]) for (const place of ['UF', 'FU', 'RF', 'DB']) {
+      const picture = started(state, [{ piece: 'UR', place }]).picture(1_000);
+      expect(shown(picture)).toBe(`${place[0]}:U ${place[1]}:R`);
+      expect(where(picture)).toEqual(new Set([PIECES[pieceIndex(place)].home.join()]));
+      expect(picture.ghosts.every(({ strength }) => strength === 1)).toBe(true);
     }
   });
 
-  it('goes along with a white turn, also halfway, and stays where it is for the others', () => {
-    const director = new Director({ hold: SOLVING_HOLD });
-    director.highlight({ pieces: ['U'], gap: { place: 'UF', colour: 'R' } }, 0);
-    const before = director.picture(1_000).outline!.piece;
-    director.turn(parseTurn('U'), 1_000);
-    const half = director.picture(1_040);
-    expect(half.turning.angles.some((angle) => Math.abs(angle) > 0.1)).toBe(true);
-    expect(half.outline!.piece).toBe(before);
-    expect(facing(at(director.picture(3_000)).normal)).toBe('L');
-    director.turn(parseTurn('L'), 3_000);
-    const after = director.picture(5_000);
-    expect([facing(at(after).normal), after.outline!.piece === before]).toEqual(['L', false]);
-    // Told again where it is, it goes there.
-    expect(director.highlight({ pieces: ['U'], gap: { place: 'UF', colour: 'R' } }, 5_000)).toBe(true);
-    expect(facing(at(director.picture(7_000)).normal)).toBe('F');
-    director.highlight({ pieces: ['U'] }, 7_000);
-    expect(director.picture(7_050).outline!.strength).toBeLessThan(1);
-    expect(director.picture(9_000).outline).toBeNull();
+  it('goes along with a white turn if it’s a place on white, and stays over its center if not', () => {
+    for (const [rides, after] of [[true, 'U:U L:B'], [false, 'U:U F:B']] as const) {
+      const director = started(SOLVED, [{ piece: 'UB', place: 'UF', rides }]);
+      director.turn(parseTurn('U'), 1_000);
+      expect(shown(director.picture(3_000))).toBe(after);
+      director.turn(parseTurn('L'), 3_000);
+      expect(shown(director.picture(5_000))).toBe(after);
+      // Taken back, it's as it was.
+      director.turn(parseTurn("L'"), 5_000);
+      director.turn(parseTurn("U'"), 6_000);
+      expect(shown(director.picture(9_000))).toBe('U:U F:B');
+    }
   });
 
-  it('is empty in the plain drawing too', () => {
-    const drawing = flatDrawing(pictureOf({ state: SOLVED, hold: SOLVING_HOLD, highlight: { pieces: ['D'], gap: { place: 'FL', colour: 'B' } } }));
+  it('fades in, goes back to where it’s told, and fades away', () => {
+    const goals = [{ piece: 'UB', place: 'UF', rides: true }];
+    const director = started(SOLVED, goals);
+    expect(director.picture(60).ghosts[0].strength).toBeLessThan(1);
+    director.turn(parseTurn('U'), 1_000);
+    director.picture(3_000);
+    expect(director.highlight({ pieces: ['U'], goals }, 3_000)).toBe(true);
+    expect(shown(director.picture(4_000))).toBe('U:U F:B');
+    director.highlight({ pieces: ['U'] }, 4_000);
+    director.picture(4_010);
+    const { ghosts, paths } = director.picture(4_050);
+    expect([ghosts[0].strength < 1, paths[0].strength < 1]).toEqual([true, true]);
+    expect(director.picture(5_000)).toMatchObject({ ghosts: [], paths: [] });
+  });
+
+  it('shows the way there from wherever the piece is, but not while something turns or an arrow says how', () => {
+    // White-red comes out to the front, its color there.
+    const director = started(applyTurns(SOLVED, 'R'), [UR]);
+    expect(director.picture(100).paths).toEqual([]);
+    const [path] = director.picture(2_000).paths;
+    expect([path.colour, path.reach, path.strength, director.wakeIn]).toEqual(['R', 1, 1, null]);
+    // It starts on one of the piece's own stickers.
+    const { at } = director.picture(2_000).pieces[pieceIndex('UR')];
+    expect(Math.hypot(...path.from.map((v, k) => v - at[k]))).toBeCloseTo(0.5);
+
+    director.turn(parseTurn('R'), 2_000);
+    director.picture(2_040);
+    expect(director.picture(2_600).paths.every(({ reach }) => reach < 1)).toBe(true);
+    const after = director.picture(4_000);
+    expect(Math.hypot(...after.paths[0].from.map((v, k) => v - after.pieces[pieceIndex('UR')].at[k]))).toBeCloseTo(0.5);
+    expect(after.paths[0].to).toEqual(path.to);
+
+    director.showNext(parseTurn('F'), 4_000);
+    director.picture(4_010);
+    expect(director.picture(4_400)).toMatchObject({ paths: [], arrow: { colour: 'regular' } });
+    expect(shown(director.picture(4_400))).toBe('U:U F:R');
+    director.showNext(null, 5_000);
+    expect(director.picture(7_000).paths).toHaveLength(1);
+  });
+
+  it('grows, or for less movement is just there', () => {
+    const at = applyTurns(SOLVED, 'R');
+    expect(started(at, [UR]).picture(450).paths[0]).toMatchObject({ strength: 1 });
+    expect(started(at, [UR]).picture(450).paths[0].reach).toBeLessThan(1);
+    expect(started(at, [UR], true).picture(450).paths[0].reach).toBe(1);
+  });
+
+  it('shows the way of a place that white brings to a piece', () => {
+    const director = started(applyTurns(SOLVED, 'R'), [{ ...UR, place: 'UL', rides: true, comesTo: 'UF' }]);
+    const [{ from, to }] = director.picture(2_000).paths;
+    expect([from, to].map((point) => FACES.find((face) => NORMALS[face].some((v, k) => v && point[k] === v * 1.5)))).toEqual(['L', 'F']);
+    // Turned the wrong way, it has further to go. Then it's there.
+    director.turn(parseTurn('U'), 2_000);
+    expect(director.picture(4_000).paths[0].from[2]).toBe(-1.5);
+    director.turn(parseTurn('U2'), 4_000);
+    expect([shown(director.picture(7_000)), director.picture(7_000).paths]).toEqual(['U:U F:R', []]);
+  });
+
+  it('is right for every turn of a cross, also after wrong ones, and gone once the piece is there', () => {
+    let seed = 5;
+    const random = (most: number) => { seed = (seed * 48271) % 2147483647; return seed % most; };
+    const any = () => ({ face: FACES[random(6)], quarters: (random(3) + 1) as 1 | 2 | 3 });
+    let goals = 0;
+    for (let i = 0; i < 60; i++) {
+      let state = SOLVED;
+      for (let n = 0; n < 20; n++) state = applyTurn(state, any());
+      const plan = planFor('cross:5', state, state, SOLVING_HOLD, {});
+      for (const { lit, turns: steps } of plan?.walk.ideas ?? []) {
+        const [turn] = steps[0].turns;
+        const director = started(state, lit.goals);
+        director.highlight(lit, 0);
+        const first = director.picture(2_000);
+        // Every way ends on a side that's marked, or comes from one.
+        for (const { from, to } of first.paths) {
+          const marked = first.ghosts.map(({ piece, axis }) => {
+            const { normal } = stickersOf(first.pieces).find((sticker) => sticker.piece === piece && sticker.axis === axis)!;
+            return first.pieces[piece].at.map((v, k) => v + Math.round(normal[k]) / 2).join();
+          });
+          expect([from, to].some((point) => marked.includes(point.join()))).toBe(true);
+        }
+        const wrong = any();
+        director.turn(wrong, 2_000);
+        director.picture(3_000);
+        director.turn({ ...wrong, quarters: (4 - wrong.quarters) as 1 | 2 | 3 }, 3_000);
+        expect([shown(director.picture(5_000)), where(director.picture(5_000))]).toEqual([shown(first), where(first)]);
+        director.turn(turn, 5_000);
+        const after = director.picture(8_000);
+        state = applyTurn(state, turn);
+        expect(after.paths).toEqual([]);
+        // Places that were brought to a piece are still there to see. The others have what they waited for.
+        expect(after.ghosts).toHaveLength(2 * (lit.goals ?? []).filter(({ comesTo }) => comesTo).length);
+        goals += lit.goals?.length ?? 0;
+      }
+    }
+    expect(goals).toBeGreaterThan(300);
+  });
+
+  it('counts for the side it’s looked at from, and has to be seen as well', () => {
+    const turnOf = (place: string) => {
+      const director = started(SOLVED, [{ piece: 'UR', place }]);
+      const all = director.bringIntoView(['D'], 0);
+      return [all, Math.sign(rotate(director.picture(2_000).toCamera, NORMALS.F)[0])];
+    };
+    // Held with green in front, orange is on the right.
+    expect(turnOf('FL')).toEqual([true, -1]);
+    expect(turnOf('FR')).toEqual([true, 1]);
+    expect(turnOf('UB')[0]).toBe(false);
+  });
+
+  it('is marked in the plain drawing too, with the way there', () => {
+    const drawing = flatDrawing(pictureOf({ state: applyTurns(SOLVED, 'B'), hold: SOLVING_HOLD, highlight: { pieces: ['D'], goals: [{ piece: 'UB', place: 'FL' }] } }));
+    expect(drawing.match(/fill="#0063d8" fill-opacity/g)).toHaveLength(1);
     expect(drawing.match(/fill="none" stroke="#0063d8"/g)).toHaveLength(1);
   });
 });
