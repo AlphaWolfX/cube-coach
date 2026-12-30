@@ -91,7 +91,7 @@ const PAIRS = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, z]) => FACELETS.flat
 export interface Step { chunk: Chunk; /** Pairs that are out of place once this chunk is done, numbered as in CORNERS. */ out: number[] }
 
 /** Follows the first two layers' pairs through an algorithm, chunk by chunk, as the solver sees them move. */
-export function follow(alg: Alg): Step[] {
+export function follow(alg: Pick<Alg, 'chunks'>): Step[] {
   let state = SOLVED;
   let hold = SOLVING_HOLD;
   // Only turning the whole cube moves the solver's view. After r or M the pairs really have moved.

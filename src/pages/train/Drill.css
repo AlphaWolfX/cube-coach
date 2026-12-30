@@ -1,0 +1,7 @@
+.drill { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--2) + var(--spare) * .08); }
+.drill > p:first-child { min-height: 1.3em; text-wrap: balance; }
+.drill > [data-wrong] { color: var(--red); }
+.drill-clock { display: grid; grid-template-columns: 116px 116px; justify-items: center; }
+.drill-controls { display: flex; align-items: center; justify-content: space-between; min-height: var(--button); padding: 0 var(--6); transition: opacity var(--fade); }
+/* The cube is what matters while it's turned. Help is still where it was. */
+.drill-controls[data-quiet] { opacity: .4; }

@@ -1,47 +1,50 @@
-import { useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../../app/context';
-import { useCube, useHeld, useImmersive, useNextTurn } from '../../app/hooks';
 import { Page } from '../../app/Pages';
 import type { Practice } from '../../app/practice';
-import type { Session } from '../../app/training';
-import { Button, CubeStage, TurnStrip } from '../../ui';
+import type { Session, Training } from '../../app/training';
+import type { SessionPart } from '../../training';
+import { Button, CubeStage } from '../../ui';
+import { DrillPage } from './Drill';
+import { LessonPage } from './Lesson';
+import { QuizPage } from './Quiz';
 
-/** Today's session, part by part. */
+/** Today's session, one part after another. */
 export function SessionPage() {
   const training = useApp().training.value;
   const session = useMemo(() => training?.session(), [training]);
-  return session ? <Parts session={session} /> : <Page back>{null}</Page>;
-}
-
-function Parts({ session }: { session: Session }) {
   const router = useRouter();
-  const part = session.part.value;
-  const practice = session.practice.value;
-  const isOver = practice?.phase.value === 'finished';
-  const action = part?.part === 'solves' ? <Button onPress={() => router.tab('solve')}>Solve</Button>
-    : practice && !isOver ? null : <Button onPress={() => (part ? void session.next() : router.back())}>{part ? 'Next' : 'Done'}</Button>;
-  return (
-    <Page back action={action}>
-      <CubeStage label="Your cube" />
-      {practice && <OnTheCube key={part!.part} practice={practice} />}
-    </Page>
-  );
+  const part = session?.part.value;
+  useEffect(() => { if (session?.isOver) router.back(); }, [part]);
+  if (!session || !part) return <Page back><CubeStage label="Your cube" /></Page>;
+  const [practice, quiz] = [session.practice.value, session.quiz.value];
+  return quiz ? <QuizPage quiz={quiz} onOver={() => void session.next()} />
+    : practice ? <Part key={part.part} training={training!} session={session} part={part} practice={practice} />
+      : <Solves session={session} part={part} />;
 }
 
-/** One go after another. */
-function OnTheCube({ practice }: { practice: Practice }) {
-  const { link } = useApp();
-  const held = useHeld();
-  useCube(practice);
-  useNextTurn(() => ({ turn: practice.next.value }));
-  useImmersive(practice.phase.value === 'turning');
-  const turns = practice.phase.value === 'setup' ? practice.setup.value : practice.hint.value;
-  if (link.status.value !== 'on') return <Button onPress={() => void link.connect()}>Connect cube</Button>;
+/** One part on the cube. A case nobody has practised yet is looked at first. */
+function Part({ training, session, part, practice }: { training: Training; session: Session; part: SessionPart; practice: Practice }) {
+  const { part: kind, items: [item], how, why } = part;
+  const [seen, setSeen] = useState(kind !== 'new' || !!training.skills.peek().get(item)!.goes);
+  const next = () => void session.next();
+  const over = practice.phase.value === 'finished';
+  useEffect(() => { if (over) next(); }, [over]);
+  return seen ? <DrillPage practice={practice} line={how || why} learning={kind === 'new' ? item : undefined} />
+    : <LessonPage training={training} item={item} onPractise={() => setSeen(true)} onKnown={next} />;
+}
+
+/** Real solves come last, where it all has to come together. */
+function Solves({ session, part: { goes, why } }: { session: Session; part: SessionPart }) {
+  const router = useRouter();
+  const solve = () => {
+    router.tab('solve');
+    void session.next();
+  };
   return (
-    <>
-      {practice.phase.value === 'setup' && !link.hold.value && <p class="body centre">Yellow up, green facing you</p>}
-      <TurnStrip turns={turns.map((turn) => ({ ...turn, text: held(turn.text) }))} />
-      <p class="body centre" role="status">{practice.problem.value || practice.remark.value}</p>
-    </>
+    <Page back action={<Button onPress={solve}>{goes === 1 ? 'One solve' : `${goes} solves`}</Button>}>
+      <CubeStage label="Your cube" />
+      <div class="drill"><p class="body centre">{why}</p></div>
+    </Page>
   );
 }

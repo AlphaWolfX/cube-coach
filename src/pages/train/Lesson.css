@@ -1,0 +1,8 @@
+.lesson { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--4) + var(--spare) * .08); }
+/* Room for two lines, so nothing below moves when the words change. */
+.lesson > p { display: grid; place-content: center; max-width: 340px; min-height: 2.6em; text-wrap: balance; }
+/* A short screen has no room for the times below the longest algorithms. */
+@media (max-height: 700px) { .lesson .facts { display: none; } }
+.lesson-corner { display: flex; align-items: center; margin-right: calc(-1 * var(--1)); }
+.lesson-corner .button { padding: 0 var(--3); }
+.lesson-choice { display: flex; flex-wrap: wrap; gap: 0 14px; }

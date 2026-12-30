@@ -1,7 +1,8 @@
 import { blindItem, blindLevel } from './blind';
 import { tempoNow } from './lookahead';
+import { shuffled } from './random';
 import type { SessionPart } from './session';
-import { IN_A_ROW, type Skill, inOrder, isClean, isSolid, longestRun, usualMs } from './skill';
+import { IN_A_ROW, type Skill, inOrder, isClean, isKnown, longestRun, usualMs } from './skill';
 import { itemTarget } from './targets';
 import { type Attempt, type CatalogueItem, type ItemId, type Kind, type NextTask, type Task, isLastLayer, kindOf } from './types';
 
@@ -31,6 +32,19 @@ export function reviews(items: readonly ItemId[], most = Infinity): NextTask {
       queue.splice(2, 0, { item: last.item, mode: 'test' });
     }
     return done.length < most ? queue.shift() ?? null : null;
+  };
+}
+
+/** The same as `reviews`, round after round in a new order, for as long as they like. */
+export function mixed(items: readonly ItemId[], random = Math.random): NextTask {
+  let round: NextTask = () => null;
+  return (done, skipped) => {
+    const task = round(done, skipped);
+    if (task) return task;
+    const last = done.at(-1)?.item;
+    const order = shuffled(items, random).sort((a, b) => Number(a === last) - Number(b === last));
+    round = reviews(order);
+    return round(done);
   };
 }
 
@@ -121,6 +135,8 @@ export function weakCases(kind: Kind, { catalogue, skills, goalMs, random = Math
 export interface BlockFacts {
   now: string | number | Date;
   skills: ReadonlyMap<ItemId, Skill>;
+  /** Cases they say they know. */
+  knows?: ReadonlySet<ItemId>;
   attempts: readonly Attempt[];
   /** Where the metronome starts the first time: see `firstTempo`. */
   bpm: number;
@@ -130,14 +146,14 @@ export interface BlockFacts {
  * The goes for one part of a session, for `Drill`. Ask for them when the part starts. Real solves
  * and the quiz have none: `SolveFlow` and `Quiz` run those.
  */
-export function tasksFor({ part, items, goes }: SessionPart, { now, skills, attempts, bpm }: BlockFacts): NextTask {
+export function tasksFor({ part, items, goes }: SessionPart, { now, skills, knows = new Set(), attempts, bpm }: BlockFacts): NextTask {
   const [item] = items;
   if (part === 'solves' || item === 'look:quiz') return () => null;
   if (part === 'review') return reviews(items);
   if (part === 'new') {
-    const known = [...skills.values()].filter((skill) => isSolid(skill) && kindOf(skill.item) === kindOf(item))
+    const known = [...skills.values()].filter((skill) => isKnown(skill, knows) && kindOf(skill.item) === kindOf(item) && skill.item !== item)
       .sort((a, b) => (a.lastDay ?? 0) - (b.lastDay ?? 0)).slice(0, MIXED_IN).map((skill) => skill.item);
-    return newCase(item, known, (skills.get(item)?.goes ?? 0) > 0, goes);
+    return newCase(item, known, knows.has(item) || (skills.get(item)?.goes ?? 0) > 0, goes);
   }
   const before = inOrder(attempts, now);
   if (isLastLayer(item) || kindOf(item) === 'f2l') return reviews(items, goes);

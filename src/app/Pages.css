@@ -52,6 +52,17 @@
 /* A small button may stand beside the main one. */
 .page-action:has(> .icon-button) { display: flex; gap: var(--3); }
 .page-action > .icon-button { width: var(--button); height: var(--button); }
+/* Over a list, it floats, and the list fades out behind it. */
+.page[data-scroll] .page-action {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 5;
+  padding: var(--8) var(--6) var(--bottom);
+  background: linear-gradient(transparent, var(--base) var(--12));
+  pointer-events: none;
+}
+.page[data-scroll] .page-action > * { pointer-events: auto; }
+.page[data-scroll]:has(.page-action) .page-body { padding-bottom: calc(var(--bottom) + var(--button) + var(--8)); }
 .page-back, .page-corner { position: absolute; z-index: 6; top: var(--top); }
 .page-back { left: var(--3); }
 .page-corner { right: var(--4); }

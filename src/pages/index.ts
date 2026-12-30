@@ -6,10 +6,10 @@ import { SettingsPage } from './Settings';
 import { SolvePage } from './Solve';
 import { TrainPage } from './Train';
 import { CasePage } from './train/Case';
+import { OllPage, PllPage } from './train/Cases';
 import { CrossPage } from './train/Cross';
 import { F2lPage } from './train/F2l';
-import { OllPage } from './train/Oll';
-import { PllPage } from './train/Pll';
+import { PractisePage } from './train/Practise';
 import { SessionPage } from './train/Session';
 
 export const HOME = 'solve';
@@ -24,6 +24,7 @@ export const ROUTES: readonly Route[] = [
   { path: 'train/f2l', name: 'F2L', page: F2lPage, under: 'train' },
   { path: 'train/oll', name: 'OLL', page: OllPage, under: 'train' },
   { path: 'train/pll', name: 'PLL', page: PllPage, under: 'train' },
+  { path: 'train/practise/:step', name: 'Practice', page: PractisePage, under: 'train' },
   { path: 'train/case/:id', name: 'Case', page: CasePage, under: 'train' },
   { path: 'review/:solve', name: 'Review', page: ReviewPage, under: 'progress' },
   { path: 'better/:step', name: 'A better way', page: BetterPage, under: 'progress' },

@@ -2,10 +2,10 @@ import { type ReadonlySignal, type Signal, computed, effect, signal } from '@pre
 import { TWO_LOOK_OLL } from '../lastlayer';
 import { type Reviewed, level } from '../progress';
 import {
-  type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, type NextTask, type Notes, type Part, PracticeLog, Quiz, SESSION_MINUTES, type SessionPart,
+  type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, SESSION_MINUTES, type SessionPart,
   type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, nextTarget, planSession, skillOf, skillsOf, tasksFor,
 } from '../training';
-import { itemOf } from './coaches';
+import { type Preferred, itemOf } from './coaches';
 import { Practice, type PracticeOptions } from './practice';
 import type { Progress } from './progress';
 import type { Settings } from './settings';
@@ -37,6 +37,8 @@ const QUIET_MS = 1_000;
 /** Nobody comes back to a session after this long. */
 const LEFT_MS = 3_600_000;
 const QUIZ_CUBES = 6;
+/** The one note with every preferred algorithm. */
+const PREFERRED = 'algorithms';
 /** Solves that say how fast the pairs go, for the metronome's first tempo. */
 const RECENT = 12;
 
@@ -46,25 +48,32 @@ export class Training {
   readonly minutes: Signal<number>;
   /** Cases they say they know. Each is checked once before it's believed. */
   readonly knows: Signal<readonly ItemId[]>;
+  /** The algorithm they'd rather use, for cases where that isn't the first one listed. Set it with `prefer`. */
+  get preferred(): ReadonlySignal<Preferred> { return this.chosen; }
   /** How well each thing in `catalogue` is known. */
   get skills(): ReadonlySignal<ReadonlyMap<ItemId, Skill>> { return this.known; }
+  /** What was begun last on the cube. */
+  get current(): Practice | null { return this.latest.value; }
   /** The parts of a session, if it began now. The first says best what today is about. */
   get plan(): ReadonlySignal<readonly SessionPart[]> { return this.planned; }
 
+  private readonly chosen = signal<Preferred>({});
   private readonly known = signal<ReadonlyMap<ItemId, Skill>>(new Map());
   private readonly planned = signal<readonly SessionPart[]>([]);
   private readonly today = signal(dayOf(Date.now()));
   private readonly reloads = signal(0);
   private readonly latest = signal<Practice | null>(null);
   private readonly isBusy = computed(() => !['no-cube', 'finished'].includes(this.latest.value?.phase.value ?? 'no-cube'));
-  private running: Session | null = null;
+  private readonly running = signal<Session | null>(null);
   private reports: SolveReport[] = [];
   private fromSolves: Attempt[] = [];
 
   /** Reads every go so far. */
   static async open(options: TrainingOptions): Promise<Training> {
     const [catalogue, log] = await Promise.all([options.ask('catalogue'), PracticeLog.open(options.notes)]);
-    return new Training(options, catalogue, log);
+    const training = new Training(options, catalogue, log);
+    await training.readPreferred();
+    return training;
   }
 
   private constructor(private readonly options: TrainingOptions, readonly catalogue: readonly CatalogueItem[], private log: PracticeLog) {
@@ -97,7 +106,19 @@ export class Training {
   /** Goes may have come from a backup. */
   async reload(): Promise<void> {
     this.log = await PracticeLog.open(this.options.notes);
+    await this.readPreferred();
     this.reloads.value++;
+  }
+
+  /** From now on, teach this algorithm for a case. */
+  async prefer(item: ItemId, algorithm: string): Promise<void> {
+    this.chosen.value = { ...this.chosen.peek(), [item]: algorithm };
+    await this.options.notes.saveNote(PREFERRED, this.chosen.peek(), PREFERRED);
+    this.options.saved?.();
+  }
+
+  private async readPreferred(): Promise<void> {
+    this.chosen.value = (await this.options.notes.notes<Preferred>(PREFERRED)).at(-1)?.data ?? {};
   }
 
   /** Every go so far, those in solves included, oldest first. */
@@ -112,7 +133,12 @@ export class Training {
   practise({ next, part = 'free', spot, coach, patient }: PracticeWish): Practice {
     const { ask, path, cues, asAsked } = this.options;
     const save = this.saver(part, spot);
-    return this.latest.value = new Practice({ ask, path, cues, asAsked, next, coach, patient, save, earlier: (item) => this.goesAt(item) });
+    return this.latest.value = new Practice({ ask, path, cues, asAsked, next, coach, patient, save, preferred: this.chosen.peek(), earlier: (item) => this.goesAt(item) });
+  }
+
+  /** One case until it's gone right three times in a row. */
+  learn(item: ItemId): Practice {
+    return this.practise({ next: this.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '', how: '' }) });
   }
 
   /** "Where will this piece be?", on screen only. */
@@ -128,9 +154,12 @@ export class Training {
 
   /** Today's session: the one that's under way, also after a visit to another page, or else a new one. */
   session(): Session {
-    if (!this.running || this.running.isOver) this.running = new Session(this);
-    return this.running;
+    if (!this.running.peek() || this.running.peek()!.isOver) this.running.value = new Session(this);
+    return this.running.peek()!;
   }
+
+  /** Whether something was done in today's session and there's more to come. */
+  get isUnderWay(): boolean { return !!this.running.value?.isBegun && !this.running.value.isOver; }
 
   /** What comes next in a session that's under way. */
   partsAfter(spent: number, done: readonly SessionPart['part'][]): SessionPart[] {
@@ -143,10 +172,11 @@ export class Training {
 
   /** The goes for one part of a session. */
   tasksFor(part: SessionPart): NextTask {
-    return tasksFor(part, { now: Date.now(), skills: this.skills.peek(), attempts: this.attempts, bpm: this.tempo() });
+    return tasksFor(part, { now: Date.now(), skills: this.skills.peek(), knows: new Set(this.knows.peek()), attempts: this.attempts, bpm: this.tempo() });
   }
 
-  private goesAt(item: ItemId): Attempt[] { return this.attempts.filter((go) => go.item === item); }
+  /** Every go at one thing, oldest first. */
+  goesAt(item: ItemId): Attempt[] { return this.attempts.filter((go) => go.item === item); }
 
   private saver(part: Part, spot?: Spot): (attempt: Attempt) => void {
     const save = this.log.begin(part, spot);
@@ -182,6 +212,7 @@ export class Session {
 
   constructor(private readonly training: Training) { void this.next(); }
 
+  get isBegun(): boolean { return this.part.value !== null && (this.done.length > 0 || !!this.practice.value?.goes.value); }
   get isOver(): boolean { return this.ended || Date.now() - this.began > LEFT_MS; }
 
   /** On to the next part. Call it when one is finished, or to leave it out. After each real solve, too: there may be time for another. */

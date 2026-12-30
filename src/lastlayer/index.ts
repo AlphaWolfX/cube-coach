@@ -1,10 +1,11 @@
 /** Everything the app knows about the last layer. All angles and turns say whether they're as held or in cube names. */
-export { type Alg, type Chunk, recipe, turnsOf } from './algs';
+export { type Alg, type Chunk, type Written, recipe, turnsOf } from './algs';
 export {
   CASES, type Case, type CaseId, OLL, type OllId, PLL, type PllId, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf, mentions,
 } from './cases';
 export { type Step, type Swaps, does, follow, misturned, readyState, swaps } from './effects';
 export { type Pace, type Pick, learningOrder, nextToLearn, secondsSaved } from './order';
+export { type Beat, type Choice, afterTop, algorithms, beats, moving, telling } from './play';
 export { type Drill, type DrillOptions, type Random, drill, randomCase, setupTurns } from './practice';
 export { type Reading, type Way, matchAlg, recognise, wayTurns } from './recognise';
 export { type Relation, related, twins } from './related';

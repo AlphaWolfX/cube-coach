@@ -3,7 +3,7 @@ import { SOLVED, applyTurns, formatTurns, invertTurns } from '../src/cube/state'
 import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
 import {
   type Attempt, type ItemId, type NextTask, type Question, type SessionInput, type SessionPart, type SolveReport, type Spot,
-  LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, Quiz, ask, blindCrosses, blindLevel, crossLevel, movedTo, newCase, newItem, planSession, reviews,
+  LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, Quiz, ask, blindCrosses, blindLevel, crossLevel, mixed, movedTo, newCase, newItem, planSession, reviews,
   skillsOf, tasksFor, toTheBeat, weakCases, whereIs,
 } from '../src/training';
 import { randomScramble, seeded } from '../src/review/synthetic';
@@ -55,6 +55,29 @@ describe('the order of goes', () => {
     expect(text(play(reviews(['pll:T']), [0, 2]))).toBe('T test, T help, T test');
     // With two algorithms it was solved, but not known.
     expect(text(play(reviews(['pll:T']), [], (i) => (i ? {} : { mistake: { kind: 'long', turns: 14 } })))).toBe('T test, T help, T test');
+  });
+
+  it('goes over cases for as long as someone likes, never the same one twice in a row', () => {
+    const items: ItemId[] = ['pll:T', 'pll:Ja', 'pll:H'];
+    let x = 3;
+    const done = play(mixed(items, () => (x = (x * 48_271) % 2_147_483_647) / 2_147_483_647)).map(({ item }) => item);
+    expect(done).toHaveLength(30);
+    for (let i = 0; i < 30; i += 3) expect(done.slice(i, i + 3).sort()).toEqual([...items].sort());
+    expect(done.filter((item, i) => item === done[i - 1])).toEqual([]);
+    expect(new Set(Array.from({ length: 10 }, (_, i) => done.slice(i * 3, i * 3 + 3).join())).size).toBeGreaterThan(1);
+    // A miss is shown and comes back, as in any review.
+    expect(text(play(mixed(['pll:T']), [0])).startsWith('T test, T help, T test')).toBe(true);
+    expect(mixed([])([])).toBeNull();
+  });
+
+  it('believes what someone says they know, until a go shows otherwise', () => {
+    const part: SessionPart = { part: 'new', items: ['pll:Jb'], goes: 8, seconds: 0, why: '', how: '' };
+    const facts = (attempts: Attempt[], ...knows: ItemId[]) => ({ now: at(0), skills: skillsOf(CATALOGUE, attempts, 45_000, at(0)), knows: new Set(knows), attempts, bpm: 40 });
+    expect(text(play(tasksFor(part, facts([]))))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb test');
+    // Their word is enough to mix a case in, and to begin without being shown every turn.
+    expect(text(play(tasksFor(part, facts([], 'pll:T'))))).toBe('Jb learn, Jb learn, Jb help, Jb test, T test, Jb test');
+    expect(text(play(tasksFor(part, facts([], 'pll:Jb'))))).toBe('Jb help, Jb test, Jb test');
+    expect(text(play(tasksFor(part, facts([go('pll:T', -1, 0, { ok: false })], 'pll:T'))))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb test');
   });
 
   it('makes blind crosses harder after four clean ones of five, and easier after four bad ones', () => {

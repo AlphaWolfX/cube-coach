@@ -64,13 +64,16 @@ The corner has the date, a few facts, the scramble with "Solve it again", penalt
 
 Four rows with a small cube each and clear space between them: Cross, Pairs, OLL, PLL, each with the one number that matters. Today's session is the one main button, at the bottom above the tabs like every other main button. Then look-ahead and racing your best.
 
+**Today's session** runs its parts one after another. Between two parts nothing has to be tapped, and leaving it keeps the place: the button then says "Carry on".
+
 Every coach uses the same drill screen: the cube goes from where it is to the next exercise in a few guided turns; solve it; see how it went in one sentence; again or next, by button or by turning the cube.
 
 - **Cross**: everything black but the cross edges and their centres. How many turns away it is follows how it goes, or is chosen along the bottom. Plan as long as you like: an empty place shows for every turn it takes, and fills as you turn. "Hint" gives away one thing at a time: which edge to look at, the idea, the turns. The eye, top right, is from memory: the cube goes dark at the first turn. It switches itself on once a length goes well three times, and a dark one that goes well three times brings the next length.
 - **Pairs**: one pair in colour, the cases that cost the most time first. "Look ahead" hides a piece of the next pair while the one before it is solved, and asks where it went. "Steady" is all four pairs to a beat slow enough to never stop.
 - **Afterwards**, for both: "4 turns. You used 8." If that was good, one turn over included, the first turn of the next one shows at once. Otherwise the cube plays your way, says in one sentence what cost the most, and then plays the better way idea by idea. Tapping either half plays it again, tapping a turn stops there. "Try it again" starts from the same place.
-- **OLL, PLL**: what to look for, then the algorithm in its natural chunks, then from memory, then from any angle.
-- **Case page**: the cube, the algorithm, other algorithms, your typical and best time.
+- **OLL, PLL**: every case as a small cube, the most useful first. A known case is bright, a new one dim, and one that's being learned has a short line under it. The button teaches the next case until two are known or begun; from then on it practises those, mixed, for as long as you like.
+- **Case page**: the cube shows only what the case is known by, with one line that says it. The algorithm is in chunks: play it all, or tap one. Under ⋯ are the other algorithms, and the one chosen there is taught everywhere. "I know it" is believed until a go shows otherwise.
+- **Practising a case**: shown twice, once with help at hand, then from memory until it's gone right three times in a row (the three dots). Seeing it and turning it are timed apart. During the setup turns nothing says which case is coming, unless it's the one being learned.
 
 ## Progress
 

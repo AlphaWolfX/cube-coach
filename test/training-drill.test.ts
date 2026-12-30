@@ -246,6 +246,52 @@ describe('a go', () => {
     expect(bench.saved[0]).toMatchObject({ ok: true, helped: true, mode: 'learn' });
   });
 
+  it('shows turns in the order they’re written, also where two could change places', async () => {
+    for (const name of ['Ga', 'Gb', 'Gc', 'Gd']) {
+      const [text] = PLL[name];
+      const bench = await ready(`pll:${name}`, 'learn');
+      const turns = text.split(' ');
+      for (let i = 0; i < turns.length; i++) {
+        expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))).toBe(turns.slice(i).join(' '));
+        await bench.do(turns[i]);
+      }
+      expect(bench.saved[0]).toMatchObject({ ok: true, slips: 0 });
+    }
+  });
+
+  it('says which way it shows and how far along that is, in quarter turns, also after a wrong turn', async () => {
+    const bench = await ready('pll:T', 'learn');
+    expect(bench.drill.way).toEqual({ alg: 0, top: 0, front: SOLVING_HOLD.front, done: 0 });
+    await bench.do("R U R' U' R' F R2");
+    expect(bench.drill.way?.done).toBe(8);
+    await bench.do('B');
+    expect([bench.drill.wrong, bench.drill.way?.done]).toEqual([true, 8]);
+    await bench.do("B'");
+    expect([bench.drill.wrong, bench.drill.way?.done]).toEqual([false, 8]);
+    await bench.followHints();
+    expect(bench.drill.way).toBeNull();
+  });
+
+  it('counts seeing and turning while they happen, and keeps both when it’s done', async () => {
+    const bench = await ready('pll:T', 'test');
+    await bench.wait(700);
+    expect(bench.drill.spent).toEqual({ seeing: 700, turning: 0 });
+    // Trying the top is still looking.
+    await bench.do("U U'", 100);
+    await bench.wait(300);
+    expect(bench.drill.spent).toEqual({ seeing: 1_200, turning: 0 });
+    await bench.do('R', 100);
+    await bench.wait(400);
+    expect(bench.drill.spent).toEqual({ seeing: 1_300, turning: 400 });
+    // A test shows nothing, but knows the rest.
+    expect([bench.drill.hint, bench.drill.way]).toEqual([[], null]);
+    expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.ahead))).toBe("U R' U' R' F R2 U' R' U' R U R' F'");
+    await bench.turn(bench.drill.ahead);
+    const { seeMs, turnMs } = bench.saved[0];
+    expect(bench.drill.spent).toEqual({ seeing: seeMs, turning: turnMs });
+    expect(seeMs).toBe(1_300);
+  });
+
   it('leaves time to recall a case before it helps, and less once the turning has started', async () => {
     const bench = await ready('pll:T', 'help');
     await bench.wait(4_800);

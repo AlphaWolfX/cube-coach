@@ -104,7 +104,7 @@ export class Simulator {
 
   constructor(
     readonly cube: SimulatedCube,
-    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; turnShown(): Turn | null; add(entries: SolveEntry[]): Promise<void> },
+    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; turnShown(): Turn | null; turnsKnown(): readonly Turn[]; add(entries: SolveEntry[]): Promise<void> },
     private readonly random: Random = Math.random,
   ) {}
 
@@ -220,6 +220,15 @@ export class Simulator {
       await turn(['R', 'F', 'L', 'B', 'D'].find((side) => away(applyTurns(this.cube.state, side)) > away(this.cube.state)) ?? '');
     }
     await turn(planCross(this.cube.state).route.text);
+  }
+
+  /** Does a drill's exercise from memory: sees it after this long, then turns. */
+  async recall(seeing = 900, gap = 160): Promise<void> {
+    await wait(seeing);
+    for (let left = this.app.turnsKnown(); left.length; left = this.app.turnsKnown()) {
+      this.cube.turn(formatTurn(left[0]));
+      await wait(gap);
+    }
   }
 
   /** Solves the cube as a person would, in this many seconds. With `until` it stops there. */

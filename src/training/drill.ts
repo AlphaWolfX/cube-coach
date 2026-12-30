@@ -6,7 +6,7 @@ import { type TimedTurn, turnTimes } from '../solve/clock';
 import { countTurns } from '../solve/solve';
 import { LONG_SETUP, effort } from './coach';
 import { dayOf } from './days';
-import { Follower } from './follow';
+import { Follower, type ShownWay } from './follow';
 import { TOP, after, everyLine, works } from './lines';
 import { missedBeats } from './lookahead';
 import { type Route, add, back, join, routeOf, turnsOf } from './route';
@@ -119,14 +119,25 @@ export class Drill {
   /** The cube on screen should be hidden. */
   get hidden(): boolean { return this.task?.mode === 'blind' && this.phase === 'turning'; }
 
-  /** Turns to show now, in cube names. After a wrong turn, the way back comes first. */
-  get hint(): Turn[] { return this.isRunning && this.helping ? this.follower!.ahead : []; }
+  /** The turns that would finish this go, in cube names. After a wrong turn, the way back comes first. */
+  get ahead(): Turn[] { return this.isRunning ? this.follower!.ahead : []; }
+
+  /** Those of them to show now. */
+  get hint(): Turn[] { return this.helping ? this.ahead : []; }
+
+  /** The way those turns belong to. */
+  get way(): ShownWay | null { return this.isRunning && this.helping ? this.follower!.way : null; }
 
   /** The hint starts by taking back a wrong turn. */
   get wrong(): boolean { return this.hint.length > 0 && this.follower!.isOff; }
 
-  /** Milliseconds since the case could first be seen. */
-  get waiting(): number { return this.phase === 'ready' ? this.now() - this.readyAt : 0; }
+  /** Milliseconds spent on this go so far. In the last layer, turning the top first is still looking. */
+  get spent(): { seeing: number; turning: number } {
+    if (!this.isRunning) return { seeing: this.last?.seeMs ?? 0, turning: this.last?.turnMs ?? 0 };
+    const now = this.now();
+    const seen = this.turns.find(({ turn }) => turn.face !== TOP || !isLastLayer(this.task!.item))?.arrived ?? now;
+    return { seeing: seen - this.readyAt, turning: now - seen };
+  }
 
   /** When `tick` has something to do, on the clock of `now`; null if only a turn can change anything. */
   get wakeAt(): number | null { return this.upcoming()?.at ?? null; }

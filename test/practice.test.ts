@@ -1,9 +1,15 @@
 import { effect } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SOLVED, applyTurns } from '../src/cube/state';
+import { Settings } from '../src/app/settings';
+import { Training } from '../src/app/training';
+import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
+import { SOLVED, applyTurns, formatTurns } from '../src/cube/state';
+import { Cues } from '../src/cues';
 import { seeded } from '../src/review/synthetic';
+import { pathBetween } from '../src/scramble/generate';
 import { Store } from '../src/storage/store';
 import { LOOK_PAIRS, type NextTask, type Task, reviews } from '../src/training';
+import { ask } from './ask';
 import { Hands, setUp } from './practice-bench';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -26,15 +32,14 @@ describe('practice on the cube', () => {
     await hands.setUp();
     expect([practice.phase.value, practice.task.value?.item]).toEqual(['ready', 'pll:T']);
     expect(practice.next.value).toEqual(practice.hint.value[0]);
+    // A wrong turn is taken back first.
+    await hands.turn('B');
+    expect(practice.hint.value[0]).toMatchObject({ text: "B'", wrong: true });
     await hands.followHints();
     expect(practice.last.value).toMatchObject({ item: 'pll:T', ok: true, helped: true });
     await hands.setUp();
     expect(practice.task.value?.item).toBe('cross:4');
     expect(practice.hint.value.length).toBeGreaterThanOrEqual(4);
-    // A wrong turn is taken back first.
-    const due = practice.hint.value[0].text;
-    await hands.turn(due[0] === 'U' ? 'D' : 'U');
-    expect(practice.hint.value[0].wrong).toBe(true);
     await hands.followHints();
     expect(practice.goes.value).toBe(2);
     await vi.waitFor(() => { expect(saved).toHaveBeenCalledTimes(2); });
@@ -75,6 +80,23 @@ describe('practice on the cube', () => {
     practice.again();
     await hands.setUp();
     expect([practice.phase.value, hands.state]).toEqual(['ready', start]);
+  });
+
+  it('teaches the algorithm someone chose, also next time', async () => {
+    const { training, store, saved, progress } = await setUp();
+    const own = "R2 U R2 U' R2 U' D R2 U' R2 U R2 D'";
+    await training.prefer('pll:T', own);
+    expect(saved).toHaveBeenCalledTimes(1);
+    const again = await Training.open({ ask, path: async (from, to) => pathBetween(from, to), settings: new Settings(store), progress, notes: store, cues: new Cues() });
+    expect(again.preferred.value).toEqual({ 'pll:T': own });
+    for (const each of [training, again]) {
+      const practice = each.learn('pll:T');
+      const hands = new Hands(practice);
+      await hands.setUp();
+      expect(practice.way.value).toMatchObject({ alg: 0, done: 0 });
+      expect(practice.hint.value.map(({ text }) => text).join(' ')).toBe(formatTurns(algTurns(own, SOLVING_HOLD)));
+      practice.cubeGone();
+    }
   });
 
   it('lets a page set things up its own way', async () => {
@@ -142,6 +164,8 @@ describe('today’s session', () => {
     const { training, name } = await setUp(12);
     const session = training.session();
     await vi.advanceTimersByTimeAsync(1);
+    // Looking at it isn't training yet.
+    expect(training.isUnderWay).toBe(false);
     const parts: string[] = [];
     while (session.part.value && session.part.value.part !== 'solves') {
       parts.push(session.part.value.part);
@@ -157,6 +181,7 @@ describe('today’s session', () => {
     expect(parts.length).toBeGreaterThan(0);
     // Real solves are done on another page.
     expect(training.session()).toBe(session);
+    expect(training.isUnderWay).toBe(true);
     expect([session.practice.value, session.quiz.value]).toEqual([null, null]);
     const drilled = training.attempts.filter(({ source }) => source === 'drill');
     expect(drilled.length).toBeGreaterThan(0);
@@ -166,6 +191,7 @@ describe('today’s session', () => {
     await vi.advanceTimersByTimeAsync(600_000);
     await session.next();
     expect(session.part.value).toBeNull();
+    expect(training.isUnderWay).toBe(false);
     expect(training.session()).not.toBe(session);
     vi.useRealTimers();
     await new Promise((done) => setTimeout(done, 50));
