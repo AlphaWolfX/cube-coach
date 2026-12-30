@@ -37,6 +37,34 @@ const vec3 STRIP_UP[${mirrored.length}] = vec3[](${mirrored.map((p) => vector(p.
 const vec3 STRIP_FACING[${mirrored.length}] = vec3[](${mirrored.map((p) => vector(p.facing)).join(', ')});
 const vec3 STRIP_SIZE[${mirrored.length}] = vec3[](${mirrored.map((p) => vector([p.size[0] / 2, p.size[1] / 2, p.radiance])).join(', ')});
 
+/**
+ * A layer part-way through a turn sticks out past its neighbours, and the flat sides beside it mirror it sharply. Stored
+ * light is too coarse for that, so this looks where the reflection goes. Turning layer and still part count as two blocks.
+ * from, d: in the axes the other block was in before the turn. low, high: its corners. Gives how much of the pixel hits it, and
+ * where in glow the thing hit is: a sticker number, or -1 for a hidden side.
+ */
+float neighbour(vec3 from, vec3 d, vec3 low, vec3 high, out int sticker) {
+  vec3 inverse = 1.0 / (d + vec3(equal(d, vec3(0.0))) * 1e-6);
+  vec3 a = (low - from) * inverse;
+  vec3 b = (high - from) * inverse;
+  vec3 near = min(a, b);
+  vec3 far = max(a, b);
+  float enter = max(max(near.x, near.y), near.z);
+  float leave = min(min(far.x, far.y), far.z);
+  float through = leave - max(enter, 0.0);
+  float hit = clamp(through / max(fwidth(through), 1e-4) + 0.5, 0.0, 1.0);
+  vec3 at = from + d * enter;
+  vec3 c = clamp(floor(at + 0.5), -1.0, 1.0);
+  vec2 rowColumn;
+  int face;
+  float height;
+  if (enter == near.y) { face = d.y < 0.0 ? 0 : 3; rowColumn = vec2(d.y < 0.0 ? c.z : -c.z, c.x); height = abs(at.y); }
+  else if (enter == near.x) { face = d.x < 0.0 ? 1 : 4; rowColumn = vec2(-c.y, d.x < 0.0 ? -c.z : c.z); height = abs(at.x); }
+  else { face = d.z < 0.0 ? 2 : 5; rowColumn = vec2(-c.y, d.z < 0.0 ? c.x : -c.x); height = abs(at.z); }
+  sticker = height > 1.4 ? face * 9 + int(rowColumn.x + 1.0) * 3 + int(rowColumn.y + 1.0) : -1;
+  return enter > 0.0 || through > 0.0 ? hit : 0.0;
+}
+
 vec2 upTo(vec2 x) { return x / sqrt(1.0 + x * x); }
 
 /**

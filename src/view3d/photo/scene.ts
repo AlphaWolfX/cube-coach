@@ -76,7 +76,7 @@ export function writePieces(out: Float32Array, { state, arrangement, held, lit, 
         marked = [uy, -ux, ux, uy];
       }
     });
-    out.set([start(light[0].table), start(light[1].table), ['corner', 'edge', 'centre', 'core'].indexOf(kind), loose ? 1 : 0], row + 24);
+    out.set([start(light[0].table), start(light[1].table), ['corner', 'edge', 'centre', 'core'].indexOf(kind), (loose ? 1 : 0) + (moving ? 2 : 0)], row + 24);
     out.set(marked, row + 28);
   });
 }
@@ -89,6 +89,20 @@ export function presentColours(state: string, lit: ArrayLike<number>): Triple[] 
   out[INNER] = mix(BLACK_INNER, INNER_COLOUR, share);
   out[CORE] = CORE_COLOUR;
   return out;
+}
+
+/** Half the width of the cube, and how far from the middle the two sides of a cut are. */
+const HALF = 1.4945;
+const CUT = [0.4945, 0.5055] as const;
+
+/** Opposite corners of the still part of the cube and of the turning layer, for `neighbour` in gloss.ts. */
+export function blocksOf(face: Face): Float32Array {
+  const normal = NORMALS[face];
+  const corner = (sign: number, end: number): Triple => normal.map((v) => (v === sign ? sign * end : sign * HALF)) as unknown as Triple;
+  const positive = normal.includes(1);
+  const still = positive ? [corner(-1, HALF), corner(1, CUT[0])] : [corner(-1, CUT[0]), corner(1, HALF)];
+  const layer = positive ? [normal.map((v) => (v ? CUT[1] : -HALF)), corner(1, HALF)] : [corner(-1, HALF), normal.map((v) => (v ? -CUT[1] : HALF))];
+  return new Float32Array([...still, ...layer].flat());
 }
 
 /** Column by column, for a square view: the fixed camera of the studio. */

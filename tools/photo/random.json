@@ -1,0 +1,14 @@
+{
+  "random-1": {"hold": ["F", "L"], "turns": "D' R' U' B2 F B U' F' B L' U L' U L2 B D'", "tilt": [[[1, 0, 0], 31], [[0, 1, 0], 40], [[0, 0, 1], 15]]},
+  "random-2": {"hold": ["F", "R"], "turns": "F' D F' D2 B L' U' L' R' F' D' U B' U' D B", "tilt": [[[1, 0, 0], 13], [[0, 1, 0], 38], [[0, 0, 1], -25]]},
+  "random-3": {"hold": ["D", "R"], "turns": "R2 D' U2 B2 D2 F' L2 B2 U F B L R D2 U B2", "tilt": [[[1, 0, 0], -39], [[0, 1, 0], 10], [[0, 0, 1], -21]]},
+  "random-4": {"hold": ["B", "D"], "turns": "R L R2 U B F' D B' D' U B D2 F2 D R D2", "tilt": [[[1, 0, 0], -32], [[0, 1, 0], -4], [[0, 0, 1], -23]]},
+  "random-5": {"hold": ["D", "B"], "turns": "R' D' L D F2 D R2 D F2 U F2 D L2 D L' R'", "tilt": [[[1, 0, 0], 25], [[0, 1, 0], -30], [[0, 0, 1], 18]]},
+  "random-6": {"hold": ["B", "U"], "turns": "B2 F D B L' R B' D' U R' B U F' L2 R F2", "tilt": [[[1, 0, 0], -43], [[0, 1, 0], 9], [[0, 0, 1], 10]]},
+  "random-7": {"hold": ["U", "F"], "turns": "B2 R L2 B2 F2 U2 L2 R' L' F B' R U F2 B2 U", "tilt": [[[1, 0, 0], -41], [[0, 1, 0], -17], [[0, 0, 1], 29]]},
+  "random-8": {"hold": ["L", "U"], "turns": "B F L' U D U2 R B2 R D F B' D' U2 D2 R'", "tilt": [[[1, 0, 0], 11], [[0, 1, 0], 7], [[0, 0, 1], -3]]},
+  "turning-9": {"hold": ["U", "L"], "turns": "R D' U2 R' B2 L' U2 D' U2 R' F D U' B2 D2 U", "turn": ["R", -74], "tilt": [[[1, 0, 0], -45], [[0, 1, 0], -19], [[0, 0, 1], 17]]},
+  "turning-10": {"hold": ["L", "B"], "turns": "U L2 U F2 L F' R2 D' L2 D2 U2 R2 U' F' B2 D2", "turn": ["B", -28], "tilt": [[[1, 0, 0], -5], [[0, 1, 0], -31], [[0, 0, 1], 27]]},
+  "turning-11": {"hold": ["F", "L"], "turns": "U F' D' R' U' B R D L F' L B' U' R' D2 F'", "turn": ["R", 74], "tilt": [[[1, 0, 0], -18], [[0, 1, 0], -20], [[0, 0, 1], 11]]},
+  "turning-12": {"hold": ["L", "U"], "turns": "F B L B' R U' D' U B' D F' L' D L F R2", "turn": ["B", 28], "tilt": [[[1, 0, 0], -22], [[0, 1, 0], -18], [[0, 0, 1], -6]]}
+}

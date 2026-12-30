@@ -35,7 +35,7 @@ centroid out vec4 vMirror;
 flat out vec4 vColours[3];
 flat out vec4 vMark;
 flat out int vKind;
-flat out float vLoose;
+flat out int vWays;
 
 void main() {
   int row = firstPiece + gl_InstanceID;
@@ -46,7 +46,7 @@ void main() {
   vec4 more = texelFetch(pieces, ivec2(6, row), 0);
   vMark = texelFetch(pieces, ivec2(7, row), 0);
   vKind = int(more.z);
-  vLoose = more.w;
+  vWays = int(more.w);
   mat3 turned = mat3(a.xyz, b.xyz, c.xyz);
   vOwn = point * modelScale;
   vOwnNormal = normalize(facing);
@@ -67,6 +67,13 @@ precision highp int;
 ${GLOSS}
 uniform vec3 eye;
 uniform sampler2D mark;
+uniform sampler2D sourceGlow;
+/** While a layer turns: from the studio to the cube, and to the turning layer as it was before the turn. */
+uniform bool turning;
+uniform mat3 toCube;
+uniform mat3 toLayer;
+/** Opposite corners of the still part, then of the layer. */
+uniform vec3 blocks[4];
 in vec3 vOwn;
 centroid in vec3 vOwnNormal;
 in vec3 vPlace;
@@ -77,7 +84,8 @@ centroid in vec4 vMirror;
 flat in vec4 vColours[3];
 flat in vec4 vMark;
 flat in int vKind;
-flat in float vLoose;
+// 1: small flaws, 2: part of the turning layer.
+flat in int vWays;
 out vec4 colour;
 
 const float H = 0.4945;
@@ -136,7 +144,7 @@ void main() {
   vec3 paint = mix(mix(${vector(linear(black.colour))}, ${vector(linear(black.edge))}, curve), face.rgb, face.a);
   vec3 plastic = mix(${vector(linear(black.inner))}, ${vector(linear(inner.colour))}, anyLit);
   float lit = mix(anyLit, face.a, skin);
-  if (vLoose > 0.0 && vKind == 0 && max(max(own.x, own.y), own.z) > 0.98) plastic *= 1.0 - 0.14 * honeycomb(vOwn, own);
+  if ((vWays & 1) == 1 && vKind == 0 && max(max(own.x, own.y), own.z) > 0.98) plastic *= 1.0 - 0.14 * honeycomb(vOwn, own);
   vec3 base = mix(plastic, paint, skin);
   float coat = mix(${number(black.coat)}, mix(${number(inner.coat)}, ${number(shell.coat)}, skin), lit) * share.x;
   float gloss = mix(share.w, mix(share.z, share.y, skin), lit);
@@ -147,7 +155,22 @@ void main() {
   vec2 strip = strips(vPlace, bounce, fwidth(reflect(look, normalize(vEven))), vec2(${number(2 * shell.coatRoughness ** 2)}, 2.0 * alpha));
   float open = clamp(vMirror.a, 0.0, 1.0);
   vec3 hidden = vMirror.rgb * (1.0 - open);
-  vec3 sharp = hidden + open * (surroundings(bounce, 0.0) + strip.x);
+  vec3 sharpHidden = hidden;
+  float sharpOpen = open;
+  if (turning && vKind != 3) {
+    bool moves = (vWays & 2) == 2;
+    vec3 ownAt = (moves ? toLayer : toCube) * vPlace;
+    vec3 ownFacing = (moves ? toLayer : toCube) * n;
+    float outside = smoothstep(1.45, 1.475, dot(ownAt, ownFacing));
+    mat3 other = moves ? toCube : toLayer;
+    int first = moves ? 0 : 2;
+    int sticker;
+    float hit = neighbour(other * vPlace, other * bounce, blocks[first], blocks[first + 1], sticker);
+    vec3 seen = sticker < 0 ? vec3(0.012) : texelFetch(sourceGlow, ivec2(sticker, textureSize(sourceGlow, 0).y - 1), 0).rgb;
+    sharpOpen = mix(open, 1.0 - hit, outside);
+    sharpHidden = mix(hidden, seen * hit, outside);
+  }
+  vec3 sharp = sharpHidden + sharpOpen * (surroundings(bounce, 0.0) + strip.x);
   vec3 soft = hidden + open * (surroundings(bounce, 2.0 * alpha * alpha * max(slant, 0.1)) + strip.y);
   colour = vec4(coat * sharp + (1.0 - coat) * (gloss * soft + (1.0 - gloss) * base * vLight), 1.0);
 }

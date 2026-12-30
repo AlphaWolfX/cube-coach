@@ -55,6 +55,8 @@ export interface Instance {
 
 export interface Arrangement {
   pieces: readonly Instance[];
+  /** The turning layer, or null while everything is in place. */
+  face: Face | null;
   /** How the turning layer lies. */
   spin: Matrix;
   /** How far this moment is from the first stored position to the second, 0 to 1. */
@@ -121,7 +123,7 @@ export function arrange(face: Face | null, turned: number): Arrangement {
   const name = `${turning}${step}`;
   let pieces = cache.get(name);
   if (!pieces) cache.set(name, (pieces = arrangeAt(turning, step)));
-  return { pieces, spin: turning ? spin(turning, turned) : IDENTITY, between: at - step };
+  return { pieces, face: turning, spin: turning ? spin(turning, turned) : IDENTITY, between: at - step };
 }
 
 /** Works out every arrangement now, so that the first turn of each side doesn't have to. */

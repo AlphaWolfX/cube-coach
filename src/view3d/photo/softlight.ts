@@ -22,7 +22,7 @@ const vector = (v: readonly number[]) => `vec${v.length}(${v.map(number).join(',
 export const SOFT_LIGHT = /* glsl */ `
 precision highp usampler2D;
 uniform usampler2D storedLight;
-/** One row for each piece and stored position: what each source looks like now, in linear light. */
+/** One row for each piece and stored position, then one in the cube's own order: what each source looks like now, in linear light. */
 uniform sampler2D sourceGlow;
 
 const vec4 LAMP_AT[${LAMP_COUNT}] = vec4[](${LAMPS.map((l) => vector([...l.at, l.strength])).join(', ')});
@@ -166,9 +166,9 @@ export class StoredLight {
     this.records = texture(gl);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, PER_ROW * 8, height);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, PER_ROW * 8, height, gl.RGBA_INTEGER, gl.UNSIGNED_INT, texels);
-    this.rows = new Float32Array(pieces * 2 * SOURCES * 4);
+    this.rows = new Float32Array((pieces * 2 + 1) * SOURCES * 4);
     this.glow = texture(gl);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, SOURCES, pieces * 2);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, SOURCES, pieces * 2 + 1);
   }
 
   /** Where a table's first record is. */
@@ -194,8 +194,10 @@ export class StoredLight {
         rows[row + s * 4 + 3] = inside ? 1 : 0;
       }
     }));
+    // The last row is for looking stickers up by their own number.
+    glow.forEach((c, s) => rows.set(c, (pieces.length * 2 * SOURCES + s) * 4));
     gl.bindTexture(gl.TEXTURE_2D, this.glow);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SOURCES, pieces.length * 2, gl.RGBA, gl.FLOAT, rows);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SOURCES, pieces.length * 2 + 1, gl.RGBA, gl.FLOAT, rows);
   }
 
   dispose(): void {

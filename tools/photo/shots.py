@@ -1,10 +1,10 @@
-"""Renders shots from shots.json: shots.py <out folder> <pixels> <samples> [name ...]"""
+"""Renders shots from shots.json, or the file named in SHOTS: shots.py <out folder> <pixels> <samples> [name ...]"""
 import json, os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cube, scene, shape
 
-SHOTS = json.load(open(f'{HERE}/shots.json'))
+SHOTS = json.load(open(os.environ.get('SHOTS', f'{HERE}/shots.json')))
 
 
 def resolve(shot):

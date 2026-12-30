@@ -3,7 +3,8 @@ import { KINDS } from './arrange';
 import type { Light, Pieces } from './files';
 import { SHINE_STEPS, shineTable } from './gloss';
 import { markTexture } from './mark';
-import { type Moment, PIECE_COUNT, cameraMatrix, presentColours, writePieces } from './scene';
+import { inverse, times } from './matrix';
+import { type Moment, PIECE_COUNT, blocksOf, cameraMatrix, presentColours, writePieces } from './scene';
 import { CUBE_FRAGMENT, CUBE_VERTEX, PIECE_TEXELS, SCREEN_FRAGMENT, SCREEN_VERTEX } from './shaders';
 import { StoredLight } from './softlight';
 
@@ -91,6 +92,13 @@ export class Renderer {
     gl.uniform3f(cube.at.eye, ...eye);
     gl.uniform1f(cube.at.modelScale, this.scale);
     gl.uniform1f(cube.at.between, moment.arrangement.between);
+    const { face, spin } = moment.arrangement;
+    gl.uniform1i(cube.at.turning, face ? 1 : 0);
+    if (face) {
+      gl.uniformMatrix3fv(cube.at.toCube, false, inverse(moment.held).flat());
+      gl.uniformMatrix3fv(cube.at.toLayer, false, inverse(times(moment.held, spin)).flat());
+      gl.uniform3fv(cube.at['blocks[0]'], blocksOf(face));
+    }
     for (const { array, count, first, instances } of this.meshes) {
       gl.bindVertexArray(array);
       gl.uniform1i(cube.at.firstPiece, first);
