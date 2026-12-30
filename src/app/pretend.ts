@@ -1,0 +1,172 @@
+import type { SimulatedCube } from '../bluetooth/simulated';
+import { SOLVING_HOLD, algTurns } from '../cube/hold';
+import { SOLVED, applyTurns, formatTurn, formatTurns, invertTurns, parseTurns } from '../cube/state';
+import type { Scrambler } from '../scramble/scrambler';
+import { type SolveEntry, countTurns } from '../solve/solve';
+
+/** A made-up CFOP solve, for trying the app without a cube and for the gallery. */
+export interface PretendSolve {
+  /** The cube before the first turn. */
+  start: string;
+  /** Quarter turns in cube names, in milliseconds from the first. */
+  turns: { turn: string; at: number }[];
+}
+
+type Random = () => number;
+/** The same numbers every time, so a gallery or a test looks the same twice. */
+export function repeatable(seed: number): Random {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+const pick = <T>(from: readonly T[], random: Random): T => from[Math.floor(random() * from.length)];
+
+/** Held yellow up, green in front. Each touches only its own slot and the yellow layer. */
+const INSERTS = [
+  ["R U R'", "U R U' R'", "R U' R' U R U R'", "U' R U2 R' U R U' R'"],
+  ["L' U' L", "U' L' U L", "L' U L U' L' U' L", "U L' U2 L U' L' U L"],
+  ["L U L'", "U L U' L'", "L U' L' U L U L'"],
+  ["R' U' R", "U' R' U R", "R' U R U' R' U' R"],
+];
+const OLL = ["R U R' U R U2 R'", "R U2 R' U' R U' R'", "F R U R' U' F' U2 R U R' U R U2 R'", "F U R U' R' F' U R U2 R' U' R U' R'"];
+const PLL = ["R U R' U' R' F R2 U' R' U' R U R' F'", "R U' R U R U R U' R' U' R2", "R2 U R U R' U' R' U' R' U R'"];
+const AUF = ['', 'U', "U'", 'U2'];
+
+const held = (alg: string) => formatTurns(algTurns(alg, SOLVING_HOLD));
+
+/** How long each step takes, as shares of the solve, and how much of that is thinking. */
+const SHARES: readonly [share: number, thinking: number][] = [
+  [0.13, 0.1], [0.16, 0.5], [0.15, 0.45], [0.13, 0.4], [0.12, 0.4], [0.15, 0.35], [0.16, 0.3],
+];
+
+/** With `skip` the yellow side is already done after the pairs, so there's no OLL. */
+export function pretendSolve(seconds: number, random: Random = Math.random, skip = false): PretendSolve {
+  const faces = ['U', 'R', 'F', 'D', 'L', 'B'];
+  const cross: string[] = [];
+  while (cross.length < 6) {
+    const face = pick(cross.length === 5 ? ['R', 'F', 'L', 'B'] : faces, random);
+    if (!cross.length || cross[cross.length - 1][0] !== face) cross.push(face + pick(['', "'", '2'], random));
+  }
+  const slots = [...INSERTS].sort(() => random() - 0.5);
+  const steps = [
+    cross.join(' '),
+    ...slots.map((ways) => held(`${pick(AUF, random)} ${pick(ways, random)}`)),
+    skip ? '' : held(`${pick(AUF, random)} ${pick(OLL, random)}`),
+    held(`${pick(AUF, random)} ${pick(PLL, random)} ${pick(AUF, random)}`),
+  ];
+
+  const shares = SHARES.map(([share]) => share * (0.75 + random() * 0.5));
+  const scale = (seconds * 1_000) / shares.reduce((a, b) => a + b);
+  const turns: PretendSolve['turns'] = [];
+  let from = 0;
+  steps.forEach((step, s) => {
+    const list = parseTurns(step);
+    if (!list.length) return;
+    const length = shares[s] * scale;
+    const thinking = s ? length * SHARES[s][1] : 0;
+    const gap = (length - thinking) / list.length;
+    list.forEach((turn, i) => {
+      const at = from + thinking + gap * (i + (i === list.length - 1 ? 1 : 0.7 + random() * 0.3));
+      if (turn.quarters === 2) turns.push({ turn: turn.face, at: at - Math.min(110, gap * 0.4) }, { turn: turn.face, at });
+      else turns.push({ turn: formatTurn(turn), at });
+    });
+    from += length;
+  });
+  const first = turns[0].at;
+  const stretch = (seconds * 1_000) / (turns[turns.length - 1].at - first);
+  return {
+    start: applyTurns(SOLVED, invertTurns(steps.join(' '))),
+    turns: turns.map(({ turn, at }) => ({ turn, at: Math.round((at - first) * stretch) })),
+  };
+}
+
+/**
+ * Drives the pretend cube, with `?simulate`. In the browser's console it's `simulate`,
+ * for example `await simulate.connect(); await simulate.scramble(); await simulate.solve(20)`.
+ */
+export class Simulator {
+  private readonly solves = new Map<string, PretendSolve>();
+  private angle = 0;
+
+  constructor(
+    readonly cube: SimulatedCube,
+    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; add(entries: SolveEntry[]): Promise<void> },
+    private readonly random: Random = Math.random,
+  ) {}
+
+  /** Scrambles that `solve` knows a CFOP solve for. */
+  scrambler(real: Scrambler): Scrambler {
+    return {
+      scramble: async () => {
+        const solve = pretendSolve(50, this.random);
+        this.solves.set(solve.start, solve);
+        return real.path(SOLVED, solve.start);
+      },
+      path: (from, to) => real.path(from, to),
+    };
+  }
+
+  connect(): Promise<void> { return this.app.connect(); }
+
+  /** Adds this many earlier solves, slowly getting faster, so there's something to look back at. */
+  fill(count = 60): Promise<void> {
+    return this.app.add(Array.from({ length: count }, (_, i): SolveEntry => {
+      const seconds = 46 + (i / count) * 9 + (this.random() + this.random() - 1) * 9;
+      const { start, turns } = pretendSolve(seconds, this.random);
+      const id = crypto.randomUUID();
+      const at = new Date(Date.now() - i * 5 * 3_600_000 - 60_000);
+      const text = turns.map(({ turn }) => turn).join(' ');
+      return {
+        solve: {
+          id, at: at.toISOString(), time: turns[turns.length - 1].at, penalty: i % 17 === 9 ? 'DNF' : i % 11 === 5 ? '+2' : '', scramble: '',
+          turns: countTurns(text), thinking: 8_000, complete: true, updatedAt: at.getTime(), deletedAt: null,
+        },
+        recording: { id, start, turns: text, times: turns.map((turn) => turn.at), tilt: [], cube: this.cube.name },
+      };
+    }));
+  }
+
+  /** Turns the cube, for example "R U R'". */
+  turn(text: string): void { this.cube.turn(text); }
+
+  /** Holds the cube turned to the side by this many degrees more. */
+  tilt(degrees = 45): void {
+    this.angle += (degrees * Math.PI) / 180;
+    this.cube.tilt({ w: Math.cos(this.angle / 2), x: 0, y: 0, z: Math.sin(this.angle / 2) });
+  }
+
+  /** Does the scramble that's on screen. With `leave` it stops that many turns before the end. */
+  async scramble(gap = 40, leave = 0): Promise<void> {
+    for (;;) {
+      const left = this.app.turnsLeft();
+      // Null while there's no scramble yet.
+      if (left && left.length <= leave) return;
+      if (left) this.cube.turn(left[0]);
+      await wait(gap);
+    }
+  }
+
+  /** Solves the cube as a person would, in this many seconds. With `until` it stops there. */
+  async solve(seconds = 50, until = Infinity): Promise<void> {
+    const known = this.solves.get(this.cube.state);
+    if (!known) {
+      this.cube.turn(invertTurns(formatTurns(parseTurns((this.app.turnsLeft() ?? []).join(' ')))));
+      return;
+    }
+    const total = known.turns[known.turns.length - 1].at;
+    const began = performance.now();
+    for (const { turn, at } of known.turns) {
+      const due = (at / total) * seconds * 1_000;
+      if (due > until * 1_000) return;
+      await wait(due - (performance.now() - began));
+      this.cube.turn(turn);
+    }
+  }
+}
+
+const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, Math.max(0, ms)); });

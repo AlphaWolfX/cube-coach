@@ -1,0 +1,41 @@
+.app { position: fixed; inset: 0; overflow: hidden; }
+.pages { position: absolute; inset: 0; }
+.page-frame { position: absolute; inset: 0; background: var(--base); }
+.page-frame:focus { outline: none; }
+/* The studio: just enough light behind the cube for its dark pieces to stand out. */
+.page-frame:has(.cube-stage) {
+  background-image: radial-gradient(420px at 50% calc(var(--top) + var(--spare) * .26 + var(--stage) / 2), #1a1c1f, transparent);
+}
+.back-edge { position: absolute; inset: 0 auto 0 0; z-index: 8; width: 22px; touch-action: none; }
+
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding-bottom: var(--bottom);
+}
+.page[data-tabs] { padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + var(--3)); }
+.page-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--top) var(--6) 0;
+}
+.page[data-scroll] { padding-bottom: 0; }
+.page[data-scroll] .page-body { display: block; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--bottom) + var(--6)); }
+.page[data-scroll][data-tabs] .page-body { padding-bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + var(--6)); }
+/* The stage is wider than the text. */
+.page-body > .cube-stage { margin: calc(var(--spare) * .26) calc((100% - var(--stage)) / 2) calc(12px + var(--spare) * .29); }
+.page-action { flex: none; padding: 0 var(--6); }
+.page-back, .page-corner { position: absolute; z-index: 6; top: var(--top); }
+.page-back { left: var(--3); }
+.page-corner { right: var(--4); }
+
+/* What pages are built from. */
+.stack { display: flex; flex-direction: column; gap: var(--4); }
+.centre { text-align: center; }
+.fill { flex: 1; }

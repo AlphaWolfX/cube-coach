@@ -1,0 +1,4 @@
+.number-display { position: relative; display: block; width: 100%; text-align: center; }
+.number-display > span:first-child { display: inline-block; }
+.number-note { position: absolute; margin: 10px 0 0 6px; letter-spacing: 0; }
+button.number-display:active { opacity: .5; }

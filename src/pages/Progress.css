@@ -1,0 +1,2 @@
+.progress-top { display: grid; gap: var(--4); padding: var(--12) 0 var(--6); }
+.progress-deleted { margin: var(--8) 0 var(--2); }

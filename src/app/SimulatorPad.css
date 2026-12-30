@@ -1,0 +1,3 @@
+.simulator { position: absolute; top: var(--top); left: 64px; right: 64px; z-index: 20; display: flex; gap: 4px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; pointer-events: none; }
+.simulator button { flex: none; height: 28px; padding: 0 10px; border-radius: 14px; background: rgb(255 255 255 / .14); color: var(--text-2); pointer-events: auto; }
+.simulator button:active { background: rgb(255 255 255 / .3); }

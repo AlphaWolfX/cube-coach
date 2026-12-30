@@ -1,0 +1,3 @@
+.solve { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: calc(var(--1) + var(--spare) * .12); }
+.averages { display: flex; justify-content: center; gap: var(--6); }
+.solve > .turn-strip { margin: auto 0; }

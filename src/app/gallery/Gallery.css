@@ -1,0 +1,16 @@
+.gallery { position: fixed; inset: 0; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; overflow-y: auto; }
+.gallery > section { display: flex; flex-direction: column; width: min(393px, 100%); padding: 24px; gap: 16px; }
+.gallery > .gallery-wide { width: 100%; align-items: center; padding: 24px 0; }
+.gallery-phones { display: flex; flex-wrap: wrap; justify-content: center; }
+.gallery-phone { --stage: 377px; position: relative; display: flex; flex-direction: column; width: 393px; height: 620px; padding: 8px 24px; }
+.gallery-phone .cube-stage { margin: 0 -16px 40px; }
+.gallery-controls { display: grid; width: min(393px, 100%); padding: 0 24px; gap: 12px; }
+.gallery-rings { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px 16px; }
+.gallery-rings figure { width: 172px; text-align: center; }
+.gallery-rings figure > div { position: relative; height: 172px; margin-bottom: 4px; }
+.gallery-bar { display: grid; gap: 8px; margin-bottom: 8px; }
+.gallery-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.gallery-tabs { position: relative; height: 60px; margin: 0 -24px; }
+.gallery-icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px 4px; }
+.gallery-icons figure { display: grid; justify-items: center; gap: 6px; font-size: 11px; line-height: 13px; color: var(--text-2); }
+.gallery-icons svg { color: var(--text); }

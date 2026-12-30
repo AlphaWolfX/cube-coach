@@ -15,6 +15,10 @@ interface Turning { axis: Vector3; angle: number; cubies: Cubie[]; started: numb
 
 /** The 3D cube. It shows what it is told; the true state lives in the session. */
 export class CubeView {
+  /** How much of the picture's width the cube fills, held white up with green in front, and where its middle is. */
+  static readonly share = 0.71;
+  static readonly middle = { x: 0.466, y: 0.549 };
+
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(34, 1, 0.1, 50);
@@ -25,6 +29,8 @@ export class CubeView {
   private readonly target = new Quaternion();
   private readonly queue: Turn[] = [];
   private turning: Turning | null = null;
+  /** Something changed since the last picture. */
+  private changed = true;
 
   constructor(private readonly host: HTMLElement) {
     this.renderer = new WebGLRenderer({ antialias: true, alpha: true });
@@ -43,11 +49,15 @@ export class CubeView {
 
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
-    this.renderer.setAnimationLoop((time) => this.frame(time));
+    this.rest(false);
   }
+
+  /** Stops drawing while the cube can't be seen. */
+  rest(resting: boolean): void { this.renderer.setAnimationLoop(resting ? null : (time) => this.frame(time)); }
 
   /** Jump straight to a state. */
   show(state: string): void {
+    this.changed = true;
     this.queue.length = 0;
     this.turning = null;
     for (const cubie of this.cubies) {
@@ -91,6 +101,8 @@ export class CubeView {
   }
 
   private frame(time: number): void {
+    if (!this.changed && !this.turning && !this.queue.length && this.cube.quaternion.angleTo(this.target) < 1e-3) return;
+    this.changed = false;
     this.advanceTurn(time);
     this.cube.quaternion.slerp(this.target, 0.35);
     this.renderer.render(this.scene, this.camera);
@@ -132,6 +144,7 @@ export class CubeView {
   private resize(): void {
     const { clientWidth: width, clientHeight: height } = this.host;
     if (!width || !height) return;
+    this.changed = true;
     this.renderer.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();

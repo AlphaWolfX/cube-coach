@@ -1,0 +1,256 @@
+import 'fake-indexeddb/auto';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { CubeMove } from '../src/bluetooth/session';
+import { SimulatedCube } from '../src/bluetooth/simulated';
+import { CubeError } from '../src/bluetooth/transport';
+import { Library } from '../src/app/library';
+import { type CubeListener, CubeLink } from '../src/app/link';
+import { type DrawnCube, Picture } from '../src/app/picture';
+import { Simulator, pretendSolve, repeatable } from '../src/app/pretend';
+import { Settings } from '../src/app/settings';
+import { STEP_ORDER, Solving, stepsOf } from '../src/app/solving';
+import { startTracker, stepsDone } from '../src/app/tracker';
+import { SOLVED, applyTurns, isSolved, parseTurn } from '../src/cube/state';
+import { pathBetween } from '../src/scramble/generate';
+import { Store } from '../src/storage/store';
+
+// The scrambles need tables that take a moment to work out, once.
+beforeAll(() => { pathBetween(SOLVED, applyTurns(SOLVED, 'R')); }, 60_000);
+
+let stores = 0;
+const newStore = () => new Store(`app-test-${++stores}`, ['github']);
+const until = (check: () => boolean) => vi.waitFor(() => { if (!check()) throw new Error('Not yet'); }, { timeout: 20_000, interval: 5 });
+
+/** The whole app without a screen: a pretend cube, real storage, real scrambles. */
+function setUp() {
+  const store = newStore();
+  const saved = vi.fn();
+  const library = new Library(store, saved);
+  const settings = new Settings(store);
+  const cube = new SimulatedCube();
+  const shown: string[] = [];
+  const view: DrawnCube = { show: (state) => shown.push(state), turn: () => {}, hold: () => {} };
+  const picture = new Picture(() => view, 1);
+  const link = new CubeLink({ open: async () => cube, picture: picture.live });
+  const simulator: Simulator = new Simulator(cube, {
+    connect: () => link.connect(),
+    turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
+    add: async (entries) => { await store.merge(entries); await library.reload(); },
+  }, repeatable(5));
+  const scrambler = simulator.scrambler({ scramble: async () => 'R', path: async (from, to) => pathBetween(from, to) });
+  const solving: Solving = new Solving({ scrambler, library, settings });
+  return { store, saved, library, settings, cube, picture, view, shown, link, simulator, solving };
+}
+
+describe('pretend solves', () => {
+  it('really solve the cube, one CFOP step after another', () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const { start, turns } = pretendSolve(50, repeatable(seed), seed % 3 === 0);
+      expect(isSolved(applyTurns(start, turns.map(({ turn }) => turn).join(' ')))).toBe(true);
+      const tracker = startTracker(start);
+      let ends: readonly number[] = [];
+      for (const { turn, at } of turns) ends = tracker.turn(turn, at);
+      expect(ends.length).toBe(STEP_ORDER.length);
+      expect([...ends].sort((a, b) => a - b)).toEqual(ends);
+      expect(ends[6]).toBe(50_000);
+      if (seed % 3 === 0) expect(ends[5]).toBe(ends[4]);
+    }
+  });
+});
+
+describe('following the steps', () => {
+  it('counts a step once, though putting in a pair breaks the cross for a moment', () => {
+    const start = applyTurns(SOLVED, "R U R'");
+    expect(stepsDone(start)).toBeLessThan(5);
+    const tracker = startTracker(applyTurns(SOLVED, "F R U R' F'"));
+    const ends = "F R U' R' F'".split(' ').map((turn, i) => tracker.turn(turn, i * 100).length);
+    expect(ends[4]).toBe(7);
+    ends.slice(1).forEach((count, i) => expect(count).toBeGreaterThanOrEqual(ends[i]));
+  });
+});
+
+describe('a solve from start to finish', { timeout: 30_000 }, () => {
+  it('connects, scrambles, solves, saves and starts again', async () => {
+    const { link, library, solving, simulator, store, saved } = setUp();
+    const stop = link.follow(solving);
+    expect(solving.screen.value).toBe('no-cube');
+    await simulator.connect();
+    expect(link.status.value).toBe('on');
+    expect(link.name.value).toBe('GAN simulator');
+    await until(() => link.battery.value === 87 && solving.screen.value === 'scrambling');
+
+    const [first] = solving.turns.value;
+    simulator.turn(first.text[0] === 'R' ? 'L' : 'R');
+    await until(() => solving.turns.value[0].wrong === true);
+    await simulator.scramble(1);
+    await until(() => solving.screen.value === 'ready');
+    expect(solving.steps.value.status).toBe('ready');
+
+    const seen: number[] = [];
+    const done = solving.steps.subscribe(({ status, steps }) => {
+      if (status === 'solving') seen.push(steps.filter(({ time }) => time !== null).length);
+    });
+    await simulator.solve(0.4);
+    await until(() => solving.screen.value === 'finished');
+    done();
+    // Each step was announced as it was finished, during the solve.
+    expect(seen[0]).toBe(0);
+    expect(new Set(seen).size).toBeGreaterThan(4);
+
+    const solve = solving.finished.value!;
+    const { steps, status, elapsed } = solving.steps.value;
+    expect(status).toBe('done');
+    expect(steps.reduce((sum, { time }) => sum + time!, 0)).toBe(solve.time);
+    expect(elapsed()).toBe(solve.time);
+    await until(() => saved.mock.calls.length === 1);
+    expect((await store.all()).map(({ id }) => id)).toEqual([solve.id]);
+    expect(library.current.value).toEqual([solve]);
+    expect(stepsOf(solve, (await library.recording(solve.id))!, steps.map(({ usual }) => usual))!.steps).toEqual(steps);
+
+    // The next scramble begins with any turn, and that turn isn't a mistake.
+    await until(() => solving.phase.value === 'scrambling');
+    simulator.turn('U');
+    await until(() => solving.screen.value === 'scrambling');
+    expect(solving.turns.value.some(({ wrong }) => wrong)).toBe(false);
+    expect(solving.steps.value.status).toBe('ready');
+    stop();
+    expect(solving.phase.value).toBe('no-cube');
+  });
+
+  it('keeps a solve as a DNF when the cube disconnects, with the steps so far', async () => {
+    const { link, solving, simulator, cube, library } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await until(() => solving.phase.value === 'ready');
+    await simulator.solve(0.4, 0.25);
+    await until(() => solving.steps.value.steps[0].time !== null);
+    await cube.close();
+    expect(link.status.value).toBe('off');
+    expect(library.current.value[0].penalty).toBe('DNF');
+    expect(solving.screen.value).toBe('finished');
+    expect(solving.steps.value.status).toBe('stopped');
+  });
+
+  it('goes back to the scramble when the solve is deleted, and returns to it on undo', async () => {
+    const { link, solving, simulator, library } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await simulator.solve(0.2);
+    await until(() => solving.screen.value === 'finished' && solving.phase.value === 'scrambling');
+    const { id } = solving.finished.value!;
+    await library.remove(id);
+    expect(solving.screen.value).toBe('scrambling');
+    expect(solving.steps.value.status).toBe('ready');
+    expect(library.deleted.value.map((solve) => solve.id)).toEqual([id]);
+    await library.bringBack(id);
+    expect(solving.screen.value).toBe('finished');
+  });
+
+  it('learns the solver’s own pace', async () => {
+    const { solving, simulator, library } = setUp();
+    await simulator.fill(20);
+    await solving.learnPace();
+    const total = solving.usual.value.reduce((a, b) => a + b);
+    const latest = library.current.value.slice(0, 12).map(({ time }) => time);
+    expect(total).toBeGreaterThan(Math.min(...latest) * 0.9);
+    expect(total).toBeLessThan(Math.max(...latest));
+    expect(solving.steps.value.steps.map(({ usual }) => usual)).toEqual(solving.usual.value);
+  });
+});
+
+describe('the connection', () => {
+  const listener = () => {
+    const heard: string[] = [];
+    const listen: CubeListener = {
+      cubeState: (state) => heard.push(isSolved(state) ? 'solved' : 'state'),
+      cubeTurn: ({ turn }: CubeMove) => heard.push(turn),
+      cubeTilt: () => {},
+      cubeGone: () => heard.push('gone'),
+    };
+    return { heard, listen };
+  };
+
+  it('gives the cube to whoever asked last, and back again', async () => {
+    const { link, simulator } = setUp();
+    const [solve, drill] = [listener(), listener()];
+    link.follow(solve.listen);
+    await simulator.connect();
+    simulator.turn('R');
+    await until(() => link.turns.value.length === 1);
+    const release = link.follow(drill.listen);
+    simulator.turn('U');
+    await until(() => link.turns.value.length === 2);
+    release();
+    simulator.turn('F');
+    await until(() => link.turns.value.length === 3);
+    expect(solve.heard).toEqual(['solved', 'R', 'gone', 'state', 'F']);
+    expect(drill.heard).toEqual(['state', 'U', 'gone']);
+  });
+
+  it('says what went wrong, and lets you try again', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let fail = true;
+    const cube = new SimulatedCube();
+    const link = new CubeLink({
+      picture: { show: () => {}, turn: () => {}, hold: () => {} },
+      open: async () => { if (fail) throw new CubeError('No cube found.'); return cube; },
+    });
+    await link.connect();
+    expect([link.status.value, link.problem.value]).toEqual(['off', 'No cube found.']);
+    fail = false;
+    await link.connect();
+    expect([link.status.value, link.problem.value]).toEqual(['on', '']);
+    expect(new CubeLink({ open: null, picture: { show: () => {}, turn: () => {}, hold: () => {} } }).status.value).toBe('unsupported');
+    error.mockRestore();
+  });
+
+  it('asks for the address when it can’t be read', async () => {
+    const cube = new SimulatedCube();
+    let typed: string | null = null;
+    const link = new CubeLink({
+      picture: { show: () => {}, turn: () => {}, hold: () => {} },
+      open: async (ask) => { typed = await ask('GAN'); return cube; },
+    });
+    const connecting = link.connect();
+    expect(link.asking.value).not.toBeNull();
+    link.asking.value!.answer('AB:12:34:56:78:9A');
+    await connecting;
+    expect(typed).toBe('AB:12:34:56:78:9A');
+    expect(link.asking.value).toBeNull();
+  });
+});
+
+describe('the picture', () => {
+  it('shows the real cube again after a page borrowed it', () => {
+    const { picture, shown } = setUp();
+    picture.attach(null as unknown as HTMLElement);
+    const scrambled = applyTurns(SOLVED, 'R U');
+    picture.live.show(applyTurns(SOLVED, 'R'));
+    const borrowed = picture.borrow();
+    borrowed.show(SOLVED);
+    // The real cube goes on in the meantime, unseen.
+    picture.live.turn(parseTurn('U'));
+    expect(shown.at(-1)).toBe(SOLVED);
+    borrowed.release();
+    expect(shown.at(-1)).toBe(scrambled);
+  });
+});
+
+describe('settings', () => {
+  it('remember what was chosen', async () => {
+    const store = newStore();
+    const settings = new Settings(store);
+    await settings.loaded();
+    settings.inspection.value = true;
+    settings.of('goal', 45).value = 40;
+    await until(() => true);
+    const later = new Settings(store);
+    const goal = later.of('goal', 45);
+    expect(goal.value).toBe(45);
+    await later.loaded();
+    expect([later.inspection.value, goal.value, later.steps.value]).toEqual([true, 40, 'ring']);
+    expect(later.of('goal', 1)).toBe(goal);
+  });
+});

@@ -1,0 +1,31 @@
+.trend { position: relative; touch-action: pan-y; cursor: crosshair; }
+.trend svg { overflow: visible; }
+.chart-label { fill: var(--text-2); font-weight: 400; }
+.trend-line { stroke: var(--line); stroke-width: 1; }
+.trend-goal { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
+.trend-values { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend-single { fill: var(--text); fill-opacity: .28; }
+.trend-now { fill: var(--text); stroke: var(--base); stroke-width: 3; }
+.trend-cross { stroke: var(--text-2); stroke-width: 1; }
+.trend-value { fill: var(--text); font-weight: 600; }
+
+.split-row {
+  display: grid;
+  grid-template-columns: 3.2em 1fr 2.6em;
+  align-items: center;
+  width: 100%;
+  min-height: var(--touch);
+  gap: var(--3);
+  text-align: left;
+  color: var(--text-2);
+  cursor: default;
+}
+.split-row:not(:disabled) { cursor: pointer; }
+.split-row:not(:disabled):active { opacity: .5; }
+.split-row b { font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
+.split-row svg { overflow: visible; }
+.split-bar { fill: var(--tone); }
+.split-target { fill: var(--text); stroke: var(--base); stroke-width: 2.5; }
+.split-worst { color: var(--text); }
+.split-worst b { font-weight: 600; }
+.split-worst .split-bar { fill: var(--text); }

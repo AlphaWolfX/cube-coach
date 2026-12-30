@@ -1,0 +1,18 @@
+:root {
+  /* As wide as the screen allows, and never so tall that the time and the button don't fit below. */
+  --stage: min(100vw - 16px, 460px, 100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 303px);
+}
+.cube-stage { position: relative; flex: none; width: var(--stage); height: var(--stage); margin: 0 auto; }
+.cube-stage-bar { position: absolute; inset: calc(100% + 10px) calc((100% - 345px) / 2) auto; }
+.cube-stage-press { position: absolute; inset: 8%; border-radius: 50%; }
+
+.cube-layer { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+.cube-rig { position: absolute; top: 0; left: 0; width: var(--stage); height: var(--stage); will-change: transform; }
+.cube-ring { position: absolute; inset: 0; }
+/* The picture is larger than the stage, so a cube held corner-on still fits in it. */
+.cube-host {
+  position: absolute;
+  inset: calc((1 - var(--zoom)) * 50%);
+  transform: translate(calc((.5 - var(--x)) * 100%), calc((.5 - var(--y)) * 100%));
+}
+.cube-host canvas { display: block; }

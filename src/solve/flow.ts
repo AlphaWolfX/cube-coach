@@ -34,10 +34,11 @@ export class SolveFlow {
   scramble = '';
   guide = new ScrambleGuide('');
   problem = '';
+  /** The scrambled cube a solve starts from. */
+  target = SOLVED;
 
   private cube: string | null = null;
   private state = SOLVED;
-  private target = SOLVED;
   private asked = 0;
 
   private readyAt = 0;

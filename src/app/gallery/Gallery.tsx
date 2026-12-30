@@ -1,0 +1,264 @@
+import '../Pages.css';
+import './Gallery.css';
+import { useSignal } from '@preact/signals';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { parseTurn } from '../../cube/state';
+import { CubeView } from '../../cube/view';
+import { formatTime } from '../../solve/stats';
+import {
+  Battery, Button, CubeLayer, CubeStage, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, Row, Segmented, Sheet,
+  SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTimes, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
+  TurnRow, TurnStrip, stepAt, toast,
+} from '../../ui';
+import { Picture } from '../picture';
+import { repeatable } from '../pretend';
+import { Playback, type Story, stepsAt } from './playback';
+
+/** Every component in every state. Only while developing, at ?gallery. */
+export function Gallery() {
+  return (
+    <div class="gallery">
+      <Solves />
+      <RingStates />
+      <BarStates />
+      <Turns />
+      <Numbers />
+      <Charts />
+      <Controls />
+      <Rows />
+      <Sheets />
+      <Icons />
+      <Toasts />
+    </div>
+  );
+}
+
+const Section = ({ name, wide, children }: { name: string; wide?: boolean; children: ComponentChildren }) => (
+  <section id={name} class={wide ? 'gallery-wide' : ''}><h2 class="small second">{name}</h2>{children}</section>
+);
+
+/** One pretend solve, shown as the ring and as the bar. */
+function Solves() {
+  const playback = useMemo(() => new Playback(), []);
+  const { story, speed, playing, steps } = playback;
+  useEffect(() => {
+    Object.assign(window, { playback });
+    return () => playback.pause();
+  }, []);
+  return (
+    <Section name="solve" wide>
+      <div class="gallery-phones">
+        <Phone playback={playback} ring />
+        <Phone playback={playback} />
+      </div>
+      <div class="gallery-controls">
+        <Segmented<Story> label="Story" value={story.value} onChange={(value) => { story.value = value; }}
+          options={[{ value: 'usual', text: 'Usual' }, { value: 'ahead', text: 'Ahead' }, { value: 'behind', text: 'Behind' }, { value: 'skip', text: 'Skip' }, { value: 'dnf', text: 'DNF' }]} />
+        <Segmented label="Speed" value={String(speed.value)} onChange={(value) => { speed.value = Number(value); }}
+          options={[{ value: '1', text: '1×' }, { value: '4', text: '4×' }, { value: '12', text: '12×' }]} />
+        <Button onPress={() => playback.play()}>{playing.value ? 'Pause' : steps.value.status === 'ready' ? 'Solve' : 'Go on'}</Button>
+      </div>
+    </Section>
+  );
+}
+
+function Phone({ playback, ring }: { playback: Playback; ring?: boolean }) {
+  const stages = useMemo(() => new Stages(), []);
+  const picture = useMemo(() => new Picture((host) => new CubeView(host), CubeView.share, CubeView.middle), []);
+  const { steps } = playback;
+  useEffect(() => {
+    const [turned, restarted] = [playback.turned, playback.restarted];
+    playback.turned = (turn) => { turned(turn); picture.live.turn(parseTurn(turn)); };
+    playback.restarted = (start) => { restarted(start); picture.live.show(start); };
+    picture.live.show(playback.solve.peek().start);
+    stages.show('phone', 'phone', 1);
+  }, []);
+  const running = steps.value.status === 'solving';
+  return (
+    <StagesContext.Provider value={stages}>
+      <PageContext.Provider value="phone">
+        <div class="gallery-phone" data-page>
+          <CubeStage ring={ring && <StepRing data={steps} onStep={(step) => toast(`Step ${step + 1}`)} />} bar={!ring && <StepBar data={steps} />} />
+          <CubeLayer cube={picture} />
+          <div>
+            <NumberDisplay running={running} read={() => (running ? formatTime(playback.at).slice(0, -1) : formatTime(playback.at))} />
+            <StepTimes data={steps} />
+          </div>
+        </div>
+      </PageContext.Provider>
+    </StagesContext.Provider>
+  );
+}
+
+const ENDS = [6_800, 14_600, 21_500, 27_900, 34_100, 41_800, 50_300];
+const STATES: [string, SolveSteps][] = [
+  ['before', stepsAt({ status: 'ready', ends: [], at: 0 })],
+  ['first turn', stepsAt({ status: 'solving', ends: [], at: 0 })],
+  ['pair 2, on pace', stepsAt({ status: 'solving', ends: ENDS.slice(0, 2), at: 18_000 })],
+  ['pair 3, ahead', stepsAt({ status: 'solving', ends: [4_500, 10_000, 14_800], at: 17_500 })],
+  ['OLL, behind', stepsAt({ status: 'solving', ends: [9_800, 20_900, 28_900, 37_000, 43_800], at: 48_500 })],
+  ['cross too slow', stepsAt({ status: 'solving', ends: [], at: 13_000 })],
+  ['done, usual', stepsAt({ status: 'done', ends: ENDS, at: 50_300 })],
+  ['done, fast', stepsAt({ status: 'done', ends: ENDS.map((ms) => ms * 0.82), at: 41_246 })],
+  ['done, slow', stepsAt({ status: 'done', ends: ENDS.map((ms) => ms * 1.2), at: 60_360 })],
+  ['OLL skipped, free pair', stepsAt({ status: 'done', ends: [6_800, 14_600, 14_600, 24_000, 31_000, 31_000, 39_900], at: 39_900 })],
+  ['DNF in pair 3', stepsAt({ status: 'stopped', ends: ENDS.slice(0, 3), at: 24_000 })],
+];
+
+const RingStates = () => (
+  <Section name="ring" wide>
+    <div class="gallery-rings">
+      {STATES.map(([name, data]) => <figure key={name}><div><StepRing data={data} /></div><figcaption class="small second">{name}</figcaption></figure>)}
+    </div>
+  </Section>
+);
+
+function BarStates() {
+  const position = useSignal(23_000);
+  const [selected, setSelected] = useState<number | null>(3);
+  const review = useMemo(() => {
+    const data = stepsAt({ status: 'done', ends: ENDS, at: 50_300 });
+    const thinking = [0, 3_600, 2_900, 2_400, 1_200, 2_800, 2_100];
+    return { ...data, steps: data.steps.map((step, i) => ({ ...step, thinking: thinking[i] })) };
+  }, []);
+  return (
+    <Section name="bar">
+      {STATES.map(([name, data]) => <div key={name} class="gallery-bar"><p class="small second">{name}</p><StepBar data={data} /></div>)}
+      <div class="gallery-bar"><p class="small second">review</p>
+        <StepBar data={review} fit="own" detail position={position} selected={selected}
+          onStep={setSelected} onScrub={(ms) => { position.value = ms; setSelected(stepAt(review, ms)); }} /></div>
+      <StepTimes data={review} onStep={setSelected} />
+      <StepTimes data={STATES[10][1]} />
+    </Section>
+  );
+}
+
+const SCRAMBLE = "R U' F2 D L' B2 R' U2 F D'".split(' ').map((text, id): StripTurn => ({ id, text }));
+
+function Turns() {
+  const [turns, setTurns] = useState<readonly StripTurn[]>(SCRAMBLE);
+  const [current, setCurrent] = useState(1);
+  return (
+    <Section name="turns">
+      <TurnStrip turns={turns} />
+      <div class="gallery-line">
+        <Button kind="quiet" onPress={() => setTurns(turns.length > 1 ? turns.slice(1) : SCRAMBLE)}>Right turn</Button>
+        <Button kind="quiet" danger onPress={() => setTurns([{ id: `undo ${turns.length}`, text: "F'", wrong: true }, ...turns])}>Wrong turn</Button>
+      </div>
+      <TurnStrip turns={[{ id: 'undo', text: 'B2', wrong: true }, ...SCRAMBLE.slice(4)]} />
+      <TurnRow turns={['U', "L'", 'B']} current={current} onTurn={setCurrent} />
+      <TurnRow turns={"R U R' U' R' F R2 U' R' U' R U R' F'".split(' ')} current={5} chunks={[4, 7, 10]} />
+    </Section>
+  );
+}
+
+const Numbers = () => (
+  <Section name="numbers">
+    <NumberDisplay read={() => '9.41'} />
+    <NumberDisplay read={() => '48.21'} note="+2" />
+    <NumberDisplay read={() => '1:02.34'} note="+2" />
+    <NumberDisplay read={() => 'DNF'} />
+    <NumberDisplay running read={() => formatTime(performance.now() % 100_000).slice(0, -1)} />
+    <NumberDisplay size="result" read={() => '3 turns.'} />
+    <NumberDisplay size="number" read={() => '46.80'} />
+  </Section>
+);
+
+function Charts() {
+  const points = useMemo(() => {
+    const random = repeatable(3);
+    const singles = Array.from({ length: 140 }, (_, i) => (56 - i * 0.075 + (random() + random() - 1) * 11) * 1_000);
+    return singles.map((single, i) => {
+      const last = singles.slice(Math.max(0, i - 11), i + 1);
+      return { single, value: last.reduce((a, b) => a + b) / last.length, note: `${1 + (i % 28)} Nov` };
+    });
+  }, []);
+  const format = (ms: number) => String(Math.round(ms / 1_000));
+  return (
+    <Section name="charts">
+      <TrendChart points={points} format={format} goal={45_000} label="Average" />
+      <TrendChart points={points.slice(0, 3)} format={format} label="Average" height={140} />
+      <SplitChart onStep={(step) => toast(step)} steps={[
+        { kind: 'cross', time: 7_400, target: 6_500 }, { kind: 'f2l', time: 28_900, target: 24_500 },
+        { kind: 'oll', time: 7_100, target: 7_200 }, { kind: 'pll', time: 8_200, target: 6_800 }]} />
+    </Section>
+  );
+}
+
+function Controls() {
+  const [on, setOn] = useState(true);
+  const [choice, setChoice] = useState<'ring' | 'bar'>('ring');
+  const [text, setText] = useState('AB:12');
+  const [tab, setTab] = useState('solve');
+  return (
+    <Section name="controls">
+      <Button onPress={() => {}}>Review</Button>
+      <Button busy onPress={() => {}}>Connecting</Button>
+      <Button disabled onPress={() => {}}>Not now</Button>
+      <div class="gallery-line">
+        <Button kind="quiet" onPress={() => {}}>New scramble</Button>
+        <Button kind="quiet" danger onPress={() => toast('Deleted', () => toast('Brought back'))}>Delete</Button>
+        <IconButton icon="back" label="Back" onPress={() => {}} />
+        <IconButton icon="back" label="Back" filled onPress={() => {}} />
+        <IconButton icon={<Battery percent={86} />} label="Cube at 86%" onPress={() => {}} />
+        <IconButton icon={<Battery percent={9} />} label="Cube at 9%" onPress={() => {}} />
+      </div>
+      <div class="gallery-line">
+        <Toggle on={on} onChange={setOn} label="On" /><Toggle on={!on} onChange={(off) => setOn(!off)} label="Off" />
+        <Toggle on disabled onChange={() => {}} label="Disabled" />
+        <Segmented label="Steps" value={choice} onChange={setChoice} options={[{ value: 'ring', text: 'Ring' }, { value: 'bar', text: 'Bar' }]} />
+      </div>
+      <Field value={text} onInput={setText} label="Address" problem="It’s 12 letters and digits, like AB:12:34:56:78:9A." />
+      <Field value="" onInput={() => {}} label="Key" hint="github_pat_…" secret />
+      <div class="gallery-tabs">
+        <TabBar current={tab} onChange={setTab} tabs={[{ id: 'solve', icon: 'cube', label: 'Solve' }, { id: 'train', icon: 'train', label: 'Train' }, { id: 'progress', icon: 'progress', label: 'Progress' }]} />
+      </div>
+    </Section>
+  );
+}
+
+function Rows() {
+  const [times, setTimes] = useState(['47.32', '51.08', '49.90+', 'DNF (31.00)']);
+  return (
+    <Section name="rows">
+      <List>
+        {times.map((time) => (
+          <Row key={time} detail="Today, 9:41" chevron onPress={() => toast(time)} onDelete={() => {
+            setTimes((old) => old.filter((other) => other !== time));
+            toast('Deleted', () => setTimes(times));
+          }}><span class="strong">{time}</span></Row>
+        ))}
+        <Row before={<Icon name="sound" />} after={<Toggle on onChange={() => {}} label="Sound" />}>Sound</Row>
+        <Row before={<Icon name="goal" />} after="45" chevron onPress={() => {}}>Goal</Row>
+        <Row danger onPress={() => {}}>Turn off</Row>
+      </List>
+    </Section>
+  );
+}
+
+function Sheets() {
+  const [open, setOpen] = useState<'short' | 'long' | null>(null);
+  return (
+    <Section name="sheet">
+      <Button kind="quiet" onPress={() => setOpen('short')}>Short sheet</Button>
+      <Button kind="quiet" onPress={() => setOpen('long')}>Long sheet</Button>
+      <Sheet open={open === 'short'} onClose={() => setOpen(null)} label="Change this solve">
+        <div class="stack">
+          <p class="result centre">47.32</p>
+          <Segmented label="Penalty" value="" onChange={() => {}} options={[{ value: '', text: 'OK' }, { value: '+2', text: '+2' }, { value: 'DNF', text: 'DNF' }]} />
+          <div class="centre"><Button kind="quiet" danger onPress={() => setOpen(null)}>Delete</Button></div>
+        </div>
+      </Sheet>
+      <Sheet open={open === 'long'} onClose={() => setOpen(null)} label="Many rows">
+        <List>{Array.from({ length: 30 }, (_, i) => <Row key={i} onPress={() => {}}>Row {i + 1}</Row>)}</List>
+      </Sheet>
+    </Section>
+  );
+}
+
+const Icons = () => (
+  <Section name="icons">
+    <div class="gallery-icons">{ICONS.map((name) => <figure key={name}><Icon name={name} /><figcaption>{name}</figcaption></figure>)}</div>
+  </Section>
+);
