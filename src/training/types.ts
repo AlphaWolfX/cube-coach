@@ -60,6 +60,8 @@ export interface Attempt {
   planned?: number;
   /** It worked, but with turns that aren't on our list (held names). */
   own?: string;
+  /** In a solve: the last-layer algorithm that did it in one look, as it's listed or as those turns are best held. */
+  alg?: string;
   /** Beats a minute, if there was a metronome, and how many beats were missed. */
   bpm?: number;
   missed?: number;
@@ -127,8 +129,8 @@ export interface StepReport {
   seeing: number;
   turning: number;
   turns: number;
-  /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list. */
-  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number }[];
+  /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. */
+  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string }[];
 }
 
 /** A finished solve, from the review. Leave out DNFs. */

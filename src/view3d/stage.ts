@@ -10,7 +10,7 @@ import { type Band, DISTANCE, FIELD, rearSize } from './look';
 import { type PieceData, read } from './model/file';
 import modelUrl from './model/pieces.bin?url';
 import { axisVector, turnedPose } from './motion';
-import type { Painter, Picture } from './painter';
+import { ARROW_COLOURS, ARROW_STYLES, type Painter, type Picture } from './painter';
 import { PIECES, PIECE_GAPS, modelTurn } from './pieces';
 import { type Quat, rotate } from './quat';
 import { FRAGMENT, VERTEX } from './shader';
@@ -18,8 +18,9 @@ import { FRAGMENT, VERTEX } from './shader';
 const KIND_ORDER = ['corner', 'edge', 'centre'] as const;
 /** A layer has to turn this far, in radians, before the light stored for the closed gap is fully gone. */
 const OPEN_AT = 0.14;
-const RED = new Vector3(1, 0.27, 0.227);
-const WHITE = new Vector3(1, 1, 1);
+/** The arrow's own shader writes these as they are. */
+const colourOf = (hex: string) => new Vector3(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255));
+const COLOURS = { regular: colourOf(ARROW_COLOURS.regular), prime: colourOf(ARROW_COLOURS.prime), wrong: colourOf(ARROW_COLOURS.wrong) };
 /** Which pieces a pass draws. */
 const PASS = { all: 0, solid: 1, ghosts: 2 };
 
@@ -141,7 +142,7 @@ export class Stage implements Painter {
   private placeArrow({ arrow }: Picture): void {
     this.arrow.visible = !!arrow;
     if (!arrow) return;
-    const { band, wrong, lean: { x, y, z, w } } = arrow;
+    const { band, colour, style, flow, lean: { x, y, z, w } } = arrow;
     const { uniforms } = this.arrow.material;
     if (JSON.stringify(band) !== JSON.stringify(this.band)) {
       this.arrow.geometry.dispose();
@@ -150,7 +151,9 @@ export class Stage implements Painter {
     }
     uniforms.uLength.value = this.arrow.geometry.userData.length;
     uniforms.uTwo.value = band.half ? 1 : 0;
-    uniforms.uColour.value = wrong ? RED : WHITE;
+    uniforms.uColour.value = COLOURS[colour];
+    uniforms.uStyle.value = ARROW_STYLES.indexOf(style);
+    uniforms.uFlow.value = flow ?? -1;
     uniforms.uLean.value.set(x, y, z, w);
   }
 

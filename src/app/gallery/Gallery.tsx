@@ -7,7 +7,7 @@ import { parseTurn } from '../../cube/state';
 import { Averages, timeChart } from '../../progress';
 import { formatTime } from '../../solve/stats';
 import {
-  Battery, Button, CubeLayer, CubeStage, Facts, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, Row, Segmented, Sheet,
+  Battery, Button, CubeLayer, CubeStage, Facts, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, RingTimes, Row, Segmented, Sheet,
   SpeedControl, SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTabs, StepTimes, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
   TurnRow, TurnStrip, inGroup, stepAt, toast,
 } from '../../ui';
@@ -21,6 +21,7 @@ export function Gallery() {
     <div class="gallery">
       <Solves />
       <RingStates />
+      <Ends />
       <BarStates />
       <Turns />
       <Numbers />
@@ -113,6 +114,42 @@ const RingStates = () => (
     </div>
   </Section>
 );
+
+/** The size of the stage on an iPhone 18 Pro, and on the smallest one with a home button. */
+const SIZES = [{ width: 402, height: 640, stage: 386, top: 8 }, { width: 375, height: 430, stage: 282, top: 20 }] as const;
+const SPLITS: [string, SolveSteps][] = [
+  ...STATES.slice(6),
+  ['PLL skipped, tiny cross', stepsAt({ status: 'done', ends: [2_100, 9_600, 16_500, 22_900, 29_100, 33_800, 33_800], at: 33_800 })],
+  ['two minutes, mostly F2L', stepsAt({ status: 'done', ends: [6_800, 40_600, 66_500, 97_900, 118_100, 121_800, 124_900], at: 124_900 })],
+  ['long cross', stepsAt({ status: 'done', ends: [19_800, 25_600, 31_500, 37_900, 42_100, 44_800, 47_300], at: 47_300 })],
+  ['both last steps skipped', stepsAt({ status: 'done', ends: [7_800, 15_600, 21_500, 27_900, 32_100, 32_100, 32_100], at: 32_100 })],
+  ['quick last layer', stepsAt({ status: 'done', ends: [9_800, 25_600, 41_500, 57_900, 72_100, 73_400, 75_000], at: 75_000 })],
+];
+/** Nothing in it, because only the places matter here. */
+const NO_CUBE = { attach() {}, reach: 1 };
+
+/** The end of a solve in every kind of split. */
+function RingEnds({ data, name, width, height, stage, top }: { data: SolveSteps; name: string } & typeof SIZES[number]) {
+  const stages = useMemo(() => new Stages(), []);
+  useEffect(() => stages.show('phone', 'phone', 1), []);
+  return (
+    <StagesContext.Provider value={stages}>
+      <PageContext.Provider value="phone">
+        <div class="gallery-phone" data-page style={{ '--stage': `${stage}px`, width: `${width}px`, height: `${height}px`, flex: 'none', padding: `${top}px 24px 0`, outline: '1px solid var(--line)', outlineOffset: '-1px' }}>
+          <CubeStage ring={<StepRing data={data} />} around={(room) => <RingTimes data={data} compare room={room} onStep={(step) => toast(step)} />} />
+          <CubeLayer cube={NO_CUBE} />
+          <div class="solve"><NumberDisplay read={() => formatTime(data.elapsed())} /><p class="small second centre">{name}</p></div>
+        </div>
+      </PageContext.Provider>
+    </StagesContext.Provider>
+  );
+}
+
+const Ends = () => SIZES.map((size) => (
+  <Section key={size.width} name={`ends-${size.width}`} wide>
+    <div class="gallery-phones">{SPLITS.map(([name, data]) => <RingEnds key={name} name={name} data={data} {...size} />)}</div>
+  </Section>
+));
 
 function BarStates() {
   const position = useSignal(23_000);
@@ -218,7 +255,7 @@ function Controls() {
       <Field value={text} onInput={setText} label="Address" problem="It’s 12 letters and digits, like AB:12:34:56:78:9A." />
       <Field value="" onInput={() => {}} label="Key" hint="github_pat_…" secret />
       <div class="gallery-tabs">
-        <TabBar current={tab} onChange={setTab} tabs={[{ id: 'solve', icon: 'cube', label: 'Solve' }, { id: 'train', icon: 'train', label: 'Train' }, { id: 'progress', icon: 'progress', label: 'Progress' }]} />
+        <TabBar current={tab} onChange={setTab} tabs={[{ id: 'solve', name: 'Solve' }, { id: 'train', name: 'Train' }, { id: 'progress', name: 'Progress' }]} />
       </div>
     </Section>
   );

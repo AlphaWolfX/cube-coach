@@ -1,36 +1,33 @@
 import './TurnRow.css';
-import { classes } from './reactive';
-import { turnSpoken, turnText } from './TurnStrip';
+import { isPrime, turnSpoken, turnText } from './TurnStrip';
 
 export interface TurnRowProps {
   /** The turns in the pieces they're thought of in: the ideas of a way, or the chunks of an algorithm. */
   chunks: readonly (readonly string[])[];
   /** The turn that's being shown or comes next, counted over all of them. The ones before it are done. -1 marks none. */
   current: number;
-  /** Tapping a turn, or a card with a few of them, plays it. */
+  /** Tapping a turn plays it. */
   onTurn?: (index: number) => void;
 }
 
-/** Up to this many fit in one row, each on its own. More are on cards, one for each chunk. */
-const ONE_ROW = 6;
+/** How far apart the turns are: beside the large one, beside each other, and what's added between two chunks. */
+const [BESIDE, APART, BETWEEN] = [68, 46, 14];
 
-/** A few turns written out, for a route or an algorithm. */
+/** A route or an algorithm on one line, like the scramble: this turn in the middle, what's next to its right, what's done to its left. */
 export function TurnRow({ chunks, current, onTurn }: TurnRowProps) {
-  let count = 0;
-  const parts = chunks.filter(({ length }) => length).map((turns) => turns.map((text) => ({ text, at: count++ })));
-  const isOneRow = count <= ONE_ROW;
-  const cards = isOneRow ? parts.flatMap((turns) => turns.map((turn) => [turn])) : parts;
-  // Not between single turns: then the gaps would say nothing.
-  const begins = new Set(isOneRow && count >= parts.length * 2 ? parts.map(([{ at }]) => at) : []);
+  const turns = chunks.flatMap((chunk) => chunk.map((text, at) => ({ text, begins: at === 0 })));
+  const middle = Math.min(Math.max(current, 0), turns.length - 1);
+  let along = 0;
+  const places = turns.map(({ begins }, at) => (along += at && APART + (begins ? BETWEEN : 0)));
   return (
-    <div class="turn-row number" data-one={isOneRow || undefined} data-marked={current >= 0 || undefined}>
-      {cards.map((turns) => {
-        const [first, last] = [turns[0].at, turns.at(-1)!.at];
+    <div class="turn-row number" data-marked={current >= 0 || undefined}>
+      {turns.map(({ text }, at) => {
+        const beside = Math.sign(at - middle) * (BESIDE - APART);
         return (
-          <button key={first} type="button" class={classes(first > 0 && begins.has(first) && 'turn-row-chunk')} disabled={!onTurn} onClick={() => onTurn?.(first)}
-            data-done={current > last || undefined} aria-current={current >= first && current <= last ? 'step' : undefined}
-            aria-label={turnSpoken(turns.map(({ text }) => text).join(' '))}>
-            {turns.map(({ text, at }) => <span key={at} data-turn={at < current ? 'done' : at === current ? 'now' : undefined}>{turnText(text)}</span>)}
+          <button key={at} type="button" disabled={!onTurn} onClick={() => onTurn?.(at)} style={{ '--x': `${places[at] - places[middle] + beside}px` }}
+            data-turn={at < current ? 'done' : undefined} data-prime={isPrime(text) || undefined} data-middle={at === middle || undefined}
+            aria-current={at === current ? 'step' : undefined} aria-label={turnSpoken(text)}>
+            <span>{turnText(text)}</span>
           </button>
         );
       })}

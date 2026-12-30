@@ -4,6 +4,7 @@
 .gallery-phones { display: flex; flex-wrap: wrap; justify-content: center; }
 .gallery-phone { --stage: 377px; position: relative; display: flex; flex-direction: column; width: 393px; height: 620px; padding: 8px 24px; }
 .gallery-phone .cube-stage { margin: 0 -16px 40px; }
+.gallery-phone .cube-stage:has(+ .solve) { margin: 0 calc((100% - var(--stage)) / 2) 32px; }
 .gallery-controls { display: grid; width: min(393px, 100%); padding: 0 24px; gap: 12px; }
 .gallery-rings { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px 16px; }
 .gallery-rings figure { width: 172px; text-align: center; }

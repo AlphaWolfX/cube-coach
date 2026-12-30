@@ -16,6 +16,9 @@
   /* Only for a wrong turn and for deleting. */
   --red: #ff5247;
 
+  /* A turn the other way round, wherever turns are asked for. The same as in src/view3d/painter.ts. */
+  --prime: #b794ff;
+
   /* The steps of a solve: the white cross, the yellow top, and two that nobody mixes up with those or each other. */
   --cross: #f5f5f7;
   --f2l: #4aa3ff;
@@ -36,7 +39,7 @@
   /* 1rem is 17 points, or whatever text size the phone is set to. */
   --font: -apple-system, system-ui, sans-serif;
   --size-time: 88px;
-  --size-turn: 124px;
+  --size-turn: 96px;
   --size-result: 34px;
   --size-number: 22px;
   --size-body: clamp(15px, 1rem, 23px);

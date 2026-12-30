@@ -5,7 +5,7 @@ import { Page } from '../../app/Pages';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { caseOf, readyState, telling } from '../../lastlayer';
 import { type ItemId, kindOf } from '../../training';
-import { Button } from '../../ui';
+import { Button, Icon } from '../../ui';
 import type { Still } from '../../view3d';
 import { StillCube } from '../StillCube';
 import { standing } from './standing';
@@ -29,6 +29,7 @@ function Cases({ step }: { step: 'oll' | 'pll' }) {
         {cases.map(({ id, name, stands }) => (
           <button key={id} type="button" data-stands={stands} aria-label={`${name}, ${stands}`} onClick={() => open(id)}>
             <StillCube of={pictureOf(id, step)} />
+            {stands === 'known' && <span class="cases-known"><Icon name="check" size={16} /></span>}
             {step === 'pll' && <span class="small">{name}</span>}
           </button>
         ))}

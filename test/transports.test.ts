@@ -78,6 +78,45 @@ describe('Bluefy and Chrome', () => {
   });
 });
 
+describe('a computer', () => {
+  const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143.0.0.0 Safari/537.36';
+  const nothingChosen = () => vi.fn(async (_: RequestDeviceOptions) => { throw new DOMException('User cancelled the requestDevice() chooser.', 'NotFoundError'); });
+
+  it('says to free the cube from the phone, and next time lists what has no name too', async () => {
+    const requestDevice = nothingChosen();
+    vi.stubGlobal('navigator', { userAgent: WINDOWS, bluetooth: { requestDevice } });
+    for (let i = 0; i < 4; i++) await expect(openWebCube(noQuestion)).rejects.toThrow('on your phone');
+    const [first, second, third, fourth] = requestDevice.mock.calls.map(([options]) => options);
+    expect(first).toHaveProperty('filters');
+    expect(second).toMatchObject({ acceptAllDevices: true, optionalServices: expect.arrayContaining([GEN4]) });
+    expect(second).not.toHaveProperty('filters');
+    expect(third).toEqual(first);
+    expect(fourth).toEqual(second);
+  });
+
+  it('says so when it has no Bluetooth for the cube, without opening an empty list', async () => {
+    const requestDevice = nothingChosen();
+    vi.stubGlobal('navigator', { userAgent: WINDOWS, bluetooth: { requestDevice, getAvailability: async () => false } });
+    await expect(openWebCube(noQuestion)).rejects.toThrow('This computer’s Bluetooth');
+    expect(requestDevice).not.toHaveBeenCalled();
+  });
+
+  it('is not what an iPhone is told', async () => {
+    const requestDevice = nothingChosen();
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Bluefy', bluetooth: { requestDevice } });
+    for (let i = 0; i < 2; i++) await expect(openWebCube(noQuestion)).rejects.toThrow('turn a side to wake it');
+    expect(requestDevice.mock.calls.every(([options]) => 'filters' in options)).toBe(true);
+  });
+
+  it('asks for the address when the browser keeps it, and refuses nonsense', async () => {
+    const device = Object.assign(new EventTarget(), { name: 'GAN16ui_1234' });
+    vi.stubGlobal('navigator', { userAgent: WINDOWS, bluetooth: { requestDevice: async () => device } });
+    const ask = vi.fn(async () => 'not one');
+    await expect(openWebCube(ask)).rejects.toThrow('address is needed');
+    expect(ask).toHaveBeenCalledWith('GAN16ui_1234');
+  });
+});
+
 describe('the iPhone app', () => {
   const scanFinds = (...results: object[]) =>
     ble.requestLEScan.mockImplementation(async (_: object, found: (r: object) => void) => { results.forEach(found); });

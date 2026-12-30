@@ -48,12 +48,6 @@ export function remark(go: Attempt, earlier: readonly Attempt[], { again, angle 
   return '';
 }
 
-/** Turns of the solver's own that worked twice lately and aren't on our list, so the app can offer to keep them. */
-export function ownWay(goes: readonly Attempt[]): string | null {
-  const own = goes.slice(-ENOUGH).flatMap((go) => go.own ?? []);
-  return own.find((way, i) => own.indexOf(way) < i) ?? null;
-}
-
 /** What to do, the first time an exercise of this kind comes up. Empty after that, and for algorithms, which show themselves. */
 export function howTo({ item, mode }: Task, attempts: readonly Attempt[]): string {
   const kind = kindOf(item);

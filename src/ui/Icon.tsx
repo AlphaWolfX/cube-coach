@@ -23,6 +23,7 @@ const DRAWINGS = {
   previous: <path d="m15.5 6-6 6 6 6M6.5 6.5v11" />,
   next: <path d="m8.5 6 6 6-6 6M17.5 6.5v11" />,
   again: <><path d="M19.4 12.6a7.4 7.4 0 1 1-2.1-5.8l2.1 2.1" /><path d="M19.6 4.6v4.5h-4.5" /></>,
+  recentre: <><path d="m12 8 3.5 2v4L12 16l-3.5-2v-4zM8.7 10.1l3.3 1.9 3.3-1.9M12 12v3.8" /><path d="M20.2 12a8.2 8.2 0 1 1-2.6-6l2.2 2" /><path d="M19.9 3.8V8h-4.2" /></>,
   undo: <><path d="M4.8 9.2h9a5.2 5.2 0 0 1 0 10.4H9" /><path d="M8.8 5.2 4.8 9.2l4 4" /></>,
   hint: <><path d="M9.2 16.4c-.2-1.2-.9-1.9-1.6-2.8a5.7 5.7 0 1 1 8.8 0c-.7.9-1.4 1.6-1.6 2.8z" /><path d="M10 20h4" /></>,
   look: <><path d="M2.9 12S6.2 6 12 6s9.1 6 9.1 6-3.3 6-9.1 6-9.1-6-9.1-6z" /><circle cx="12" cy="12" r="2.6" /></>,
@@ -41,6 +42,7 @@ const DRAWINGS = {
   delete: <path d="M4.5 6.8h15M9.3 6.5V4.2h5.4v2.3M6.5 6.8l.8 12.2a1.2 1.2 0 0 0 1.2 1.1h7a1.2 1.2 0 0 0 1.2-1.1l.8-12.2M10.2 10.5v6M13.8 10.5v6" />,
   ring: <path d="M13.5 3.6a8.5 8.5 0 0 1 5.3 13.5M16.7 19.1A8.5 8.5 0 0 1 4.1 9M5.5 6.5a8.5 8.5 0 0 1 5-2.9" />,
   bar: <path d="M3.5 12h4M11 12h5M19.5 12h1" />,
+  arrow: <path d="M4.5 18.5c0-7 4-11 13.5-11M14 3.6l4.2 3.9-4.2 3.9" />,
 } satisfies Record<string, ComponentChildren>;
 
 export type IconName = keyof typeof DRAWINGS;

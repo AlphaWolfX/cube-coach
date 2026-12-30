@@ -1,14 +1,14 @@
 import './steps.css';
-import { useRef } from 'preact/hooks';
+import { useMemo, useRef } from 'preact/hooks';
 import { type Live, read } from './reactive';
-import { type SolveSteps, type Track, currentStep } from './steps';
+import { type SolveSteps, type Track, currentStep, reached } from './steps';
 import { StepTrack, describe } from './StepTrack';
 
 /** Room for the ring: the screen less 8 on each side, at 393 wide. */
 const SIZE = 377;
 const THICKNESS = 5;
 const RADIUS = (SIZE - THICKNESS) / 2;
-const TRACK: Track = { size: 2 * Math.PI * RADIUS, thickness: THICKNESS, gap: 10, pairGap: 5, closed: true };
+export const TRACK: Track = { size: 2 * Math.PI * RADIUS, thickness: THICKNESS, gap: 10, pairGap: 5, closed: true };
 
 const at = (point: number) => {
   const angle = point / RADIUS;
@@ -27,19 +27,22 @@ export interface StepRingProps {
 }
 
 /**
- * The steps of a solve as a thin ring, starting at the top. A whole circle is the solver's usual time, so
- * finishing sooner leaves it open. While solving it has two small marks: a dot at the end of what's filled,
- * and a tick where the usual pace would be.
+ * The steps of a solve as a thin ring, starting at the top. While solving, a whole circle is the solver's usual
+ * time, with two small marks: a dot at the end of what's filled, and a tick where the usual pace would be. When
+ * it's over the ring closes, and each part is as long as that step took.
  */
 export function StepRing({ data, onStep, hidden }: StepRingProps) {
   const end = useRef<SVGGElement>(null);
   const pace = useRef<SVGGElement>(null);
   const value = read(data);
+  // Once it's over there's no pace to be ahead of: the whole circle is what it took.
+  const cut = useMemo(() => reached(value), [value]);
+  const isOver = value.status === 'done' || value.status === 'stopped';
   const now = value.status === 'solving' ? value.steps[currentStep(value)]?.kind : undefined;
   return (
     <>
       <svg class="step-ring" data-hidden={hidden || undefined} viewBox={`0 0 ${SIZE} ${SIZE}`} role={onStep ? 'group' : 'img'} aria-label={describe(value)}>
-        <StepTrack data={data} track={TRACK} path={arc} onStep={onStep} onMarks={(filled, usual) => {
+        <StepTrack data={value.status === 'stopped' ? cut : data} fit={isOver ? 'own' : 'pace'} track={TRACK} path={arc} onStep={onStep} onMarks={(filled, usual) => {
           end.current!.setAttribute('transform', turned(filled));
           pace.current!.setAttribute('transform', turned(usual));
         }} />

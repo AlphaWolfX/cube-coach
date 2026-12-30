@@ -1,8 +1,9 @@
 import { batch, signal } from '@preact/signals';
+import { isPhone } from '../bluetooth/device';
 import { type CubeInfo, type CubeMove, CubeSession } from '../bluetooth/session';
 import type { AskAddress, CubeTransport } from '../bluetooth/transport';
 import { explain } from '../bluetooth/trouble';
-import { OPPOSITE, SCRAMBLE_HOLD, type Hold } from '../cube/hold';
+import { OPPOSITE, SCRAMBLE_HOLD, SOLVING_HOLD, type Hold } from '../cube/hold';
 import { type Grip, Orientation } from '../cube/orientation';
 import { type Face, SOLVED, isSolved, parseTurn } from '../cube/state';
 import type { Quat } from '../solve/tilt';
@@ -52,6 +53,8 @@ export class CubeLink {
   /** What went wrong, and what to do about it. */
   readonly problem = signal('');
   readonly name = signal('');
+  /** The cube's own Bluetooth address, which a computer has to be told. */
+  readonly address = signal('');
   /** From 0 to 100; null until the cube says. */
   readonly battery = signal<number | null>(null);
   readonly state = signal(SOLVED);
@@ -87,7 +90,7 @@ export class CubeLink {
   constructor(private readonly options: LinkOptions) {
     if (options.open) return;
     this.status.value = 'unsupported';
-    this.problem.value = 'Open this page in Bluefy to connect.';
+    this.problem.value = `Open this page in ${isPhone() ? 'Bluefy' : 'Chrome or Edge'} to connect.`;
   }
 
   /**
@@ -164,6 +167,7 @@ export class CubeLink {
   private async start(transport: CubeTransport): Promise<void> {
     const { picture } = this.options;
     this.name.value = transport.name;
+    this.address.value = transport.address;
     let gone = false;
     const session = await CubeSession.open(transport, {
       state: (state, reason) => {
@@ -229,6 +233,18 @@ export class CubeLink {
     this.orientation.recentre(held);
     this.showHold();
     this.hold.value = this.grip.peek() && held;
+  }
+
+  /**
+   * For the button that's always beside the cube. They hold it with green in front, and white or yellow up: as
+   * this page asks for, or in the middle of a solve, whichever is up. Returns how that is.
+   */
+  straighten(): Hold {
+    const { listener } = this;
+    const isYellowUp = listener?.waits?.() && this.grip.peek()?.up === 'D';
+    const held = isYellowUp ? SOLVING_HOLD : listener?.hold ?? SCRAMBLE_HOLD;
+    this.recentre(held);
+    return held;
   }
 
   /** Until it's known how the cube is held, it's shown the way it should be. */

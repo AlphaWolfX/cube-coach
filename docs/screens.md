@@ -1,6 +1,6 @@
 # Screens
 
-The base look: near-black studio, the realistic cube large and softly lit, near-white text, one solid white button, colour only from the cube itself (plus red for a wrong turn) and the quiet tones of the step ring. Dark only for now. System font, tabular numbers.
+The base look: near-black studio, the realistic cube large and softly lit, near-white text, one solid white button, colour only from the cube itself (plus violet for primes in a scramble and red for a wrong turn) and the quiet tones of the step ring. Dark only for now. System font, tabular numbers.
 
 Every screen has the same bones: cube on the top half, a few facts below it, one main action at the bottom within thumb reach. No titles. If a sentence isn't needed to know what to do next, it isn't there.
 
@@ -13,16 +13,16 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 | State | On screen |
 | --- | --- |
 | No cube | The cube, "Connect cube". The installed app looks for the last cube by itself, when it opens and when you come back to it |
-| Scrambling | Live cube with the next turn shown on it: the layer leans and an arrow lies over it. The next turn large, a few after it fading out. "White up, green facing you" until the app knows how it's held |
+| Scrambling | Live cube with the next turn shown on it: the layer leans and an arrow lies over it, in one of five looks (Settings, Arrow). The next turn large, a few after it fading out. Primes are violet, on the arrow too, and everything else white: red only ever undoes a mistake. "White up, green facing you" until the app knows how it's held |
 | Wrong turn | The turn that undoes it, in red |
 | Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
 | Solving | Cube, its step ring filling, and the time. Nothing else. Tapping the time shows "Stop" for a moment |
 | Cube lost | Nothing changes for 20 seconds while the app reconnects; then it's a DNF with the steps so far |
-| Just finished | The time, large; how much faster or slower than usual; the four step times, the one that cost the most brighter; the one takeaway; "Review", and beside it the same scramble once more. After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
+| Just finished | The time, large; how much faster or slower than usual; each step's time beside its own part of the ring, the one that cost the most brighter; the one takeaway; "Review", and beside it the same scramble once more. After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
 
 Tapping the time opens penalties and delete, with the averages of 5 and 12.
 
-**The same scramble again** is measured against the last try instead of the usual pace: the ring, the difference and the four step times. It's kept and can be reviewed, but it says nothing about how fast someone is, so it never counts: not as a record, not in an average or a chart, not for what to train.
+**The same scramble again** is measured against the last try instead of the usual pace: the ring, the difference and which step stands out. It's kept and can be reviewed, but it says nothing about how fast someone is, so it never counts: not as a record, not in an average or a chart, not for what to train.
 
 **Letters are held names**: they follow how the cube is held right now, so the layer to turn is where the letter says. The gyro alone can't know that when the cube connects, so two right turns on sides that aren't opposite confirm "white up, green in front". Until then the hint stays.
 
@@ -34,11 +34,12 @@ A thin ring close around the cube, in sections: cross, the four pairs together a
 
 - Before the solve, each section is as long as that step usually takes this solver, so the ring is their own pace. While solving, the current section fills; a finished one settles to the time it really took. Being ahead or behind must be visible at a glance, without reading: a small white tick runs along the ring at the usual pace, and the coloured end is ahead of it or behind it.
 - The time stays in exactly the same place and size while solving and when finished; nothing jumps at the end.
-- When the solve ends, the sections show the true split, and each step's time can be read. Tapping a section opens that step in the review.
-- The cube never covers any of the ring, however it's held or turned (`src/ui/CubeStage.tsx`), and the ring never needs more room than the cube's own square: a few points thick, just outside the cube's furthest corners.
+- When the solve ends, the ring always closes into a whole circle, gliding there: each section is as long as that step really took. The comparison with the usual time is in the line under the clock. A solve that was given up is a whole circle of the steps it reached.
+- Each step's time and name (Cross, F2L as one, OLL, PLL) then stand beside their own part of the ring. The cube and its ring step back for them, to about four fifths of their size, and grow back for the next scramble; nothing else on the page moves. The times never touch each other, the ring, the clock, the battery or the edge, for any split (`standAround` in `src/ui/steps.ts`, `stepBack` in `src/ui/CubeStage.tsx`). A step that took no time says "Skip"; one that wasn't reached has no time. Tapping a time or a section opens that step in the review.
+- The cube never covers any of the ring, however it's held or turned (`src/ui/CubeStage.tsx`), and the ring itself never needs more room than the cube's own square: a few points thick, just outside the cube's furthest corners.
 - Skipped steps, DNFs and a cube held at any angle must still look right.
 
-Also build the same thing as a slim sectioned **bar** directly under the cube, from the same data. The owner wants to compare: ring by default, and one choice in Settings to switch. The review uses the bar for scrubbing.
+Also build the same thing as a slim sectioned **bar** directly under the cube, from the same data, with the four step times in a row under the clock. The owner wants to compare: ring by default, and one choice in Settings to switch. The review uses the bar for scrubbing.
 
 ## Solve review
 
@@ -64,9 +65,12 @@ At the bottom, play or pause, the speed, and one white button. That's "Show a be
 | Pair, found late | The end of the step before once more, with this pair's pieces in colour and the rest faint, then how it goes in |
 | Pair, anything else | A shorter or smoother way in |
 | PLL | In one look if it took more: what to see, then the algorithm in the pieces it's learned in |
+| OLL, PLL done with an awkward algorithm | A clearly easier one, until they've chosen it or kept theirs |
 | OLL | In two looks if it took more. In one look only for a case they know, or once every PLL is known |
 
 "Try it" brings the real cube there in a few turns: the same cross, the same pair where it was, or the same case. It's the drill screen from Train, coach included. After a good one it's back to the review, where the button now says "Next step".
+
+Another algorithm is theirs to choose: the white button is "Use this one", with "Try it" and "Keep mine" below the turns. Trying it comes back here. Either choice goes back to the review, and nothing is suggested for that case again.
 
 The corner has the date, a few facts, the scramble with "Solve it again", penalties and delete. What an imported solve doesn't have isn't mentioned.
 
@@ -84,8 +88,8 @@ There are two kinds of screen for all teaching, in `src/pages/coach`, and both l
 - **Cross**: everything black but the cross edges and their centres. How many turns away it is follows how it goes, or is chosen along the bottom. Plan as long as you like: an empty place shows for every turn it takes, and fills as you turn. "Hint" gives away one thing at a time: which edge to look at, the idea, the turns. The eye, top right, is from memory: the cube goes dark at the first turn. It switches itself on once a length goes well three times, and a dark one that goes well three times brings the next length.
 - **F2L**: one pair in colour, the cases that cost the most time first. "Look ahead" hides a piece of the next pair while the one before it is solved, and asks where it went. "Steady" is all four pairs to a beat slow enough to never stop.
 - **Afterwards**, for both: "4 turns. You used 8." A cross forgives a turn that's taken straight back. If it was good, one turn over included, the first turn of the next one shows at once. Otherwise the cube plays your way, says in one sentence what cost the most, and then plays the better way idea by idea. Tapping either half plays it again, tapping a turn stops there. "Try it again" starts from the same place.
-- **OLL, PLL**: every case as a small cube, the most useful first. A known case is bright, a new one dim, and one that's being learned has a short line under it. The button teaches the next case until two are known or begun; from then on it practises those, mixed, for as long as you like.
-- **Case page**: the cube shows only what the case is known by, with one line that says it. The algorithm is in chunks: play it all, or tap one. While it plays, the pieces it moves are in colour, with one line on why it works or what it's made of. Where the top has to be turned before it, that's said and done first. Under ⋯ are the other algorithms, and the one chosen there is taught everywhere. "I know it" is believed until a go shows otherwise.
+- **OLL, PLL**: every case as a small cube, the most useful first. A known case is bright with a tick, also if only the solves show that it's known, a new one dim, and one that's being learned has a short line under it. The button teaches the next case until two are known or begun; from then on it practises those, mixed, for as long as you like.
+- **Case page**: the cube shows only what the case is known by, with one line that says it. The algorithm is in chunks: play it all, or tap one. While it plays, the pieces it moves are in colour, with one line on why it works or what it's made of. Where the top has to be turned before it, that's said and done first. Under ⋯ are the other algorithms, theirs marked, and the one chosen there is taught everywhere. If one is clearly easier than theirs it's at the top, with the reason, until they choose it or keep theirs. "I know it" is believed until a go shows otherwise.
 - **Practising a case**: shown twice, once with help at hand, then from memory until it's gone right three times in a row (the three dots). Seeing it and turning it are timed apart. During the setup turns nothing says which case is coming, unless it's the one being learned.
 
 ## Progress
@@ -94,8 +98,10 @@ From the top, each only when there's enough to say it honestly:
 
 - The average of 50 (12 or 5 until then). Tapping it shows every average with its best, and the days practised.
 - One line: what changed most, if something really did; otherwise how often the goal was already reached; otherwise nothing.
-- Every solve as a dot, a line through them, a band where 8 in 10 lie, and a ring for each record. The goal is a dotted line that says how many weeks it's away, but only when the last six weeks show it. Tapping that changes the goal; touching the chart reads a solve. "Last 100" and "All" from 200 solves.
-- Where the time goes: a bar for each step on one scale, thinking pale and turning solid, the one with the most to win brighter. Tapping one shows its pairs, its own chart and "Practise".
+- "Last 50" or "All", from 100 solves. The steps, their sheets and the chart all go by it.
+- What cross, F2L, OLL and PLL take on average: seconds looking, seconds turning and both together, over a bar of the two in the step's colour, looking pale and turning solid. All bars are on one scale. It goes by solves whose turns are known, without DNFs, and a skipped step counts as nothing, so the four add up.
+- Tapping a step opens its sheet: the average, looking, turning, turns and turns a second; the four pairs, for F2L; looking and turning over time in at most 16 columns, which read out when touched; what to get it to for the next goal, and whether by looking less or turning faster if one clearly has more in it (from 20 solves); and "Practise".
+- Every solve as a dot, a line through them, a band where 8 in 10 lie, and a ring for each record. The goal is a dotted line that says how many weeks it's away, but only when the last six weeks show it. Tapping that changes the goal; touching the chart reads a solve.
 - If the solves are only on this phone, or the backup hasn't worked for a day: one line that opens the backup.
 - Every solve. Tapping one opens its review. Swipe to delete, with undo. Only the rows near the screen exist, so 10,000 are as quick as ten.
 

@@ -1,50 +1,57 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
 import { useApp, useRouter } from '../../app/context';
-import { type StepAverages, type TimeChart, formatSeconds, hasDate, stepTargets } from '../../progress';
-import { Button, Facts, GROUP_NAMES, NumberDisplay, Sheet, SplitChart, type StepGroup, TrendChart } from '../../ui';
-import { tenths, when } from '../numbers';
+import { type StepAverages, formatSeconds, stepAim, stepChart } from '../../progress';
+import { Button, GROUP_NAMES, NumberDisplay, Sheet, SplitChart, type StepGroup } from '../../ui';
+import { LookingKey, TurningKey, splitSeconds } from '../../ui/SplitChart';
+import { StepHistory } from './StepHistory';
 
-export interface StepSheetProps { step: StepGroup; averages: StepAverages; open: boolean; onClose: () => void }
-
-/** One step of all their solves: what goes into it, how it's going, and the way to practise it. */
-export function StepSheet({ step, averages, open, onClose }: StepSheetProps) {
-  return <Sheet open={open} onClose={onClose} label={GROUP_NAMES[step]}><StepDetails step={step} averages={averages} leave={onClose} /></Sheet>;
+export interface StepSheetProps {
+  step: StepGroup;
+  averages: StepAverages;
+  /** How many of the latest solves to go by. */
+  last: number;
+  open: boolean;
+  onClose: () => void;
 }
 
-/** Solves in the chart. */
-const LATEST = 500;
+/** One step of their solves: what goes into it, what to get it to, how it's going, and the way to practise it. */
+export function StepSheet({ step, open, onClose, ...rest }: StepSheetProps) {
+  return <Sheet open={open} onClose={onClose} label={GROUP_NAMES[step]}><StepDetails step={step} leave={onClose} {...rest} /></Sheet>;
+}
 
-function StepDetails({ step, averages, leave }: Pick<StepSheetProps, 'step' | 'averages'> & { leave: () => void }) {
-  const { ask, library, progress, training } = useApp();
+const IN_WORDS: Record<StepGroup, string> = { cross: 'the cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL' };
+
+function StepDetails({ step, averages, last, leave }: Pick<StepSheetProps, 'step' | 'averages' | 'last'> & { leave: () => void }) {
+  const { progress, training } = useApp();
   const router = useRouter();
-  const { thinking, turning, turns } = averages[step];
+  const { turning, turns } = averages[step];
+  const time = splitSeconds(averages[step]);
   const reviewed = progress.reviewed.value;
   const next = progress.goal.next.value;
-  const target = useMemo(() => stepTargets(reviewed, next)?.find(({ name }) => name === step)?.target, [reviewed, next]);
-  const [chart, setChart] = useState<TimeChart | null>(null);
-  useEffect(() => {
-    let left = false;
-    ask('stepChart', reviewed, step, { last: LATEST, goal: target }).then((found) => { if (!left) setChart(found); }, console.error);
-    return () => { left = true; };
-  }, [reviewed, step, target]);
+  const aim = useMemo(() => stepAim(reviewed, step, next), [reviewed, step, next]);
+  const chart = useMemo(() => stepChart(reviewed, step, { last, goal: aim?.time }), [reviewed, step, last, aim]);
+  const pairs = step === 'f2l';
+  // The pairs right below already have both beside their shades.
+  const facts = [
+    { name: pairs ? 'Looking' : <LookingKey />, value: time.looking }, { name: pairs ? 'Turning' : <TurningKey />, value: time.turning },
+    { name: 'Turns', value: turns.toFixed(0) }, { name: 'Turns a second', value: turning ? ((turns * 1_000) / turning).toFixed(1) : '–' },
+  ];
   return (
-    <div class="stack">
+    <div class="stack step-sheet">
       <div data-step={step}>
-        <NumberDisplay size="result" read={() => tenths(thinking + turning)} />
+        <NumberDisplay size="result" read={() => time.both} />
         <p class="body centre step-name">{GROUP_NAMES[step]}</p>
       </div>
-      <Facts facts={[{ name: 'Thinking', value: tenths(thinking) }, { name: 'Turning', value: tenths(turning) }, { name: 'Turns', value: turns.toFixed(0) }]} />
-      {step === 'f2l' && <SplitChart rows={averages.pairs.map((pair, i) => ({ name: `Pair ${i + 1}`, kind: step, ...pair }))} />}
-      <div style={{ minHeight: '160px' }}>
-        {chart && (
-          <TrendChart height={160} data={chart} label={`${GROUP_NAMES[step]} over time`}
-            goal={target === undefined ? undefined : { at: target, text: `${tenths(target)} for a ${formatSeconds(next)}` }}
-            describe={({ id, y }) => {
-              const solve = library.find(id);
-              return `${tenths(y)}${solve && hasDate(solve) ? `  ${when(solve.at)}` : ''}`;
-            }} />
-        )}
-      </div>
+      <dl class="step-facts" data-step={step}>
+        {facts.map(({ name, value }, i) => <div key={i}><dt class="small second">{name}</dt><dd class="body strong">{value}</dd></div>)}
+      </dl>
+      {pairs && <SplitChart rows={averages.pairs.map((pair, i) => ({ name: `Pair ${i + 1}`, kind: step, ...pair }))} />}
+      {chart && <StepHistory step={step} data={chart} aim={aim?.time} label={`${GROUP_NAMES[step]} over time`} />}
+      {aim && (
+        <p class="body centre step-how">
+          To average {formatSeconds(next)}, get {IN_WORDS[step]} to {(aim.time / 1_000).toFixed(1)}{aim.mostly && `, mostly by ${{ looking: 'looking less', turning: 'turning faster' }[aim.mostly]}`}.
+        </p>
+      )}
       {training.value && <Button onPress={() => { leave(); router.go(`train/${step}`); }}>Practise</Button>}
     </div>
   );

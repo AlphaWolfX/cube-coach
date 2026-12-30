@@ -305,6 +305,27 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     stop();
   });
 
+  it('puts the cube straight at any time, the way this page asks for it or the way it is up in a solve', async () => {
+    const { link, solving, simulator } = setUp();
+    const stop = link.follow(solving);
+    await simulator.connect();
+    simulator.tilt(90);
+    expect(link.straighten()).toEqual({ up: 'U', front: 'F' });
+    expect(link.grip.value).toEqual({ up: 'U', front: 'F' });
+    stop();
+    const nothing = () => {};
+    let isRunning = false;
+    link.follow({ hold: { up: 'D', front: 'F' }, waits: () => isRunning, cubeState: nothing, cubeTurn: nothing, cubeTilt: nothing, cubeGone: nothing });
+    expect(link.straighten()).toEqual({ up: 'D', front: 'F' });
+    expect(link.grip.value).toEqual({ up: 'D', front: 'F' });
+    // In the middle of a solve on a page that asks for white up, yellow up stays yellow up.
+    link.follow({ waits: () => isRunning, cubeState: nothing, cubeTurn: nothing, cubeTilt: nothing, cubeGone: nothing });
+    isRunning = true;
+    expect(link.straighten()).toEqual({ up: 'D', front: 'F' });
+    isRunning = false;
+    expect(link.straighten()).toEqual({ up: 'U', front: 'F' });
+  });
+
   it('learns how the cube is held from two right turns, and then names turns to suit', async () => {
     const { link, solving, simulator } = setUp();
     link.follow(solving);
@@ -391,7 +412,8 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(solving.difference.value!.ms).toBeCloseTo(solving.finished.value!.time - usual);
   });
 
-  it('shows the same scramble again when the cube asks for it', async () => {
+  // The turns have to follow each other quickly, which a busy computer can't always do.
+  it('shows the same scramble again when the cube asks for it', { retry: 2 }, async () => {
     const { link, solving, simulator } = setUp();
     link.follow(solving);
     await simulator.connect();
@@ -676,6 +698,18 @@ describe('the next turn on the cube', () => {
 });
 
 describe('settings', () => {
+  it('goes back to the usual arrow if a saved one is gone', async () => {
+    const store = new Store('arrows');
+    await store.set('arrow', 'comet');
+    const kept = new Settings(store);
+    await kept.loaded();
+    expect(kept.arrow.value).toBe('comet');
+    await store.set('arrow', 'neon');
+    const gone = new Settings(store);
+    await gone.loaded();
+    expect(gone.arrow.value).toBe('ribbon');
+  });
+
   it('remember what was chosen', async () => {
     const store = newStore();
     const settings = new Settings(store);

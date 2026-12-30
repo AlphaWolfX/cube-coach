@@ -39,15 +39,23 @@ export function usualSteps(reviewed: readonly Reviewed[]): UsualSteps | null {
 /** What goes into each step of an average solve. */
 export interface StepAverages extends Record<StepName, StepTotals> { /** In the order they're solved. */ pairs: StepTotals[] }
 
-const LATEST = 50;
+/** As many as the longest average that says what a solver is worth now. */
+export const LATEST = 50;
 
-/** The average of the latest 50 solves, step by step. Skipped steps count as nothing, so the four add up to a whole solve. Null under five. */
-export function stepAverages(reviewed: readonly Reviewed[]): StepAverages | null {
-  const latest = reviewed.slice(-LATEST);
+/** What the latest solves took on average, step by step. Skipped steps count as nothing, so the four add up to a whole solve. Null under five. */
+export function stepAverages(reviewed: readonly Reviewed[], last = LATEST): StepAverages | null {
+  const latest = reviewed.slice(-last);
   if (latest.length < 5) return null;
   const average = (of: (one: Reviewed) => StepTotals | undefined): StepTotals => {
-    const mean = (part: keyof StepTotals) => latest.reduce((sum, one) => sum + (of(one)?.[part] ?? 0), 0) / latest.length;
-    return { thinking: mean('thinking'), turning: mean('turning'), turns: mean('turns') };
+    const sum = { thinking: 0, turning: 0, turns: 0 };
+    for (const one of latest) {
+      const step = of(one);
+      if (!step) continue;
+      sum.thinking += step.thinking;
+      sum.turning += step.turning;
+      sum.turns += step.turns;
+    }
+    return { thinking: sum.thinking / latest.length, turning: sum.turning / latest.length, turns: sum.turns / latest.length };
   };
   const steps = STEP_NAMES.map((name) => [name, average(({ steps }) => steps[name])]);
   return { ...(Object.fromEntries(steps) as Record<StepName, StepTotals>), pairs: [0, 1, 2, 3].map((i) => average(({ steps }) => steps.pairs[i])) };
@@ -96,4 +104,23 @@ export function stepTargets(reviewed: readonly Reviewed[], target: number): Step
     ? step.now - (step.now - step.good) * (now - target) / (now - good) : step.good * target / good);
   return steps.map((step) => ({ name: step.name, now: Math.round(step.now), target: Math.round(targetOf(step)) }))
     .sort((a, b) => b.now - b.target - (a.now - a.target));
+}
+
+export interface StepAim { /** Average time to get to. */ time: number; /** Where most of it is to be won, if one of the two clearly has more in it. */ mostly: 'looking' | 'turning' | null }
+/** This much of what's to be won, and it's mostly that. */
+const MOSTLY = 0.6;
+/** Closer than this, there's nothing to say. */
+const THERE_MS = 100;
+
+/** What to get one step to for a solve of `target`, and how, going by the solver's own good solves. Null if it's fine as it is, or as for `stepTargets`. */
+export function stepAim(reviewed: readonly Reviewed[], name: StepName, target: number): StepAim | null {
+  const step = stepTargets(reviewed, target)?.find((one) => one.name === name);
+  if (!step || step.now - step.target < THERE_MS) return null;
+  const toWin = (part: 'thinking' | 'turning') => {
+    const times = reviewed.slice(-LATEST).map(({ steps }) => steps[name][part]).sort((a, b) => a - b);
+    return Math.max(0, times.reduce((a, b) => a + b, 0) / times.length - quantile(times, 0.25));
+  };
+  const [looking, turning] = [toWin('thinking'), toWin('turning')];
+  const share = looking / (looking + turning || 1);
+  return { time: step.target, mostly: share >= MOSTLY ? 'looking' : share <= 1 - MOSTLY ? 'turning' : null };
 }

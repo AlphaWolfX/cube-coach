@@ -1,3 +1,6 @@
 .case-corner { display: flex; align-items: center; margin-right: calc(-1 * var(--1)); }
 .case-corner .button { padding: 0 var(--3); }
 .case-choice { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.case-mark { display: flex; align-items: center; gap: var(--2); }
+.case-better { color: var(--tone); }
+.case-keep { display: grid; justify-items: center; }

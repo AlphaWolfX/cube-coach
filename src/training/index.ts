@@ -27,4 +27,5 @@ export {
 } from './quiz';
 export { CROSS_LEVELS, type CrossLevel, crossLevel, crossTask } from './crosses';
 export { dayOf, practiceDays, practiceDaysText } from './days';
-export { howTo, ownWay } from './say';
+export { howTo } from './say';
+export { type UsualWay, usualWay } from './usual';

@@ -1,5 +1,7 @@
 .solve { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; gap: calc(var(--1) + var(--spare) * .04); }
 .solve > .turn-strip { margin: auto 0; }
+/* On a short screen too, a step's time fits between the ring and the clock. */
+.page-body > .cube-stage:not(:has(.cube-stage-bar)):has(+ .solve) { margin-bottom: max(32px, 12px + var(--spare) * .13); }
 /* The time stays where it was; what belongs to the result arrives below it. */
 .solve-after { display: grid; gap: calc(var(--spare) * .06); animation: solve-in .35s ease-out; }
 .solve-line { width: 100%; min-height: var(--touch); margin: auto 0; padding: 0 var(--2); text-wrap: balance; display: grid; place-items: center; align-content: center; animation: solve-in .35s ease-out; }
@@ -11,7 +13,9 @@ button.solve-line:active, .solve-line button:active { opacity: .5; }
 /* Takes no room, so the turns below don't move when it's gone. */
 .solve-hold { position: absolute; inset: 0 0 auto; }
 .solve-scramble { display: grid; grid-template-columns: repeat(6, 1fr); row-gap: var(--4); padding: var(--2) 0 var(--8); text-align: center; color: var(--text-2); }
+.solve-scramble [data-prime] { color: color-mix(in srgb, var(--prime) 78%, transparent); }
 .solve-scramble [data-turn='done'] { opacity: .65; }
 .solve-scramble [data-turn='next'] { color: var(--text); }
+.solve-scramble [data-turn='next'][data-prime] { color: var(--prime); }
 .solve > .turn-strip + .solve-line { position: absolute; inset: auto 0 0; }
 @keyframes solve-in { from { opacity: 0; } }

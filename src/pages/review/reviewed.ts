@@ -14,11 +14,15 @@ export function useReviewed(id = ''): { solve?: Solve; review?: Review | null; l
   const [review, setReview] = useState<Review | null>();
   const [lessons, setLessons] = useState<readonly Lesson[]>();
   const ready = training.value;
+  // Once they've chosen an algorithm, or kept theirs, it isn't suggested any more.
+  const preferred = ready?.preferred.value;
   useEffect(() => { if (solve) void reviews.of(solve).then(setReview); }, [solve?.id]);
   useEffect(() => {
-    if (!review || !ready) return;
+    if (!review || !ready || !preferred) return;
+    let isLatest = true;
     // Without them the solve can still be played.
-    reviews.lessons(review, ready.knows.peek(), ready.preferred.peek()).then(setLessons, (error) => { console.error(error); setLessons([]); });
-  }, [review, ready]);
+    reviews.lessons(review, ready.knows.peek(), preferred).then((found) => { if (isLatest) setLessons(found); }, (error) => { console.error(error); setLessons([]); });
+    return () => { isLatest = false; };
+  }, [review, ready, preferred]);
   return { solve, review, lessons };
 }

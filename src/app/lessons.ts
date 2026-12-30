@@ -1,7 +1,7 @@
 import { reviewCross } from '../cross';
 import { formatTurns } from '../cube/state';
 import { type Slot, caseOf as pairCaseOf, chooseNext, crossDone, pairName, reviewPair, upright, waysToSolve } from '../f2l';
-import { PLL, caseOf, nameOf, reviewLastLayer, tidy } from '../lastlayer';
+import { type Case, type LookTaken, PLL, type Suggestion, caseOf, handTurns, nameOf, nameOfWay, nameWay, readChunks, recognise, reviewLastLayer, suggestion, tidy } from '../lastlayer';
 import { type Review, type StepReview, pairSlot } from '../review';
 import type { ItemId } from '../training';
 import { type Preferred, itemOf } from './coaches';
@@ -16,7 +16,15 @@ export interface Better {
   walks: readonly Walk[];
   /** What to do on the real cube to have it in the hands, one thing after the other, from a cube like this. */
   practice: { items: readonly ItemId[]; state: string; slot?: Slot };
+  /** Set if it's another algorithm than the one they use. It's theirs to choose, and nothing is suggested for this case again once they did. */
+  choice?: Choice;
 }
+
+/**
+ * To use the new one, call `training.prefer(item, alg)`, and to keep theirs, `training.prefer(item, theirs)`. To try it before
+ * that, hand `{ [item]: alg }` to `training.practise` as `preferred`.
+ */
+export interface Choice extends Suggestion { item: ItemId; theirs: string }
 
 /** What a teacher would say about one step of a solve. */
 export interface Lesson {
@@ -134,31 +142,67 @@ function nextPair({ state, hold: held }: StepReview): Better | null {
 
 function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], preferred: Preferred): Lesson {
   const kind = step.kind as 'oll' | 'pll';
-  const look = reviewLastLayer({
-    start: step.state, turns: turnsIn(review, step), times: review.times.slice(step.from, step.to), since: step.start,
-  })?.[kind];
+  const made = turnsIn(review, step);
+  const look = reviewLastLayer({ start: step.state, turns: made, times: review.times.slice(step.from, step.to), since: step.start })?.[kind];
   if (!look) return { text: 'Only the top was left to turn.', better: null };
   const inOne = lastLayerWay(step, true, preferred)!;
   const best = count(inOne.walks);
+  const turns = handTurns(made);
   const { name, look: see } = caseOf(look.case);
   const [miss] = step.misses;
   const wasOne = look.looks.length === 1 && !miss;
-  const isLong = look.turns > best + EXTRA_TURNS;
+  const isLong = turns > best + EXTRA_TURNS;
   const looks = `${LOOKS[look.looks.length] ?? 'Many'} looks`;
-  const text = miss ? `One algorithm didn’t help, and cost ${seconds(miss.end - miss.start)}.`
-    : !wasOne && kind === 'pll' ? `Instead of ${looks.toLowerCase()}, try one: this is the ${name} perm.`
-      : !wasOne ? `${looks}: ${look.looks.map(({ id }) => (id ? nameOf(id) : 'your own way')).join(', then ')}.`
-        : isLong ? `${plural(look.turns, 'turn')}; ${best} are enough.`
-          : step.thinking > LONG_LOOK_MS ? `You looked for ${seconds(step.thinking)}. ${see}`
-            : `One look, ${plural(look.turns, 'turn')}.`;
-  if (wasOne && !isLong) return { text, better: null };
-
   // PLL in one look comes first, and until that's known, OLL in two is the right way.
   const whole = kind === 'pll' || knows.includes(itemOf(kind, look.case)) || PLL.every(({ id }) => knows.includes(itemOf('pll', id)));
+  const easier = miss || (whole && !wasOne) ? null : easierWay(review, step, look.looks.at(-1)!, preferred);
+
+  const text = miss ? `One algorithm didn’t help, and cost ${seconds(miss.end - miss.start)}.`
+    : !wasOne ? `${looks}: ${look.looks.map(({ id }) => (id ? nameOf(id) : 'your own way')).join(', then ')}.`
+      : isLong && !easier ? `${plural(turns, 'turn')}; ${best} are enough.`
+        : step.thinking > LONG_LOOK_MS && !easier ? `You looked for ${seconds(step.thinking)}. ${see}`
+          : `One look, ${plural(turns, 'turn')}.`;
+  if (easier) return { text, ...easier };
+  if (wasOne && !isLong) {
+    // They chose another one, and are still on their way to it.
+    const chosen = preferred[itemOf(kind, look.case)];
+    return { text, better: chosen !== undefined && nameOfWay(chosen) !== nameWay(made) ? inOne : null };
+  }
+
   const way = whole ? inOne : lastLayerWay(step, false, preferred)!;
-  const isBetter = whole || miss || look.turns > count(way.walks) + EXTRA_TURNS;
-  return { text, better: isBetter ? { ...way, headline: [way.headline[0], used(look.turns)] } : null };
+  const isBetter = whole || miss || turns > count(way.walks) + EXTRA_TURNS;
+  const instead = !wasOne && !miss && whole ? `Instead of ${looks.toLowerCase()}, try one${kind === 'pll' ? `: this is the ${name} perm` : ''}.` : '';
+  return { text, ...(instead && { instead }), better: isBetter ? { ...way, headline: [way.headline[0], used(turns)] } : null };
 }
+
+/** How many times as many turns as it takes can still be one algorithm. */
+const ONE_WAY = 1.5;
+
+/** Another algorithm for the case of one look, if it's clearly easier than theirs and they haven't chosen one yet. */
+function easierWay({ states, turns }: Review, step: StepReview, { from, to, turning }: LookTaken, preferred: Preferred): Required<Omit<Lesson, 'text'>> | null {
+  const state = states[step.from + from];
+  const reading = recognise(state, step.hold);
+  if (!('case' in reading)) return null;
+  const { case: it } = reading;
+  const item = itemOf(it.step, it.id);
+  const made = turns.slice(step.from + from, step.from + to);
+  if (preferred[item] !== undefined || handTurns(made) > ONE_WAY * it.algs[0].moves + 1) return null;
+  const theirs = nameWay(made);
+  const tip = suggestion(it, theirs, turning ?? 0);
+  const way = tip && wholeLook(state, step.hold, { ...preferred, [item]: tip.alg });
+  if (!tip || !way) return null;
+  // Without the top turns around them: those are another matter each time.
+  const [now, before] = [tip.alg, theirs].map((text) => readChunks(text).moves);
+  return {
+    instead: `Instead of your ${before}-turn ${called(it)}, try this one: ${tip.why[0].toLowerCase()}${tip.why.slice(1)}.`,
+    better: {
+      headline: now < before ? [`${plural(now, 'turn')}.`, `Yours has ${before}.`] : [`${tip.why}.`, ''], walks: [way.walk],
+      practice: { items: [item], state }, choice: { ...tip, item, theirs },
+    },
+  };
+}
+
+const called = ({ id, name, step }: Case) => (step === 'pll' ? `${name} perm` : name === id ? 'algorithm' : name);
 
 /** In one look, or in two. Null if there's nothing left but to turn the top. */
 function lastLayerWay({ state, hold }: StepReview, whole: boolean, preferred: Preferred): Better | null {

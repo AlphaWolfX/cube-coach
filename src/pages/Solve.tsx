@@ -7,7 +7,7 @@ import { Page } from '../app/Pages';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, IconButton, NumberDisplay, Sheet, StepBar, StepRing, StepTimes, type StepGroup, TurnStrip, nextSpoken, turnText,
+  Button, CubeStage, Facts, IconButton, NumberDisplay, RingTimes, Sheet, StepBar, StepRing, StepTimes, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
 } from '../ui';
 import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
@@ -66,6 +66,7 @@ export function SolvePage() {
   const turns = solving.turns.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
   const review = (step?: number | StepGroup) => router.go(`review/${finished!.id}${step === undefined ? '' : `:${step}`}`);
   const open = done ? review : undefined;
+  const compares = progress.usual.value !== null || solving.difference.value?.than === 'last try';
 
   let action: ComponentChildren = null;
   if (screen === 'solving') action = stopping && <Button kind="quiet" onPress={() => solving.stop()}>Stop</Button>;
@@ -80,7 +81,8 @@ export function SolvePage() {
 
   return (
     <Page tabs corner={screen !== 'solving' && <CubeSign />} action={action}>
-      <CubeStage label="Your cube" ring={ring && <StepRing data={steps} onStep={open} hidden={!timed} />}
+      <CubeStage label="Your cube" around={ring && done ? (room) => <RingTimes data={steps} compare={compares} onStep={open} room={room} /> : null}
+        ring={ring && <StepRing data={steps} onStep={open} hidden={!timed} />}
         bar={!ring && <StepBar data={steps} onStep={open} hidden={!timed} />} />
       <div class="solve">
         {timed && (
@@ -92,7 +94,7 @@ export function SolvePage() {
         {done && (
           <div class="solve-after">
             <Difference />
-            <StepTimes data={steps} compare={progress.usual.value !== null || solving.difference.value?.than === 'last try'} onStep={open} />
+            {!ring && <StepTimes data={steps} compare={compares} onStep={open} />}
           </div>
         )}
         {screen === 'scrambling' && (
@@ -147,7 +149,9 @@ function WholeScramble() {
   const held = useHeld();
   return (
     <p class="solve-scramble number">
-      {turns.map((turn, i) => <span key={i} data-turn={i < done ? 'done' : i === done ? 'next' : undefined}>{turnText(held(turn))}</span>)}
+      {turns.map((turn, i) => (
+        <span key={i} data-turn={i < done ? 'done' : i === done ? 'next' : undefined} data-prime={isPrime(turn) || undefined}>{turnText(held(turn))}</span>
+      ))}
     </p>
   );
 }

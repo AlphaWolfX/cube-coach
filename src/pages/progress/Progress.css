@@ -5,12 +5,27 @@
 .progress-few { height: var(--12); }
 .progress-problem { margin: auto 0; text-wrap: balance; }
 .progress-line { margin-top: calc(-1 * var(--2)); padding: 0 var(--4); text-wrap: balance; }
+/* Its room is kept while the steps are still being worked out. */
+.progress-steps { transition: opacity var(--fade); }
+.progress-steps[data-coming] { visibility: hidden; opacity: 0; }
 /* The chart arrives a moment later. Nothing below it moves. */
 .progress-chart { min-height: 220px; }
 .progress-chart > .trend { animation: progress-in var(--fade); }
 @keyframes progress-in { from { opacity: 0; } }
 .progress-note { width: 100%; min-height: var(--touch); margin-bottom: var(--4); text-wrap: balance; }
 .progress-note:active { opacity: .5; }
+
+.step-facts { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; text-align: center; }
+.step-facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.step-facts dt { white-space: nowrap; }
+.step-how { text-wrap: balance; }
+.step-sheet .split-row { min-height: 48px; }
+.step-history { position: relative; touch-action: pan-y; cursor: crosshair; }
+.step-history svg { overflow: visible; }
+.step-columns { fill: var(--tone); }
+.step-touched { fill: rgb(255 255 255 / .1); }
+.step-aim { fill: var(--text); font-weight: 600; }
+.step-read { position: absolute; inset: 0 40px auto 0; text-align: center; word-spacing: .1em; }
 
 .averages { width: 100%; border-spacing: 0; text-align: right; }
 .averages :is(th, td) { height: var(--touch); padding: 0; font-weight: 400; }

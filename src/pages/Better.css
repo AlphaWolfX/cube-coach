@@ -1,0 +1,5 @@
+/* What else can be done about an algorithm than using it. */
+.better-choice { display: flex; justify-content: center; gap: var(--4); margin-bottom: var(--3); }
+@media (max-height: 700px) { .better-choice { margin-bottom: 0; } }
+/* "10 turns. Yours has 13." on a narrow screen. */
+@media (max-width: 389px) { .coach:has(> .better-choice) > .headline { font-size: 30px; } }

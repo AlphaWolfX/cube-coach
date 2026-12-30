@@ -1,5 +1,5 @@
-/* 104 for the next turn, 26 between, 36 for the ones after it. */
-.turn-strip { position: relative; display: block; width: 100%; height: 166px; font-size: var(--size-turn); line-height: 104px; letter-spacing: -.03em; }
+/* One line. The next turn stays in the middle whatever comes after it. */
+.turn-strip { position: relative; display: block; width: 100%; height: var(--size-turn); font-size: var(--size-turn); line-height: var(--size-turn); letter-spacing: -.03em; }
 .turn-strip span {
   position: absolute;
   top: 0;
@@ -7,22 +7,22 @@
   opacity: 0;
   white-space: nowrap;
   transform-origin: 50% 50%;
-  /* 30 points for everything but the next turn, which is 124. */
-  transform: translate(calc(-50% + var(--x, 0px)), var(--y, 96px)) scale(var(--size, .242));
+  transform: translate(calc(-50% + var(--x, 0px))) scale(var(--size, .2));
   transition: transform var(--quick), opacity var(--quick), color var(--fade);
 }
 .turn-strip i { font-style: normal; transition: opacity var(--fade); }
 .turn-strip [data-place='0'] [data-done] { opacity: .3; }
+.turn-strip [data-prime] { color: var(--prime); }
 .turn-strip [data-wrong] { color: var(--red); }
-.turn-strip [data-place='gone'] { --y: -20px; --size: .8; transition-duration: .2s; }
-.turn-strip [data-place='0'] { --y: 0px; --size: 1; opacity: 1; }
-.turn-strip [data-place='1'] { --x: -66px; opacity: .78; }
-.turn-strip [data-place='2'] { opacity: .58; }
-.turn-strip [data-place='3'] { --x: 66px; opacity: .42; }
-.turn-strip [data-place='4'] { --x: 126px; }
+.turn-strip [data-place='gone'] { --x: -92px; --size: .3; transition-duration: .2s; }
+.turn-strip [data-place='0'] { --size: 1; opacity: 1; }
+.turn-strip [data-place='1'] { --x: 88px; --size: .31; opacity: .78; }
+.turn-strip [data-place='2'] { --x: 134px; --size: .27; opacity: .58; }
+.turn-strip [data-place='3'] { --x: 174px; --size: .23; opacity: .42; }
+.turn-strip [data-place='4'] { --x: 206px; }
 button.turn-strip { transition: opacity var(--fade); }
 button.turn-strip:active { opacity: .5; }
 /* A mistake appears right where it has to be dealt with. */
 @starting-style {
-  .turn-strip [data-place='0'] { opacity: 0; transform: translate(-50%, 0) scale(.7); }
+  .turn-strip [data-place='0'] { opacity: 0; transform: translate(-50%) scale(.7); }
 }
