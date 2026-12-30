@@ -79,8 +79,6 @@ export class Solving implements CubeListener {
     const [solve, before] = [this.finished.value, this.ended.value?.before];
     return solve && before && solve.penalty !== 'DNF' ? { ms: result(solve) - before.time, than: before.than } : null;
   });
-  /** Opens the review of the solve that just ended, for someone who asks for it with the cube. Set by the page that can. */
-  review: ((solve: Solve) => void) | null = null;
 
   private readonly finishedId = signal<string | null>(null);
   /** About the solve that just ended, and the time to compare it with. */
@@ -169,7 +167,7 @@ export class Solving implements CubeListener {
 
   cubeTilt(q: Quat): void { this.flow.cubeTilt(q); }
   cubeCentred(by: Quat): void { this.flow.cubeCentred(by); }
-  cubeGone(): void { this.flow.cubeGone(); this.options.cues?.closeControl(); }
+  cubeGone(): void { this.flow.cubeGone(); }
   /** A solve goes on through a short break in the connection. */
   waits(): boolean { return this.phase.peek() === 'solving'; }
 
@@ -208,10 +206,7 @@ export class Solving implements CubeListener {
       this.finishedId.value = solve.id;
       void library.add(solve, recording).catch(console.error);
     });
-    if (solve.penalty !== 'DNF') {
-      cues?.cue(isBest ? 'best' : 'solved', isBest ? newBest(result(solve)) : undefined);
-      cues?.openControl(SOLVED, { next: () => this.next(), again: () => this.again(solve), more: () => this.review?.(solve) });
-    }
+    if (solve.penalty !== 'DNF') cues?.cue(isBest ? 'best' : 'solved', isBest ? newBest(result(solve)) : undefined);
     void reviews.justNow(solve).then((review) => {
       // With turns missing it can't be taken apart again, and the steps as they were seen are the better ones.
       if (!review?.steps.length || this.finished.peek()?.id !== solve.id) return;

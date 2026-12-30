@@ -69,9 +69,6 @@ export class Practice implements CubeListener {
   readonly goes = signal(0);
   /** While true, the last go stays, and nothing new is set up until `again` or `skip`. */
   readonly stays = signal(false);
-  /** Shows more about the last go, or leaves it, for someone who asks for that with the cube. Set by the page that can. */
-  more: ((last: Attempt) => void) | null = null;
-  leave: (() => void) | null = null;
 
   private readonly drill: Drill;
   private readonly coaches = new Map<ItemId, Coach>();
@@ -124,10 +121,7 @@ export class Practice implements CubeListener {
     this.drill.cubeTurn(move);
   }
   cubeTilt(): void {}
-  cubeGone(): void {
-    this.drill.cubeGone();
-    this.options.cues?.closeControl();
-  }
+  cubeGone(): void { this.drill.cubeGone(); }
 
   private coach(item: ItemId): Coach {
     let coach = this.coaches.get(item);
@@ -189,8 +183,5 @@ export class Practice implements CubeListener {
     const { last } = drill;
     if (!isNew || !last) return;
     cues.cue(isClean(last) || (last.ok && last.mode === 'learn') ? 'drill-right' : 'drill-wrong', drill.remark || undefined);
-    cues.openControl(this.state, {
-      again: () => this.again(), ...(this.more && { more: () => this.more?.(last) }), ...(this.leave && { next: () => this.leave?.() }),
-    });
   }
 }

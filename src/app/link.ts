@@ -37,8 +37,8 @@ export interface LinkOptions {
   keepScreenOn?: () => void;
   /** How long a cube that dropped out may take to come back, in milliseconds. */
   patience?: number;
-  /** Hears everything the cube does, whoever follows it. */
-  always?: CubeListener;
+  /** The cube disconnected, whoever was following it. */
+  gone?(): void;
 }
 
 /** Long enough for a weak moment in the connection, or to wake the cube with a turn. */
@@ -120,7 +120,6 @@ export class CubeLink {
   private get listener(): CubeListener | undefined { return this.listeners[this.listeners.length - 1]; }
 
   private tell(what: (listener: CubeListener) => void): void {
-    if (this.options.always) what(this.options.always);
     if (this.listener) what(this.listener);
   }
 
@@ -214,6 +213,7 @@ export class CubeLink {
   /** It dropped out. That's often only for a moment, so it's looked for before anyone hears of it. */
   private async comeBack(transport: CubeTransport): Promise<void> {
     const waiting = !this.left && this.listener?.waits?.();
+    this.options.gone?.();
     if (!waiting) this.tell((listener) => listener.cubeGone());
     // The cube may count its tilt from another start by the time it's back.
     this.forgetHold();

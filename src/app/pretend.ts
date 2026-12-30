@@ -282,16 +282,6 @@ export class Simulator {
     tell();
   }
 
-  /** Tips the cube over and straight back, which asks why. */
-  async tipOver(): Promise<void> {
-    const still = Array.from({ length: 10 }, () => 0);
-    for (const degrees of [...still, 45, 90, 135, 180, 135, 90, 45, ...still]) {
-      const half = (degrees * Math.PI) / 360;
-      this.cube.tilt({ w: Math.cos(half), x: Math.sin(half), y: 0, z: 0 });
-      await this.wait(50);
-    }
-  }
-
   /** Does the scramble that's on screen. With `leave` it stops that many turns before the end. */
   async scramble(gap = 40, leave = 0): Promise<void> {
     this.tilt((-this.angle * 180) / Math.PI);

@@ -70,7 +70,6 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
               {button('Solve in 50 s', solving(() => simulator.whole(50)))}
               {button('Stop halfway', solving(async () => { await simulator.scramble(90); await simulator.solve(15, 7); }))}
               {button('Tilt', () => simulator.tilt())}
-              {button('Tip over and back', () => simulator.tipOver())}
               {button('Drop out', () => simulator.dropOut())}
               {button('Drop for 3 s', () => simulator.dropOut(3_000))}
               {plain('Can’t find it next', () => { simulator.trouble = 'missing'; })}

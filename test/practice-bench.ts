@@ -34,7 +34,7 @@ export async function setUp(solves = 0, name = `practice-test-${++stores}`) {
   await library.reload();
   await vi.waitFor(() => { if (!progress.loaded.value) throw new Error('Not yet'); });
   const saved = vi.fn();
-  const cues = new Cues({ ...CUE_SETTINGS, control: true });
+  const cues = new Cues();
   const training = await Training.open({ ask, path: async (from, to) => pathBetween(from, to), link: HELD, settings, progress, notes: store, cues, saved });
   await vi.advanceTimersByTimeAsync(10);
   return { store, name, library, progress, training, saved, cues };

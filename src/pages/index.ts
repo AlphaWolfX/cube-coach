@@ -4,7 +4,6 @@ import { ProgressPage } from './Progress';
 import { AlgorithmsPage } from './progress/Algorithms';
 import { ReviewPage } from './Review';
 import { SettingsPage } from './Settings';
-import { GesturesPage } from './settings/Gestures';
 import { SolvePage } from './Solve';
 import { TrainPage } from './Train';
 import { CasePage } from './train/Case';
@@ -32,5 +31,4 @@ export const ROUTES: readonly Route[] = [
   { path: 'review/:solve', name: 'Review', page: ReviewPage, under: 'progress' },
   { path: 'better/:step', name: 'A better way', page: BetterPage, under: 'progress' },
   { path: 'settings', name: 'Settings', page: SettingsPage, under: 'solve' },
-  { path: 'settings/gestures', name: 'Gestures', page: GesturesPage, under: 'settings' },
 ];

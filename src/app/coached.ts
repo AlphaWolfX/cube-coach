@@ -89,11 +89,6 @@ export class Coached implements CubeListener {
         return plan && heldText(SOLVING_HOLD, formatTurns(turnsIn(plan.walk).flatMap(({ turns }) => turns)));
       },
     });
-    practice.leave = () => practice.skip();
-    practice.more = () => {
-      const better = this.story.peek()?.better;
-      if (better) this.look(better);
-    };
 
     const { link, preferred } = options;
     const way = computed(() => { const { value } = practice.way; return value && `${value.alg} ${value.top} ${value.front} ${value.from}`; });
