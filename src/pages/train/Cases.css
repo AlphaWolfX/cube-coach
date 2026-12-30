@@ -12,3 +12,6 @@
 /* At a glance: a tick is known. */
 .cases-known { position: absolute; top: 0; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--base); background: var(--tone); }
 .cases-known path { stroke-width: 2.75; }
+/* Nothing left to do here. */
+.cases [data-done] { color: var(--text-2); }
+.cases [data-done] .still-cube[data-ready] { filter: grayscale(1); opacity: .28; }

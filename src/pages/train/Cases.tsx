@@ -4,7 +4,7 @@ import { useApp, useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { type EdgeShape, caseOf, edgeShape, edgesOriented, readyState, telling } from '../../lastlayer';
-import { type ItemId, kindOf } from '../../training';
+import { type ItemId, isMastered, kindOf } from '../../training';
 import { Button, Icon } from '../../ui';
 import type { Still } from '../../view3d';
 import { StillCube } from '../StillCube';
@@ -21,22 +21,28 @@ const shapeOf = (id: ItemId): Shape => {
   return edgesOriented(state) ? 'cross' : edgeShape(state);
 };
 
-/** Every case of a step. An OLL is found by the shape on top, and in each part the ones worth learning first come first. */
+/**
+ * Every case of a step. An OLL is found by the shape on top, and in each part the ones worth learning first come first.
+ * What's done right every time steps back, so that the rest stands out.
+ */
 function Cases({ step }: { step: 'oll' | 'pll' }) {
   const training = useApp().training.value;
   const router = useRouter();
   if (!training) return <Page back>{null}</Page>;
-  const cases = training.catalogue.filter(({ id }) => kindOf(id) === step).map((info) => ({ ...info, stands: standing(training, info.id) }));
+  const cases = training.catalogue.filter(({ id }) => kindOf(id) === step).map((info) => {
+    const record = training.records.value.get(info.id);
+    return { ...info, stands: standing(training, info.id), isDone: !!record && isMastered(record) };
+  });
   const next = cases.find(({ stands }) => stands === 'learning') ?? cases.find(({ stands }) => stands === 'new');
   const open = (id: ItemId) => router.go(`train/case/${encodeURIComponent(id)}`);
   const action = cases.filter(({ stands }) => stands !== 'new').length > 1 ? <Button onPress={() => router.go(`train/practise/${step}`)}>Practice</Button>
     : next && <Button onPress={() => open(next.id)}>{`Learn ${next.name}`}</Button>;
   const grid = (some: typeof cases) => (
     <div class="cases" data-step={step}>
-      {some.map(({ id, name, stands }) => (
-        <button key={id} type="button" data-stands={stands} aria-label={`${name}, ${stands}`} onClick={() => open(id)}>
+      {some.map(({ id, name, stands, isDone }) => (
+        <button key={id} type="button" data-stands={stands} data-done={isDone || undefined} aria-label={`${name}, ${isDone ? 'mastered' : stands}`} onClick={() => open(id)}>
           <StillCube of={pictureOf(id, step)} />
-          {stands === 'known' && <span class="cases-known"><Icon name="check" size={14} /></span>}
+          {stands === 'known' && !isDone && <span class="cases-known"><Icon name="check" size={14} /></span>}
           {step === 'pll' && <span class="small">{name}</span>}
         </button>
       ))}
@@ -57,7 +63,7 @@ function Cases({ step }: { step: 'oll' | 'pll' }) {
 }
 
 /** PLLs are close to how the cube is looked at, and most show best on the left. An OLL is mostly its top. */
-const pictureOf = (id: ItemId, step: 'oll' | 'pll'): Still => {
+export const pictureOf = (id: ItemId, step: 'oll' | 'pll'): Still => {
   const state = readyState(caseOf(caseIn(id)));
   return {
     state, hold: SOLVING_HOLD,

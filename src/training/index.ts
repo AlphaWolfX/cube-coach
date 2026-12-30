@@ -14,6 +14,7 @@ export { type AlgCases, algCoach } from './coach';
 export { type DrillOptions, type DrillPhase, Drill, type Made } from './drill';
 export type { ShownWay } from './follow';
 export { type Skill, type SkillState, IN_A_ROW, fromSolves, isClean, isKnown, isSolid, skillOf, skillsOf } from './skill';
+export { type CaseRecord, STANDINGS, type Standing, isMastered, recordsOf } from './record';
 export { type Part, type PracticeSet, PracticeLog } from './log';
 export { type SessionInput, type SessionPart, SESSION_MINUTES, newItem, planSession } from './session';
 export { LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ } from './weak';

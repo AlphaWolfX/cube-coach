@@ -36,7 +36,8 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
   const [choosing, setChoosing] = useState(false);
   // Until the first go there's only their word for it.
   const skill = training.skills.value.get(item)!;
-  const { goes, seeMs, turnMs } = skill;
+  const { goes } = skill;
+  const record = training.records.value.get(item);
   const isKnown = training.says.value.includes(item);
   const know = () => {
     void training.know(item, !isKnown);
@@ -46,16 +47,19 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
     onPractise();
     if (link.status.peek() === 'off') void link.connect();
   };
-  const { all, chosen, theirs, better, usual: { met, inOne } } = useMemo(() => choicesFor(item, preferred, training.goesAt(item), taught), [item, preferred, taught, skill]);
+  const { all, chosen, theirs, better } = useMemo(() => choicesFor(item, preferred, training.goesAt(item), taught), [item, preferred, taught, skill]);
   const choose = (key: string) => { void training.prefer(item, key); setChoosing(false); };
+  // Solves say more than practice, where they know what's coming.
+  const { seeMs, turnMs } = record?.times ? record : skill;
   const facts = [
-    ...(met ? [{ name: 'In one look', value: `${inOne} of ${met}` }] : []),
+    ...(record?.times ? [{ name: 'Done', value: `${record.times}×` }, { name: 'Average', value: tenths(record.averageMs!) }] : []),
     ...(seeMs !== null && turnMs !== null ? [{ name: 'Seeing', value: tenths(seeMs) }, { name: 'Turning', value: tenths(turnMs) }] : []),
+    ...(record?.wrong ? [{ name: 'Wrong', value: `${record.wrong}×` }] : []),
   ];
   return (
     <WalkPage walks={walks} waits action={<Button onPress={practise}>Practice</Button>} corner={(
       <div class="case-corner">
-        {!goes && <Button kind="quiet" onPress={know}>{isKnown ? 'I don’t know it' : 'I know it'}</Button>}
+        {!goes && !skill.times && <Button kind="quiet" onPress={know}>{isKnown ? 'I don’t know it' : 'I know it'}</Button>}
         {all.length > 1 && <IconButton icon="more" label="Other algorithms" onPress={() => setChoosing(true)} />}
       </div>
     )}>

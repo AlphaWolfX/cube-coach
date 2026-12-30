@@ -6,6 +6,7 @@ import { SOLVING_HOLD, algTurns } from '../cube/hold';
 import type { RawQuaternion } from '../cube/orientation';
 import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
 import { chooseNext, crossDone } from '../f2l';
+import { type CaseId, caseOf } from '../lastlayer';
 import type { Scrambler } from '../scramble/scrambler';
 import { type SolveEntry, countTurns } from '../solve/solve';
 
@@ -42,6 +43,36 @@ const OLL = ["R U R' U R U2 R'", "R U2 R' U' R U' R'", "F R U R' U' F' U2 R U R'
 const PLL = ["R U R' U' R' F R2 U' R' U' R U R' F'", "R U' R U R U R U' R' U' R2", "R2 U R U R' U' R' U' R' U R'"];
 const AUF = ['', 'U', "U'", 'U2'];
 
+/** How someone does an OLL or a PLL: one algorithm after another, each a case with any top turn before it. `slow`: times as long as usual. */
+interface Way { looks: string; times: number; slow?: number }
+/**
+ * What comes up in 30 solves of someone who takes 50 seconds. They do most OLLs edges first, know the common PLLs, and
+ * do the others by two of those. Bowtie and Jb often go wrong, and then it takes something else to put it right.
+ */
+const OLLS: readonly Way[] = [
+  { looks: 'OLL 45, OLL 27', times: 3 }, { looks: 'OLL 45, OLL 26', times: 2 }, { looks: 'OLL 45, OLL 21', times: 2 }, { looks: 'OLL 45, OLL 24', times: 1 },
+  { looks: 'OLL 44, OLL 27', times: 2 }, { looks: 'OLL 44, OLL 26', times: 2 }, { looks: 'OLL 44, OLL 23', times: 2, slow: 1.7 }, { looks: 'OLL 44, OLL 22', times: 1 },
+  { looks: 'OLL 44, OLL 25', times: 2 }, { looks: 'OLL 2, OLL 26', times: 1 }, { looks: 'OLL 2, OLL 24', times: 1 },
+  { looks: 'OLL 27', times: 1 }, { looks: 'OLL 26', times: 1 }, { looks: 'OLL 25, OLL 22', times: 2 },
+  { looks: 'OLL 45', times: 1 }, { looks: 'OLL 44', times: 1 }, { looks: 'OLL 33', times: 3 }, { looks: 'OLL 37', times: 2 },
+];
+const PLLS: readonly Way[] = [
+  { looks: 'T', times: 3 }, { looks: 'Ua', times: 3 }, { looks: 'Ub', times: 3 }, { looks: 'H', times: 1 }, { looks: 'Z', times: 1, slow: 1.5 },
+  { looks: 'Y', times: 2 }, { looks: 'Jb', times: 3 }, { looks: 'T, Ua', times: 2 }, { looks: 'Aa', times: 2, slow: 1.8 }, { looks: 'Ja', times: 1 },
+  { looks: 'T, U Ua', times: 2 }, { looks: 'T, U Ub', times: 2 }, { looks: 'T, Ub', times: 1 }, { looks: 'T, U2 Ua', times: 1 }, { looks: 'T, H', times: 1 },
+  { looks: 'Y, Ub', times: 1 }, { looks: 'Y, H', times: 1 },
+];
+
+/** All of them, each as often as it says, in any order, over and over. */
+function dealt(ways: readonly Way[], random: Random): () => Way {
+  const deck = ways.flatMap((way) => Array.from({ length: way.times }, () => way));
+  let left: Way[] = [];
+  return () => {
+    if (!left.length) left = [...deck];
+    return left.splice(Math.floor(random() * left.length), 1)[0];
+  };
+}
+
 const held = (alg: string) => formatTurns(algTurns(alg, SOLVING_HOLD));
 
 /** How long each step takes, as shares of the solve, and how much of that is thinking. */
@@ -49,8 +80,20 @@ const SHARES: readonly [share: number, thinking: number][] = [
   [0.13, 0.1], [0.16, 0.5], [0.15, 0.45], [0.13, 0.4], [0.12, 0.4], [0.15, 0.35], [0.16, 0.3],
 ];
 
-/** With `skip` the yellow side is already done after the pairs, so there's no OLL. */
-export function pretendSolve(seconds: number, random: Random = Math.random, skip = false): PretendSolve {
+/** The same for one algorithm: until it's seen, and for each turn. */
+const SEEING = 0.028;
+const PER_TURN = 0.0045;
+
+/** The algorithms of a way, as turns in cube names, each with its share and how much of that is thinking. */
+const looksOf = ({ looks, slow = 1 }: Way, random: Random) => looks.split(', ').map((look, i): { turns: string; share: number; thinking: number } => {
+  const [, top = '', id] = /^(U[2']? )?(.+)$/.exec(look)!;
+  const turns = held(`${i ? '' : pick(AUF, random)} ${top}${caseOf(id as CaseId).algs[0].text}`);
+  const share = slow * (SEEING + PER_TURN * parseTurns(turns).length);
+  return { turns, share, thinking: (slow * SEEING) / share };
+});
+
+/** With `skip` the yellow side is already done after the pairs, so there's no OLL. `last`: do OLL and PLL like this. */
+export function pretendSolve(seconds: number, random: Random = Math.random, skip = false, last?: readonly Way[]): PretendSolve {
   const faces = ['U', 'R', 'F', 'D', 'L', 'B'];
   const cross: string[] = [];
   while (cross.length < 6) {
@@ -61,19 +104,18 @@ export function pretendSolve(seconds: number, random: Random = Math.random, skip
   const steps = [
     cross.join(' '),
     ...slots.map((ways) => held(`${pick(AUF, random)} ${pick(ways, random)}`)),
-    skip ? '' : held(`${pick(AUF, random)} ${pick(OLL, random)}`),
-    held(`${pick(AUF, random)} ${pick(PLL, random)} ${pick(AUF, random)}`),
-  ];
+    ...(last ? [] : [skip ? '' : held(`${pick(AUF, random)} ${pick(OLL, random)}`), held(`${pick(AUF, random)} ${pick(PLL, random)} ${pick(AUF, random)}`)]),
+  ].map((turns, i) => ({ turns, share: SHARES[i][0], thinking: SHARES[i][1] })).concat((last ?? []).flatMap((way) => looksOf(way, random)));
 
-  const shares = SHARES.map(([share]) => share * (0.75 + random() * 0.5));
+  const shares = steps.map(({ share }) => share * (0.75 + random() * 0.5));
   const scale = (seconds * 1_000) / shares.reduce((a, b) => a + b);
   const turns: PretendSolve['turns'] = [];
   let from = 0;
   steps.forEach((step, s) => {
-    const list = parseTurns(step);
+    const list = parseTurns(step.turns);
     if (!list.length) return;
     const length = shares[s] * scale;
-    const thinking = s ? length * SHARES[s][1] : 0;
+    const thinking = s ? length * step.thinking : 0;
     const gap = (length - thinking) / list.length;
     list.forEach((turn, i) => {
       const at = from + thinking + gap * (i + (i === list.length - 1 ? 1 : 0.7 + random() * 0.3));
@@ -85,7 +127,7 @@ export function pretendSolve(seconds: number, random: Random = Math.random, skip
   const first = turns[0].at;
   const stretch = (seconds * 1_000) / (turns[turns.length - 1].at - first);
   return {
-    start: applyTurns(SOLVED, invertTurns(steps.join(' '))),
+    start: applyTurns(SOLVED, invertTurns(steps.map(({ turns: some }) => some).join(' '))),
     turns: turns.map(({ turn, at }) => ({ turn, at: Math.round((at - first) * stretch) })),
   };
 }
@@ -196,9 +238,10 @@ export class Simulator {
 
   /** Adds this many earlier solves, slowly getting faster, so there's something to look back at. */
   fill(count = 60): Promise<void> {
+    const [oll, pll] = [OLLS, PLLS].map((ways) => dealt(ways, this.random));
     return this.app.add(Array.from({ length: count }, (_, i): SolveEntry => {
       const seconds = 46 + (i / count) * 9 + (this.random() + this.random() - 1) * 9;
-      const { start, turns } = pretendSolve(seconds, this.random);
+      const { start, turns } = pretendSolve(seconds, this.random, false, [oll(), pll()]);
       const id = crypto.randomUUID();
       const at = new Date(Date.now() - i * 5 * 3_600_000 - 60_000);
       const text = turns.map(({ turn }) => turn).join(' ');

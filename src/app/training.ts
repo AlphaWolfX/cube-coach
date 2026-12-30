@@ -1,10 +1,10 @@
 import { type ReadonlySignal, computed, effect, signal } from '@preact/signals';
-import { TWO_LOOK_OLL } from '../lastlayer';
+import { DOT_MOVE, LINE_MOVE, L_MOVE, TWO_LOOK_OLL } from '../lastlayer';
 import type { Reviewed } from '../progress';
 import type { Solve } from '../solve/solve';
 import {
-  type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, type SessionPart,
-  type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, isKnown, isLastLayer, isSolid, planSession, skillOf, skillsOf, tasksFor,
+  type Attempt, type CaseRecord, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, type SessionPart,
+  type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, isKnown, isLastLayer, planSession, recordsOf, skillOf, skillsOf, tasksFor,
 } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, itemOf } from './coaches';
@@ -55,7 +55,7 @@ const RECENT = 12;
 export class Training {
   /** Cases they say they know. Each is checked once before it's believed. Set it with `know`. */
   get says(): ReadonlySignal<readonly ItemId[]> { return this.said; }
-  /** Every case they know: what they say, until their goes show otherwise, and what their solves show. */
+  /** Every case they know: done once in a solve, or in practice, or what they say until a go shows otherwise. */
   get knows(): ReadonlySignal<readonly ItemId[]> { return this.sure; }
   /** The algorithm they chose for a case, once they did. Set it with `prefer`. From then on nothing else is suggested. */
   get preferred(): ReadonlySignal<Preferred> { return this.chosen; }
@@ -63,6 +63,8 @@ export class Training {
   get taught(): ReadonlySignal<Preferred> { return this.shown; }
   /** How well each thing in `catalogue` is known. */
   get skills(): ReadonlySignal<ReadonlyMap<ItemId, Skill>> { return this.known; }
+  /** How they do with every last-layer case, as their solves show it. */
+  get records(): ReadonlySignal<ReadonlyMap<ItemId, CaseRecord>> { return this.recorded; }
   /** What was begun last on the cube. */
   get current(): Practice | null { return this.latest.value; }
   /** The parts of a session, if it began now. The first says best what today is about. */
@@ -79,6 +81,10 @@ export class Training {
     return this.lastSure = knows.length === before.length && knows.every((id, i) => id === before[i]) ? before : knows;
   });
   private lastSure: readonly ItemId[] = [];
+  private readonly recorded = computed<ReadonlyMap<ItemId, CaseRecord>>(() => {
+    const skills = this.known.value;
+    return skills.size ? recordsOf(this.catalogue, this.attempts, skills, new Set(this.said.value), Date.now()) : new Map();
+  });
   /** The algorithms they use for the cases they know. */
   private readonly theirs = signal<Preferred>({});
   private readonly shown = computed<Preferred>(() => ({ ...this.theirs.value, ...this.chosen.value }));
@@ -119,7 +125,7 @@ export class Training {
         const skills = skillsOf(this.catalogue, attempts, this.goal, Date.now(), said);
         const goes = new Map<ItemId, Attempt[]>();
         for (const go of attempts) {
-          if (!isLastLayer(go.item) || !isSolid(skills.get(go.item)!)) continue;
+          if (!isLastLayer(go.item) || !isKnown(skills.get(go.item)!, said)) continue;
           if (goes.has(go.item)) goes.get(go.item)!.push(go);
           else goes.set(go.item, [go]);
         }
@@ -298,6 +304,9 @@ export class Session {
   }
 }
 
+/** Whoever does one of these and then needs another look is doing the edges first. */
+const EDGES_FIRST: ReadonlySet<string> = new Set([LINE_MOVE, L_MOVE, DOT_MOVE]);
+
 /** A solve as the training engine wants it. */
 export function reportOf({ solve, steps }: Reviewed): SolveReport {
   const names = ['cross', 'pair', 'pair', 'pair', 'pair', 'oll', 'pll'] as const;
@@ -307,9 +316,11 @@ export function reportOf({ solve, steps }: Reviewed): SolveReport {
     steps: [steps.cross, ...steps.pairs, steps.oll, steps.pll].map(({ thinking, turning, turns }, i): StepReport => {
       end += thinking + turning;
       const step = names[i];
-      const cases = steps.cases.filter((one) => one.step === i).map((one) => ({
+      const met = steps.cases.filter((one) => one.step === i);
+      const edges = met.findIndex(({ id, ok }) => step === 'oll' && ok && EDGES_FIRST.has(id));
+      const cases = met.map((one, at) => ({
         item: itemOf(step === 'oll' || step === 'pll' ? step : 'f2l', one.id), ok: one.ok, seeing: one.thinking, turning: one.turning, turns: one.turns,
-        ...(one.alg && { alg: one.alg }),
+        ...(one.alg && { alg: one.alg }), ...(!one.ok && edges >= 0 && at > edges && { split: true }),
       }));
       return { step, end, seeing: thinking, turning, turns, ...(cases.length && { cases }) };
     }),

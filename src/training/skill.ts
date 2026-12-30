@@ -27,8 +27,10 @@ export interface Skill {
   turnMs: number | null;
   /** Goes that say something about knowing it. */
   goes: number;
-  /** It went right in a solve, but not often enough yet to be sure it's known. */
+  /** It went right in a solve, but not often enough yet to go without a check. */
   hunch: boolean;
+  /** How often a last-layer case was done in one look in solves. */
+  times: number;
 }
 
 /** Solid: this many alone in a row on one day, then right first try the next day and again on day 3. */
@@ -40,7 +42,7 @@ const RECENT = 5;
 /** Below this many clean goes, times mean little. */
 const ENOUGH = 3;
 const SLOW_TO_SEE = 2;
-/** A last-layer case is known once it went right this often in the last few solves it came up in. Once may have been luck. */
+/** A last-layer case needs no check once it went right this often in the last few solves it came up in. Once may have been luck. */
 const SURE = { right: 2, of: 3 };
 /** Whoever takes longer than this to see it, or for each turn, is working it out or reading it somewhere. */
 const WORKED_OUT = { seeMs: 8_000, turnMs: 1_000 };
@@ -50,8 +52,17 @@ export const isClean = ({ ok, helped, mode, mistake }: Attempt): boolean =>
   ok && !helped && mode !== 'learn' && mistake?.kind !== 'long';
 
 export const isSolid = ({ state }: Skill): boolean => state === 'known' || state === 'slow';
-/** What they say they know counts until a go shows otherwise. */
-export const isKnown = (skill: Skill, knows: ReadonlySet<ItemId>): boolean => (skill.goes ? isSolid(skill) : knows.has(skill.item));
+/** Done once in a solve is known for good. Otherwise what they say counts, until a go shows otherwise. */
+export const isKnown = (skill: Skill, knows: ReadonlySet<ItemId>): boolean => skill.times > 0 || (skill.goes ? isSolid(skill) : knows.has(skill.item));
+
+/** Went wrong in a solve. */
+export const isWrong = ({ source, ok, split }: Attempt): boolean => source === 'solve' && !ok && !split;
+
+/** The goes at one case that did it in one look in a solve. If its algorithm was done there but the case still went wrong, it was held the wrong way. */
+export function doneInSolves(goes: readonly Attempt[]): Attempt[] {
+  const wrong = new Set(goes.filter(isWrong).map(({ at }) => at));
+  return goes.filter((go) => go.source === 'solve' && isClean(go) && !wrong.has(go.at));
+}
 
 /** How long a go usually takes. Planning a cross happens before the solve starts, so it doesn't count. */
 export const usualMs = ({ item, seeMs, turnMs }: Pick<Skill, 'item' | 'seeMs' | 'turnMs'>): number =>
@@ -78,7 +89,7 @@ export function inOrder(attempts: readonly Attempt[], now: string | number | Dat
   return attempts.filter(({ at }) => at <= latest).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 }
 
-function group<K, T>(list: readonly T[], keyOf: (item: T) => K): Map<K, T[]> {
+export function group<K, T>(list: readonly T[], keyOf: (item: T) => K): Map<K, T[]> {
   const groups = new Map<K, T[]>();
   for (const item of list) {
     const key = keyOf(item);
@@ -198,6 +209,7 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
     slipped: lastAlone !== undefined && !isClean(lastAlone),
     goes: goes.length,
     hunch: !goes.length && attempts.slice(-SURE.of).some(isClean),
+    times: isLast ? doneInSolves(attempts).length : 0,
   };
 }
 
@@ -212,7 +224,7 @@ export function skillsOf(
 /** Cases met in real solves count as goes too. */
 export const fromSolves = (reports: readonly SolveReport[]): Attempt[] => reports.flatMap(({ at, steps }) => {
   const day = dayOf(at);
-  return steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns, alg }): Attempt => ({
-    item, at, day, ok, turns, source: 'solve', mode: 'test', helped: false, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0, ...(alg && { alg }),
+  return steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns, alg, split }): Attempt => ({
+    item, at, day, ok, turns, source: 'solve', mode: 'test', helped: false, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0, ...(alg && { alg }), ...(split && { split }),
   })));
 });
