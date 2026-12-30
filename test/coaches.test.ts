@@ -236,7 +236,7 @@ describe('the part of an algorithm that keeps going wrong', () => {
       return done.map(({ item, mode }) => `${item.slice(4)} ${mode}`).join(', ');
     };
     expect(played(() => true)).toBe('Jb/2 learn, Jb/2 test, Jb/2 test, Jb test, Jb test');
-    expect(played((i) => i !== 1)).toBe('Jb/2 help, Jb/2 test, Jb/2 help, Jb/2 test, Jb/2 test, Jb test, Jb test');
+    expect(played((i) => i !== 1)).toBe('Jb/2 learn, Jb/2 test, Jb/2 learn, Jb/2 test, Jb/2 test, Jb test, Jb test');
     const next = partFirst('pll:Jb/2', () => ({ item: 'pll:Jb', mode: 'test' }));
     expect([next([], { item: 'pll:Jb/2', mode: 'help' }), next([])]).toMatchObject([{ item: 'pll:Jb' }, { item: 'pll:Jb' }]);
   });

@@ -107,7 +107,7 @@ export function partFirst(part: ItemId, next: NextTask): NextTask {
   let isOver = false;
   return (done, skipped) => {
     const goes = done.filter(({ item }) => item === part);
-    isOver ||= goes.slice(-IN_A_ROW).filter(isClean).length === IN_A_ROW || goes.length >= RECENT_GOES || skipped?.item === part;
+    isOver ||= goes.slice(-IN_A_ROW).filter(isRight).length === IN_A_ROW || goes.length >= RECENT_GOES || skipped?.item === part;
     if (!isOver) return { item: part, mode: goes.length && isRight(goes.at(-1)!) ? 'test' : 'learn' };
     return next(done.filter((go) => !goes.includes(go)), skipped?.item === part ? undefined : skipped);
   };
