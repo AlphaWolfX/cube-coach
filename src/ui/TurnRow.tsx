@@ -11,7 +11,7 @@ export interface TurnRowProps {
 }
 
 /** How far apart the turns are: beside the large one, beside each other, and what's added between two chunks. */
-const [BESIDE, APART, BETWEEN] = [80, 50, 18];
+const [BESIDE, APART, BETWEEN] = [68, 46, 14];
 
 /** A route or an algorithm on one line, like the scramble: this turn in the middle, what's next to its right, what's done to its left. */
 export function TurnRow({ chunks, current, onTurn }: TurnRowProps) {

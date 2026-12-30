@@ -305,6 +305,27 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     stop();
   });
 
+  it('puts the cube straight at any time, the way this page asks for it or the way it is up in a solve', async () => {
+    const { link, solving, simulator } = setUp();
+    const stop = link.follow(solving);
+    await simulator.connect();
+    simulator.tilt(90);
+    expect(link.straighten()).toEqual({ up: 'U', front: 'F' });
+    expect(link.grip.value).toEqual({ up: 'U', front: 'F' });
+    stop();
+    const nothing = () => {};
+    let isRunning = false;
+    link.follow({ hold: { up: 'D', front: 'F' }, waits: () => isRunning, cubeState: nothing, cubeTurn: nothing, cubeTilt: nothing, cubeGone: nothing });
+    expect(link.straighten()).toEqual({ up: 'D', front: 'F' });
+    expect(link.grip.value).toEqual({ up: 'D', front: 'F' });
+    // In the middle of a solve on a page that asks for white up, yellow up stays yellow up.
+    link.follow({ waits: () => isRunning, cubeState: nothing, cubeTurn: nothing, cubeTilt: nothing, cubeGone: nothing });
+    isRunning = true;
+    expect(link.straighten()).toEqual({ up: 'D', front: 'F' });
+    isRunning = false;
+    expect(link.straighten()).toEqual({ up: 'U', front: 'F' });
+  });
+
   it('learns how the cube is held from two right turns, and then names turns to suit', async () => {
     const { link, solving, simulator } = setUp();
     link.follow(solving);
