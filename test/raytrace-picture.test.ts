@@ -131,6 +131,25 @@ describe.skipIf(!playwright)('the traced cube, drawn', () => {
     expect(a === b).toBe(true);
   }, 120_000);
 
+  it('glides to a hold that is exactly upside down, then stops', async () => {
+    const { arrived, straight, idle } = await page.evaluate(async ({ state }) => {
+      const { cube, still } = window;
+      cube.show(state);
+      cube.setHold({ up: 'U', front: 'F' });
+      const expected = await still();
+      cube.setHold({ up: 'D', front: 'F' });
+      await still();
+      cube.hold({ x: 0, y: 0, z: 0, w: 1 });
+      const stopped = await Promise.race([still(), new Promise<string>((r) => setTimeout(r, 15_000, 'never stopped'))]);
+      const before = cube.stats().frames;
+      await new Promise((r) => setTimeout(r, 200));
+      return { arrived: stopped, straight: expected, idle: cube.stats().frames - before };
+    }, POSE);
+    expect(arrived.slice(0, 40)).toBe(straight.slice(0, 40));
+    expect(arrived === straight).toBe(true);
+    expect(idle).toBe(0);
+  }, 60_000);
+
   it('draws only when something changes, and shows each change', async () => {
     const { idle, pictures } = await page.evaluate(async ({ state }) => {
       const { cube, still } = window;
