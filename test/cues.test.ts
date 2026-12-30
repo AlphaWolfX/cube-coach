@@ -1,8 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import { Haptics } from '@capacitor/haptics';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CUE_SETTINGS, Cues, readCueSettings } from '../src/cues';
-import { pickVoice } from '../src/cues/voice';
+import { CUE_SETTINGS, Cues, readCueSettings, watchVoices } from '../src/cues';
+import { pickVoice } from '../src/cues/voices';
 
 const RATE = 8_000;
 const VOICES = [
@@ -318,16 +318,48 @@ describe('voice', () => {
     expect(names()).toEqual(['“8 seconds.”', '“12 seconds.”']);
   });
 
-  it('never talks over itself: what’s new is said', async () => {
+  it('ends every line it began, and then says only the newest one, as it is by then', async () => {
     const cues = new Cues();
     cues.talk('R, U, R prime, U prime.');
     await pass(400);
+    cues.talk('R prime, F.');
+    await pass(100);
+    let due = 'R two, U prime.';
+    cues.talk(() => due);
+    due = 'U prime.';
+    await pass(3_000);
+    expect(names()).toEqual(['“R, U, R prime, U prime.”', '“U prime.”']);
     cues.talk('Go back. U prime.');
+    await pass(100);
+    // That's done before it could be said.
+    cues.talk(() => '');
     await pass(3_000);
     cues.talk('R two.');
     cues.talk('');
     await pass(3_000);
-    expect(names()).toEqual(['“R, U, R prime, U prime.”', 'cut off', '“Go back. U prime.”']);
+    expect([names().slice(2), cues.isTalking]).toEqual([['“Go back. U prime.”'], false]);
+  });
+
+  it('ends the line it’s at when they’ve gone on, and stops at once only when it’s told to or can’t wait', async () => {
+    const cues = new Cues();
+    cues.talk('T perm. Sexy move.');
+    await pass(100);
+    cues.talk('R prime, F.');
+    cues.finish();
+    await pass(3_000);
+    expect(names()).toEqual(['“T perm. Sexy move.”']);
+    cues.talk('Look for the red green pair.');
+    await pass(100);
+    cues.talk('R prime, F.');
+    for (const left of [7_010, 6_990]) cues.inspection(left);
+    cues.talk('U prime.');
+    await pass(3_000);
+    expect(names().slice(1)).toEqual(['“Look for the red green pair.”', 'cut off', '“8 seconds.”', '“U prime.”']);
+    cues.talk('T perm.');
+    await pass(100);
+    cues.settings = { ...CUE_SETTINGS, voice: false };
+    await pass(3_000);
+    expect(names().slice(5)).toEqual(['“T perm.”', 'cut off']);
   });
 
   it('picks a natural voice in the phone’s accent', () => {
@@ -335,11 +367,35 @@ describe('voice', () => {
     expect(pickVoice(VOICES, 'en-GB')?.name).toBe('Daniel (Enhanced)');
     expect(pickVoice(VOICES, 'en-AU')?.name).toBe('Samantha');
     expect(pickVoice(VOICES, 'fr-CA')?.name).toBe('Samantha');
+    expect(pickVoice([...VOICES, { ...VOICES[2], name: 'Ava (Premium)' }], 'en-US')?.name).toBe('Ava (Premium)');
     expect(pickVoice(VOICES.slice(0, 2), 'en-US')).toBeNull();
+  });
+
+  it('speaks with the one they chose, or the best one if that’s gone', () => {
+    expect(pickVoice(VOICES, 'en-US', 'd')?.name).toBe('Daniel (Enhanced)');
+    expect(pickVoice(VOICES, 'en-US', 'gone')?.name).toBe('Samantha');
+  });
+
+  it('tells which voices there are, best first, and says when that changes', async () => {
+    let change = () => {};
+    Object.assign(speechSynthesis, { addEventListener: (_: string, tell: () => void) => { change = tell; } });
+    const lists: string[][] = [];
+    const stop = watchVoices((voices) => { lists.push(voices.map(({ name, about }) => `${name}: ${about}`)); });
+    await pass(1);
+    expect(lists).toEqual([['Samantha: American', 'Daniel: Enhanced, British']]);
+    VOICES.push({ name: 'Microsoft Ava Online (Natural) - English (United States)', lang: 'en-US', voiceURI: 'ava', localService: false });
+    change();
+    await pass(1);
+    VOICES.pop();
+    expect(lists[1]).toEqual(['Samantha: American', 'Ava: Natural, American, needs a connection', 'Daniel: Enhanced, British']);
+    stop();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await pass(1);
+    expect(lists).toHaveLength(2);
   });
 });
 
 it('reads saved settings, whatever they are', () => {
-  for (const saved of [undefined, null, 'yes', 3, [], { voice: 'no' }]) expect(readCueSettings(saved)).toEqual(CUE_SETTINGS);
-  expect(readCueSettings({ sound: false, voice: false, listen: true })).toEqual({ ...CUE_SETTINGS, voice: false, listen: true });
+  for (const saved of [undefined, null, 'yes', 3, [], { voice: 'no', speaksWith: 4 }]) expect(readCueSettings(saved)).toEqual(CUE_SETTINGS);
+  expect(readCueSettings({ sound: false, voice: false, listen: true, speaksWith: 'ava' })).toEqual({ ...CUE_SETTINGS, voice: false, listen: true, speaksWith: 'ava' });
 });

@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { type ReadonlySignal, computed, effect } from '@preact/signals';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { heldText } from '../cube/hold';
@@ -89,16 +90,18 @@ export function useImmersive(on: boolean): void {
   }, [on, active]);
 }
 
-/** Listening for "help" and "hint". The microphone is only asked for in the tap that turns it on, never in the middle of a solve. */
-export function useListening(): { on: boolean; problem: string; set: (on: boolean) => Promise<void> } {
+/** The voice also listens for "help" and "hint", once the microphone is allowed. That's only asked for in a tap, never in the middle of a solve. */
+export function useListening(): { /** It listens, too. */ on: boolean; problem: string; /** The voice as a whole. */ set: (on: boolean) => Promise<void> } {
   const { settings, cues } = useApp();
   const [problem, setProblem] = useState('');
-  const set = async (on: boolean) => {
+  const set = async (voice: boolean) => {
     setProblem('');
+    settings.cues.value = { ...settings.cues.peek(), voice };
+    if (!voice || !cues.canListen) return;
     // Everything else may be changed while they're being asked.
-    const may = on && await cues.askToListen();
-    settings.cues.value = { ...settings.cues.peek(), listen: may };
-    if (on && !may) setProblem('No microphone here. The buttons do the same.');
+    const listen = await cues.askToListen();
+    settings.cues.value = { ...settings.cues.peek(), listen };
+    if (!listen) setProblem(`Allow the microphone in ${Capacitor.isNativePlatform() ? 'iPhone Settings, Apps, Cube Coach' : 'the browser’s settings'}`);
   };
   return { on: settings.cues.value.listen, problem, set };
 }

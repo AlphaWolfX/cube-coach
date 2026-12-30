@@ -67,7 +67,7 @@ Where separately built parts plug in:
 - `src/app/walks.ts`: what every coach says, as a `Walk`: a cube, and ideas of a few turns each with a sentence and the pieces it's about. It's the only form anything is taught in: hints, the way shown to whoever asks for help, the look back on a go, a better way in a review, a case. `Player` (`src/app/player.ts`) plays walks on the cube and `WalkPage` shows one.
 - `Coached` (`src/app/coached.ts`): one go after another on the real cube, with those walks beside it. `training.practise` returns it and `Trainer` shows it. While `practice.stays` is true the last go stays in view and nothing new is set up.
 - `counted` (`src/progress/averages.ts`): which solves say how fast someone is. Averages, usual times, charts and training all go by it.
-- `App.cues`: voice, vibration and the metronome. Turns never make a sound. The installed app speaks through its own `SpeechPlugin` (`ios/App/App/MainViewController.swift`), which takes the most natural English voice on the phone; web pages aren't offered the downloaded ones.
+- `App.cues`: voice, vibration and the metronome. Turns never make a sound. The installed app speaks through its own `SpeechPlugin` (`ios/App/App/MainViewController.swift`), with the voice someone chose or else the most natural English one on the phone; web pages aren't offered the downloaded ones. `talk` lets the line before it end and keeps only the newest one waiting, `interrupt` doesn't wait, and `finish` is for when they've gone on.
 - `CubePicture` (`src/app/picture.ts`): whatever draws the cube.
 - A page that follows the cube is a `CubeListener`. Its `hold` says how to ask for the cube to be held while that isn't known.
 

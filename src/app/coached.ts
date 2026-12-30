@@ -265,7 +265,7 @@ export class Coached implements CubeListener {
       if (!this.canAsk.value || !cues) return;
       untracked(() => cues.listen((word) => { if (word === 'help') this.help(true); else void this.giveHint(true); }));
       return () => {
-        if (this.isAloud) cues.talk('');
+        if (this.isAloud) cues.finish();
         clearTimeout(this.repeat);
         [this.isAloud, this.said] = [false, ''];
       };
@@ -294,8 +294,8 @@ export class Coached implements CubeListener {
       wants.value = 'hint';
       if (!practice.isShown.peek()) await this.tell(true);
     }
-    const said = isAloud && (this.idea.peek() ?? this.hint.peek());
-    if (said) this.options.cues?.talk(spokenText(said.text));
+    const said = () => this.idea.peek() ?? this.hint.peek();
+    if (isAloud && said()) this.options.cues?.talk(() => (this.canAsk.peek() ? spokenText(said()?.text ?? '') : ''));
   }
 
   /** They want to be taken through the turns, a pattern at a time. */
@@ -497,6 +497,7 @@ export class Coached implements CubeListener {
   private say(): void {
     clearTimeout(this.repeat);
     const { practice, options: { cues, link } } = this;
+    if (!cues) return;
     const [{ value: shown }, bite, [next]] = [this.shown, this.bite.peek(), practice.hint.peek()];
     if (!this.isAloud || this.wants.peek() !== 'help' || !this.canAsk.peek() || !next) return;
     const back = next.wrong && heldText(link.hold.peek() ?? link.asked.peek(), next.text);
@@ -505,13 +506,20 @@ export class Coached implements CubeListener {
     const what = back ? `back ${back}` : `${idea ? shown!.done : bite!.from}`;
     const isNew = what !== this.said;
     if (isNew) [this.said, this.times] = [what, 0];
-    const steps = shown ? turnsIn(shown.walk) : [];
-    const tell = () => {
-      cues?.talk(back ? `Back. ${spokenTurn(back)}.` : idea ? spokenText(idea) : `${spokenTurns(steps.slice(Math.max(bite!.from, surelyDone(steps, shown!.done)), bite!.to).map(({ text }) => text))}.`);
-      if (++this.times < MOST_TIMES) this.repeat = setTimeout(tell, AGAIN_MS);
+    const left = () => {
+      const { walk, done } = this.shown.peek() ?? shown!;
+      const steps = turnsIn(walk);
+      return steps.slice(Math.max(bite!.from, surelyDone(steps, done)), bite!.to).map(({ text }) => text);
     };
+    const tell = () => {
+      // Another line may have to end first, and they may have gone on by then.
+      cues.talk(() => (this.said !== what ? '' : back ? `Back. ${spokenTurn(back)}.` : idea ? spokenText(idea) : `${spokenTurns(left())}.`));
+      if (++this.times < MOST_TIMES) again();
+    };
+    const again = () => { this.repeat = setTimeout(() => (cues.isTalking ? again() : tell()), AGAIN_MS); };
     if (isNew && !back) tell();
-    else if (this.times < MOST_TIMES) this.repeat = setTimeout(tell, isNew ? WRONG_MS : AGAIN_MS);
+    else if (this.times < MOST_TIMES && isNew) this.repeat = setTimeout(tell, WRONG_MS);
+    else if (this.times < MOST_TIMES) again();
   }
 
   /** The next one is about to be set up. */
