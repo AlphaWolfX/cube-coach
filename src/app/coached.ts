@@ -9,7 +9,7 @@ import { type Bite, bitesFor, hintIn, spokenText, spokenTurn, spokenTurns } from
 import { type Preferred, itemOf } from './coaches';
 import type { CubeLink, CubeListener } from './link';
 import { Practice, type PracticeOptions, quartersIn } from './practice';
-import { type Hint, type Idea, LAST_LAYER, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, turnsIn } from './walks';
+import { type Hint, type Idea, LAST_LAYER, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, stateAfter, turnsIn } from './walks';
 
 export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   link: Pick<CubeLink, 'hold' | 'asked'>;
@@ -554,7 +554,7 @@ export class Coached implements CubeListener {
     practice.stays.value = true;
     const story = await this.options.ask('storyOf', item, made, this.heldNow).catch(console.error) ?? null;
     const isPlanned = kindOf(item) !== 'cross' || mode === 'blind' || made.planned === undefined;
-    const missed = !story?.fine || isPlanned ? null : await this.missedIn(item, applyTurns(made.start, formatTurns(parseTurns(made.turns).slice(0, made.planned))));
+    const missed = !story?.fine || isPlanned ? null : await this.missedIn(item, made.start, applyTurns(made.start, formatTurns(parseTurns(made.turns).slice(0, made.planned))));
     if (practice.last.peek() !== last || practice.phase.peek() !== 'done') return;
     if (story) this.alone = { start: made.start, used: story.used };
     batch(() => {
@@ -565,7 +565,12 @@ export class Coached implements CubeListener {
   }
 
   /** What they hadn't planned yet when they stopped there. */
-  private async missedIn(item: ItemId, state: string): Promise<Said | null> {
+  private async missedIn(item: ItemId, start: string, state: string): Promise<Said | null> {
+    // On the way that's taught, it's the next thing there. From anywhere else, it's how to begin.
+    const taught = this.plans.get(`${item} ${start}`)?.walk;
+    const steps = taught ? turnsIn(taught) : [];
+    const done = steps.findIndex((_, i) => stateAfter(start, steps.slice(0, i)) === state);
+    if (taught && done > 0) return this.thoughtAt({ walk: taught, done });
     const plan = await this.planFor(item, state).catch(console.error);
     return plan ? this.thoughtAt({ walk: plan.walk, done: 0 }) : null;
   }

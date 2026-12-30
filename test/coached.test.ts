@@ -222,7 +222,8 @@ describe('a cross with a coach', () => {
       const turns = waysOn(hands);
       await hands.turn(turns.slice(0, stop).join(' '));
       if (stop) await vi.advanceTimersByTimeAsync(1_300);
-      const next = stop && planFor('cross:6', practice.start.value!, hands.state, SOLVING_HOLD, {})!.walk.ideas[0];
+      // The way they're on, and not a new one from there.
+      const next = stop && planFor('cross:6', practice.start.value!, practice.start.value!, SOLVING_HOLD, {})!.walk.ideas.find((_, i, ideas) => ideas.slice(0, i + 1).flatMap(({ turns }) => turns).length > stop);
       await hands.turn(turns.slice(stop).join(' '));
       await vi.advanceTimersByTimeAsync(10);
       expect(coached.story.value).toMatchObject({ best: 6, used: 6, fine: true });
