@@ -1,0 +1,22 @@
+name: Share the test app
+
+# Puts a finished iPhone build where one click downloads it.
+on:
+  push:
+    branches: [compare]
+    paths: ['.github/workflows/share.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  share:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download 52762827740 -n CubeCoach-iphone
+      - run: gh release create test-app CubeCoach.ipa --prerelease --target 1013588903ba14545df9e39da918feb7da904401 --title 'Cube Coach test app' --notes 'three.js and Apple graphics side by side. Settings → Compare cubes.'
