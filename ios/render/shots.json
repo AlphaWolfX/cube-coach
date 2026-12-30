@@ -1,0 +1,15 @@
+{
+  "solved": { "hold": ["D", "F"] },
+  "scrambled": { "hold": ["U", "F"], "turns": "R2 F' U2 L D2 B' R U' F2 D L2 B" },
+  "turning": { "hold": ["D", "F"], "turns": "R2 F' U2 L D2 B' R U' F2 D L2 B", "turn": ["L", 33] },
+  "turning-top": { "hold": ["U", "F"], "turns": "F R U' B2 L D R2", "turn": ["U", 45] },
+  "cross": { "hold": ["D", "F"], "turns": "R2 U' D2 R U D' F R' L2 F U2 R B2", "turn": ["F", -20],
+    "lit": [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0]], "litPieces": ["UF", "UR", "UB", "UL"] },
+  "tilted": { "hold": ["U", "F"], "turns": "D2 B' R U' F2 D L2 B", "tilt": [[[1, 0, 0], -38], [[0, 1, 0], 25], [[0, 0, 1], 14]] },
+  "behind": { "hold": ["U", "B"], "turns": "R U R' U' F2 L D", "tilt": [[[1, 0, 0], 50], [[0, 1, 0], -15]] },
+  "facing": { "hold": ["U", "F"], "turns": "U2 F", "tilt": [[[0, 1, 0], 40], [[1, 0, 0], 25]] },
+  "turning-front": {"hold": ["D", "F"], "turns": "B2 D F2 U' R2 F2 D' L2 U R B D' F L U2", "turn": ["F", 62]},
+  "last-layer": {"hold": ["D", "F"], "turns": "R U R' U R U2 R'", "lit": [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]], "litPieces": ["DF", "DR", "DB", "DL", "D"], "tilt": [[[0, 1, 0], 12], [[1, 0, 0], -10]]},
+  "from-below": {"hold": ["U", "F"], "turns": "L2 U B2 R' D F' U2 L", "tilt": [[[1, 0, 0], -75], [[0, 1, 0], 30]]},
+  "quarter-way": {"hold": ["U", "R"], "turns": "U R2 F B R B2 R", "turn": ["R", 12], "tilt": [[[0, 0, 1], -20], [[1, 0, 0], 18]]}
+}

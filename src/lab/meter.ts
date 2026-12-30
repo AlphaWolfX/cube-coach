@@ -9,6 +9,7 @@ import type { Loaded } from './entries';
 export interface Pace { fps: number; worst: number }
 
 const KEEP_MS = 3_000;
+const ASK_MS = 500;
 const nativeFrame = window.requestAnimationFrame.bind(window);
 let probe: { canvas: HTMLCanvasElement; spent: number; overhead: number; frames: Set<number> } | null = null;
 
@@ -45,9 +46,15 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Average milliseconds to draw one frame, waiting for the graphics chip. Null if this entry can't be timed. */
 export async function cost({ entry, canvas, native }: Loaded, ms: number): Promise<number | null> {
   if (native) {
-    // The page can't time what the phone draws behind it, so ask.
-    await wait(ms);
-    return entry.stats().ms ?? null;
+    // The page can't time what the phone draws itself, so ask. An answer is from the time before,
+    // and about the second before that: the first few still include what came earlier.
+    const times: number[] = [];
+    for (let passed = ASK_MS; passed <= ms; passed += ASK_MS) {
+      await wait(ASK_MS);
+      const { ms: spent } = entry.stats();
+      if (spent && passed >= 1000 + ASK_MS) times.push(spent);
+    }
+    return times.length ? times.reduce((sum, one) => sum + one, 0) / times.length : null;
   }
   const mine = { canvas, spent: 0, overhead: 0, frames: new Set<number>() };
   probe = mine;

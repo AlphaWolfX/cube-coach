@@ -48,7 +48,6 @@ export class Stage {
       if (settle) await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
       if (this.chosen !== name) return;
       for (const [other, { box }] of this.slots) box.classList.toggle('shown', other === name);
-      document.documentElement.classList.toggle('see-through', isNative(name));
       this.image.hidden = true;
       this.live = name;
       // Something may have changed while it was settling.
@@ -131,7 +130,7 @@ export class Stage {
     let slot = this.slots.get(name);
     if (!slot) {
       const box = document.createElement('div');
-      box.className = 'view';
+      box.className = isNative(name) ? 'view native' : 'view';
       this.host.prepend(box);
       slot = { box, loading: null, loaded: null, seen: -1, spin: 0 };
       this.slots.set(name, slot);

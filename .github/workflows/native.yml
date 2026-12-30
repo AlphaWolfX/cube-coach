@@ -1,0 +1,107 @@
+name: Native cube
+
+# Builds the app and checks the native cube, on this branch only: its rules, its pictures and its place on the page.
+on:
+  push:
+    branches: [swarm/native]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: native-cube
+  cancel-in-progress: false
+
+jobs:
+  pictures:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Get ready
+        run: |
+          mkdir -p shots
+          npm ci
+          # Takes a while, so it starts early.
+          DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone 1[78] Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$DEVICE"
+      # The same shaders and the same drawing code as the app, on the Mac's own graphics chip.
+      - name: Draw the test pictures
+        if: always()
+        run: |
+          set -o pipefail
+          CUBE=ios/App/App/Cube
+          {
+            xcrun metal -o cube.metallib $CUBE/Cube.metal
+            swiftc -O ios/render/main.swift $CUBE/CubePieces.swift $CUBE/CubeMotion.swift $CUBE/CubeStudio.swift $CUBE/CubeRenderer.swift -o render
+            ./render ios/render/shots.json cube.metallib $CUBE/cube.mesh shots
+          } 2>&1 | tee shots/render.txt
+      # Exactly as in iphone.yml.
+      - name: Build for iPhone
+        if: always()
+        run: |
+          set -o pipefail
+          npm run sync:ios
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' 2>&1 | tee device.log | grep -E 'error|warning: |BUILD' | tee shots/device.txt
+          APP=build/Build/Products/Release-iphoneos/App.app
+          read_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Info.plist"; }
+          test "$(read_key CFBundleIdentifier)" = io.github.alphawolfx.cubecoach
+          test -n "$(read_key NSBluetoothAlwaysUsageDescription)"
+          test -f "$APP/public/index.html"
+          test -f "$APP/default.metallib"
+          test -f "$APP/cube.mesh"
+          lipo -archs "$APP/App" | grep -qw arm64
+      - name: Try its place on the page
+        if: always()
+        run: |
+          set -o pipefail
+          npx vite build ios/render/page
+          npx cap sync ios
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee simulator.log | grep -E 'error|BUILD' | tee shots/simulator.txt
+          xcrun simctl bootstatus booted
+          xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/App.app
+          python3 ios/render/page.py io.github.alphawolfx.cubecoach shots
+      # The app as it is, except that it opens on the comparison page and a script presses the buttons there.
+      - name: Try the comparison page
+        if: always()
+        run: |
+          set -o pipefail
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+          npx vite build
+          rsync -a dist/ "$APP/public/"
+          echo '<!doctype html><script>location.replace("lab/index.html?entry=D&seconds=5")</script>' > "$APP/public/index.html"
+          cp ios/render/page/lab.js "$APP/public/lab/check.js"
+          sed -i '' 's|</body>|<script src="./check.js"></script></body>|' "$APP/public/lab/index.html"
+          grep -c check.js "$APP/public/lab/index.html"
+          xcrun simctl install booted "$APP"
+          python3 ios/render/page.py io.github.alphawolfx.cubecoach shots lab
+      - name: Try a finger on it
+        if: always()
+        run: |
+          set -o pipefail
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+          npx vite build ios/render/page --outDir "$PWD/$APP/public/check"
+          echo '<!doctype html><script>const n = localStorage.tests = +(localStorage.tests ?? 0) + 1; location.replace(n > 1 ? "lab/index.html?entry=D" : "check/index.html?touch")</script>' > "$APP/public/index.html"
+          xcrun simctl install booted "$APP"
+          TEST_RUNNER_OUT="$PWD/shots" xcodebuild test -project ios/render/touch/Touch.xcodeproj -scheme Touch -derivedDataPath touch \
+            -destination "id=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)" -parallel-testing-enabled NO \
+            2>&1 | tee touch.log | grep -E 'error|cube-touch|Test Case|TEST' | tee shots/touch.txt
+      - name: Send pictures
+        if: always()
+        run: |
+          cd shots
+          git init -q -b swarm/native-shots
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A
+          git commit -qm "Pictures from $GITHUB_SHA"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} swarm/native-shots
