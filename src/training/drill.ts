@@ -317,10 +317,10 @@ export class Drill {
     return short && effort(short) <= effort(path) ? short : path;
   }
 
-  /** While learning, a case always starts the way it's taught. In a test, it starts from any side. */
+  /** While learning, a case always starts the way it's taught. In a test, it starts from any side that can be told apart. */
   private choose({ item, mode }: Task, coach: Coach, from: string, ways: readonly Route[]): Route | null {
     let pool = ways;
-    if (isLastLayer(item) && (mode === 'learn' || mode === 'help')) {
+    if (isLastLayer(item) && (mode === 'learn' || mode === 'help' || coach.straight?.(item))) {
       const straight = ways.filter((way) => {
         const start = after(from, way);
         return works(everyLine(coach.solutions(item, start).slice(0, 1))[0], start, coach.goal(item, start));
@@ -352,10 +352,11 @@ export class Drill {
     this.helped = this.helping ? 1 : 0;
   }
 
-  /** Shows the turns from here, or else the way back. In a test, a case that's broken is simply over. */
+  /** Shows the turns from here, or else the way back. In a test, an algorithm that's broken is simply over. */
   private help(): boolean {
     const follower = this.follower!;
-    if (follower.isOff && !follower.lookFrom(this.state) && this.task!.mode !== 'help') return false;
+    const { mode, item } = this.task!;
+    if (follower.isOff && !follower.lookFrom(this.state) && mode !== 'help' && isLastLayer(item)) return false;
     if (!follower.knowsAWay) return false;
     this.helping = true;
     this.helped++;

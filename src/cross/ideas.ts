@@ -161,7 +161,7 @@ function findRelative({ steps, crosses, offsets, placedAt }: Reading): Idea[] {
   const lastTurnFixes = nextWhite === steps.length - 1;
   // Matching white first would cost this much more. If white has to turn again anyway, that's one less.
   const saves = 1 + crossDistance(matched) - crossDistance(crosses[now]) - (lastTurnFixes ? 0 : 1);
-  return [idea('relative', say.relative(anchor, lastTurnFixes), turn(i), [anchor], saves)];
+  return [idea('relative', say.relative(anchor, already !== undefined, lastTurnFixes), turn(i), [anchor], saves)];
 }
 
 /** What a turn does for later ones, if it drops nothing in, and which edge it takes out for a moment. */

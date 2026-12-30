@@ -177,7 +177,7 @@ describe('the one takeaway', () => {
   it('sees two looks at PLL without a stop between them', () => {
     const two = review(told(`${F2L} (1) ${SUNE} (1) ${PLL.T} ${PLL.Ua}`));
     expect(two.steps[6].looks).toHaveLength(2);
-    expect(two.takeaway).toMatchObject({ topic: 'pll-two-looks', text: 'This PLL took two looks; learning it whole would save about 4.0 s.' });
+    expect(two.takeaway).toMatchObject({ topic: 'pll-two-looks', text: 'This was the Jb perm in two looks; learning it whole would save about 4.0 s.' });
     expect(review(told(`${F2L} (1) ${SUNE} (1) ${PLL.T}`)).findings.some(({ topic }) => topic === 'pll-two-looks')).toBe(false);
     // Learning that case takes longer than one solve, so something else gets a turn.
     const next = review(told(`${PAIRS.join(' (2.5) ')} (1) ${SUNE} (1) ${PLL.T} ${PLL.Ua}`), [two]);

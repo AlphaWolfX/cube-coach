@@ -33,7 +33,8 @@ describe('what a teacher says about each step', () => {
     for (const { lesson, step } of all(EVERY_PLL)) {
       if (!lesson.instead) continue;
       kinds.add(step.kind);
-      expect(lesson.better).not.toBeNull();
+      // A 2-look OLL is right for now: only the looking can be quicker.
+      if (!/^Seeing the /.test(lesson.instead)) expect(lesson.better).not.toBeNull();
       expect(lesson.instead).toMatch(/^[A-Z].*\.$/);
       expect(lesson.instead.split(' ').length, lesson.instead).toBeLessThanOrEqual(22);
       expect(lesson.instead).not.toMatch(/undefined|null/);
@@ -101,6 +102,31 @@ describe('what a teacher says about each step', () => {
     expect(instead).toMatch(/^Instead of two looks, try one: this is the \w+ perm\.$/);
     expect(better!.walks[0].ideas[0].text).not.toBe('');
     expect(isSolved(after(better!))).toBe(true);
+  });
+
+  it('says that one was enough, where the right PLL was done from the wrong side', () => {
+    const Y = "F R U' R' U' R U R' F' R U R' U' R' F R F'";
+    const edges = ['M2 U M U2 M\' U M2', "M2 U' M U2 M' U' M2", 'M2 U M2 U2 M2 U M2'];
+    const found = edges.flatMap((second) => ['', 'U ', 'U2 ', "U' "].flatMap((turn) => {
+      const { solve, recording } = doing(`${Y} ${turn}${second}`);
+      const lesson = lessonsOf(reviewSolve(solve, recording)!, [], {}).at(-1)!;
+      return lesson.instead?.startsWith('One ') ? [lesson] : [];
+    }));
+    expect(found.length).toBeGreaterThan(0);
+    for (const { text, instead, better } of found) {
+      expect(text).toMatch(/^Two looks: Y, then \w+\.$/);
+      expect(instead).toMatch(/^One Y perm was enough, held right: [a-z].*\.$/);
+      expect(isSolved(after(better!))).toBe(true);
+    }
+  });
+
+  it('says when to look, where a two-look OLL waited', () => {
+    const waited = (first: number, second: number) => {
+      const { solve, recording } = doing("F R U R' U' F' U R U R' U R U2 R'", 200, { 0: first, 6: second });
+      return lessonsOf(reviewSolve(solve, recording)!, [], {})[5];
+    };
+    expect(waited(300, 300).instead).toBeUndefined();
+    expect(waited(300, 4_000).instead).toMatch(/^Seeing the corners took \d\.\d s: watch them while finishing the edges\.$/);
   });
 
   it('leaves a good two-look OLL alone until every PLL is known', () => {

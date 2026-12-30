@@ -629,6 +629,9 @@ describe('what to learn next', () => {
 
   it('holds a mirror image back until the first one is solid', () => {
     const known = new Set<CaseId>([...TWO_LOOK_OLL, ...TWO_LOOK_PLL, 'OLL 33', 'OLL 37']);
+    // The T perm's own turns in another order, so there's hardly anything new to it.
+    expect(nextToLearn(known)!.id).toBe('Jb');
+    known.add('Jb');
     const next = nextToLearn(known)!;
     const twin = nextToLearn(new Set([...known, next.id]))!;
     expect([next.id, twin.id].sort()).toEqual(['Aa', 'Ab']);

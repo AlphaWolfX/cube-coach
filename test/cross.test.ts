@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CROSS_EDGES, type CrossEdge, type Route, crossHints, crossRoutes, crossTurnsLeft, planCross, reviewCross,
+  CROSS_EDGES, type CrossEdge, type Route, crossHints, crossRoutes, crossTurnsLeft, planCross, restText, reviewCross,
 } from '../src/cross';
 import { CROSS_COUNT, distancesFrom, solvedDistances } from '../src/cross/distance';
 import { COLOUR, HOLDS, SOLVING_HOLD, heldText } from '../src/cube/hold';
@@ -270,7 +270,7 @@ function checkSentence(text: string, { turns, jobs, ideas }: Route, states: stri
     expect(isHome(before, edgeNamed(m[1]))).toBe(false);
     expect(isHome(after, edgeNamed(m[1]))).toBe(true);
     expect(isReady(after, edgeNamed(m[0]), toCome)).toBe(true);
-  } else if ((m = match(/^One (\w+) turn (lines up|gets) (.*?)(?: ready)?\.$/))) {
+  } else if ((m = match(/^One (\w+) turn (lines up|gets) (.*?)(?: ready to drop in)?\.$/))) {
     expect(turns[from].face).toBe(COLOURS[m[0]]);
     for (const edge of edgesIn(m[2])) {
       expect([isReady(before, edge, turns.slice(from)), isReady(after, edge, toCome)]).toEqual([false, true]);
@@ -282,7 +282,10 @@ function checkSentence(text: string, { turns, jobs, ideas }: Route, states: stri
     expect(gapIsTaken(after, edgeNamed(m[1]), toCome)).toBe(false);
   } else if ((m = match(/^White-(\w+) is flipped/))) {
     expect([isFlipped(before, edgeNamed(m[0])), isFlipped(after, edgeNamed(m[0]))]).toEqual([true, false]);
-  } else if ((m = match(/^Place the others around white-(\w+)(; one white turn at the end fixes all four)?/))) {
+  } else if ((m = match(/^(?:Place the others around white-(\w+)|White-(\w+) can go in off-center)([;:] one white turn at the end fixes all four)?/))) {
+    // Which of the two it is, is whether it was in already.
+    expect(isIn(before, edgeNamed(m[0] ?? m[1]), turns.slice(from))).toBe(!!m[0]);
+    m = [m[0] ?? m[1], m[2]];
     expect(isIn(after, edgeNamed(m[0]), toCome)).toBe(true);
     expect(isHome(after, edgeNamed(m[0]))).toBe(false);
     if (m[1]) expect(toCome.findIndex(({ face }) => face === 'U')).toBe(toCome.length - 1);
@@ -315,6 +318,25 @@ function checkSentence(text: string, { turns, jobs, ideas }: Route, states: stri
     }
   }
 }
+
+it('says what the turns in between put in', () => {
+  const random = seeded(5);
+  for (let i = 0; i < 60; i++) {
+    const start = scrambled(random);
+    if (crossDone(start)) continue;
+    const { route } = planCross(start);
+    const states = statesAlong(start, route.turns);
+    for (const { text, from, to } of crossHints(route)) {
+      if (text !== null || from === to) continue;
+      const said = restText(route, from, to);
+      const placed = CROSS_EDGES.filter((edge) => !isIn(states[from], edge, route.turns.slice(from)) && isIn(states[to], edge, route.turns.slice(to)));
+      expect(edgesIn(said).sort(), said).toEqual(placed.sort());
+      expect(said.includes('lines all four up')).toBe(to === route.turns.length && route.turns[to - 1].face === 'U');
+      expect(said.startsWith('Then')).toBe(!!said && from > 0);
+      expect(said.split(' ').length).toBeLessThanOrEqual(20);
+    }
+  }
+});
 
 /** Follows the coach, but does something else now and then. */
 function clumsy(start: string, random: () => number): Turn[] {
@@ -358,7 +380,7 @@ function checkReason(text: string, done: Turn, before: string): void {
     expect([moved(edge), whereIs(before, edge)[0], canKeep(before, edge, route.turns.length)]).toEqual([true, 'U', true]);
   } else if ((m = match(/^Turning (\w+) left white-(\w+) flipped, so it couldn’t go straight in\.$/))) {
     expect([done.face, isFlipped(before, edgeNamed(m[1])), isFlipped(after, edgeNamed(m[1]))]).toEqual([COLOURS[m[0]], false, true]);
-  } else if ((m = match(/^White-(\w+) was ready (beside|opposite) white-(\w+); the centers can wait\.$/))) {
+  } else if ((m = match(/^White-(\w+) could go in (beside|opposite) white-(\w+) before you match the centers\.$/))) {
     const [edge, by] = [edgeNamed(m[0]), edgeNamed(m[2])];
     // One side turn puts the two in so that white alone could then bring both home.
     const bothFit = (state: string) => ['', 'U', 'U2', "U'"].some((white) =>
@@ -399,7 +421,7 @@ function checkReason(text: string, done: Turn, before: string): void {
     else expect([isFlipped(before, edgeNamed(m[2])), isFlipped(states[1], edgeNamed(m[2]))]).toEqual([true, false]);
   } else if (text !== 'There’s a shorter way from here.') {
     // Advice about the better way's first turn. Nothing else that's said about a route fits here.
-    expect(text).toMatch(/^(Put|Park) .*, so turning|^White-\w+ is flipped|^Place the others around|^All four already fit/);
+    expect(text).toMatch(/^(Put|Park) .*, so turning|^White-\w+ is flipped|^Place the others around|^White-\w+ can go in off-center[:]|^All four already fit/);
     checkSentence(text, route, states, 0, 1);
   }
 }

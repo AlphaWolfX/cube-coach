@@ -42,7 +42,9 @@ function learn(id: CaseId, { inside, follow, chunks }: Skills): void {
 /** How much there is to learn. A chunk already known counts as one turn. */
 function effort(c: Case, { inside, follow, chunks }: Skills): number {
   if (inside.has(c.id)) return SPOTTING;
-  const turns = c.algs[0].chunks.reduce((sum, { text, name }) => sum + (name || chunks.has(text) ? 1 : text.split(' ').length), 0);
+  // The start of a known one is known too: the hands only have to stop sooner.
+  const isKnown = (text: string) => [...chunks].some((known) => `${known} `.startsWith(`${text} `));
+  const turns = c.algs[0].chunks.reduce((sum, { text, name }) => sum + (name || isKnown(text) ? 1 : text.split(' ').length), 0);
   return SPOTTING + (follow.has(c.id) ? turns / 2 : turns);
 }
 

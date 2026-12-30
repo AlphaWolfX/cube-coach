@@ -105,7 +105,7 @@ describe('reviewing an attempt', () => {
   it('sees that white was turned for the centres', () => {
     const review = on("U' B' L2 D R", "U D2 B2 U L U2 B' U");
     expect(lefts(review)).toEqual([5, 6, 6, 5, 4, 3, 2, 1, 0]);
-    expect(review.takeaway).toMatchObject({ kind: 'centres', turn: 0, text: 'White-green was ready beside white-orange; the centers can wait.' });
+    expect(review.takeaway).toMatchObject({ kind: 'centres', turn: 0, text: 'White-green could go in beside white-orange before you match the centers.' });
     expect(review.better!.route.text).toBe("R' D' L2 B U");
     // One turn puts white-green next to white-orange: then white alone can bring both home.
     const beside = applyTurn(review.better!.state, review.better!.route.turns[0]);

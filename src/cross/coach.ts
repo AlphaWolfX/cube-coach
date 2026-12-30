@@ -147,6 +147,12 @@ export interface Hint {
   to: number;
 }
 
+/** What to say about turns that none of the ideas are about. Empty if they put nothing in. */
+export function restText({ turns, jobs }: Route, from: number, to: number): string {
+  const placed = jobs.slice(from, to).flatMap(({ places }) => (places ? [CROSS_EDGES.indexOf(places)] : []));
+  return say.rest(placed, { isFirst: !from, matches: to === turns.length && turns[to - 1].face === 'U' });
+}
+
 /** First which edges to look at, then how to begin, then those turns, then the rest, one idea at a time. */
 export function crossHints({ turns, jobs, ideas, opening }: Route): Hint[] {
   if (!turns.length) return [];

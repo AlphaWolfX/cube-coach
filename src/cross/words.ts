@@ -54,17 +54,24 @@ export const say = {
     `Turning ${COLOUR[side]} drops ${edgeName(placed)} in${
       landing === 'home' ? '' : landing === 'first' ? ', off-center for now,' : near(landing)} and ${
       ready ? `gets ${edgeName(edge)} ready` : `unflips ${edgeName(edge)}`}.`,
-  two: (side: Face, edges: readonly number[]) => `One ${COLOUR[side]} turn gets ${list(edges)} ready.`,
+  two: (side: Face, edges: readonly number[]) => `One ${COLOUR[side]} turn gets ${list(edges)} ready to drop in.`,
   linesUp: (side: Face, edges: readonly number[]) => `One ${COLOUR[side]} turn lines up ${list(edges)}.`,
-  relative: (anchor: number, lastTurnFixes: boolean) =>
-    `Place the others around ${edgeName(anchor)}${lastTurnFixes ? '; one white turn at the end fixes all four' : '. The centers can wait'}.`,
+  /** `isIn`: it already was before the turn this is about. */
+  relative: (anchor: number, isIn: boolean, lastTurnFixes: boolean) =>
+    `${isIn ? `Place the others around ${edgeName(anchor)}` : `${Edge(anchor)} can go in off-center`}${
+      lastTurnFixes ? `${isIn ? ';' : ':'} one white turn at the end fixes all four` : `${isIn ? '. M' : ': m'}atch the centers later`}.`,
   fits: () => 'All four already fit. Just turn white.',
   flip: (edge: number) => `${Edge(edge)} is flipped, so bring it out to the side.`,
   gap: (side: Face, edge: number) => `Turn ${COLOUR[side]} so ${edgeName(edge)} meets its gap.`,
   match: (edges: readonly number[]) => `Match ${list(edges)} to ${edges.length > 1 ? 'their centers' : 'its center'} first.`,
   aside: (edge: number, help: Help) => `${Edge(edge)} steps out to ${helping(help)}, then goes back.`,
   asideAndBack: (edge: number, help: Help) => `${Edge(edge)} steps out, to ${helping(help)} on its way back.`,
-  start: (edge: number, home: boolean) => `Start with ${edgeName(edge)}. ${home ? 'It goes straight in' : 'The centers can wait'}.`,
+  start: (edge: number, home: boolean) => `Start with ${edgeName(edge)}. ${home ? 'It goes straight in' : 'Match the centers later'}.`,
+  /** The turns that nothing else is said about: what they put in, and whether the last one matches white to the centers. */
+  rest: (placed: readonly number[], { isFirst, matches }: { isFirst: boolean; matches: boolean }) => {
+    const parts = [...(placed.length ? [`${list(placed)} ${placed.length > 1 ? 'go' : 'goes'} in`] : []), ...(matches ? ['one white turn lines all four up'] : [])];
+    return parts.length ? `${capital(`${isFirst ? '' : 'then '}${parts.join(', and ')}`)}.` : '';
+  },
 
   // Why a turn in an attempt was wasted: what it did.
   idle: (side: Face) => `Turning ${COLOUR[side]} here moved no cross edge.`,
@@ -72,7 +79,7 @@ export const say = {
   lifted: (edge: number) => `${Edge(edge)} was already in and could have stayed.`,
   flipped: (side: Face, edge: number) => `Turning ${COLOUR[side]} left ${edgeName(edge)} flipped, so it couldn’t go straight in.`,
   centres: (edge: number, by: number) =>
-    `${Edge(edge)} was ready ${Math.abs(edge - by) === 2 ? 'opposite' : 'beside'} ${edgeName(by)}; the centers can wait.`,
+    `${Edge(edge)} could go in ${Math.abs(edge - by) === 2 ? 'opposite' : 'beside'} ${edgeName(by)} before you match the centers.`,
 
   // Or what another turn would have done.
   wouldDouble: (turn: Turn, done: Turn, placed: number, landing: Landing, help: Help) =>
