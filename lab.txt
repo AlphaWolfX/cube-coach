@@ -1,0 +1,1537 @@
+2026-12-30 14:24:21.153 App[15198:48456] DiskCookieStorage changing policy from 2 to 0, cookie file: file:///Users/runner/Library/Developer/CoreSimulator/Devices/8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F/data/Containers/Data/Application/C7F8075B-B860-4987-8EE1-94127D6730EC/Library/Cookies/io.github.alphawolfx.cubecoach.binarycookies
+⚡️  Loading app at capacitor://localhost...
+⚡️  WebView loaded
+⚡️  WebView loaded
+⚡️  To Native ->  Cube send 10238537
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 10238538
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238539
+⚡️  TO JS {"ms":0,"width":1206,"worst":0,"thermalState":"nominal","worstMs":0,"fps":0,"height":1206}
+⚡️  To Native ->  Cube send 10238540
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 10238541
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238542
+⚡️  TO JS {"worstMs":0,"ms":0,"height":1206,"width":1206,"thermalState":"nominal","worst":21.230916666581834,"fps":3}
+⚡️  To Native ->  Cube stats 10238543
+⚡️  TO JS {"worstMs":139.59912500001792,"ms":139.59912500001792,"height":1206,"width":1206,"thermalState":"nominal","worst":21.230916666581834,"fps":2}
+⚡️  To Native ->  Cube stats 10238544
+⚡️  TO JS {"worstMs":139.59912500001792,"width":1206,"height":1206,"ms":56.117388888916743,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238545
+⚡️  TO JS {"worstMs":20.066458333303672,"width":1206,"height":1206,"ms":14.376520833366158,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238546
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238547
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238548
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238549
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238550
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  [log] - cube-check result D pressed: true |  | 
+⚡️  [log] - cube-check scene D
+⚡️  To Native ->  Cube stats 10238551
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238552
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238553
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238554
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238555
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238556
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238557
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238558
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 10238559
+⚡️  TO JS {"worstMs":0,"width":1206,"height":1206,"ms":0,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  [log] - cube-check result C pressed: true |  | 30 a second · longest 43 ms · 1206 × 1206
+⚡️  [log] - cube-check scene C
+⚡️  [log] - cube-check scene C-tilted
+⚡️  To Native ->  Cube send 10238560
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238561
+⚡️  TO JS {"height":1206,"fps":2,"worst":1027.893625000047,"width":1206,"ms":4.2056249999973261,"worstMs":5.9802499999932479,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238562
+⚡️  TO JS {"height":1206,"fps":16,"worst":1027.893625000047,"width":1206,"ms":0.65764062501472154,"worstMs":6.6696250000859436,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238563
+⚡️  TO JS {"height":1206,"fps":14,"worst":36.841833333369323,"width":1206,"ms":0.10154464286772834,"worstMs":0.18350000004829781,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238564
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238565
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238566
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238567
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238568
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  [log] - cube-check result D pressed: true |  | 
+⚡️  [log] - cube-check scene D-tilted
+⚡️  To Native ->  Cube stats 10238569
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238570
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238571
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238572
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238573
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238574
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238575
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238576
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 10238577
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238578
+⚡️  TO JS {"height":1206,"fps":7,"worst":103.11016666662454,"width":1206,"ms":1.2218083333664254,"worstMs":4.5487500000263026,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238579
+⚡️  TO JS {"height":1206,"fps":7,"worst":103.11016666662454,"width":1206,"ms":0.91504761907604659,"worstMs":4.5487500000263026,"thermalState":"nominal"}
+⚡️  [log] - cube-check scene D-black
+⚡️  To Native ->  Cube stats 10238580
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238581
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238582
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238583
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238584
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238585
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238586
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 10238587
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 10238588
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238589
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 10238590
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238591
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238592
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238593
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238594
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238595
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238596
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238597
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238598
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238599
+⚡️  TO JS {"worstMs":13.134499999978289,"width":1206,"height":1206,"ms":1.0025638888919275,"thermalState":"nominal","worst":30.198000000041247,"fps":16}
+⚡️  To Native ->  Cube send 10238600
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238601
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238602
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238603
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238604
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238605
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238606
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238607
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238608
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238609
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238610
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238611
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238612
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238613
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238614
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238615
+⚡️  TO JS {"worstMs":13.134499999978289,"width":1206,"height":1206,"ms":0.41588468992242356,"thermalState":"nominal","worst":38.41449999993074,"fps":46}
+⚡️  To Native ->  Cube send 10238616
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238617
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238618
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238619
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238620
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238621
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238622
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238623
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238624
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238625
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238626
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238627
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238628
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238629
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238630
+⚡️  To Native ->  Cube send 10238631
+⚡️  TO JS {"height":1206,"fps":58,"worst":38.41449999993074,"ms":0.096472701147439666,"width":1206,"worstMs":0.22737500000857835,"thermalState":"nominal"}
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238632
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238633
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238634
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238635
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238636
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238637
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238638
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238639
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238640
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238641
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238642
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238643
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238644
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238645
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238646
+⚡️  TO JS {"worstMs":0.1898749999327265,"ms":0.093672814206210667,"height":1206,"width":1206,"thermalState":"nominal","worst":38.41449999993074,"fps":60}
+⚡️  To Native ->  Cube send 10238647
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238648
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238649
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238650
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238651
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238652
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238653
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238654
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238655
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238656
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238657
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238658
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238659
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238660
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238661
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238662
+⚡️  To Native ->  Cube stats 10238663
+⚡️  TO JS undefined
+⚡️  TO JS {"height":1206,"fps":60,"worst":18.483666666611498,"width":1206,"ms":0.093482638885689084,"worstMs":0.19699999995737016,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 10238664
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238665
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238666
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238667
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238668
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238669
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238670
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238671
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238672
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238673
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238674
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238675
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238676
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238677
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238678
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238679
+⚡️  TO JS {"worstMs":0.21108333339725505,"ms":0.096631944444425244,"height":1206,"width":1206,"thermalState":"nominal","worst":18.409625000003871,"fps":60}
+⚡️  To Native ->  Cube send 10238680
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238681
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238682
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238683
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238684
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238685
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238686
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238687
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238688
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238689
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238690
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238691
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238692
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238693
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238694
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238695
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238696
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238697
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238698
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238699
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238700
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238701
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238702
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238703
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238704
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238705
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238706
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238707
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238708
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238709
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238710
+⚡️  TO JS {"worstMs":0.26241666660098417,"width":1206,"height":1206,"ms":0.10077013889334314,"thermalState":"nominal","worst":18.633541666645215,"fps":60}
+⚡️  To Native ->  Cube send 10238711
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238712
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238713
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238714
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238715
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238716
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238717
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238718
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238719
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238720
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238721
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238722
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238723
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238724
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238725
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238726
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238727
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238728
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238729
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238730
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238731
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238732
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238733
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238734
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238735
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238736
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238737
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238738
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238739
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238740
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238741
+⚡️  TO JS {"worstMs":0.19054166671139683,"ms":0.098013888888696485,"height":1206,"width":1206,"thermalState":"nominal","worst":17.662749999999505,"fps":60}
+⚡️  To Native ->  Cube send 10238742
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238743
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238744
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238745
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238746
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238747
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238748
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238749
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238750
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238751
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238752
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238753
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238754
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238755
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238756
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238757
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238758
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238759
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238760
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238761
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238762
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238763
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238764
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238765
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238766
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238767
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238768
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238769
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238770
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238771
+⚡️  TO JS {"worstMs":0.19016666669813276,"width":1206,"height":1206,"ms":0.096672222228259372,"thermalState":"nominal","worst":17.564874999948188,"fps":60}
+⚡️  To Native ->  Cube send 10238772
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238773
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238774
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238775
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238776
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238777
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238778
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238779
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238780
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238781
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238782
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238783
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238784
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238785
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238786
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238787
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238788
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238789
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238790
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238791
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238792
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238793
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238794
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238795
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238796
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238797
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238798
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238799
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238800
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238801
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238802
+⚡️  TO JS {"worstMs":0.25462500002504385,"ms":0.10093194445251659,"height":1206,"width":1206,"thermalState":"nominal","worst":16.964291666681675,"fps":60}
+⚡️  To Native ->  Cube send 10238803
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238804
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238805
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238806
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238807
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238808
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238809
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238810
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238811
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238812
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238813
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238814
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238815
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238816
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238817
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238818
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238819
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238820
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238821
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238822
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238823
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238824
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238825
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238826
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238827
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238828
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238829
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238830
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238831
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238832
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238833
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238834
+⚡️  TO JS {"worstMs":0.22058333331642643,"width":1206,"height":1206,"ms":0.1022569444482239,"thermalState":"nominal","worst":17.126916666711622,"fps":60}
+⚡️  To Native ->  Cube send 10238835
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238836
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238837
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238838
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238839
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238840
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238841
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238842
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238843
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238844
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238845
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238846
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238847
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238848
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238849
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238850
+⚡️  TO JS {"height":1206,"fps":60,"worst":17.094416666736834,"ms":0.11913124999599252,"width":1206,"worstMs":0.42537499996342376,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 10238851
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238852
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238853
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238854
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238855
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238856
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238857
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238858
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238859
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238860
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238861
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238862
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238863
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238864
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238865
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238866
+⚡️  TO JS {"worstMs":0.42537499996342376,"width":1206,"height":1206,"ms":0.11315625000444622,"thermalState":"nominal","worst":17.161958333417715,"fps":60}
+⚡️  To Native ->  Cube send 10238867
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238868
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238869
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238870
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238871
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238872
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238873
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238874
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238875
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238876
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238877
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238878
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238879
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238880
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238881
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238882
+⚡️  TO JS {"height":1206,"fps":60,"worst":17.161958333417715,"ms":0.10242708334544659,"width":1206,"worstMs":0.20633333338082593,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 10238883
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238884
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238885
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238886
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238887
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238888
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238889
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238890
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238891
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238892
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238893
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238894
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238895
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238896
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238897
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238898
+⚡️  TO JS {"worstMs":0.20633333338082593,"width":1206,"height":1206,"ms":0.11041111111277739,"thermalState":"nominal","worst":17.083833333344955,"fps":60}
+⚡️  To Native ->  Cube send 10238899
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238900
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238901
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238902
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238903
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238904
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238905
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238906
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238907
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238908
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238909
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238910
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238911
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238912
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238913
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238914
+⚡️  TO JS {"height":1206,"fps":60,"worst":17.173749999983556,"ms":0.11080763889026457,"width":1206,"worstMs":0.23583333336318901,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 10238915
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238916
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238917
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238918
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238919
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238920
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238921
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238922
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238923
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238924
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238925
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238926
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238927
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238928
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238929
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 10238930
+⚡️  TO JS {"worstMs":0.25229166658391478,"width":1206,"height":1206,"ms":0.11608611111076546,"thermalState":"nominal","worst":20.855041666663965,"fps":60}
+⚡️  To Native ->  Cube send 10238931
+⚡️  TO JS undefined
+⚡️  [log] - cube-check result The page draws 29 times a second: 120 isn’t switched on in this build.
+⚡️  [log] - cube-check result 
+⚡️  [log] - cube-check result 1. D: steady at 60 a second
+⚡️  [log] - cube-check result Longest frame 19 ms
+⚡️  [log] - cube-check result Drawing 0.2 ms cool, 0.1 ms warm
+⚡️  [log] - cube-check result 1206 × 1206
+⚡️  [log] - cube-check result {"height":1206,"fps":60,"worst":17.173749999983556,"ms":0.11080763889026457,"width":1206,"worstMs":0.235833333363189,"thermalState":"nominal"}
+⚡️  [log] - cube-check result ended | 
+⚡️  To Native ->  Cube stats 10238932
+⚡️  To Native ->  Cube send 10238933
+⚡️  TO JS {"height":1206,"fps":58,"worst":53.994625000086671,"ms":0.44088362068938797,"width":1206,"worstMs":14.595166666708792,"thermalState":"nominal"}
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238934
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238935
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238936
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238937
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238938
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238939
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238940
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238941
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238942
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238943
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238944
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238945
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238946
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238947
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238948
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238949
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238950
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238951
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238952
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238953
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238954
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238955
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238956
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238957
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238958
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238959
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238960
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238961
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238962
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238963
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238964
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238965
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238966
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238967
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238968
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238969
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238970
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238971
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238972
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238973
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238974
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238975
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238976
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238977
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238978
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238979
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238980
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238981
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238982
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238983
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238984
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238985
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238986
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238987
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238988
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238989
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238990
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238991
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238992
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238993
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238994
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238995
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238996
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238997
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238998
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10238999
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239000
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239001
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239002
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239003
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239004
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239005
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239006
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239007
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239008
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239009
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239010
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239011
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239012
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239013
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239014
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239015
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239016
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239017
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239018
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239019
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239020
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239021
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239022
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239023
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239024
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239025
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239026
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239027
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239028
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239029
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239030
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239031
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239032
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239033
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239034
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239035
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239036
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239037
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239038
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239039
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239040
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239041
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239042
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239043
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239044
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239045
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239046
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239047
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239048
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239049
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239050
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239051
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239052
+⚡️  TO JS undefined
+⚡️  [log] - cube-check result C pressed: true |  | 25 a second · longest 303 ms · 1206 × 1206
+⚡️  To Native ->  Cube send 10239053
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239054
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239055
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239056
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239057
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239058
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239059
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239060
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239061
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239062
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239063
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239064
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239065
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239066
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239067
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239068
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239069
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239070
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239071
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239072
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239073
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239074
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239075
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239076
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239077
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239078
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239079
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239080
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239081
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239082
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239083
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239084
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239085
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239086
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239087
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239088
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239089
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239090
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239091
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239092
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239093
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239094
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239095
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239096
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239097
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239098
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239099
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239100
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239101
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239102
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239103
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239104
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239105
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239106
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239107
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239108
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239109
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239110
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239111
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 10239112
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube remove 10239113
+⚡️  TO JS undefined
+⚡️  [log] - cube-check result The page draws 30 times a second: 120 isn’t switched on in this build.
+⚡️  [log] - cube-check result 
+⚡️  [log] - cube-check result 1. D: steady at 60 a second
+⚡️  [log] - cube-check result Longest frame 19 ms
+⚡️  [log] - cube-check result Drawing 0.2 ms cool, 0.1 ms warm
+⚡️  [log] - cube-check result 1206 × 1206
+⚡️  [log] - cube-check result {"height":1206,"fps":60,"worst":17.173749999983556,"ms":0.11080763889026457,"width":1206,"worstMs":0.235833333363189,"thermalState":"nominal"}
+⚡️  [log] - cube-check result 
+⚡️  [log] - cube-check result 2. C, 7 s after the last: steady at 29 a second
+⚡️  [log] - cube-check result Longest frame 68 ms
+⚡️  [log] - cube-check result Drawing 12.7 ms cool, 14.1 ms warm
+⚡️  [log] - cube-check result 1206 × 1206
+⚡️  [log] - cube-check result ended | 
+⚡️  [log] - cube-check scene results
+⚡️  WebView loaded
+⚡️  WebView loaded
+⚡️  To Native ->  Cube send 33067311
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 33067312
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 33067313
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube send 33067314
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 33067315
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 33067316
+⚡️  TO JS {"worstMs":86.317000000008193,"ms":26.507510416649893,"width":1206,"height":1206,"thermalState":"nominal","worst":58.76975000001039,"fps":4}
+⚡️  To Native ->  Cube stats 33067317
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 33067318
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 33067319
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube send 33067320
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 33067321
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 33067322
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 33067323
+⚡️  TO JS {"worstMs":1.3938750000761502,"ms":0.19833730158595808,"width":1206,"height":1206,"thermalState":"nominal","worst":20.669458333259172,"fps":22}
+⚡️  To Native ->  Cube send 33067324
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 33067325
+⚡️  TO JS {"worstMs":1.3938750000761502,"ms":0.17045694444277615,"width":1206,"height":1206,"thermalState":"nominal","worst":20.669458333259172,"fps":30}
+⚡️  [log] - cube-check result round 1 |  | 22 a second · longest 21 ms · 1206 × 1206 | 1 cube
+⚡️  To Native ->  Cube send 33067326
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube remove 33067327
+⚡️  TO JS undefined
+⚡️  WebView loaded
+⚡️  To Native ->  Cube send 111688523
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 111688524
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 111688525
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube send 111688526
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 111688527
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 111688528
+⚡️  TO JS {"ms":1.5108750000081272,"worstMs":1.5108750000081272,"width":1206,"thermalState":"nominal","height":1206,"worst":1023.4464583332965,"fps":1}
+⚡️  To Native ->  Cube stats 111688529
+⚡️  TO JS {"ms":1.5108750000081272,"worstMs":1.5108750000081272,"width":1206,"thermalState":"nominal","height":1206,"worst":1023.4464583332965,"fps":1}
+⚡️  To Native ->  Cube stats 111688530
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube send 111688531
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 111688532
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 111688533
+⚡️  TO JS {"worstMs":1.1409999999614229,"width":1206,"height":1206,"ms":0.23082870370672026,"thermalState":"nominal","worst":22.457999999915046,"fps":11}
+⚡️  To Native ->  Cube send 111688534
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 111688535
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 111688536
+⚡️  TO JS {"ms":0.14176580459112803,"worstMs":1.1409999999614229,"width":1206,"thermalState":"nominal","height":1206,"worst":22.457999999915046,"fps":29}
+⚡️  [log] - cube-check result round 2 |  | 11 a second · longest 22 ms · 1206 × 1206 | 1 cube
+⚡️  To Native ->  Cube send 111688537
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube remove 111688538
+⚡️  TO JS undefined
+⚡️  WebView loaded
+⚡️  WebView loaded
+⚡️  To Native ->  Cube send 23875470
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 23875471
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 23875472
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube send 23875473
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 23875474
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 23875475
+⚡️  TO JS {"worstMs":3.8343333333159535,"ms":3.8343333333159535,"width":1206,"height":1206,"thermalState":"nominal","worst":1039.4082083332705,"fps":2}
+⚡️  To Native ->  Cube stats 23875476
+⚡️  TO JS {"worstMs":1.8332500000042273,"ms":0.96700000000282671,"width":1206,"height":1206,"thermalState":"nominal","worst":1039.4082083332705,"fps":2}
+⚡️  To Native ->  Cube stats 23875477
+⚡️  TO JS {"worstMs":0.10075000000142609,"ms":0.10075000000142609,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube send 23875478
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 23875479
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 23875480
+⚡️  TO JS {"ms":0.39724583334646013,"worstMs":2.4489166667081008,"width":1206,"thermalState":"nominal","height":1206,"worst":19.971749999967869,"fps":11}
+⚡️  To Native ->  Cube send 23875481
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 23875482
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 23875483
+⚡️  TO JS {"worstMs":2.4489166667081008,"ms":0.19874583333603368,"width":1206,"height":1206,"thermalState":"nominal","worst":19.971749999967869,"fps":30}
+⚡️  To Native ->  Cube send 23875484
+⚡️  [log] - cube-check result round 3 |  | 11 a second · longest 20 ms · 1206 × 1206 | 1 cube
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube remove 23875485
+⚡️  TO JS undefined
+⚡️  WebView loaded
+⚡️  To Native ->  Cube send 82845031
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 82845032
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 82845033
+⚡️  TO JS {"height":1206,"fps":0,"worst":0,"width":1206,"ms":0,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 82845034
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 82845035
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 82845036
+⚡️  TO JS {"fps":1,"height":1206,"worst":1051.5003749999323,"ms":4.7471249999944121,"width":1206,"worstMs":4.7471249999944121,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 82845037
+⚡️  TO JS {"fps":1,"height":1206,"worst":1051.5003749999323,"ms":2.4171250000790678,"width":1206,"worstMs":2.4171250000790678,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 82845038
+⚡️  TO JS {"fps":0,"height":1206,"worst":0,"ms":0,"width":1206,"worstMs":0,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 82845039
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 82845040
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 82845041
+⚡️  TO JS {"worstMs":2.6691250000112632,"ms":0.38877083333469881,"width":1206,"height":1206,"thermalState":"nominal","worst":20.507000000066,"fps":13}
+⚡️  To Native ->  Cube send 82845042
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 82845043
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 82845044
+⚡️  TO JS {"height":1206,"fps":30,"worst":20.507000000066,"ms":0.21585138889956093,"width":1206,"worstMs":2.6691250000112632,"thermalState":"nominal"}
+⚡️  [log] - cube-check result round 4 |  | 13 a second · longest 21 ms · 1206 × 1206 | 1 cube
+⚡️  To Native ->  Cube send 82845045
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube remove 82845046
+⚡️  TO JS undefined
+⚡️  WebView loaded
+⚡️  WebView loaded
+⚡️  To Native ->  Cube send 78990317
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 78990318
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 78990319
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube send 78990320
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 78990321
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 78990322
+⚡️  TO JS {"worstMs":7.0577500000581495,"ms":7.0577500000581495,"width":1206,"height":1206,"thermalState":"nominal","worst":1035.3618333333543,"fps":2}
+⚡️  To Native ->  Cube stats 78990323
+⚡️  TO JS {"worstMs":2.1420000000489381,"ms":1.1553124999750253,"width":1206,"height":1206,"thermalState":"nominal","worst":1035.3618333333543,"fps":2}
+⚡️  To Native ->  Cube stats 78990324
+⚡️  TO JS {"worstMs":0.16862499990111246,"ms":0.16862499990111246,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube send 78990325
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 78990326
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 78990327
+⚡️  TO JS {"fps":11,"height":1206,"worst":20.698541666661185,"ms":0.25892916669363331,"width":1206,"worstMs":1.5492083333583651,"thermalState":"nominal"}
+⚡️  To Native ->  Cube send 78990328
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 78990329
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 78990330
+⚡️  TO JS {"worstMs":1.5492083333583651,"ms":0.14878194444160422,"width":1206,"height":1206,"thermalState":"nominal","worst":20.698541666661185,"fps":30}
+⚡️  [log] - cube-check result round 5 |  | 11 a second · longest 21 ms · 1206 × 1206 | 1 cube
+⚡️  To Native ->  Cube send 78990331
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube remove 78990332
+⚡️  TO JS undefined
+⚡️  WebView loaded
+⚡️  To Native ->  Cube send 127102030
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 127102031
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 127102032
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube send 127102033
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 127102034
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 127102035
+⚡️  TO JS {"ms":2.2196249999524298,"worstMs":2.2196249999524298,"width":1206,"thermalState":"nominal","height":1206,"worst":1026.6801249999844,"fps":2}
+⚡️  To Native ->  Cube stats 127102036
+⚡️  TO JS {"ms":1.0043125000152031,"worstMs":1.9056250000630826,"width":1206,"thermalState":"nominal","height":1206,"worst":1026.6801249999844,"fps":2}
+⚡️  To Native ->  Cube stats 127102037
+⚡️  TO JS {"ms":0.10299999996732367,"worstMs":0.10299999996732367,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube send 127102038
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 127102039
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 127102040
+⚡️  TO JS {"worstMs":1.5235416666428137,"ms":0.2304696969614187,"width":1206,"height":1206,"thermalState":"nominal","worst":18.360124999958316,"fps":12}
+⚡️  To Native ->  Cube send 127102041
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 127102042
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 127102043
+⚡️  TO JS {"ms":0.14905833332553206,"worstMs":1.5235416666428137,"width":1206,"thermalState":"nominal","height":1206,"worst":18.360124999958316,"fps":30}
+⚡️  To Native ->  Cube send 127102044
+⚡️  [log] - cube-check result round 6 |  | 12 a second · longest 18 ms · 1206 × 1206 | 1 cube
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 127102045
+⚡️  TO JS {"worstMs":0.26262500000484579,"ms":0.098561728388328149,"width":1206,"height":1206,"thermalState":"nominal","worst":16.853041666649915,"fps":26}
+⚡️  To Native ->  Cube stats 127102046
+⚡️  TO JS {"worstMs":0.12225000000398722,"ms":0.090572916661812997,"width":1206,"height":1206,"thermalState":"nominal","worst":16.853041666649915,"fps":8}
+⚡️  [log] - cube-check kill com.apple.WebKit.WebContent
+⚡️  WebView process terminated
+⚡️  WebView loaded
+⚡️  To Native ->  Cube send 64376131
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 64376132
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 64376133
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube send 64376134
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 64376135
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 64376136
+⚡️  TO JS {"ms":34.273979166584922,"worstMs":52.395333333265626,"width":1206,"thermalState":"nominal","height":1206,"worst":730.82399999998415,"fps":5}
+⚡️  To Native ->  Cube stats 64376137
+⚡️  TO JS {"ms":15.459583333336013,"worstMs":52.395333333265626,"width":1206,"thermalState":"nominal","height":1206,"worst":730.82399999998415,"fps":1}
+⚡️  To Native ->  Cube stats 64376138
+⚡️  TO JS {"ms":2.9166527778367404,"worstMs":5.8965000000625878,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 64376139
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube send 64376140
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 64376141
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 64376142
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 64376143
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 64376144
+⚡️  TO JS {"height":1206,"fps":27,"worst":19.193749999999454,"ms":0.17658333333569176,"width":1206,"worstMs":1.7846666665946032,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 64376145
+⚡️  TO JS {"ms":0.16435694444680848,"worstMs":1.7846666665946032,"width":1206,"thermalState":"nominal","height":1206,"worst":19.193749999999454,"fps":30}
+⚡️  [log] - cube-check result round 7 |  | 27 a second · longest 19 ms · 1206 × 1206 | 1 cube
+⚡️  To Native ->  Cube send 64376146
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 64376147
+⚡️  TO JS {"height":1206,"fps":11,"worst":17.063166666730467,"ms":0.11298263887245714,"width":1206,"worstMs":0.23887499992270023,"thermalState":"nominal"}
+⚡️  To Native ->  Cube stats 64376148
+⚡️  TO JS {"height":1206,"fps":8,"worst":17.063166666730467,"ms":0.12703124997415216,"width":1206,"worstMs":0.23887499992270023,"thermalState":"nominal"}
+⚡️  [log] - cube-check kill com.apple.WebKit.WebContent
+⚡️  WebView process terminated
+⚡️  WebView loaded
+⚡️  To Native ->  Cube send 112173401
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 112173402
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 112173403
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube send 112173404
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 112173405
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 112173406
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":1843.08687500004,"fps":1}
+⚡️  To Native ->  Cube stats 112173407
+⚡️  TO JS {"ms":1.7858333333151677,"worstMs":1.7858333333151677,"width":1206,"thermalState":"nominal","height":1206,"worst":1843.08687500004,"fps":1}
+⚡️  To Native ->  Cube send 112173408
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 112173409
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 112173410
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 112173411
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 112173412
+⚡️  TO JS {"ms":0.16662916668034691,"worstMs":1.7858333333151677,"width":1206,"thermalState":"nominal","height":1206,"worst":18.845583333359173,"fps":30}
+⚡️  [log] - cube-check result round 8 |  | 1 a second · longest 1843 ms · 1206 × 1206 | 1 cube
+⚡️  [log] - cube-check scene after-ending-the-page
+⚡️  To Native ->  Cube send 112173413
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 112173414
+⚡️  TO JS {"ms":0.11071805557018403,"worstMs":0.31887499994809332,"width":1206,"thermalState":"nominal","height":1206,"worst":18.845583333359173,"fps":31}
+⚡️  To Native ->  Cube stats 112173415
+⚡️  TO JS {"worstMs":0.2567500000623113,"ms":0.1166574074128827,"width":1206,"height":1206,"thermalState":"nominal","worst":16.91787499999009,"fps":8}
+⚡️  To Native ->  Cube stats 112173416
+⚡️  TO JS {"worstMs":0.2567500000623113,"ms":0.11767708333820792,"width":1206,"height":1206,"thermalState":"nominal","worst":16.91787499999009,"fps":7}
+⚡️  To Native ->  Cube stats 112173417
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173418
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173419
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173420
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173421
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  [log] - cube-check kill com.apple.WebKit.GPU
+⚡️  To Native ->  Cube stats 112173422
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173423
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173424
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173425
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173426
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173427
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173428
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173429
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173430
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173431
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173432
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173433
+⚡️  TO JS {"worstMs":0,"ms":0,"width":1206,"height":1206,"thermalState":"nominal","worst":0,"fps":0}
+⚡️  To Native ->  Cube send 112173434
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 112173435
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":1}
+⚡️  To Native ->  Cube stats 112173436
+⚡️  TO JS {"ms":90.470624999966276,"worstMs":90.470624999966276,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":1}
+⚡️  [log] - cube-check result still there |  | 1 a second · longest 0 ms · 1206 × 1206
+⚡️  [log] - cube-check scene after-ending-the-graphics
+⚡️  To Native ->  Cube stats 112173437
+⚡️  TO JS {"ms":90.470624999966276,"worstMs":90.470624999966276,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173438
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173439
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173440
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173441
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173442
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173443
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  To Native ->  Cube stats 112173444
+⚡️  TO JS {"ms":0,"worstMs":0,"width":1206,"thermalState":"nominal","height":1206,"worst":0,"fps":0}
+⚡️  [log] - cube-check finished

@@ -1,0 +1,142 @@
+2026-12-30 14:22:02.511 App[10121:34645] DiskCookieStorage changing policy from 2 to 0, cookie file: file:///Users/runner/Library/Developer/CoreSimulator/Devices/8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F/data/Containers/Data/Application/908A2907-D223-411E-B5FD-57E10A99B101/Library/Cookies/io.github.alphawolfx.cubecoach.binarycookies
+⚡️  Loading app at capacitor://localhost...
+⚡️  WebView loaded
+⚡️  [log] - cube-check result the page draws 30.5 times a second
+⚡️  To Native ->  Cube picture 16387403
+⚡️  TO JS {"data":"iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAABY2lDQ1BrQ0dDb2xvclNwYWNlRGlzcGxheVAzAAAokX2QsUvDUBDGv1aloHUQHRwcMolDlJIKuji0FURxCFXB6pS+pqmQxkeSIgU3\/4GC\/4EKzm4Whzo6OAiik+jm5KTgouV5L4mkInqP435877vjOCA5bnBu9wOoO75bXMorm6UtJfWMBL0gDObxnK6vSv6uP+P9P
+⚡️  To Native ->  Cube picture 16387404
+⚡️  TO JS {"data":"iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAABY2lDQ1BrQ0dDb2xvclNwYWNlRGlzcGxheVAzAAAokX2QsUvDUBDGv1aloHUQHRwcMolDlJIKuji0FURxCFXB6pS+pqmQxkeSIgU3\/4GC\/4EKzm4Whzo6OAiik+jm5KTgouV5L4mkInqP435877vjOCA5bnBu9wOoO75bXMorm6UtJfWMBL0gDObxnK6vSv6uP+P9P
+⚡️  To Native ->  Cube picture 16387405
+⚡️  TO JS {"data":"iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAABY2lDQ1BrQ0dDb2xvclNwYWNlRGlzcGxheVAzAAAokX2QsUvDUBDGv1aloHUQHRwcMolDlJIKuji0FURxCFXB6pS+pqmQxkeSIgU3\/4GC\/4EKzm4Whzo6OAiik+jm5KTgouV5L4mkInqP435877vjOCA5bnBu9wOoO75bXMorm6UtJfWMBL0gDObxnK6vSv6uP+P9P
+⚡️  To Native ->  Cube picture 16387406
+⚡️  TO JS {"data":"iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAYAAABS3GwHAAABY2lDQ1BrQ0dDb2xvclNwYWNlRGlzcGxheVAzAAAokX2QsUvDUBDGv1aloHUQHRwcMolDlJIKuji0FURxCFXB6pS+pqmQxkeSIgU3\/4GC\/4EKzm4Whzo6OAiik+jm5KTgouV5L4mkInqP435877vjOCA5bnBu9wOoO75bXMorm6UtJfWMBL0gDObxnK6vSv6uP+P9P
+⚡️  To Native ->  Cube place 16387407
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 16387408
+⚡️  TO JS {"fps":0,"worst":0,"ms":0,"height":900,"worstMs":0,"thermalState":"nominal","width":900}
+⚡️  [log] - cube-check result placed after 141 ms
+⚡️  To Native ->  Cube picture 16387409
+⚡️  To Native ->  Cube send 16387410
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 16387411
+⚡️  TO JS undefined
+⚡️  TO JS {"data":"iVBORw0KGgoAAAANSUhEUgAAA4QAAAOECAYAAAD5Tv87AAABY2lDQ1BrQ0dDb2xvclNwYWNlRGlzcGxheVAzAAAokX2QsUvDUBDGv1aloHUQHRwcMolDlJIKuji0FURxCFXB6pS+pqmQxkeSIgU3\/4GC\/4EKzm4Whzo6OAiik+jm5KTgouV5L4mkInqP435877vjOCA5bnBu9wOoO75bXMorm6UtJfWMBL0gDObxnK6vSv6uP+P9P
+⚡️  [log] - cube-check scene live {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  To Native ->  Cube stats 16387412
+⚡️  TO JS {"fps":0,"worst":0,"ms":0,"height":900,"worstMs":0,"thermalState":"nominal","width":900}
+⚡️  To Native ->  Cube stats 16387413
+⚡️  TO JS {"fps":0,"worst":0,"ms":0,"height":900,"worstMs":0,"thermalState":"nominal","width":900}
+⚡️  [log] - cube-check result frames drawn in a second of rest: 0
+⚡️  To Native ->  Cube stats 16387414
+⚡️  To Native ->  Cube send 16387415
+⚡️  TO JS {"fps":0,"worst":0,"ms":0,"height":900,"worstMs":0,"thermalState":"nominal","width":900}
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387416
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387417
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387418
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387419
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387420
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387421
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387422
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387423
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387424
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387425
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387426
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 16387427
+⚡️  TO JS {"ms":1.5135348837200284,"thermalState":"nominal","worst":106.27699999997731,"width":900,"height":900,"fps":44,"worstMs":50.45858333335218}
+⚡️  [log] - cube-check result while turning: {"ms":1.5135348837200284,"thermalState":"nominal","worst":106.2769999999773,"width":900,"height":900,"fps":44,"worstMs":50.45858333335218}
+⚡️  To Native ->  Cube stats 16387428
+⚡️  To Native ->  Cube picture 16387429
+⚡️  To Native ->  Cube send 16387430
+⚡️  TO JS {"ms":1.4828020833306255,"thermalState":"nominal","worst":106.27699999997731,"width":900,"height":900,"fps":44,"worstMs":50.45858333335218}
+⚡️  TO JS undefined
+⚡️  TO JS {"data":"iVBORw0KGgoAAAANSUhEUgAAA4QAAAOECAYAAAD5Tv87AAABY2lDQ1BrQ0dDb2xvclNwYWNlRGlzcGxheVAzAAAokX2QsUvDUBDGv1aloHUQHRwcMolDlJIKuji0FURxCFXB6pS+pqmQxkeSIgU3\/4GC\/4EKzm4Whzo6OAiik+jm5KTgouV5L4mkInqP435877vjOCA5bnBu9wOoO75bXMorm6UtJfWMBL0gDObxnK6vSv6uP+P9P
+⚡️  [log] - cube-check scene halfway {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  To Native ->  Cube picture 16387431
+⚡️  To Native ->  Cube send 16387432
+⚡️  TO JS undefined
+⚡️  TO JS {"data":"iVBORw0KGgoAAAANSUhEUgAAA4QAAAOECAYAAAD5Tv87AAABY2lDQ1BrQ0dDb2xvclNwYWNlRGlzcGxheVAzAAAokX2QsUvDUBDGv1aloHUQHRwcMolDlJIKuji0FURxCFXB6pS+pqmQxkeSIgU3\/4GC\/4EKzm4Whzo6OAiik+jm5KTgouV5L4mkInqP435877vjOCA5bnBu9wOoO75bXMorm6UtJfWMBL0gDObxnK6vSv6uP+P9P
+⚡️  [log] - cube-check scene black {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  To Native ->  Cube send 16387433
+⚡️  TO JS undefined
+⚡️  [log] - cube-check scene sheet {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  [log] - cube-check scene scrolled {"one":[153,-81,900],"two":[153,2112,900],"still":[153,1176,900],"list":[174,948,192]}
+⚡️  [log] - cube-check scene page-moving {"one":[-42,574.6500091552734,810],"two":[-42,2548.3500366210938,810],"still":[-42,1705.9500732421875,810],"list":[-23.09999942779541,1500.75,172.80000686645508]}
+⚡️  To Native ->  Cube place 16387434
+⚡️  TO JS undefined
+⚡️  [log] - cube-check scene shown-again {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  To Native ->  Cube place 16387435
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 16387436
+⚡️  TO JS {"thermalState":"nominal","width":900,"fps":1,"worstMs":0,"ms":0,"worst":0,"height":900}
+⚡️  To Native ->  Cube send 16387437
+⚡️  To Native ->  Cube place 16387438
+⚡️  TO JS undefined
+⚡️  TO JS undefined
+⚡️  [log] - cube-check scene two-cubes {"one":[153,-930,900],"two":[153,1263,900],"still":[153,327,900],"list":[174,99,192]}
+⚡️  To Native ->  Cube remove 16387439
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 16387440
+⚡️  TO JS undefined
+⚡️  [log] - cube-check scene smaller {"one":[303,330,600],"two":[153,2223,900],"still":[153,1287,900],"list":[174,1059,192]}
+⚡️  To Native ->  Cube place 16387441
+⚡️  TO JS undefined
+⚡️  [log] - cube-check film page
+⚡️  To Native ->  Cube send 16387442
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387443
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387444
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387445
+⚡️  TO JS undefined
+⚡️  [log] - cube-check cut
+⚡️  To Native ->  Cube remove 16387446
+⚡️  TO JS undefined
+⚡️  [log] - cube-check scene removed {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  To Native ->  Cube place 16387447
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube stats 16387448
+⚡️  TO JS {"fps":1,"worst":0,"ms":0,"height":993,"worstMs":0,"thermalState":"nominal","width":993}
+⚡️  To Native ->  Cube send 16387449
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 16387450
+⚡️  TO JS undefined
+⚡️  [log] - cube-check scene ring {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  [log] - cube-check scene gliding {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  [log] - cube-check scene covered {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  [log] - cube-check scene fading {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  [log] - cube-check scene hidden {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  To Native ->  Cube place 16387451
+⚡️  TO JS undefined
+⚡️  [log] - cube-check scene visible-again {"one":[153,330,900],"two":[153,2523,900],"still":[153,1587,900],"list":[174,1359,192]}
+⚡️  [log] - cube-check film glide
+⚡️  To Native ->  Cube send 16387452
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387453
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387454
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387455
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387456
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube send 16387457
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube place 16387458
+⚡️  TO JS undefined
+⚡️  To Native ->  Cube remove 16387459
+⚡️  [log] - cube-check cut
+⚡️  TO JS undefined
+⚡️  [log] - cube-check finished

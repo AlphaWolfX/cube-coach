@@ -1,0 +1,8 @@
+    builtin-copyPlist --validate --convert xml1 --macro-expansion WRAPPEDPRODUCTNAME Touch-Runner --macro-expansion WRAPPEDPRODUCTBUNDLEIDENTIFIER cube.touch.xctrunner --macro-expansion TESTPRODUCTNAME Touch --macro-expansion TESTPRODUCTBUNDLEIDENTIFIER cube.touch --copy-value UIDeviceFamily /Users/runner/work/cube-coach/cube-coach/touch/Build/Products/Debug-iphonesimulator/Touch-Runner.app/PlugIns/Touch.xctest/Info.plist --outdir /Users/runner/work/cube-coach/cube-coach/touch/Build/Products/Debug-iphonesimulator/Touch-Runner.app -- /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Info.plist
+Test Case '-[Touch.Touch test1Page]' started.
+cube-touch after a tap: Touched 1, scrolled 0
+cube-touch after a swipe: Touched 1, scrolled 126
+Test Case '-[Touch.Touch test1Page]' passed (27.002 seconds).
+Test Case '-[Touch.Touch test2Lab]' started.
+Test Case '-[Touch.Touch test2Lab]' passed (17.098 seconds).
+** TEST SUCCEEDED **
