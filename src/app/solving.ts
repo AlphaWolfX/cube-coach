@@ -157,6 +157,7 @@ export class Solving implements CubeListener {
   }
 
   cubeTilt(q: Quat): void { this.flow.cubeTilt(q); }
+  cubeCentred(by: Quat): void { this.flow.cubeCentred(by); }
   cubeGone(): void { this.flow.cubeGone(); this.options.cues?.closeControl(); }
   /** A solve goes on through a short break in the connection. */
   waits(): boolean { return this.phase.peek() === 'solving'; }

@@ -386,6 +386,36 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(link.straighten()).toEqual({ up: 'U', front: 'F' });
   });
 
+  it('takes a reset in the middle of a solve for neither a rotation nor picking it up', async () => {
+    const { link, simulator, solving, settings, library, cube } = setUp();
+    settings.inspection.value = true;
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(0);
+    await until(() => solving.phase.value === 'ready');
+    const held = { x: 0.5, y: 0.5, z: 0.5, w: 0.5 };
+    const still = async () => { cube.tilt(held); await new Promise((done) => setTimeout(done, 45)); };
+    await still();
+    link.recentre({ up: 'R', front: 'U' });
+    await still();
+    link.straighten();
+    await still();
+    expect(solving.inspectionLeft()).toBe(15_000);
+    simulator.turn('R');
+    await until(() => solving.phase.value === 'solving');
+    // It's shown wrong, and put straight.
+    link.recentre({ up: 'R', front: 'U' });
+    await still();
+    link.straighten();
+    for (let i = 0; i < 23; i++) await still();
+    await link.disconnect();
+    await until(() => library.current.value.length === 1);
+    const { tilt } = (await library.recording(library.current.value[0].id))!;
+    const poses = Array.from({ length: tilt.length / 5 }, (_, i) => tilt.slice(i * 5 + 1, i * 5 + 5).map((v) => Math.abs(v)).join());
+    expect(poses.length).toBeGreaterThan(1);
+    expect([...new Set(poses)]).toEqual(['0,0,0,1000']);
+  });
+
   it('learns how the cube is held from two right turns, and then names turns to suit', async () => {
     const { link, solving, simulator } = setUp();
     link.follow(solving);

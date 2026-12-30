@@ -4,7 +4,7 @@ import { ScrambleGuide } from '../scramble/guide';
 import type { Scrambler } from '../scramble/scrambler';
 import { type TimedTurn, turnTimes } from './clock';
 import { type Penalty, type Recording, type Solve, type SolveEntry, countTurns } from './solve';
-import { type Quat, TiltLog, angleBetween, plain } from './tilt';
+import { type Quat, TiltLog, angleBetween, plain, turnedBy } from './tilt';
 
 /**
  * no-cube: waiting for a connection. preparing: working out turns to show.
@@ -129,6 +129,12 @@ export class SolveFlow {
     if (this.tooLate) this.waitForPickUp();
     this.resting ??= plain(q);
     if (this.pickedUpAt === null && angleBetween(this.resting, q) > PICKED_UP) this.pickedUpAt = this.now();
+  }
+
+  /** The cube was put straight on screen, by this much. It didn't move itself, so that's no rotation and nobody picked it up. */
+  cubeCentred(by: Quat): void {
+    this.tilt.correct(by);
+    this.resting &&= turnedBy(by, this.resting);
   }
 
   cubeGone(): void {

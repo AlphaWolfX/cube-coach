@@ -15,6 +15,8 @@ export interface CubeListener {
   cubeState(state: string, cube: string): void;
   cubeTurn(move: CubeMove): void;
   cubeTilt(q: Quat): void;
+  /** It was put straight on screen: from now on every tilt is turned by this much. The cube itself didn't move. */
+  cubeCentred?(by: Quat): void;
   /** It disconnected, or something else follows it now. */
   cubeGone(): void;
   /** How to ask for the cube to be held while that isn't known. `SCRAMBLE_HOLD` if left out. */
@@ -233,7 +235,10 @@ export class CubeLink {
   recentre(held = SCRAMBLE_HOLD): void {
     this.centred = true;
     this.tiltStart++;
+    const before = this.orientation.current();
     this.orientation.recentre(held);
+    const by = this.orientation.current().multiply(before.invert());
+    this.tell((listener) => listener.cubeCentred?.(by));
     this.showHold();
     this.hold.value = this.grip.peek() && held;
   }
