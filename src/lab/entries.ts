@@ -37,7 +37,8 @@ export interface CubeEntry {
 }
 
 export type EntryName = 'A' | 'B' | 'C' | 'D';
-export const ENTRY_NAMES: readonly EntryName[] = ['A', 'B', 'C', 'D'];
+export const ENTRY_NAMES: readonly EntryName[] = ['C', 'D'];
+export const TITLES: Record<EntryName, string> = { A: 'Stored light', B: 'Ray tracing', C: 'three.js', D: 'Apple' };
 
 type Module = Record<string, unknown>;
 interface Options { files?: string; camera?: { distance: number; field: number } }

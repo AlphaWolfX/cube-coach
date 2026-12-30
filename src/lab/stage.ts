@@ -1,6 +1,6 @@
 import { type Turn, applyTurn } from '../cube/state';
 import { $, show } from './dom';
-import { ENTRY_NAMES, type EntryName, type Loaded, isAvailable, isNative, load } from './entries';
+import { ENTRY_NAMES, type EntryName, type Loaded, TITLES, isAvailable, isNative, load } from './entries';
 import { type Pose, REFERENCES, SHOTS, poseOf } from './references';
 
 /** A new cube glides to the current angle out of sight, so that switching never shows it moving. */
@@ -20,8 +20,8 @@ export class Stage {
   /** What every entry should be showing. */
   readonly cube: Pose = poseOf(SHOTS.scrambled);
   /** The entry on screen, or behind the Blender picture. */
-  live: EntryName = 'A';
-  chosen: EntryName | 'blender' = 'A';
+  live: EntryName = 'C';
+  chosen: EntryName | 'blender' = 'C';
   /** While matching a Blender picture, the real cube's tilt is ignored until a layer turns. */
   matching = false;
 
@@ -55,7 +55,7 @@ export class Stage {
     } catch (error) {
       console.error(error);
       if (this.chosen !== name) return;
-      show('note', `${name} couldn’t start: ${(error as Error).message}`);
+      show('note', `${TITLES[name]} couldn’t start: ${(error as Error).message}`);
     }
     this.changed();
   }

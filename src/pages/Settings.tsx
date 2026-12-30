@@ -1,4 +1,5 @@
 import './Settings.css';
+import { Capacitor } from '@capacitor/core';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app/context';
 import { Page } from '../app/Pages';
@@ -33,6 +34,7 @@ export function SettingsPage() {
             after={backup.problem.value ? 'Not working' : { starting: '', off: 'Off', on: 'On' }[backup.state.value]}>Backup</Row>
         )}
         <Row before={<Icon name="cube" />} chevron onPress={() => setSheet('cube')} after={connected ? link.name.value : 'Not connected'}>Cube</Row>
+        {Capacitor.isNativePlatform() && <Row before={<Icon name="cube" />} chevron onPress={() => void link.disconnect().finally(() => { location.href = 'lab/index.html'; })}>Compare cubes</Row>}
         {deleted.length > 0 && <Row before={<Icon name="delete" />} chevron onPress={() => setSheet('deleted')} after={String(deleted.length)}>Deleted solves</Row>}
       </List>
       {backup && <Sheet open={sheet === 'backup'} onClose={close} label="Backup"><BackupChoices /></Sheet>}

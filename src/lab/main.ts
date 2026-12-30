@@ -39,7 +39,6 @@ function update(): void {
     button.setAttribute('aria-pressed', String(name === stage.chosen));
   }
   $('coach').setAttribute('aria-pressed', String(!!stage.cube.lit));
-  show('test', `Test ${stage.live}`);
   connectButton.disabled = !simulator && !canConnect();
   connectButton.textContent = session ? 'Recentre' : 'Connect cube';
   $<HTMLButtonElement>('scramble').disabled = !!session;
@@ -186,7 +185,7 @@ back.hidden = !Capacitor.isNativePlatform();
 back.addEventListener('click', async () => {
   tests.running?.abort();
   await session?.close();
-  location.href = '../index.html#settings';
+  location.href = '../index.html#/settings';
 });
 
 addEventListener('resize', () => stage.resize());

@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { $, show } from './dom';
-import type { EntryName } from './entries';
+import { type EntryName, TITLES } from './entries';
 import { keepScreenOn } from './link';
 import { pageRate } from './meter';
 import type { Stage } from './stage';
@@ -39,7 +39,7 @@ export class Tests {
       for (const [i, name] of names.entries()) {
         // Everyone starts after the same rest, but a phone doesn't cool fully, so the order is recorded too.
         for (let left = i ? this.pause : 0; left > 0 && !signal.aborted; left--) {
-          show('note', `Cooling down before ${name}, ${left} s`);
+          show('note', `Cooling down before ${TITLES[name]}, ${left} s`);
           await new Promise((resolve) => setTimeout(resolve, 1000));
         }
         if (signal.aborted) break;
@@ -50,13 +50,13 @@ export class Tests {
         const rest = this.finishedAt ? `, ${Math.round((performance.now() - this.finishedAt) / 1000)} s after the last` : '';
         loaded.canvas.addEventListener('webglcontextlost', lost);
         const result = await stress(loaded, (move) => stage.turnEntry(move), this.seconds,
-          (left) => show('note', `Testing ${name}, ${left} s`), signal);
+          (left) => show('note', `Testing ${TITLES[name]}, ${left} s`), signal);
         loaded.canvas.removeEventListener('webglcontextlost', lost);
         this.finishedAt = performance.now();
         if (signal.aborted) break;
         this.results.push(result
-          ? describe(`${this.results.length + 1}. ${name}${rest}`, result)
-          : `${this.results.length + 1}. ${name}: it reported nothing`);
+          ? describe(`${this.results.length + 1}. ${TITLES[name]}${rest}`, result)
+          : `${this.results.length + 1}. ${TITLES[name]}: it reported nothing`);
         this.showResults(`${this.rate}\n\n${this.results.join('\n\n')}`);
       }
     } finally {
