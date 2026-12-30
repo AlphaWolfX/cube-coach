@@ -2,7 +2,7 @@ import './progress/Progress.css';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
 import { Page } from '../app/Pages';
-import { formatSeconds, hasDate, levelSize, stepAverages, stepTargets, towardsTarget } from '../progress';
+import { LATEST, formatSeconds, hasDate, levelSize, stepAverages, towardsTarget } from '../progress';
 import type { Solve } from '../solve/solve';
 import { formatTime } from '../solve/stats';
 import { weeksText } from '../training';
@@ -56,9 +56,11 @@ function Result({ solve }: { solve: Solve }) {
   return <><span class="strong">{resultText(solve)}</span>{why && <span class="small second"> {why}</span>}</>;
 }
 
-/** With fewer solves than this, all of them are as good as the latest. */
-const CHOICE_FROM = 200;
-const LATEST = 100;
+/** With fewer solves than this, all of them are about as good as the latest. */
+const CHOICE_FROM = 100;
+/** Under this many there are no averages of the steps. */
+const LEAST = 5;
+const NOTHING = { thinking: 0, turning: 0 };
 
 function Overview() {
   const { library, progress, settings } = useApp();
@@ -67,13 +69,14 @@ function Overview() {
   const reviewed = progress.reviewed.value;
   const goal = progress.goal.time.value;
   const overview = progress.overview.value;
-  const range = settings.of<'latest' | 'all'>('chartRange', 'all');
+  const range = settings.of<'latest' | 'all'>('chartRange', 'latest');
   const choice = averages.solves.length > CHOICE_FROM;
   const last = choice && range.value === 'latest' ? LATEST : Infinity;
   useEffect(() => { progress.lookBack(last).catch(console.error); }, [progress, averages.solves, reviewed, goal, last]);
 
-  const steps = useMemo(() => stepAverages(reviewed), [reviewed]);
-  const first = useMemo(() => stepTargets(reviewed, progress.goal.next.value)?.[0].name, [reviewed, progress.goal.next.value]);
+  // The latest say what's usual now, which is also what the average above goes by.
+  const lastSteps = choice && range.value === 'all' ? Infinity : LATEST;
+  const steps = useMemo(() => stepAverages(reviewed, lastSteps), [reviewed, lastSteps]);
   const groups = Object.keys(GROUP_NAMES) as StepGroup[];
   const size = levelSize(averages);
   // Too few for an average: the list says it all.
@@ -82,6 +85,8 @@ function Overview() {
   const line = overview && (overview.changed ?? towardsTarget(averages, goal))?.text;
   const weeks = overview && weeksText(overview.pace);
   const close = () => setSheet(null);
+  /** Still being worked out, after a new version or an import. */
+  const isComing = !steps && !progress.loaded.value && averages.solves.slice(-LATEST).filter(({ complete }) => complete).length >= LEAST;
   return (
     <div class="progress-top">
       <div>
@@ -89,6 +94,15 @@ function Overview() {
         <p class="small second progress-size" aria-hidden="true">Average of {size}<Icon name="forward" size={14} /></p>
       </div>
       {line !== undefined && <p class="body centre progress-line">{line}</p>}
+      {choice && (
+        <Segmented label="Solves to go by" value={range.value} onChange={(value) => { range.value = value; }}
+          options={[{ value: 'latest', text: `Last ${LATEST}` }, { value: 'all', text: 'All' }]} />
+      )}
+      {(steps || isComing) && (
+        <div class="progress-steps" data-coming={!steps || undefined}>
+          <SplitChart rows={groups.map((kind) => ({ kind, name: GROUP_NAMES[kind], ...(steps?.[kind] ?? NOTHING) }))} onRow={(i) => setSheet(groups[i])} />
+        </div>
+      )}
       <div class="progress-chart">
         {overview?.chart && (
           <TrendChart data={overview.chart} label="Your solves over time" goal={{ at: goal, text: weeks ? `${formatSeconds(goal)} in ${weeks}` : `Goal ${formatSeconds(goal)}`, onPress: () => setSheet('goal') }}
@@ -98,14 +112,9 @@ function Overview() {
             }} />
         )}
       </div>
-      {choice && (
-        <Segmented label="Solves in the chart" value={range.value} onChange={(value) => { range.value = value; }}
-          options={[{ value: 'latest', text: `Last ${LATEST}` }, { value: 'all', text: 'All' }]} />
-      )}
-      {steps && <SplitChart rows={groups.map((kind) => ({ kind, name: GROUP_NAMES[kind], ...steps[kind], first: kind === first }))} onRow={(i) => setSheet(groups[i])} />}
       <AveragesSheet open={sheet === 'averages'} onClose={close} />
       <GoalSheet open={sheet === 'goal'} onClose={close} />
-      {steps && groups.map((kind) => <StepSheet key={kind} step={kind} averages={steps} open={sheet === kind} onClose={close} />)}
+      {steps && groups.map((kind) => <StepSheet key={kind} step={kind} averages={steps} last={last} open={sheet === kind} onClose={close} />)}
     </div>
   );
 }

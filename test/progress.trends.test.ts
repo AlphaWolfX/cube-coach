@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   Averages, type Reviewed, STEP_NAMES, type StepName, Summaries, addsUp, afterSolve, formatDay,
-  practiceDays, stepAverages, stepChanges, stepChart, stepTargets, timeChanges, timeChart, timeOf, towardsTarget, usualSteps, whatChanged,
+  practiceDays, stepAim, stepAverages, stepChanges, stepChart, stepTargets, timeChanges, timeChart, timeOf, towardsTarget, usualSteps, whatChanged,
 } from '../src/progress';
 import { stretch } from '../src/progress/trends';
 import type { StepSummary, StepTotals } from '../src/review';
@@ -207,6 +207,17 @@ describe('steps', () => {
     expect(stepTargets(reviewed, 80_000)).toBeNull();
   });
 
+  it('say what to get one to, and whether that’s mostly looking or turning', () => {
+    const reviewed = someone(6);
+    /** The same solves, with one part of F2L always alike: nothing to win there. */
+    const alike = (part: 'thinking' | 'turning') => reviewed.map(({ solve, steps }) => ({ solve, steps: { ...steps, f2l: { ...steps.f2l, [part]: 13_000 } } }));
+    expect(stepAim(reviewed, 'f2l', 45_000)!.time).toBe(stepTargets(reviewed, 45_000)!.find(({ name }) => name === 'f2l')!.target);
+    expect(stepAim(alike('turning'), 'f2l', 45_000)!.mostly).toBe('looking');
+    expect(stepAim(alike('thinking'), 'f2l', 45_000)!.mostly).toBe('turning');
+    expect(stepAim(reviewed, 'f2l', 80_000)).toBeNull();
+    expect(stepAim(reviewed.slice(0, 19), 'f2l', 45_000)).toBeNull();
+  });
+
   it('are kept, and worked out again only when the version changes', async () => {
     const reviewed = someone(7).slice(-120);
     const solves = reviewed.map(({ solve }) => solve);
@@ -339,6 +350,8 @@ it('says where the time of the latest 50 goes, all of it', () => {
   const pairs = average.pairs.reduce((sum, { thinking, turning }) => sum + thinking + turning, 0);
   expect(pairs).toBeCloseTo(average.f2l.thinking + average.f2l.turning);
   expect(stepAverages(reviewed.slice(0, 4))).toBeNull();
+  const all = stepAverages(reviewed, Infinity)!;
+  expect(all.oll.turning).toBeCloseTo(reviewed.reduce((sum, { steps }) => sum + steps.oll.turning, 0) / reviewed.length);
 });
 
 describe('charts', () => {
@@ -447,17 +460,27 @@ describe('charts', () => {
     expect([averages.solves[year.at - 2], averages.solves[year.at - 1]].map(({ at }) => new Date(at).getFullYear())).toEqual([2025, 2026]);
   });
 
-  it('show one step too, without the solves that skipped it', () => {
+  it('show one step in a few columns, without the solves that skipped it', () => {
     const reviewed = someone(9).slice(-101);
     const none = { thinking: 0, turning: 0, turns: 0 };
     const skipped = reviewed.with(10, { ...reviewed[10], steps: { ...reviewed[10].steps, pll: none } });
-    expect(STEP_NAMES.map((name) => stepChart(skipped, name)!.points.length)).toEqual([101, 101, 101, 100]);
-    const { points, line, bests } = stepChart(skipped, 'pll')!;
-    expect(points.find(({ id }) => id === reviewed[10].solve.id)).toBeUndefined();
-    for (const { x, y, id } of points) expect([reviewed[x - 1].solve.id, timeOf(reviewed[x - 1].steps.pll)]).toEqual([id, y]);
-    expect(line).toHaveLength(100);
-    expect(bests).toEqual([]);
+    for (const name of STEP_NAMES) {
+      const { x, y, columns } = stepChart(skipped, name, { goal: 40_000 })!;
+      expect(columns).toHaveLength(16);
+      expect([x.from, x.to, y.from]).toEqual([1, 102, 0]);
+      expect(y.to).toBeGreaterThanOrEqual(40_000);
+      columns.forEach(({ from, to, thinking, turning }, i) => {
+        expect(from).toBe(i ? columns[i - 1].to : 1);
+        const done = skipped.slice(from - 1, to - 1).map(({ steps }) => steps[name]).filter((step) => step !== none);
+        expect(thinking).toBeCloseTo(done.reduce((sum, step) => sum + step.thinking, 0) / done.length);
+        expect(turning).toBeCloseTo(done.reduce((sum, step) => sum + step.turning, 0) / done.length);
+      });
+    }
+    // Of the latest only, numbered as before, with a gap where nobody did it.
+    const few = stepChart(reviewed.with(98, { ...reviewed[98], steps: { ...reviewed[98].steps, pll: none } }), 'pll', { last: 5 })!;
+    expect([few.x.from, few.x.to, few.columns.map(({ from }) => from)]).toEqual([97, 102, [97, 98, 100, 101]]);
     expect(stepChart([], 'pll')).toBeNull();
+    expect(stepChart(skipped.slice(10, 11), 'pll')).toBeNull();
   });
 
   it('always have room for the goal', () => {

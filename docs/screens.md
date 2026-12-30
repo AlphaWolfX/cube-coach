@@ -84,8 +84,10 @@ From the top, each only when there's enough to say it honestly:
 
 - The average of 50 (12 or 5 until then). Tapping it shows every average with its best, and the days practised.
 - One line: what changed most, if something really did; otherwise how often the goal was already reached; otherwise nothing.
-- Every solve as a dot, a line through them, a band where 8 in 10 lie, and a ring for each record. The goal is a dotted line that says how many weeks it's away, but only when the last six weeks show it. Tapping that changes the goal; touching the chart reads a solve. "Last 100" and "All" from 200 solves.
-- Where the time goes: a bar for each step on one scale, thinking pale and turning solid, the one with the most to win brighter. Tapping one shows its pairs, its own chart and "Practise".
+- "Last 50" or "All", from 100 solves. The steps, their sheets and the chart all go by it.
+- What cross, F2L, OLL and PLL take on average: seconds looking, seconds turning and both together, over a bar of the two in the step's colour, looking pale and turning solid. All bars are on one scale. It goes by solves whose turns are known, without DNFs, and a skipped step counts as nothing, so the four add up.
+- Tapping a step opens its sheet: the average, looking, turning, turns and turns a second; the four pairs, for F2L; looking and turning over time in at most 16 columns, which read out when touched; what to get it to for the next goal, and whether by looking less or turning faster if one clearly has more in it (from 20 solves); and "Practise".
+- Every solve as a dot, a line through them, a band where 8 in 10 lie, and a ring for each record. The goal is a dotted line that says how many weeks it's away, but only when the last six weeks show it. Tapping that changes the goal; touching the chart reads a solve.
 - If the solves are only on this phone, or the backup hasn't worked for a day: one line that opens the backup.
 - Every solve. Tapping one opens its review. Swipe to delete, with undo. Only the rows near the screen exist, so 10,000 are as quick as ten.
 

@@ -1,6 +1,6 @@
 import './charts.css';
 import './steps.css';
-import { classes } from './reactive';
+import { Icon } from './Icon';
 import type { StepGroup } from './steps';
 
 export interface SplitRow {
@@ -10,7 +10,7 @@ export interface SplitRow {
   /** Milliseconds not turning, and turning. */
   thinking: number;
   turning: number;
-  /** The one to look at first. */
+  /** No longer drawn: every row reads alike. The gallery still passes it. */
   first?: boolean;
 }
 
@@ -19,34 +19,41 @@ export interface SplitChartProps {
   onRow?: (index: number) => void;
 }
 
-const seconds = (ms: number) => (ms / 1_000).toFixed(1);
+/** Looking, turning and both together in seconds, rounded so that the first two still add up to the third. */
+export function splitSeconds({ thinking, turning }: Pick<SplitRow, 'thinking' | 'turning'>): { looking: string; turning: string; both: string } {
+  const [looking, both] = [thinking, thinking + turning].map((ms) => Math.round(ms / 100));
+  const seconds = (tenths: number) => (tenths / 10).toFixed(1);
+  return { looking: seconds(looking), turning: seconds(both - looking), both: seconds(both) };
+}
 
-/** Where the time goes, all bars from zero on one scale: thinking pale, then turning, as in a solve's own bar. */
+/** What the two halves of a bar are, each beside its shade. */
+export const LookingKey = () => <><i class="split-key split-pale" />Looking</>;
+export const TurningKey = () => <><i class="split-key" />Turning</>;
+
+/** Where the time goes: for each step the seconds spent looking, turning and in all, over a bar of the two. All bars are on one scale. */
 export function SplitChart({ rows, onRow }: SplitChartProps) {
   const most = Math.max(1, ...rows.map(({ thinking, turning }) => thinking + turning));
   const share = (ms: number) => `${(ms / most) * 100}%`;
   return (
-    <div class="split">
-      <ul class="body">
-        {rows.map(({ name, kind, thinking, turning, first }, i) => {
-        const time = seconds(thinking + turning);
-        const label = `${name}, ${time} seconds, ${seconds(thinking)} of them thinking`;
+    <ul class="split body">
+      <li class="split-head small second" aria-hidden="true"><span><LookingKey /></span><span><TurningKey /></span></li>
+      {rows.map((row, i) => {
+        const { looking, turning, both } = splitSeconds(row);
+        const label = `${row.name}, ${both} seconds: ${looking} looking, ${turning} turning`;
         const inside = (
           <>
-            <span>{name}</span>
-            <span class="split-bar"><span class="split-thinking" style={{ width: share(thinking) }} /><span style={{ width: share(turning) }} /></span>
-            <b>{time}</b>
+            <span class="split-name">{row.name}{onRow && <Icon name="forward" size={14} />}</span>
+            <span>{looking}</span><span>{turning}</span><b>{both}</b>
+            <span class="split-bar"><i class="split-pale" style={{ width: share(row.thinking) }} /><i style={{ width: share(row.turning) }} /></span>
           </>
         );
         return (
-          <li key={name} data-step={kind}>
-            {onRow ? <button type="button" class={classes('split-row', first && 'split-first')} aria-label={label} onClick={() => onRow(i)}>{inside}</button>
+          <li key={row.name} data-step={row.kind}>
+            {onRow ? <button type="button" class="split-row" aria-label={label} onClick={() => onRow(i)}>{inside}</button>
               : <div class="split-row" role="img" aria-label={label}>{inside}</div>}
           </li>
         );
       })}
-      </ul>
-      <p class="split-key small second" aria-hidden="true"><i />Thinking<i />Turning</p>
-    </div>
+    </ul>
   );
 }

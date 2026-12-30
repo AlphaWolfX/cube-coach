@@ -186,14 +186,33 @@ export function timeChart(averages: Averages, { last = Infinity, goal = Infinity
   return { ...chart, bests };
 }
 
-/** The same for one step, without bests: a fast step is mostly luck. Skipped ones are left out. Null if there are no others. */
-export function stepChart(reviewed: readonly Reviewed[], name: StepName, { last = Infinity, goal = Infinity, locale }: TimeChartOptions = {}): TimeChart | null {
-  const start = Math.max(0, reviewed.length - last);
-  const all = reviewed.map(({ solve: { id, at }, steps }, i): Placed => ({ id, at, x: i + 1, y: timeOf(steps[name]) }));
-  const counted = all.filter(({ y }) => y > 0);
-  const from = counted.findIndex(({ x }) => x > start);
-  return from < 0 ? null : { ...chartOf(counted, from, dateScale(all.slice(start), locale), goal), bests: [] };
+/** Any more would be too thin to touch. */
+const COLUMNS = 16;
+
+/** A few solves in a row: what one step took on average. x is from the first to just after the last, by the number of the solve. */
+export interface StepColumn { from: number; to: number; thinking: number; turning: number }
+export interface StepChart {
+  x: Scale;
+  /** From zero. */
+  y: Scale;
+  columns: StepColumn[];
 }
+
+/** One step over time, in at most 16 columns of equally many solves. Skipped ones are left out. Null if there are no others. */
+export function stepChart(reviewed: readonly Reviewed[], name: StepName, { last = Infinity, goal = 0, locale }: TimeChartOptions = {}): StepChart | null {
+  const start = Math.max(0, reviewed.length - last);
+  const solves = reviewed.slice(start);
+  const count = Math.min(COLUMNS, solves.length);
+  const columns = Array.from({ length: count }, (_, c) => [c, c + 1].map((edge) => Math.floor((edge * solves.length) / count))).flatMap(([from, to]) => {
+    const done = solves.slice(from, to).map(({ steps }) => steps[name]).filter((step) => timeOf(step) > 0);
+    const mean = (part: 'thinking' | 'turning') => done.reduce((sum, step) => sum + step[part], 0) / done.length;
+    return done.length ? [{ from: start + from + 1, to: start + to + 1, thinking: mean('thinking'), turning: mean('turning') }] : [];
+  });
+  if (!columns.length) return null;
+  const { ticks } = dateScale(solves.map(({ solve: { id, at } }, i) => ({ id, at, x: start + i + 1 })), locale);
+  return { x: { from: start + 1, to: start + solves.length + 1, ticks }, y: timeScale(0, Math.max(goal, ...columns.map(timeOfColumn))), columns };
+}
+const timeOfColumn = ({ thinking, turning }: StepColumn) => thinking + turning;
 
 /** How many solves took from `from` up to `to` milliseconds. Null means no limit. */
 export interface Bin { from: number | null; to: number | null; count: number }
