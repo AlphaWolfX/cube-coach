@@ -8,8 +8,8 @@ import { Averages, timeChart } from '../../progress';
 import { formatTime } from '../../solve/stats';
 import {
   Battery, Button, CubeLayer, CubeStage, Facts, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, RingTimes, Row, Segmented, Sheet,
-  SpeedControl, SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTabs, StepTimes, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
-  TurnRow, TurnStrip, inGroup, stepAt, toast,
+  SpeedControl, SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTabs, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
+  TurnRow, TurnStrip, stepAt, toast,
 } from '../../ui';
 import { createPicture } from '../cube';
 import { repeatable } from '../pretend';
@@ -22,7 +22,7 @@ export function Gallery() {
       <Solves />
       <RingStates />
       <Ends />
-      <BarStates />
+      <Scrubber />
       <Turns />
       <Numbers />
       <Charts />
@@ -39,7 +39,7 @@ const Section = ({ name, wide, children }: { name: string; wide?: boolean; child
   <section id={name} class={wide ? 'gallery-wide' : ''}><h2 class="small second">{name}</h2>{children}</section>
 );
 
-/** One pretend solve, shown as the ring and as the bar. */
+/** One pretend solve, as the ring fills. */
 function Solves() {
   const playback = useMemo(() => new Playback(), []);
   const { story, speed, playing, steps } = playback;
@@ -50,7 +50,6 @@ function Solves() {
   return (
     <Section name="solve" wide>
       <div class="gallery-phones">
-        <Phone playback={playback} ring />
         <Phone playback={playback} />
       </div>
       <div class="gallery-controls">
@@ -64,7 +63,7 @@ function Solves() {
   );
 }
 
-function Phone({ playback, ring }: { playback: Playback; ring?: boolean }) {
+function Phone({ playback }: { playback: Playback }) {
   const stages = useMemo(() => new Stages(), []);
   const picture = useMemo(() => createPicture(), []);
   const { steps } = playback;
@@ -80,11 +79,10 @@ function Phone({ playback, ring }: { playback: Playback; ring?: boolean }) {
     <StagesContext.Provider value={stages}>
       <PageContext.Provider value="phone">
         <div class="gallery-phone" data-page>
-          <CubeStage ring={ring && <StepRing data={steps} onStep={(step) => toast(`Step ${step + 1}`)} />} bar={!ring && <StepBar data={steps} />} />
+          <CubeStage ring={<StepRing data={steps} onStep={(step) => toast(`Step ${step + 1}`)} />} />
           <CubeLayer cube={picture} />
           <div>
             <NumberDisplay running={running} read={() => (running ? formatTime(playback.at).slice(0, -1) : formatTime(playback.at))} />
-            <StepTimes data={steps} />
           </div>
         </div>
       </PageContext.Provider>
@@ -151,7 +149,8 @@ const Ends = () => SIZES.map((size) => (
   </Section>
 ));
 
-function BarStates() {
+/** The bar of a review, with what stands below it. */
+function Scrubber() {
   const position = useSignal(23_000);
   const speed = useSignal(1);
   const [selected, setSelected] = useState<readonly number[] | null>([3]);
@@ -162,14 +161,11 @@ function BarStates() {
   }, []);
   return (
     <Section name="bar">
-      {STATES.map(([name, data]) => <div key={name} class="gallery-bar"><p class="small second">{name}</p><StepBar data={data} /></div>)}
-      <div class="gallery-bar"><p class="small second">review</p>
-        <StepBar data={review} fit="own" detail position={position} selected={selected}
+      <div class="gallery-bar">
+        <StepBar data={review} position={position} selected={selected}
           onStep={(step) => setSelected([step])} onScrub={(ms) => { position.value = ms; setSelected([stepAt(review, ms)]); }} />
         <StepTabs data={review} selected={selected} onStep={(step) => setSelected([step])} />
         <div class="page-action"><IconButton icon="play" label="Play" filled onPress={() => {}} /><SpeedControl speed={speed}><Button onPress={() => {}}>Next step</Button></SpeedControl></div></div>
-      <StepTimes data={review} compare onStep={(group) => setSelected(inGroup(review.steps, group))} />
-      <StepTimes data={STATES[10][1]} />
       <Facts facts={[{ name: 'Best', value: '38.42' }, { name: 'Average of 5', value: '46.69' }, { name: 'Average of 12', value: '47.38' }]} />
     </Section>
   );
@@ -231,7 +227,7 @@ function Charts() {
 
 function Controls() {
   const [on, setOn] = useState(true);
-  const [choice, setChoice] = useState<'ring' | 'bar'>('ring');
+  const [choice, setChoice] = useState('5');
   const [text, setText] = useState('AB:12');
   const [tab, setTab] = useState('solve');
   return (
@@ -250,7 +246,7 @@ function Controls() {
       <div class="gallery-line">
         <Toggle on={on} onChange={setOn} label="On" /><Toggle on={!on} onChange={(off) => setOn(!off)} label="Off" />
         <Toggle on disabled onChange={() => {}} label="Disabled" />
-        <Segmented label="Steps" value={choice} onChange={setChoice} options={[{ value: 'ring', text: 'Ring' }, { value: 'bar', text: 'Bar' }]} />
+        <Segmented label="Minutes" value={choice} onChange={setChoice} options={['5', '10', '20'].map((value) => ({ value, text: value }))} />
       </div>
       <Field value={text} onInput={setText} label="Address" problem="It’s 12 letters and digits, like AB:12:34:56:78:9A." />
       <Field value="" onInput={() => {}} label="Key" hint="github_pat_…" secret />

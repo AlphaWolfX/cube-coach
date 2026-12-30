@@ -9,8 +9,6 @@ import { Button, Icon, type IconName, List, Row, Segmented, Sheet, Toggle } from
 import { bringBack } from './changes';
 import { GoalSheet } from './GoalSheet';
 import { resultSpoken, resultText, when } from './numbers';
-import { ARROW_NAMES } from '../app/settings';
-import { ArrowChoices } from './settings/Arrow';
 import { BackupSheet } from './settings/Backup';
 import { CubeChoices } from './settings/Cube';
 import { SessionChoice } from './settings/Sessions';
@@ -19,9 +17,9 @@ import { SessionChoice } from './settings/Sessions';
 export function SettingsPage() {
   const { settings, link, backup, library, progress } = useApp();
   const router = useRouter();
-  const [sheet, setSheet] = useState<'goal' | 'arrow' | 'backup' | 'cube' | 'deleted' | null>(null);
+  const [sheet, setSheet] = useState<'goal' | 'backup' | 'cube' | 'deleted' | null>(null);
   const close = () => setSheet(null);
-  const { inspection, steps, minutes, cues } = settings;
+  const { inspection, minutes, cues } = settings;
   const deleted = library.deleted.value;
   // The last one brought back leaves nothing to show.
   const showsDeleted = sheet === 'deleted' && deleted.length > 0;
@@ -34,10 +32,6 @@ export function SettingsPage() {
           <Row before={<Icon name="train" />} after={
             <Segmented label="Training minutes" value={String(minutes.value)} onChange={(value) => { minutes.value = Number(value); }}
               options={['5', '10', '20'].map((value) => ({ value, text: value }))} />}>Training minutes</Row>
-          <Row before={<Icon name={steps.value} />} after={
-            <Segmented label="Steps of a solve" value={steps.value} onChange={(value) => { steps.value = value; }}
-              options={[{ value: 'ring', text: 'Ring' }, { value: 'bar', text: 'Bar' }]} />}>Steps</Row>
-          <Row before={<Icon name="arrow" />} chevron onPress={() => setSheet('arrow')} after={ARROW_NAMES[settings.arrow.value]}>Arrow</Row>
         </List>
         <List>
           <CueRow name="Sounds" icon="sound" cue="sound" example="drill-right" />
@@ -56,7 +50,6 @@ export function SettingsPage() {
         </List>
       </div>
       <GoalSheet open={sheet === 'goal'} onClose={close} />
-      <Sheet open={sheet === 'arrow'} onClose={close} label="Arrow"><ArrowChoices /></Sheet>
       {backup && <BackupSheet open={sheet === 'backup'} onClose={close} />}
       <Sheet open={sheet === 'cube'} onClose={close} label="Cube"><CubeChoices /></Sheet>
       <Sheet open={showsDeleted} onClose={close} label="Deleted solves"><DeletedSolves /></Sheet>

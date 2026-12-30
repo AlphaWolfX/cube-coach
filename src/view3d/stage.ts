@@ -10,7 +10,7 @@ import { type Band, DISTANCE, FIELD, rearSize } from './look';
 import { type PieceData, read } from './model/file';
 import modelUrl from './model/pieces.bin?url';
 import { axisVector, turnedPose } from './motion';
-import { ARROW_COLOURS, ARROW_STYLES, type Painter, type Picture } from './painter';
+import { ARROW_COLOURS, type Painter, type Picture } from './painter';
 import { PIECES, PIECE_GAPS, modelTurn } from './pieces';
 import { type Quat, rotate } from './quat';
 import { FRAGMENT, VERTEX } from './shader';
@@ -142,7 +142,7 @@ export class Stage implements Painter {
   private placeArrow({ arrow }: Picture): void {
     this.arrow.visible = !!arrow;
     if (!arrow) return;
-    const { band, colour, style, flow, lean: { x, y, z, w } } = arrow;
+    const { band, colour, lean: { x, y, z, w } } = arrow;
     const { uniforms } = this.arrow.material;
     if (JSON.stringify(band) !== JSON.stringify(this.band)) {
       this.arrow.geometry.dispose();
@@ -152,8 +152,6 @@ export class Stage implements Painter {
     uniforms.uLength.value = this.arrow.geometry.userData.length;
     uniforms.uTwo.value = band.half ? 1 : 0;
     uniforms.uColour.value = COLOURS[colour];
-    uniforms.uStyle.value = ARROW_STYLES.indexOf(style);
-    uniforms.uFlow.value = flow ?? -1;
     uniforms.uLean.value.set(x, y, z, w);
   }
 

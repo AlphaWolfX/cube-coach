@@ -1,15 +1,13 @@
-import type { ReadonlySignal } from '@preact/signals';
-import { type ArrowStyle, CubeView, REACH } from '../view3d';
+import { CubeView, REACH } from '../view3d';
 import { type DrawnCube, Picture } from './picture';
 
 /** Three sides about equally, so that every layer shows. */
 const LOOK = { turn: 40, height: 32 };
 
-function draw(host: HTMLElement, arrow?: ReadonlySignal<ArrowStyle>): DrawnCube {
+function draw(host: HTMLElement): DrawnCube {
   // Pages lie over the cube, so a finger never reaches it.
   const view = new CubeView(host, { drag: false });
   view.setLook(LOOK, true);
-  arrow?.subscribe((style) => view.setArrow(style));
   return {
     show: (state) => view.show(state),
     turn: (turn, ms) => view.turn(turn, ms),
@@ -28,5 +26,5 @@ function draw(host: HTMLElement, arrow?: ReadonlySignal<ArrowStyle>): DrawnCube 
   };
 }
 
-/** The app's one cube, looking the same on every page, moving or still. `arrow` is how the next turn is shown. */
-export const createPicture = (arrow?: ReadonlySignal<ArrowStyle>): Picture => new Picture((host) => draw(host, arrow), REACH);
+/** The app's one cube, looking the same on every page, moving or still. */
+export const createPicture = (): Picture => new Picture(draw, REACH);

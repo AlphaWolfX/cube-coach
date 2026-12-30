@@ -4,7 +4,7 @@ import type { Face, Turn } from '../cube/state';
 import { Director, type DirectorOptions, type Highlight } from './director';
 import { FlatPainter } from './flat';
 import type { Look } from './look';
-import type { ArrowStyle, Painter } from './painter';
+import type { Painter } from './painter';
 import type { Quat } from './quat';
 import { sharpness } from './sharpness';
 
@@ -83,9 +83,6 @@ export class CubeView {
   showNext(turn: Turn | null, { wrong = false } = {}): void {
     this.after(this.director.showNext(turn, performance.now(), wrong));
   }
-
-  /** Another look for the arrow. */
-  setArrow(style: ArrowStyle): void { this.after(this.director.setArrow(style, performance.now())); }
 
   /** Looks from whichever side shows these pieces better. Returns false if some stay hidden: then use peek. */
   bringIntoView(pieces: readonly string[], colour?: Face): boolean {

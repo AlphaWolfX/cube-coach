@@ -1,15 +1,13 @@
 import './SimulatorPad.css';
 import { useState } from 'preact/hooks';
 import { useApp } from './context';
-import { ARROW_STYLES } from '../view3d';
-import { ARROW_NAMES } from './settings';
 import type { Simulator } from './pretend';
 
 const TURNS = ['U', "U'", 'R', "R'", 'F', "F'", 'D', "D'", 'L', "L'", 'B', "B'"];
 
 /** A drawer of buttons that stand in for a real cube, only with `?simulate`. Closed, it's three dots at the top. */
 export function SimulatorPad({ simulator }: { simulator: Simulator }) {
-  const { link, settings: { arrow } } = useApp();
+  const { link } = useApp();
   const [open, setOpen] = useState(false);
   const button = (text: string, action: () => unknown) => <button key={text} type="button" onClick={() => void action()}>{text}</button>;
   return (
@@ -44,7 +42,6 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
             {button('Lose next turn', () => { simulator.cube.dropNext = 1; })}
             {button('Tilt', () => simulator.tilt())}
             {button('Tip over and back', () => simulator.tipOver())}
-            {button(`Arrow: ${ARROW_NAMES[arrow.value]}`, () => { arrow.value = ARROW_STYLES[(ARROW_STYLES.indexOf(arrow.peek()) + 1) % ARROW_STYLES.length]; })}
           </div>
           <div class="simulator-turns">{TURNS.map((turn) => button(turn, () => simulator.turn(turn)))}</div>
         </div>

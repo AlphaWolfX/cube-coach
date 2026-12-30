@@ -13,7 +13,7 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 | State | On screen |
 | --- | --- |
 | No cube | The cube, "Connect cube". The installed app looks for the last cube by itself, when it opens and when you come back to it |
-| Scrambling | Live cube with the next turn shown on it: the layer leans and an arrow lies over it, in one of five looks (Settings, Arrow). The next turn large, a few after it fading out. Primes are violet, on the arrow too, and everything else white: red only ever undoes a mistake. "White up, green facing you" until the app knows how it's held |
+| Scrambling | Live cube with the next turn shown on it: the layer leans and an arrow lies over it. The next turn large, a few after it fading out. Primes are violet, on the arrow too, and everything else white: red only ever undoes a mistake. "White up, green facing you" until the app knows how it's held |
 | Wrong turn | The turn that undoes it, in red |
 | Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
 | Solving | Cube, its step ring filling, and the time. Nothing else. Tapping the time shows "Stop" for a moment |
@@ -38,8 +38,6 @@ A thin ring close around the cube, in sections: cross, the four pairs together a
 - Each step's time and name (Cross, F2L as one, OLL, PLL) then stand beside their own part of the ring. The cube and its ring step back for them, to about four fifths of their size, and grow back for the next scramble; nothing else on the page moves. The times never touch each other, the ring, the clock, the battery or the edge, for any split (`standAround` in `src/ui/steps.ts`, `stepBack` in `src/ui/CubeStage.tsx`). A step that took no time says "Skip"; one that wasn't reached has no time. Tapping a time or a section opens that step in the review.
 - The cube never covers any of the ring, however it's held or turned (`src/ui/CubeStage.tsx`), and the ring itself never needs more room than the cube's own square: a few points thick, just outside the cube's furthest corners.
 - Skipped steps, DNFs and a cube held at any angle must still look right.
-
-Also build the same thing as a slim sectioned **bar** directly under the cube, from the same data, with the four step times in a row under the clock. The owner wants to compare: ring by default, and one choice in Settings to switch. The review uses the bar for scrubbing.
 
 ## Solve review
 
@@ -111,7 +109,7 @@ What takes more than a moment is worked out by `overview` in the worker.
 
 ## Settings
 
-Three groups without titles: solving (goal, inspection, how long today's session takes, ring or bar), what it says and hears (sounds, vibration, voice, gestures), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
+Three groups without titles: solving (goal, inspection, how long today's session takes), what it says and hears (sounds, vibration, voice, gestures), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
 
 **Gestures** are off at first. Their page shows one at a time on the cube, and the person does it on theirs; what they do is shown instead while they try. Once all three have worked, they're on.
 
