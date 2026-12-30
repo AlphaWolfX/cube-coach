@@ -104,7 +104,14 @@ export class Simulator {
 
   constructor(
     readonly cube: SimulatedCube,
-    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; turnShown(): Turn | null; turnsKnown(): readonly Turn[]; add(entries: SolveEntry[]): Promise<void> },
+    private readonly app: {
+      connect(): Promise<void>;
+      turnsLeft(): readonly string[] | null;
+      turnShown(): Turn | null;
+      turnsKnown(): readonly Turn[];
+      add(entries: SolveEntry[]): Promise<void>;
+      nextPart(): Promise<void>;
+    },
     private readonly random: Random = Math.random,
   ) {}
 
@@ -170,6 +177,9 @@ export class Simulator {
       };
     }));
   }
+
+  /** Leaves out the rest of this part of today's training. */
+  nextPart(): Promise<void> { return this.app.nextPart(); }
 
   /** Turns the cube, for example "R U R'". */
   turn(text: string): void { this.cube.turn(text); }

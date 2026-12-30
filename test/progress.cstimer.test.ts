@@ -293,7 +293,7 @@ it('a made-up date is never shown or counted', () => {
   expect(timeChart(new Averages(averages.solves.slice(0, 300)))!.x.ticks).toEqual([]);
 
   // The fastest since the solves without a date, though those were faster and look recent.
-  const next = { ...averages.solves.at(-1)!, id: 'new', time: 55_000, at: new Date(now.getTime() + 8 * 86_400_000).toISOString() };
+  const next = { ...averages.solves.at(-1)!, id: 'new', scramble: '', time: 55_000, at: new Date(now.getTime() + 8 * 86_400_000).toISOString() };
   expect(afterSolve(new Averages([...averages.solves, next]))?.text).toBe('Your fastest in a week.');
   expect(whatChanged(new Averages(averages.solves.slice(0, 300)), [], now)).toBeNull();
 });

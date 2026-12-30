@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { Averages, SIZES, type Size, distribution, formatDifference, formatTime, level, nextTarget, usualTime } from '../src/progress';
 import { formatRough } from '../src/progress/format';
 import type { Solve } from '../src/solve/solve';
-import { average } from '../src/solve/stats';
 
 const START = Date.UTC(2026, 0, 1, 12);
 const solveOf = (n: number, time: number, penalty: Solve['penalty'] = ''): Solve => ({
@@ -96,9 +95,16 @@ describe('averages', () => {
     expect(process.cpuUsage(started).user / 1000 / 5).toBeLessThan(100);
   });
 
-  it('agree with the short version used on the solve page', () => {
-    const solves = someone(40);
-    for (const size of [5, 12] as const) expect(average([...solves].reverse(), size)).toBe(new Averages(solves).at(size));
+  it('leave out another go at a scramble they had seen, also when the first one is gone', () => {
+    const solves = [50_000, 30_000, 51_000, 20_000].map((time, n) => ({ ...solveOf(n, time), scramble: ['R U', 'R U', 'F D', 'F D'][n] }));
+    const ids = () => averages.solves.map(({ id }) => id);
+    const averages = new Averages(solves);
+    expect([ids(), averages.best(1)!.value]).toEqual([['s0', 's2'], 50_000]);
+    averages.update(solves.map((solve, n) => (n ? solve : { ...solve, deletedAt: 1 })));
+    expect(ids()).toEqual(['s2']);
+    // Not knowing the scramble says nothing.
+    averages.update(solves.map((solve) => ({ ...solve, scramble: '' })));
+    expect(ids()).toHaveLength(4);
   });
 
   it('don’t call an equal time a new best', () => {

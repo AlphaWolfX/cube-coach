@@ -21,14 +21,14 @@ const PICTURES: Record<StepGroup, Still> = {
 
 /** Today's session, or any one step. */
 export function TrainPage() {
-  const { training, progress } = useApp();
+  const { training, progress, settings } = useApp();
   const router = useRouter();
   const today = training.value;
   const pace = progress.pace.value;
   const known = progress.usual.value !== null;
   if (!today) return <Page tabs corner={<CubeSign />}>{null}</Page>;
   return (
-    <Page tabs corner={<CubeSign />} action={<Button onPress={() => router.go('train/session')}>{today.isUnderWay ? 'Carry on' : `Train for ${today.minutes.value} minutes`}</Button>}>
+    <Page tabs corner={<CubeSign />} action={<Button onPress={() => router.go('train/session')}>{today.isUnderWay ? 'Carry on' : `Train for ${settings.minutes.value} minutes`}</Button>}>
       <div class="train">
         {(Object.keys(GROUP_NAMES) as StepGroup[]).map((step) => {
           const usual = tenths(usualFor(pace, step));

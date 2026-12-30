@@ -52,6 +52,7 @@ function setUp() {
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
     turnShown: () => onScreen.live.coming,
     turnsKnown: () => [],
+    nextPart: async () => {},
     add: async (entries) => { await store.merge(entries); await library.reload(); },
   }, repeatable(5));
   const scrambler = simulator.scrambler({ scramble: async () => 'R', path: async (from, to) => pathBetween(from, to) });

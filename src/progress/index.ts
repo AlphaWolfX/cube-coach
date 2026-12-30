@@ -1,5 +1,5 @@
 /** Averages, trends, charts and importing: everything about solves over time. Plain logic, no screen. */
-export { Averages, type Best, SIZES, type Size } from './averages';
+export { Averages, type Best, SIZES, type Size, counted } from './averages';
 export {
   type Bin, type Distribution, type Point, type PracticeDay, type Scale, type SolvePoint, type Tick,
   type TimeChart, type TimeChartOptions, distribution, practiceDays, stepChart, timeChart, timeScale,

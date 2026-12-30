@@ -100,6 +100,7 @@ export function createApp({ simulate = false } = {}): App {
       await store.merge(entries);
       await library.reload();
     },
+    nextPart: async () => training.peek()?.session().next(),
   });
   if (simulator) {
     const add = store.add.bind(store);

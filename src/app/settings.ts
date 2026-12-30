@@ -1,6 +1,7 @@
 import { type Signal, signal } from '@preact/signals';
 import { CUE_SETTINGS, type CueSettings, readCueSettings } from '../cues';
 import type { Store } from '../storage/store';
+import { SESSION_MINUTES } from '../training';
 
 /** Choices that are kept on this device. Setting a signal's value saves it. */
 export class Settings {
@@ -9,6 +10,8 @@ export class Settings {
 
   /** The 15-second countdown before a solve. */
   readonly inspection: Signal<boolean>;
+  /** How long today's training takes. */
+  readonly minutes: Signal<number>;
   /** How the steps of a solve are shown: around the cube, or under it. */
   readonly steps: Signal<'ring' | 'bar'>;
   /** Sound, touch, voice and control by the cube. Change it inside the tap: that's what allows sound to start. */
@@ -16,6 +19,7 @@ export class Settings {
 
   constructor(private readonly store: Store) {
     this.inspection = this.of('inspection', false);
+    this.minutes = this.of('sessionMinutes', SESSION_MINUTES);
     this.steps = this.of<'ring' | 'bar'>('steps', 'ring');
     this.cues = this.of<Readonly<CueSettings>>('cues', CUE_SETTINGS, readCueSettings);
   }

@@ -10,12 +10,11 @@ import {
   Button, CubeStage, Facts, IconButton, NumberDisplay, Sheet, StepBar, StepRing, StepTimes, type StepGroup, TurnStrip, nextSpoken, turnText,
 } from '../ui';
 import { CubeSign } from './CubeSign';
-import { averages, resultSpoken, resultText } from './numbers';
+import { resultSpoken, resultText, tenths } from './numbers';
 import { useReviewed } from './review/reviewed';
+import { ConnectButton } from './coach/parts';
 import { SolveSheet } from './SolveSheet';
 
-/** Hundredths can't be read while they run. */
-const tenths = (ms: number) => formatTime(ms).slice(0, -1);
 /** How long the way to give up stays, once asked for. */
 const STOP_MS = 4_000;
 /** The solved cube is only a solved cube for this long. Then it shows how the next scramble begins. */
@@ -72,9 +71,7 @@ export function SolvePage() {
         <Button onPress={() => review()}>Review</Button>
       </>
     );
-  } else if (status !== 'unsupported') {
-    action = <Button busy={status === 'connecting'} onPress={() => void link.connect()}>{status === 'connecting' ? 'Connecting' : 'Connect cube'}</Button>;
-  }
+  } else if (status !== 'unsupported') action = <ConnectButton />;
 
   return (
     <Page tabs corner={screen !== 'solving' && <CubeSign />} action={action}>
@@ -106,7 +103,8 @@ export function SolvePage() {
       </p>
       {latest.current && (
         <SolveSheet solve={latest.current} open={sheet === 'solve'} onClose={() => setSheet(null)}>
-          <Facts facts={averages(library.current.value, [5, 12])} />
+          <Facts facts={([5, 12] as const).filter((size) => progress.averages.solves.length >= size)
+            .map((size) => ({ name: `Average of ${size}`, value: formatTime(progress.averages.at(size)) }))} />
         </SolveSheet>
       )}
       <Sheet open={sheet === 'scramble'} onClose={() => setSheet(null)} label="Scramble">

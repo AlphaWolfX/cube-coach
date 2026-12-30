@@ -1,4 +1,4 @@
-import { type CrossEdge, type Route, crossHints, planCross, reviewCross } from '../cross';
+import { type CrossEdge, type Route, crossHints, mergedText, planCross, reviewCross } from '../cross';
 import { type AlgStep, type Hold, SOLVING_HOLD, heldText, readAlg } from '../cube/hold';
 import { type Turn, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
 import { EXTRA_TURNS, SLOTS, type Slot, type Way, reviewPair, waysToSolve } from '../f2l';
@@ -197,7 +197,8 @@ export function pairStory({ start, turns: made, times }: Made, hold: Hold): Stor
   const story = { best: Math.min(best.count, used), used, left: 0, fine: !cost && used < best.count + EXTRA_TURNS, better: way && pairWalk(way, start, hold) };
   if (!cost) return { ...story, yours: null };
 
-  const { steps, at } = asMade(made, hold);
+  const { turns, at } = counted(parseTurns(made));
+  const steps = written(hold, formatTurns(turns));
   // It begins with how many turns it takes and took, and those are above it already.
   const text = cost.kind === 'turns' ? review.say.slice(review.say.indexOf('. ') + 2) : review.say;
   const from = at[cost.from];
@@ -211,16 +212,19 @@ export function pairStory({ start, turns: made, times }: Made, hold: Hold): Stor
 }
 
 /** Quarter turns as a person counts them, and which of those each is part of. One that was undone counts: it was made. */
-function asMade(made: string, hold: Hold): { steps: AlgStep[]; at: number[] } {
+function counted(made: readonly Turn[]): { turns: Turn[]; at: number[] } {
   const turns: Turn[] = [];
-  const at = parseTurns(made).map((turn) => {
+  const at = made.map((turn) => {
     const last = turns.at(-1);
     if (last?.face === turn.face && last.quarters === turn.quarters && turn.quarters !== 2) turns[turns.length - 1] = { face: turn.face, quarters: 2 };
     else turns.push(turn);
     return turns.length - 1;
   });
-  return { steps: written(hold, formatTurns(turns)), at };
+  return { turns, at };
 }
+
+/** The turns of a go as `storyOf` counts them. A cross forgives one that's taken straight back. */
+export const countedText = (item: ItemId, made: readonly Turn[]): string => (kindOf(item) === 'cross' ? mergedText(made) : formatTurns(counted(made).turns));
 
 const TOPS = ['', 'U', 'U2', "U'"];
 const isTop = (text: string) => TOPS.includes(text);

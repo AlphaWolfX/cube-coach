@@ -61,6 +61,18 @@ describe('a cross with a coach', () => {
     expect(practice.phase.value).toMatch(/setup|ready/);
   });
 
+  it('forgives a turn that’s taken straight back', async () => {
+    const { coached, hands, best } = await crosses('cross:3');
+    await hands.setUp();
+    await hands.turn('R R L');
+    expect(coached.made.value).toEqual(['L2', 'R']);
+    await hands.turn("L' R2");
+    expect(coached.made.value).toEqual([]);
+    await hands.turn(best());
+    await vi.advanceTimersByTimeAsync(10);
+    expect([coached.story.value!.used, coached.made.value.length]).toEqual([3, 3]);
+  });
+
   it('stays with one that could be shorter, also when the cube drops out, until they go on', async () => {
     const { coached, practice, hands, best, astray } = await crosses('cross:4');
     await hands.setUp();

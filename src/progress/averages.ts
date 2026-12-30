@@ -96,11 +96,24 @@ class Window {
 const inOrder = (a: Solve, b: Solve) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
+ * The solves that say how fast they are, oldest first. Not deleted ones, and not another go at a
+ * scramble they had already seen, even if the first one has been deleted since.
+ */
+export function counted(solves: readonly Solve[]): Solve[] {
+  const seen = new Set<string>();
+  return solves.toSorted(inOrder).filter(({ scramble, deletedAt }) => {
+    const isKnown = scramble !== '' && seen.has(scramble);
+    seen.add(scramble);
+    return !isKnown && deletedAt === null;
+  });
+}
+
+/**
  * Every average of every solve. A DNF average is Infinity, as in src/solve/stats.ts.
  * After a change, only what comes after the oldest changed solve is worked out again.
  */
 export class Averages {
-  /** Oldest first, without deleted ones. */
+  /** Those that count, oldest first. */
   solves: readonly Solve[] = [];
   private results = new Int32Array(0);
   private readonly windows = new Map(SIZES.map((size) => [size, new Window(size)]));
@@ -109,7 +122,7 @@ export class Averages {
 
   /** Takes all solves, in any order, whatever was added, changed, deleted or brought back. */
   update(solves: readonly Solve[]): void {
-    const next = solves.filter((solve) => solve.deletedAt === null).sort(inOrder);
+    const next = counted(solves);
     const results = Int32Array.from(next, asNumber);
     let from = 0;
     while (from < next.length && next[from].id === this.solves[from]?.id && results[from] === this.results[from]

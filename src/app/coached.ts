@@ -1,13 +1,13 @@
 import { type ReadonlySignal, batch, computed, effect, signal, untracked } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
 import { type Hold, SOLVING_HOLD, heldText } from '../cube/hold';
-import { SOLVED, formatTurns, parseTurn } from '../cube/state';
+import { SOLVED, type Turn, formatTurns, parseTurn } from '../cube/state';
 import { type Attempt, type ItemId, isLastLayer, kindOf } from '../training';
 import type { Highlight } from '../view3d';
 import type { Preferred } from './coaches';
 import type { CubeLink, CubeListener } from './link';
 import { Practice, type PracticeOptions } from './practice';
-import { type Hint, type Plan, type Story, type Walk, countIn, countOf, doneOf, drilled, litFor, turnsIn } from './walks';
+import { type Hint, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, drilled, litFor, turnsIn } from './walks';
 
 export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   link: Pick<CubeLink, 'hold' | 'asked'>;
@@ -30,8 +30,11 @@ export class Coached implements CubeListener {
   readonly walks = signal<readonly Walk[]>([]);
   /** What this go is about, in colour. Null is everything. */
   readonly lit = signal<Highlight | null>(null);
-  /** The turns of this go as they were called when they were made, and how many it takes. */
-  readonly made = signal<readonly string[]>([]);
+  /** The turns of this go, and how many it takes. */
+  readonly made = computed(() => {
+    const [{ value: turns }, { value: task }] = [this.turned, this.practice.task];
+    return task && turns.length ? countedText(task.item, turns).split(' ').filter(Boolean) : [];
+  });
   readonly needed = signal(0);
   /** The last hint that was asked for. */
   readonly hint = computed<Hint | null>(() => {
@@ -50,6 +53,8 @@ export class Coached implements CubeListener {
   readonly idea: ReadonlySignal<Hint | null>;
 
   private readonly hints = signal(NO_HINTS);
+  /** Quarter turns, as they were called when they were made. */
+  private readonly turned = signal<readonly Turn[]>([]);
   private readonly asked = new Map<string, Promise<Plan | null>>();
   /** What came of it. */
   private readonly plans = new Map<string, Plan>();
@@ -148,9 +153,8 @@ export class Coached implements CubeListener {
     this.state = move.state;
     if (phase === 'setup' && this.isAsAsked(move)) this.close(true);
     if (phase === 'ready' || phase === 'turning') {
-      const before = phase === 'ready' ? [] : this.made.peek();
-      const turn = heldText(hold.peek() ?? asked.peek(), move.turn);
-      this.made.value = before.at(-1) === turn ? [...before.slice(0, -1), `${turn[0]}2`] : [...before, turn];
+      const turn = parseTurn(heldText(hold.peek() ?? asked.peek(), move.turn));
+      this.turned.value = phase === 'ready' ? [turn] : [...this.turned.peek(), turn];
       if (!this.practice.hint.peek().length) this.hints.value = NO_HINTS;
     }
     this.practice.cubeTurn(move);
@@ -163,7 +167,7 @@ export class Coached implements CubeListener {
     this.close();
     this.asked.clear();
     this.plans.clear();
-    this.made.value = [];
+    this.turned.value = [];
     this.hints.value = NO_HINTS;
   }
 

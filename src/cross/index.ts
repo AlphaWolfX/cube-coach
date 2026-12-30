@@ -9,6 +9,7 @@ export { type CrossPlan, type Hint, type Route, type TurnJob, crossHints, crossR
 export { crossTurnsLeft, prepareCross } from './distance';
 export { CROSS_EDGES, type CrossEdge } from './edges';
 export { IDEA_KINDS, type Idea, type IdeaKind } from './ideas';
+export { mergedText } from './merge';
 export { type Pair, type PairSpots, type PieceSpot, pairAfter, routesForPair } from './pairs';
 export { PRACTICE_IDEAS, type PracticeIdea, type PracticeOptions, type Setup, crossAgain, nextCross } from './practice';
 export { type Better, type CrossReview, type Reason, type ReasonKind, type ReviewedTurn, reviewCross } from './review';

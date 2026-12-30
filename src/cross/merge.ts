@@ -1,5 +1,5 @@
 import type { Face, Turn } from '../cube/state';
-import { type Code, axisOf, codeOf } from './edges';
+import { type Code, axisOf, codeOf, codesText } from './edges';
 
 /** A turn as a person counts it, and the turns from the cube it's made of. */
 export interface MergedTurn {
@@ -35,3 +35,5 @@ export function mergeTurns(raw: readonly Turn[]): MergedTurn[] {
   return groups.flatMap(({ parts }) => parts.map(({ face, quarters, from, to }) =>
     ({ code: codeOf({ face, quarters: quarters as Turn['quarters'] }), from, to })));
 }
+
+export const mergedText = (raw: readonly Turn[]): string => codesText(mergeTurns(raw).map(({ code }) => code));

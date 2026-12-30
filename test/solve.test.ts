@@ -5,7 +5,7 @@ import { pathBetween } from '../src/scramble/generate';
 import { turnTimes } from '../src/solve/clock';
 import { SolveFlow } from '../src/solve/flow';
 import { type Recording, type Solve, type SolveEntry, countTurns } from '../src/solve/solve';
-import { average, best, formatTime } from '../src/solve/stats';
+import { formatTime, result } from '../src/solve/stats';
 import { TiltLog } from '../src/solve/tilt';
 
 const solveOf = (time: number, penalty: Solve['penalty'] = ''): Solve => ({
@@ -36,16 +36,9 @@ describe('times', () => {
   });
 });
 
-describe('averages', () => {
-  it('drops the best and worst, and allows one DNF', () => {
-    const solves = [10_000, 12_000, 11_000, 13_000].map((time) => solveOf(time));
-    expect(average(solves, 5)).toBeNull();
-    expect(average([solveOf(1, 'DNF'), ...solves], 5)).toBe(12_000);
-    expect(average([solveOf(1, 'DNF'), solveOf(1, 'DNF'), ...solves], 5)).toBe(Infinity);
-  });
-
+describe('results', () => {
   it('counts +2 and shows times as in competitions', () => {
-    expect(best([solveOf(9_500, '+2'), solveOf(11_000)])).toBe(11_000);
+    expect([solveOf(9_500), solveOf(9_500, '+2'), solveOf(9_500, 'DNF')].map(result)).toEqual([9_500, 11_500, Infinity]);
     expect([12_349, 62_340, 0, Infinity, null].map(formatTime)).toEqual(['12.34', '1:02.34', '0.00', 'DNF', '–']);
   });
 

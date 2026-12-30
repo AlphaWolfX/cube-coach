@@ -19,7 +19,7 @@ export function SettingsPage() {
   const router = useRouter();
   const [sheet, setSheet] = useState<'goal' | 'backup' | 'cube' | 'deleted' | null>(null);
   const close = () => setSheet(null);
-  const { inspection, steps, cues } = settings;
+  const { inspection, steps, minutes, cues } = settings;
   const deleted = library.deleted.value;
   // The last one brought back leaves nothing to show.
   const showsDeleted = sheet === 'deleted' && deleted.length > 0;
@@ -29,6 +29,9 @@ export function SettingsPage() {
         <List>
           <Row before={<Icon name="goal" />} chevron onPress={() => setSheet('goal')} after={`Under ${formatSeconds(progress.goal.time.value)}`}>Goal</Row>
           <Row before={<Icon name="time" />} after={<Toggle label="Inspection countdown" on={inspection.value} onChange={(on) => { inspection.value = on; }} />}>Inspection</Row>
+          <Row before={<Icon name="train" />} after={
+            <Segmented label="Minutes a session takes" value={String(minutes.value)} onChange={(value) => { minutes.value = Number(value); }}
+              options={['5', '10', '20'].map((value) => ({ value, text: `${value} min` }))} />}>Training</Row>
           <Row before={<Icon name={steps.value} />} after={
             <Segmented label="Steps of a solve" value={steps.value} onChange={(value) => { steps.value = value; }}
               options={[{ value: 'ring', text: 'Ring' }, { value: 'bar', text: 'Bar' }]} />}>Steps</Row>

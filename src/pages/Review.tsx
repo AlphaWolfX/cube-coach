@@ -5,12 +5,13 @@ import { useApp, useRouter } from '../app/context';
 import { useActive, usePicture } from '../app/hooks';
 import { stepsOf } from '../app/steps';
 import { Page } from '../app/Pages';
+import { hasDate } from '../progress';
 import { formatTime } from '../solve/stats';
 import {
   Button, CubeStage, Facts, GROUP_NAMES, IconButton, NumberDisplay, StepBar, type SolveSteps, type StepGroup, groupOf, inGroup,
   reducedMotion, stepAt, stepName, turnText,
 } from '../ui';
-import { resultText, when, whenExactly } from './numbers';
+import { resultText, tenths, when, whenExactly } from './numbers';
 import { Film } from './review/film';
 import { useReviewed } from './review/reviewed';
 import { SolveSheet } from './SolveSheet';
@@ -55,8 +56,8 @@ export function ReviewPage({ params }: PageProps) {
   if (!solve) return <Page back>{null}</Page>;
   const [first] = chosen ?? [];
   const step = chosen && steps && steps.steps[first];
-  const time = step ? formatTime(chosen.reduce((sum, i) => sum + (steps.steps[i].time ?? 0), 0)).slice(0, -1) : resultText(solve);
-  const name = !step ? when(solve.at) : chosen.length > 1 ? GROUP_NAMES[groupOf(step.kind)] : stepName(steps.steps, first);
+  const time = step ? tenths(chosen.reduce((sum, i) => sum + (steps.steps[i].time ?? 0), 0)) : resultText(solve);
+  const name = !step ? hasDate(solve) && when(solve.at) : chosen.length > 1 ? GROUP_NAMES[groupOf(step.kind)] : stepName(steps.steps, first);
   const takeaway = review?.takeaway;
   const lesson = chosen?.length === 1 ? lessons?.[first] : undefined;
   const text = takeaway && chosen?.includes(takeaway.step) ? takeaway.text : lesson?.text;
@@ -92,17 +93,19 @@ export function ReviewPage({ params }: PageProps) {
           }} />} />
       <div class="review">
         <NumberDisplay size="result" read={() => time} note={!step && solve.penalty === '+2' && '+2'} />
-        <p class="body review-name" data-step={step ? step.kind : undefined}>{name}</p>
+        {name && <p class="body review-name" data-step={step ? step.kind : undefined}>{name}</p>}
         {text && <p key={text} class="body review-line">{text}</p>}
-        {(review === null || review?.steps.length === 0) && <p class="body second review-line">Some of its turns are missing, so it can’t be played.</p>}
+        {solve.turns > 0 && (review === null || review?.steps.length === 0) && <p class="body second review-line">Some of its turns are missing, so it can’t be played.</p>}
       </div>
       <SolveSheet solve={solve} open={editing} onClose={() => setEditing(false)} onDeleted={() => router.back()}>
-        <p class="body second centre">{whenExactly(solve.at)}</p>
-        <Facts facts={[
-          { name: 'Turns', value: String(solve.turns) },
-          { name: 'Turns a second', value: ((solve.turns * 1_000) / Math.max(1, solve.time)).toFixed(1) },
-          { name: 'Before the start', value: formatTime(solve.thinking) },
-        ]} />
+        {hasDate(solve) && <p class="body second centre">{whenExactly(solve.at)}</p>}
+        {solve.turns > 0 && (
+          <Facts facts={[
+            { name: 'Turns', value: String(solve.turns) },
+            { name: 'Turns a second', value: ((solve.turns * 1_000) / Math.max(1, solve.time)).toFixed(1) },
+            { name: 'Before the start', value: formatTime(solve.thinking) },
+          ]} />
+        )}
         {solve.scramble && (
           <>
             <p class="body second centre" style={{ textWrap: 'balance' }}>{turnText(solve.scramble)}</p>

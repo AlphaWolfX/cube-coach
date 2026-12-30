@@ -1,5 +1,6 @@
 import type { StepSummary, StepTotals } from '../review';
 import type { Recording, Solve } from '../solve/solve';
+import { counted } from './averages';
 
 export const STEP_NAMES = ['cross', 'f2l', 'oll', 'pll'] as const;
 export type StepName = (typeof STEP_NAMES)[number];
@@ -115,11 +116,11 @@ export class Summaries {
   }
 
   /**
-   * Solves with their steps, oldest first, without DNFs. It stops at the newest one that
-   * isn't worked out yet, so that a gap never looks like a change.
+   * Solves that count with their steps, oldest first, without DNFs. It stops at the newest one
+   * that isn't worked out yet, so that a gap never looks like a change.
    */
   reviewed(solves: readonly Solve[]): Reviewed[] {
-    const newest = [...solves].filter((solve) => solve.complete && solve.deletedAt === null).sort((a, b) => (a.at < b.at ? 1 : -1));
+    const newest = counted(solves).filter((solve) => solve.complete).reverse();
     const found: Reviewed[] = [];
     for (const solve of newest) {
       const steps = this.known.get(solve.id);

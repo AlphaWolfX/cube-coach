@@ -108,11 +108,11 @@ describe('the quiz', () => {
 describe('answers from the worker', () => {
   it('can all be sent', () => {
     warmUps.forEach((warmUp) => warmUp());
-    const cube = answers.practiceAll(SOLVED, true).state;
+    const { state, setup } = answers.practicePair(SOLVED);
+    const start = applyTurns(SOLVED, "R U F2 L' D");
     const sent = [
-      answers.planCross(answers.nextCross(SOLVED, { turns: 4 }).state), answers.crossRoutes(cube), answers.chooseNext(cube, SOLVING_HOLD),
-      answers.rankPairs(cube, SOLVING_HOLD), answers.practicePair(SOLVED), answers.recognise(answers.lastLayerDrill('T').state),
-      answers.twoLook(answers.lastLayerDrill('T').state), answers.learningOrder(), answers.nextToLearn(TWO_LOOK_OLL), answers.catalogue(), answers.quizCubes(1),
+      answers.planCross(start), answers.chooseNext(state, SOLVING_HOLD), setup, answers.catalogue(), answers.quizCubes(1),
+      answers.planFor('cross:5', start, start, SOLVING_HOLD, {}), answers.storyOf('cross:5', { start, turns: 'R L F', times: [0, 300, 600] }, SOLVING_HOLD),
     ];
     for (const answer of sent) expect(structuredClone(answer)).toEqual(answer);
   });

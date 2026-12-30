@@ -24,6 +24,7 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
             {button('Best way', () => simulator.step())}
             {button('Long way', () => simulator.step(true))}
             {button('From memory', () => simulator.recall())}
+            {button('Next part', () => simulator.nextPart())}
             {button('Solve in 50 s', () => simulator.solve(50))}
             {button('Solve in 15 s', () => simulator.solve(15))}
             {button('Clumsily in 50 s', () => simulator.solveClumsily(50))}

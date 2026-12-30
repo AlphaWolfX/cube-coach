@@ -1,8 +1,8 @@
-import { type ReadonlySignal, type Signal, computed, effect, signal } from '@preact/signals';
+import { type ReadonlySignal, computed, effect, signal } from '@preact/signals';
 import { TWO_LOOK_OLL } from '../lastlayer';
 import type { Reviewed } from '../progress';
 import {
-  type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, SESSION_MINUTES, type SessionPart,
+  type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, type SessionPart,
   type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, planSession, skillOf, skillsOf, tasksFor,
 } from '../training';
 import type { Highlight } from '../view3d';
@@ -49,8 +49,6 @@ const RECENT = 12;
 
 /** Everything about practice that outlives one page. */
 export class Training {
-  /** How long a session may take. */
-  readonly minutes: Signal<number>;
   /** Cases they say they know. Each is checked once before it's believed. Set it with `know`. */
   get knows(): ReadonlySignal<readonly ItemId[]> { return this.said; }
   /** The algorithm they'd rather use, for cases where that isn't the first one listed. Set it with `prefer`. */
@@ -83,7 +81,6 @@ export class Training {
   }
 
   private constructor(private readonly options: TrainingOptions, readonly catalogue: readonly CatalogueItem[], private log: PracticeLog) {
-    this.minutes = options.settings.of('sessionMinutes', SESSION_MINUTES);
     // The first time a page may be waiting for it.
     const quietly = (work: () => void, first: boolean) => {
       const timer = setTimeout(work, first ? 0 : QUIET_MS);
@@ -99,7 +96,7 @@ export class Training {
       }, !this.known.peek().size);
     });
     effect(() => {
-      this.minutes.value; this.knows.value; this.today.value;
+      options.settings.minutes.value; this.knows.value; this.today.value;
       if (!this.known.value.size || this.isBusy.value) return;
       return quietly(() => { this.planned.value = this.partsAfter(0, []); }, !this.planned.peek().length);
     });
@@ -182,7 +179,7 @@ export class Training {
   partsAfter(spent: number, done: readonly SessionPart['part'][]): SessionPart[] {
     const { log } = this;
     return planSession({
-      minutes: this.minutes.peek(), now: Date.now(), catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, goalMs: this.goal,
+      minutes: this.options.settings.minutes.peek(), now: Date.now(), catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, goalMs: this.goal,
       knows: new Set(this.knows.peek()), spots: log.spots, secondsPerGo: (what) => log.secondsPerGo(what), spent, done,
     });
   }
