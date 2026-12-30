@@ -4,7 +4,7 @@ import { Page } from '../../app/Pages';
 import type { PageProps } from '../../app/router';
 import type { Training } from '../../app/training';
 import { kindOf, mixed } from '../../training';
-import { DrillPage } from './Drill';
+import { Trainer } from '../coach/Trainer';
 import { standing } from './standing';
 
 /** Every case of a step that's known or being learned, in any order, for as long as they like: `train/practise/pll`. */
@@ -14,8 +14,8 @@ export function PractisePage({ params }: PageProps) {
 }
 
 function Mixed({ training, step }: { training: Training; step: string }) {
-  const practice = useMemo(() => training.practise({
+  const coached = useMemo(() => training.practise({
     next: mixed(training.catalogue.map(({ id }) => id).filter((id) => kindOf(id) === step && standing(training, id) !== 'new')),
   }), [training, step]);
-  return <DrillPage practice={practice} />;
+  return <Trainer coached={coached} />;
 }

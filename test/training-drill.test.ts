@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SOLVED, applyTurns, formatTurns, invertTurns, parseTurns } from '../src/cube/state';
 import { SOLVING_HOLD, algTurns, heldText } from '../src/cube/hold';
 import { countTurns } from '../src/solve/solve';
-import { type Attempt, type ItemId, type Mode, algCoach, isClean, newCase, ownWay, skillOf, wasPlanned } from '../src/training';
+import { type Attempt, type ItemId, type Mode, algCoach, isClean, newCase, ownWay, skillOf } from '../src/training';
 import { back, begins, join, routeOf, turnsOf } from '../src/training/route';
 import {
   Bench, OLL, PLL, SIDES, TOPS, alwaysFrom, at, lastLayer, pairsDone, queue, run, settle, solution, solvedButTop, undoing, yellowUp,
@@ -261,7 +261,7 @@ describe('a go', () => {
 
   it('says which way it shows and how far along that is, in quarter turns, also after a wrong turn', async () => {
     const bench = await ready('pll:T', 'learn');
-    expect(bench.drill.way).toEqual({ alg: 0, top: 0, front: SOLVING_HOLD.front, done: 0 });
+    expect(bench.drill.way).toEqual({ alg: 0, top: 0, front: SOLVING_HOLD.front, done: 0, from: bench.state });
     await bench.do("R U R' U' R' F R2");
     expect(bench.drill.way?.done).toBe(8);
     await bench.do('B');
@@ -541,7 +541,6 @@ describe('goals other than the last layer', () => {
     await bench.do("U2 F' U2 F R U' R' U R U' R'");
     expect(bench.saved[0]).toMatchObject({ ok: true, turns: 11, mistake: { kind: 'long', turns: 4 } });
     expect(isClean(bench.saved[0])).toBe(false);
-    expect(bench.drill.remark).toBe('Four turns would do it.');
   });
 
   it('without turns to show, it waits for the solver', async () => {
@@ -565,7 +564,10 @@ describe('goals other than the last layer', () => {
     await bench.connect();
     await bench.setUp();
     await bench.do("U2 F'");
-    await bench.wait(10_100);
+    // They may think for as long as they like.
+    await bench.wait(60_000);
+    expect(bench.drill.hint).toEqual([]);
+    bench.drill.show();
     expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))).toBe(WAY_ON);
     expect(bench.drill.wrong).toBe(false);
     await bench.followHints();
@@ -593,14 +595,5 @@ describe('goals other than the last layer', () => {
     await bench.do('D', 1_400);
     expect(bench.drill.hidden).toBe(false);
     expect(bench.saved[0]).toMatchObject({ ok: true, mode: 'blind', firstMs: 14_300, pauses: 1, planned: 2, turns: 3 });
-    expect(bench.drill.remark).toBe('You stopped after two of three.');
-  });
-
-  it('a blind cross in twice the turns it needs wasn’t planned', async () => {
-    const bench = await blindCross();
-    await bench.do("U F' U R' U' D", 200);
-    expect(bench.saved[0]).toMatchObject({ ok: true, pauses: 0, turns: 6 });
-    expect(wasPlanned(bench.saved[0])).toBe(false);
-    expect(bench.drill.remark).toBe('Three turns would do it.');
   });
 });

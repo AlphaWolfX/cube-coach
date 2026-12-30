@@ -1,0 +1,4 @@
+.levels { display: flex; align-items: center; justify-content: center; gap: var(--1); height: var(--button); }
+.levels button { min-width: var(--touch); height: var(--touch); border-radius: 22px; color: var(--text-2); }
+.levels [aria-checked='true'] { padding: 0 var(--4); background: var(--fill); color: var(--text); }
+.levels button:active { opacity: .5; }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Better, type Lesson, lessonsOf } from '../src/app/lessons';
+import { type Walk, endOf, turnsIn } from '../src/app/walks';
 import { momentAt, partsOf, placeAt } from '../src/app/steps';
 import { readAlg } from '../src/cube/hold';
 import { SOLVED, type Turn, applyTurn, applyTurns, formatTurns, isSolved } from '../src/cube/state';
@@ -18,14 +19,18 @@ function reviewed(seed: number, habits: Habits = { crossExtra: 3, twoLookPll: tr
   return reviewSolve(solve, recording)!;
 }
 const REVIEWS = Array.from({ length: 24 }, (_, seed) => reviewed(seed + 1));
-const turnsOf = ({ ideas }: Better): Turn[] => ideas.flatMap(({ turns }) => turns.flatMap((step) => step.turns));
-const after = (better: Better) => turnsOf(better).reduce(applyTurn, better.state);
-const all = (knows: readonly ItemId[] = []) => REVIEWS.flatMap((review) => lessonsOf(review, knows).map((lesson, i) => ({ review, i, lesson, step: review.steps[i] })));
+const turnsOf = (walk: Walk): Turn[] => turnsIn(walk).flatMap(({ turns }) => turns);
+/** Each walk goes on where the one before it ends. */
+const after = ({ walks }: Better) => {
+  walks.forEach((walk, i) => { if (i) expect(walk.start).toBe(endOf(walks[i - 1]).state); });
+  return endOf(walks.at(-1)!).state;
+};
+const all = (knows: readonly ItemId[] = []) => REVIEWS.flatMap((review) => lessonsOf(review, knows, {}).map((lesson, i) => ({ review, i, lesson, step: review.steps[i] })));
 
 describe('what a teacher says about each step', () => {
   it('is one short sentence or two', () => {
     for (const { lesson, step } of all()) {
-      const texts = [lesson.text, ...lesson.better?.ideas.map(({ text }) => text) ?? []];
+      const texts = [lesson.text, ...lesson.better?.walks.flatMap(({ ideas }) => ideas.map(({ text }) => text)) ?? []];
       expect(lesson.text).not.toBe('');
       for (const text of texts) {
         if (!text) continue;
@@ -51,7 +56,8 @@ describe('what a teacher says about each step', () => {
       if (step.kind === 'oll') expect(f2lSolved(end) && oriented(end)).toBe(true);
       if (step.kind === 'pll') expect(isSolved(end)).toBe(true);
       // It may begin with the end of the step before, so that this one can be watched meanwhile.
-      if (better.state !== start) expect(review.states.slice(review.steps[i - 1].from, step.from)).toContain(better.state);
+      const [{ start: first }] = better.walks;
+      if (first !== start) expect(review.states.slice(review.steps[i - 1].from, step.from)).toContain(first);
       expect(better.practice.items.length).toBeGreaterThan(0);
     }
     for (const count of Object.values(shown)) expect(count).toBeGreaterThan(5);
@@ -59,9 +65,10 @@ describe('what a teacher says about each step', () => {
 
   it('writes the turns for the way the cube is held by then', () => {
     for (const { lesson: { better } } of all(EVERY_PLL)) {
-      if (!better) continue;
-      const written = better.ideas.flatMap(({ turns }) => turns.map(({ text }) => text)).join(' ');
-      expect(formatTurns(readAlg(written, better.hold).flatMap(({ turns }) => turns))).toBe(formatTurns(turnsOf(better)));
+      for (const walk of better?.walks ?? []) {
+        const written = turnsIn(walk).map(({ text }) => text).join(' ');
+        expect(formatTurns(readAlg(written, walk.hold).flatMap(({ turns }) => turns))).toBe(formatTurns(turnsOf(walk)));
+      }
     }
   });
 
@@ -76,15 +83,15 @@ describe('what a teacher says about each step', () => {
     // The T for the corners, then Ua for the edges.
     const { solve, recording } = doing("F R U' R' U' R U R' F' R U R' U' R' F R F' U M2 U M U2 M' U M2");
     const review = reviewSolve(solve, recording)!;
-    const { text, better } = lessonsOf(review, []).at(-1) as Lesson;
+    const { text, better } = lessonsOf(review, [], {}).at(-1) as Lesson;
     expect(text).toMatch(/^Two looks\. In one, this is the \w+ perm\.$/);
-    expect(better!.ideas[0].text).not.toBe('');
+    expect(better!.walks[0].ideas[0].text).not.toBe('');
     expect(isSolved(after(better!))).toBe(true);
   });
 
   it('leaves a good two-look OLL alone until every PLL is known', () => {
     const line = doing("F R U R' U' F' U R U R' U R U2 R'");
-    const oll = (knows: readonly ItemId[]) => lessonsOf(reviewSolve(line.solve, line.recording)!, knows)[5];
+    const oll = (knows: readonly ItemId[]) => lessonsOf(reviewSolve(line.solve, line.recording)!, knows, {})[5];
     expect(oll([])).toEqual({ text: 'Two looks: Line, then Sune.', better: null });
     expect(oll(EVERY_PLL).better!.practice.items).toHaveLength(1);
   });
@@ -92,11 +99,11 @@ describe('what a teacher says about each step', () => {
   it('shows OLL in two looks when it took more', () => {
     const { solve, recording } = doing("F R U R' U' F' U R U R' U R U2 R' U R U R' U R U2 R'");
     const review = reviewSolve(solve, recording)!;
-    const { text, better } = lessonsOf(review, [])[5];
+    const { text, better } = lessonsOf(review, [], {})[5];
     expect(text).toBe('Three looks: Line, then Sune, then Sune.');
     expect(better!.practice.items).toEqual(['oll:45', 'oll:22']);
     expect(oriented(after(better!)) && f2lSolved(after(better!))).toBe(true);
-    expect(better!.ideas[1].text).toBe('F, sexy move, F′.');
+    expect(better!.walks.map(({ ideas }) => ideas.map(({ text }) => text).filter(Boolean).at(-1))).toEqual(["F, sexy move, F'.", expect.any(String)]);
   });
 });
 
@@ -106,11 +113,10 @@ describe('trying it on the cube', () => {
     let state = SOLVED;
     for (const { lesson: { better }, step } of all()) {
       if (step.kind !== 'pair' || !better || better.practice.state !== step.state) continue;
-      const { setup, state: now } = practicePair(state, better.hold, { slot: better.practice.slot, like: step.state }, random);
+      const { setup, state: now } = practicePair(state, better.walks[0].hold, { slot: better.practice.slot, like: step.state }, random);
       expect(setup!.count).toBeLessThanOrEqual(15);
       // What comes before is only there to be watched.
-      const ideas = better.state === step.state ? better.ideas : better.ideas.slice(1);
-      const end = turnsOf({ ...better, ideas }).reduce(applyTurn, now);
+      const end = turnsOf(better.walks.at(-1)!).reduce(applyTurn, now);
       expect(pairSolved(end, better.practice.slot!)).toBe(true);
       state = end;
       if (!crossDone(state) || SLOTS.some((slot) => !pairSolved(state, slot))) state = SOLVED;

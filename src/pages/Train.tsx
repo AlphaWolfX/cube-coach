@@ -1,6 +1,7 @@
 import './Train.css';
 import { useApp, useRouter } from '../app/context';
 import { Page } from '../app/Pages';
+import { CROSS_PIECES, LAST_LAYER, pairPieces } from '../app/walks';
 import { SOLVING_HOLD } from '../cube/hold';
 import { SOLVED } from '../cube/state';
 import { caseOf, readyState } from '../lastlayer';
@@ -12,10 +13,10 @@ import { StillCube } from './StillCube';
 
 /** The cube with only the pieces of a step in colour. */
 const PICTURES: Record<StepGroup, Still> = {
-  cross: { state: SOLVED, highlight: { pieces: ['U', 'UF', 'UR', 'UB', 'UL', 'F', 'R', 'B', 'L'] } },
-  f2l: { state: SOLVED, hold: SOLVING_HOLD, highlight: { pieces: ['F', 'L', 'FL', 'UFL'] } },
+  cross: { state: SOLVED, highlight: { pieces: CROSS_PIECES } },
+  f2l: { state: SOLVED, hold: SOLVING_HOLD, highlight: { pieces: pairPieces('FL') } },
   oll: { state: readyState(caseOf('OLL 27')), hold: SOLVING_HOLD, highlight: { colour: 'D' } },
-  pll: { state: readyState(caseOf('T')), hold: SOLVING_HOLD, highlight: { pieces: ['D', 'DF', 'DR', 'DB', 'DL', 'DFR', 'DRB', 'DBL', 'DLF'] } },
+  pll: { state: readyState(caseOf('T')), hold: SOLVING_HOLD, highlight: { pieces: LAST_LAYER } },
 };
 
 /** Today's session, or any one step. */

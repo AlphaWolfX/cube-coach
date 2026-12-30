@@ -1,22 +1,26 @@
-.turn-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.turn-row { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--2) 6px; }
 .turn-row button {
-  min-width: 72px;
-  height: 56px;
-  padding: 0 var(--3);
-  border-radius: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch);
+  padding: var(--2) 14px;
+  gap: 0 9px;
+  border-radius: 22px;
   background: var(--card);
   box-shadow: inset 0 0 0 1.5px transparent;
-  color: var(--text-2);
-  cursor: default;
-  transition: color var(--fade), box-shadow var(--fade);
+  transition: box-shadow var(--fade), opacity var(--fade);
 }
-.turn-row[data-one] { flex-wrap: nowrap; }
-.turn-row[data-one] button { flex: 1; min-width: var(--touch); max-width: 72px; padding: 0; }
-/* An algorithm needs more in a row than a route does: seven. */
-.turn-row[data-long] { gap: 8px 5px; }
-.turn-row[data-long] button { min-width: var(--touch); height: var(--touch); padding: 0 7px; border-radius: 22px; }
-.turn-row button:not(:disabled) { cursor: pointer; }
-.turn-row [data-done] { opacity: .6; }
-.turn-row [aria-current] { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+.turn-row button:disabled { cursor: default; }
 .turn-row button:not(:disabled):active { opacity: .5; }
-.turn-row-chunk { margin-left: var(--3); }
+.turn-row span { transition: color var(--fade); }
+/* While it's played, only the turn that's shown is white. */
+.turn-row[data-marked] span:not([data-turn='now']) { color: var(--text-2); }
+.turn-row [aria-current] { box-shadow: inset 0 0 0 1.5px var(--text); }
+.turn-row [data-turn='done'], .turn-row [data-done] { opacity: .5; }
+.turn-row [data-done] [data-turn='done'] { opacity: 1; }
+
+.turn-row[data-one] { flex-wrap: nowrap; gap: 10px; }
+.turn-row[data-one] button { flex: 1; min-width: var(--touch); max-width: 72px; height: 56px; padding: 0; border-radius: 28px; }
+.turn-row .turn-row-chunk { margin-left: var(--3); }

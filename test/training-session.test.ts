@@ -3,7 +3,7 @@ import { SOLVED, applyTurns, formatTurns, invertTurns } from '../src/cube/state'
 import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
 import {
   type Attempt, type ItemId, type NextTask, type Question, type SessionInput, type SessionPart, type SolveReport, type Spot,
-  LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, Quiz, ask, blindCrosses, blindLevel, crossLevel, mixed, movedTo, newCase, newItem, planSession, reviews,
+  LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ, Quiz, ask, crossLevel, crosses, howTo, mixed, movedTo, newCase, newItem, planSession, reviews,
   skillsOf, tasksFor, toTheBeat, weakCases, whereIs,
 } from '../src/training';
 import { randomScramble, seeded } from '../src/review/synthetic';
@@ -71,25 +71,13 @@ describe('the order of goes', () => {
   });
 
   it('believes what someone says they know, until a go shows otherwise', () => {
-    const part: SessionPart = { part: 'new', items: ['pll:Jb'], goes: 8, seconds: 0, why: '', how: '' };
+    const part: SessionPart = { part: 'new', items: ['pll:Jb'], goes: 8, seconds: 0, why: '' };
     const facts = (attempts: Attempt[], ...knows: ItemId[]) => ({ now: at(0), skills: skillsOf(CATALOGUE, attempts, 45_000, at(0)), knows: new Set(knows), attempts, bpm: 40 });
     expect(text(play(tasksFor(part, facts([]))))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb test');
     // Their word is enough to mix a case in, and to begin without being shown every turn.
     expect(text(play(tasksFor(part, facts([], 'pll:T'))))).toBe('Jb learn, Jb learn, Jb help, Jb test, T test, Jb test');
     expect(text(play(tasksFor(part, facts([], 'pll:Jb'))))).toBe('Jb help, Jb test, Jb test');
     expect(text(play(tasksFor(part, facts([go('pll:T', -1, 0, { ok: false })], 'pll:T'))))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb test');
-  });
-
-  it('makes blind crosses harder after four clean ones of five, and easier after four bad ones', () => {
-    const planned = (i: number) => ({ turns: Math.min(4, i) });
-    const levels = (done: Attempt[]) => done.map(({ item, mode }) => item.slice(6) + (mode === 'help' ? 'h' : '')).join(' ');
-    expect(levels(play(blindCrosses(9, []), [], planned))).toBe('3 3 3 3 4 4 4 4 5');
-    expect(levels(play(blindCrosses(6, []), [], (i) => ({ pauses: i === 1 ? 1 : 0 })))).toBe('3 3 3 3 3 4');
-    // Wandering there without stopping isn't planning.
-    expect(levels(play(blindCrosses(6, []), [], () => ({ turns: 9 })))).toBe('3 3 3 3 3 2');
-    expect(blindLevel(play(blindCrosses(4, [])))).toBe(4);
-    // It goes on from the one they chose.
-    expect(blindLevel([...play(blindCrosses(4, [])), go('cross:6', 0, 5, { mode: 'blind', turns: 6 })])).toBe(6);
   });
 
   it('makes a cross blind after three good ones, longer after three more, and goes back after three bad ones', () => {
@@ -130,18 +118,15 @@ describe('the order of goes', () => {
     expect(times('f2l:5')).toBe(0);
   });
 
-  it('shows a blind cross that went wrong once more, even at the end', () => {
-    const next = blindCrosses(2, []);
-    expect(next([])).toEqual({ item: 'cross:3', mode: 'blind' });
-    const failed = go('cross:3', 0, 1, { mode: 'blind', ok: false });
-    const seen = go('cross:3', 0, 2, { mode: 'help', ok: false });
-    expect(next([failed])).toEqual({ item: 'cross:3', mode: 'help', again: true });
-    expect(next([failed, seen])).toBeNull();
-    expect(blindCrosses(1, [])([failed])).toEqual({ item: 'cross:3', mode: 'help', again: true });
+  it('gives crosses that follow how they go, from where the last ones ended', () => {
+    const goes = (done: Attempt[]) => done.map(({ item, mode }) => `${item.slice(6)}${mode === 'blind' ? 'b' : ''}`).join(' ');
+    const planned = () => ({ turns: 4 });
+    expect(goes(play(crosses(7, []), [], planned))).toBe('4 4 4 4b 4b 4b 5');
+    expect(goes(play(crosses(2, [go('cross:6', 0, 0, { mode: 'blind', turns: 6 })]), [], planned))).toBe('6b 6b');
   });
 
   it('gets to the end by skipping, too', () => {
-    for (const next of [blindCrosses(3, []), toTheBeat(LOOK_PAIRS, 3, 60), reviews(['pll:T', 'pll:Ja', 'pll:H'])]) {
+    for (const next of [crosses(3, []), toTheBeat(LOOK_PAIRS, 3, 60), reviews(['pll:T', 'pll:Ja', 'pll:H'])]) {
       let task = next([]);
       let skips = 0;
       while (task) {
@@ -290,7 +275,7 @@ describe('today’s session', () => {
   it('trains the pair it says is slow, in more than one way', () => {
     const weak = (reports: SolveReport[], times = 0) =>
       find(plan({ reports, spots: spots(...Array.from({ length: times }, (_, i) => [['finding', 10 + i], ['cross', 10 + i]] as const).flat()) }), 'weak')!;
-    expect(weak(usual(19))).toMatchObject({ items: [LOOK_FIRST], why: 'Finding the first pair costs you 4 seconds.', how: 'One turn a beat, without stopping after the cross.' });
+    expect(weak(usual(19))).toMatchObject({ items: [LOOK_FIRST], why: 'Finding the first pair costs you 4 seconds.' });
     const third = Array.from({ length: 5 }, (_, i) => solve(i, 19, 5, [3, 3, 5, 3], [4, 4, 4, 4], 6.5, 8));
     expect(weak(third)).toMatchObject({ items: [LOOK_PAIRS], why: 'Finding the third pair costs you 5 seconds.' });
     expect(weak(usual(19), 1).items).toEqual([LOOK_QUIZ]);
@@ -341,9 +326,14 @@ describe('today’s session', () => {
   });
 
   it('explains an exercise only the first time', () => {
-    const how = (more: Partial<SessionInput>) => find(plan({ spots: spots(['finding', 18]), ...more }), 'weak')!.how;
-    expect(how({})).toBe('Plan all of it first: the cube hides once you turn.');
-    expect(how({ attempts: [go('cross:4', 15, 0, { mode: 'blind' })] })).toBe('');
+    const seen = go('cross:4', 15);
+    expect(howTo({ item: 'cross:3', mode: 'test' }, [])).toBe('Plan every turn before the first one.');
+    expect(howTo({ item: 'cross:3', mode: 'test' }, [seen])).toBe('');
+    // Not the same thing, and what happens in a solve doesn't count.
+    expect(howTo({ item: 'cross:3', mode: 'blind' }, [seen])).toBe('Plan it all. The cube goes dark at your first turn.');
+    expect(howTo({ item: 'f2l:a', mode: 'test' }, [seen, { ...go('f2l:b', 15), source: 'solve' }])).not.toBe('');
+    // An algorithm shows itself.
+    expect(howTo({ item: 'pll:T', mode: 'learn' }, [])).toBe('');
   });
 
   it('is asked again before each part, and fills the time that’s really left', () => {

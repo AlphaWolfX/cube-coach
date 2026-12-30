@@ -1,11 +1,7 @@
-import { turnsNeeded, wasPlanned } from './blind';
-import { wasTooFast } from './lookahead';
 import { isClean } from './skill';
-import { type Attempt, isLastLayer } from './types';
+import { type Attempt, type Task, isLastLayer, kindOf } from './types';
+import { LOOK_FIRST } from './weak';
 
-/** Looking this many times longer than turning is where the time is. */
-const LOOKING = 2;
-const LOOKING_MS = 1_500;
 /** Goes needed before a best means anything. */
 const ENOUGH = 5;
 
@@ -16,7 +12,6 @@ export const count = (n: number, what: string): string => {
   const words = `${inWords(n)} ${what}${n === 1 ? '' : 's'}`;
   return words[0].toUpperCase() + words.slice(1);
 };
-const tenths = (ms: number) => (ms / 1000).toFixed(1);
 const spent = ({ seeMs, turnMs }: Attempt) => (seeMs ?? Infinity) + turnMs;
 
 export interface RemarkFacts {
@@ -26,43 +21,46 @@ export interface RemarkFacts {
   angle: string;
 }
 
-/** One sentence after a go, or nothing, which is usual. `earlier` is the same item's goes before it, oldest first. */
+/**
+ * One sentence after a go at a last-layer case, or nothing, which is usual. The cross and pair coaches look back on a
+ * go themselves. `earlier` is the same item's goes before it, oldest first.
+ */
 export function remark(go: Attempt, earlier: readonly Attempt[], { again, angle }: RemarkFacts): string {
   const { mistake, pause } = go;
-  if (go.mode === 'blind') return blindRemark(go);
+  if (!isLastLayer(go.item)) return '';
   switch (mistake?.kind) {
     case 'twin': return again ? 'Other way round. Do the same again and it’s solved.' : 'Other way round.';
     case 'angle': return `Right one, wrong angle. ${angle}`.trim();
-    case 'long': return isLastLayer(go.item) ? 'Solved, but one algorithm does it all.' : `${count(mistake.turns!, 'turn')} would do it.`;
+    case 'long': return 'Solved, but one algorithm does it all.';
   }
   if (go.mode === 'learn') return '';
 
   const before = earlier.filter(({ source, mode }) => source === 'drill' && mode !== 'learn');
-  // Once is enough while it keeps slowing down.
-  if (go.bpm) return wasTooFast(go) && !(before.length && wasTooFast(before.at(-1)!)) ? 'Slower now, so you never have to stop.' : '';
   const sameSlip = before.slice(-2).some((old) => old.mistake?.kind === 'turn' && mistake?.kind === 'turn'
     && old.mistake.step === mistake.step && old.mistake.did === mistake.did);
   if (mistake?.due && sameSlip) return `It’s ${mistake.due} there, not ${mistake.did}.`;
-  if (!isClean(go) || !isLastLayer(go.item)) return '';
+  if (!isClean(go)) return '';
 
   const last = before.at(-1);
   if (pause && last?.pause?.step === pause.step) return `You stop before ${pause.before} each time.`;
-  if (isLooking(go) && !(last && isLooking(last))) return `${tenths(go.seeMs!)} to see it, ${tenths(go.turnMs)} to turn it.`;
   const clean = before.filter(isClean);
-  if (clean.length >= ENOUGH && spent(go) < Math.min(...clean.map(spent))) return `Your fastest yet: ${tenths(spent(go))}.`;
+  if (clean.length >= ENOUGH && spent(go) < Math.min(...clean.map(spent))) return 'Your fastest yet.';
   return '';
-}
-
-const isLooking = ({ seeMs, turnMs }: Attempt) => seeMs !== null && seeMs > LOOKING_MS && seeMs > LOOKING * turnMs;
-
-function blindRemark(go: Attempt): string {
-  if (!go.ok) return 'Same one again, with the cube showing.';
-  if (wasPlanned(go)) return '';
-  return go.planned ? `You stopped after ${inWords(go.planned)} of ${inWords(go.turns)}.` : `${count(turnsNeeded(go.item), 'turn')} would do it.`;
 }
 
 /** Turns of the solver's own that worked twice lately and aren't on our list, so the app can offer to keep them. */
 export function ownWay(goes: readonly Attempt[]): string | null {
   const own = goes.slice(-ENOUGH).flatMap((go) => go.own ?? []);
   return own.find((way, i) => own.indexOf(way) < i) ?? null;
+}
+
+/** What to do, the first time an exercise of this kind comes up. Empty after that, and for algorithms, which show themselves. */
+export function howTo({ item, mode }: Task, attempts: readonly Attempt[]): string {
+  const kind = kindOf(item);
+  const isBlind = mode === 'blind';
+  const isSame = (go: Attempt) => go.source === 'drill' && (kind === 'look' ? go.item === item : kindOf(go.item) === kind && (go.mode === 'blind') === isBlind);
+  if (isLastLayer(item) || attempts.some(isSame)) return '';
+  if (kind === 'cross') return isBlind ? 'Plan it all. The cube goes dark at your first turn.' : 'Plan every turn before the first one.';
+  if (kind === 'f2l') return 'Bring the two together, then slide them in.';
+  return item === LOOK_FIRST ? 'One turn on every beat, from the cross straight on to a pair.' : 'One turn on every beat. Look for the next pair meanwhile.';
 }

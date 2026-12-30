@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { Coached } from '../../app/coached';
 import { useApp, useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
-import type { Practice } from '../../app/practice';
 import type { Session, Training } from '../../app/training';
-import type { SessionPart } from '../../training';
+import { type SessionPart, isLastLayer } from '../../training';
 import { Button, CubeStage } from '../../ui';
-import { DrillPage } from './Drill';
-import { LessonPage } from './Lesson';
-import { QuizPage } from './Quiz';
+import { Line } from '../coach/parts';
+import { Trainer } from '../coach/Trainer';
+import { CaseLesson } from './Case';
+import { Dots } from './Dots';
+import { LookAhead } from './LookAhead';
 
 /** Today's session, one part after another. */
 export function SessionPage() {
@@ -17,21 +19,19 @@ export function SessionPage() {
   const part = session?.part.value;
   useEffect(() => { if (session?.isOver) router.back(); }, [part]);
   if (!session || !part) return <Page back><CubeStage label="Your cube" /></Page>;
-  const [practice, quiz] = [session.practice.value, session.quiz.value];
-  return quiz ? <QuizPage quiz={quiz} onOver={() => void session.next()} />
-    : practice ? <Part key={part.part} training={training!} session={session} part={part} practice={practice} />
+  const [coached, quiz] = [session.coached.value, session.quiz.value];
+  return quiz ? <Page back><LookAhead quiz={quiz} over={() => void session.next()} /></Page>
+    : coached ? <Part key={part.part} training={training!} session={session} part={part} coached={coached} />
       : <Solves session={session} part={part} />;
 }
 
-/** One part on the cube. A case nobody has practised yet is looked at first. */
-function Part({ training, session, part, practice }: { training: Training; session: Session; part: SessionPart; practice: Practice }) {
-  const { part: kind, items: [item], how, why } = part;
-  const [seen, setSeen] = useState(kind !== 'new' || !!training.skills.peek().get(item)!.goes);
+/** One part on the cube. An algorithm nobody has practised yet is looked at first. */
+function Part({ training, session, part, coached }: { training: Training; session: Session; part: SessionPart; coached: Coached }) {
+  const { part: kind, items: [item], why } = part;
+  const [seen, setSeen] = useState(kind !== 'new' || !isLastLayer(item) || !!training.skills.peek().get(item)!.goes);
   const next = () => void session.next();
-  const over = practice.phase.value === 'finished';
-  useEffect(() => { if (over) next(); }, [over]);
-  return seen ? <DrillPage practice={practice} line={how || why} learning={kind === 'new' ? item : undefined} />
-    : <LessonPage training={training} item={item} onPractise={() => setSeen(true)} onKnown={next} />;
+  return seen ? <Trainer coached={coached} why={why} corner={kind === 'new' && <Dots practice={coached.practice} item={item} />} onOver={next} />
+    : <CaseLesson training={training} item={item} onPractise={() => setSeen(true)} onKnown={next} />;
 }
 
 /** Real solves come last, where it all has to come together. */
@@ -44,7 +44,7 @@ function Solves({ session, part: { goes, why } }: { session: Session; part: Sess
   return (
     <Page back action={<Button onPress={solve}>{goes === 1 ? 'One solve' : `${goes} solves`}</Button>}>
       <CubeStage label="Your cube" />
-      <div class="drill"><p class="body centre">{why}</p></div>
+      <div class="coach"><Line>{why}</Line></div>
     </Page>
   );
 }

@@ -11,7 +11,7 @@ import { type Preferred, catalogue, coachFor, quizCubes } from './coaches';
 import { lessonsOf } from './lessons';
 import { overview } from './overview';
 import { readSolveFile } from './reading';
-import { crossPlan, crossStory, pairPlan, pairStory } from './walks';
+import { planFor, storyOf } from './walks';
 
 /**
  * Everything that can take more than a moment, answered by a worker: `await app.ask('planCross', state)`.
@@ -33,7 +33,7 @@ export const answers = {
 
   reviewSolve, summarise, lessonsOf,
 
-  crossPlan, crossStory, pairPlan, pairStory,
+  planFor, storyOf,
 
   overview, stepChart, readSolveFile,
 

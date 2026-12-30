@@ -15,8 +15,6 @@ export interface SessionPart {
   goes: number;
   seconds: number;
   why: string;
-  /** What to do, the first time this exercise comes up. Empty after that. */
-  how: string;
   spot?: Spot;
 }
 
@@ -63,13 +61,6 @@ const ENOUGH_GAPS = 5;
 const LEAST_NEW = 4;
 const WEAK_SECONDS = { least: 90, most: 180 };
 
-const HOW: Partial<Record<string, string>> = {
-  cross: 'Plan all of it first: the cube hides once you turn.',
-  [LOOK_FIRST]: 'One turn a beat, without stopping after the cross.',
-  [LOOK_PAIRS]: 'One turn a beat, without ever stopping.',
-  [LOOK_QUIZ]: 'Tap where the piece will end up.',
-};
-
 /**
  * What to do in the time there is. Goes take longer or shorter than expected, and how they go
  * changes what's best next. So ask again before each part, with `spent` and `done`, and run the
@@ -89,8 +80,8 @@ export function planSession(input: SessionInput): SessionPart[] {
   const parts: SessionPart[] = [];
   // A session always ends with at least one real solve.
   let left = time - perSolve;
-  const plan = (part: Omit<SessionPart, 'how'>) => {
-    parts.push({ ...part, how: howTo(part.items[0], attempts) });
+  const plan = (part: SessionPart) => {
+    parts.push(part);
     left -= part.seconds;
   };
   const cost = (items: readonly ItemId[]) => items.reduce((sum, item) => sum + perGo(item), 0);
@@ -158,12 +149,6 @@ function whySolves(sofar: number, today: number): string {
   const missing = ENOUGH_SOLVES - sofar;
   if (missing <= 0 || missing > today) return '';
   return `${count(missing, sofar ? 'more solve' : 'solve')} show${missing === 1 ? 's' : ''} where your time goes.`;
-}
-
-function howTo(item: ItemId | undefined, attempts: readonly Attempt[]): string {
-  if (!item || isLastLayer(item)) return '';
-  const isSame = (go: Attempt) => go.item === item || (kindOf(item) === 'cross' && go.mode === 'blind');
-  return attempts.some(isSame) ? '' : HOW[item] ?? HOW[kindOf(item)] ?? '';
 }
 
 /** One new thing at a time: finish the one that's started, or begin the next if the last one is solid. */

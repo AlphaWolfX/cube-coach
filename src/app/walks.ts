@@ -1,36 +1,41 @@
-import { type Route, crossHints, planCross, reviewCross } from '../cross';
-import type { Hold } from '../cube/hold';
-import { applyTurns, formatTurn } from '../cube/state';
-import { type Slot, type Way, reviewPair, waysToSolve } from '../f2l';
-import type { Made } from '../training';
+import { type CrossEdge, type Route, crossHints, planCross, reviewCross } from '../cross';
+import { type AlgStep, type Hold, SOLVING_HOLD, heldText, readAlg } from '../cube/hold';
+import { type Turn, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
+import { SLOTS, type Slot, type Way, reviewPair, waysToSolve } from '../f2l';
+import { type Case, type Choice, type Written, afterTop, algorithms, caseOf, lookCase, moving, readyState, recipe, recognise, telling, twoLook } from '../lastlayer';
+import { type Attempt, type ItemId, type Made, type ShownWay, kindOf, ownWay } from '../training';
+import type { Highlight } from '../view3d';
+import { type Preferred, caseIn, itemOf, wanted } from './coaches';
 
 /**
- * What the cross and pair coaches know, as something to play on the cube: a few turns at a time, each with
- * one sentence and the pieces it's about. All of it is plain data, for the worker. Turns are cube names.
+ * What the coaches know, as something to play on the cube: a few turns at a time, each with one sentence
+ * and the pieces it's about. The whole app shows it in the same way. All of it is plain data, for the worker.
  */
 export interface Idea {
   /** Empty for turns that speak for themselves. */
   text: string;
-  pieces: readonly string[];
-  hold: Hold;
-  /** Each turn, and its place in the walk's `turns`. Two quarters can share one: R and R are R2. */
-  turns: readonly { turn: string; at: number }[];
+  /** As written for whoever holds the cube that way. None if it's only something to see. */
+  turns: readonly AlgStep[];
+  /** What's in colour meanwhile. */
+  lit: Highlight;
+  /** What the sentence is about. The cube swings round if it can't be seen. */
+  about: readonly string[];
   /** A turn that could have been made here. It's only begun. */
-  instead?: string;
+  instead?: Turn;
 }
 
 export interface Walk {
   start: string;
   hold: Hold;
-  /** Every turn from `start`, as a person counts them. */
-  turns: readonly string[];
-  /** How many of those come before the first idea. */
-  from: number;
+  /** Turns from `start` that were made before the first idea. */
+  before: readonly AlgStep[];
   ideas: readonly Idea[];
 }
 
-/** A way to do it from here, and what to look at first, if that isn't obvious. */
-export interface Plan { walk: Walk; look: Pick<Idea, 'text' | 'pieces'> | null }
+/** Something to say, without any turns. */
+export type Hint = Pick<Idea, 'text' | 'lit' | 'about'>;
+/** A way to do it from here, and what to give away of it before the turns, a little more each time. */
+export interface Plan { walk: Walk; hints: readonly Hint[] }
 
 /** A finished go, looked back on. */
 export interface Story {
@@ -46,27 +51,70 @@ export interface Story {
   better: Walk | null;
 }
 
+export const turnsIn = ({ before, ideas }: Walk): AlgStep[] => [...before, ...ideas.flatMap(({ turns }) => turns)];
+/** How many there are to see. */
+export const countIn = (walk: Walk): number => turnsIn(walk).length;
+/** As a person counts them: turning the whole cube is none. */
+export const countOf = (walk: Walk): number => turnsIn(walk).filter(({ turns }) => turns.length).length;
+const stateAfter = (state: string, steps: readonly AlgStep[]) => steps.flatMap(({ turns }) => turns).reduce(applyTurn, state);
+export const endOf = (walk: Walk): { state: string; hold: Hold } =>
+  ({ state: stateAfter(walk.start, turnsIn(walk)), hold: turnsIn(walk).at(-1)?.hold ?? walk.hold });
+/** Turns in cube names, as someone holding it like this would write them. */
+export const written = (hold: Hold, turns: string): AlgStep[] => readAlg(heldText(hold, turns), hold);
+
 const CENTRES = ['U', 'F', 'R', 'B', 'L'];
 /** The four white edges and the centres they belong to. */
 export const CROSS_PIECES: readonly string[] = [...CENTRES, 'UF', 'UR', 'UB', 'UL'];
-const crossPieces = (edges: readonly string[]): readonly string[] =>
-  (edges.length ? [...CENTRES, ...edges.map((edge) => `U${edge}`)] : CROSS_PIECES);
 /** The two pieces of a pair and the centres they go between. */
 export const pairPieces = (slot: Slot): readonly string[] => [...slot, slot, `U${slot}`];
+const ALL_PAIRS = [...new Set(SLOTS.flatMap(pairPieces))];
+export const LAST_LAYER: readonly string[] = ['D', 'DF', 'DR', 'DB', 'DL', 'DFR', 'DRB', 'DBL', 'DLF'];
 
-const words = (turns: string): string[] => turns.split(' ').filter(Boolean);
-const inPlace = (turns: readonly string[], from: number) => turns.map((turn, i) => ({ turn, at: from + i }));
+/** What to keep in colour while something is practised, from the cube it starts with. Null is everything: a last layer has to be known as it is. */
+export function litFor(item: ItemId, start: string): Highlight | null {
+  switch (kindOf(item)) {
+    case 'cross': return { pieces: CROSS_PIECES };
+    case 'f2l': return { pieces: pairPieces(wanted(item, start)[0]) };
+    case 'look': return { pieces: [...new Set([...CROSS_PIECES, ...ALL_PAIRS])] };
+    default: return null;
+  }
+}
+
+/** The way that's taught for something on this cube. `start` is where the go began. Null if there's nothing left to do, or no one way. */
+export function planFor(item: ItemId, start: string, state: string, hold: Hold, preferred: Preferred): Plan | null {
+  switch (kindOf(item)) {
+    case 'cross': return crossPlan(state, hold);
+    case 'f2l': return pairPlan(state, wanted(item, start)[0], hold);
+    case 'look': return null;
+    default: {
+      const whole = wholeLook(state, hold, preferred);
+      if (!whole) return null;
+      const { ideas } = whole.walk;
+      // The top and what there is to see, in one go.
+      const seen = ideas.slice(0, ideas.findIndex(({ turns }) => !turns.length) + 1);
+      return { walk: whole.walk, hints: [{ ...seen.at(-1)!, text: seen.map(({ text }) => text).join(' ') }] };
+    }
+  }
+}
+
+/** What there is to say about a finished go. Null if that's nothing. */
+export const storyOf = (item: ItemId, made: Made, hold: Hold): Story | null =>
+  (kindOf(item) === 'cross' ? crossStory(made, hold) : kindOf(item) === 'f2l' ? pairStory(made, hold) : null);
+
+const about = (edges: readonly string[]) => edges.map((edge) => `U${edge}`);
+const crossLight = (edges: readonly string[]): Highlight =>
+  (edges.length ? { pieces: [...CENTRES, ...about(edges)], quiet: CROSS_PIECES } : { pieces: CROSS_PIECES });
+const crossIdea = (text: string, edges: readonly CrossEdge[], turns: readonly AlgStep[]): Idea => ({ text, turns, lit: crossLight(edges), about: about(edges) });
 
 /** `before` are turns that were already made from `start`. */
-function crossWalk(route: Route, hold: Hold, start: string, before: readonly string[] = []): Walk {
-  const turns = [...before, ...words(route.text)];
+export function crossWalk(route: Route, hold: Hold, start: string, before: readonly AlgStep[] = []): Walk {
   let opening = '';
+  // The first hint only says where to look, for someone who wants to find it alone.
   const ideas = crossHints(route).slice(1).flatMap(({ text, edges, from, to }): Idea[] => {
     if (from === to) { opening = text!; return []; }
-    const said = text ?? (from ? '' : opening);
-    return [{ text: said, pieces: crossPieces(edges), hold, turns: inPlace(turns.slice(before.length + from, before.length + to), before.length + from) }];
+    return [crossIdea(text ?? (from ? '' : opening), edges, written(hold, formatTurns(route.turns.slice(from, to))))];
   });
-  return { start, hold, turns, from: before.length, ideas };
+  return { start, hold, before, ideas };
 }
 
 /** The easiest of the shortest ways. */
@@ -80,13 +128,14 @@ export function crossPlan(state: string, hold: Hold): Plan | null {
   const route = shortest(state, hold);
   if (!route.turns.length) return null;
   const [{ text, edges }] = crossHints(route);
-  return { walk: crossWalk(route, hold, state), look: { text: text!, pieces: crossPieces(edges) } };
+  const walk = crossWalk(route, hold, state);
+  return { walk, hints: [crossIdea(text!, edges, []), walk.ideas[0]] };
 }
 
 export function crossStory({ start, turns: made }: Made, hold: Hold): Story {
   const review = reviewCross(start, made, hold);
   const { best, used, left, takeaway } = review;
-  const own = review.turns.map(({ turn }) => formatTurn(turn));
+  const own = written(hold, formatTurns(review.turns.map(({ turn }) => turn)));
   /** The best way on after this many of their own turns, if those were any good. */
   const wayOn = (after: number, state: string): Walk | null => {
     const route = shortest(state, hold);
@@ -102,46 +151,38 @@ export function crossStory({ start, turns: made }: Made, hold: Hold): Story {
 
   const isAboutAnother = takeaway.kind === 'missed' || takeaway.kind === 'centres';
   const at = isAboutAnother ? turnsBy(takeaway.better.from) : takeaway.turn;
-  const pieces = crossPieces(takeaway.edges);
+  const yours = (...ideas: Idea[]): Walk => ({ start, hold, before: [], ideas });
   if (isAboutAnother && at + takeaway.better.route.turns.length === best) {
     // It says how the best way goes on, so that says it, once they've seen their own.
     const walk = crossWalk(takeaway.better.route, hold, start, own.slice(0, at));
     const [first, ...rest] = walk.ideas;
-    return {
-      ...story,
-      yours: { start, hold, turns: own, from: 0, ideas: [{ text: '', pieces: CROSS_PIECES, hold, turns: inPlace(own, 0) }] },
-      better: { ...walk, ideas: [{ ...first, text: takeaway.text, pieces }, ...rest] },
-    };
+    return { ...story, yours: yours(crossIdea('', [], own)), better: { ...walk, ideas: [crossIdea(takeaway.text, takeaway.edges, first.turns), ...rest] } };
   }
   return {
     ...story, better,
-    yours: {
-      start, hold, turns: own, from: 0,
-      ideas: [
-        ...(at ? [{ text: '', pieces: CROSS_PIECES, hold, turns: inPlace(own.slice(0, at), 0) }] : []),
-        isAboutAnother ? { text: takeaway.text, pieces, hold, turns: [], instead: formatTurn(takeaway.better.route.turns[0]) }
-          : { text: takeaway.text, pieces, hold, turns: [{ turn: own[at], at }] },
-      ],
-    },
+    yours: yours(
+      ...(at ? [crossIdea('', [], own.slice(0, at))] : []),
+      isAboutAnother ? { ...crossIdea(takeaway.text, takeaway.edges, []), instead: takeaway.better.route.turns[0] }
+        : crossIdea(takeaway.text, takeaway.edges, own.slice(at, at + 1)),
+    ),
   };
 }
 
-function pairWalk(way: Way, start: string, hold: Hold): Walk {
-  const pieces = pairPieces(way.slot);
-  let done = 0;
+export function pairWalk({ slot, rotation, hold, steps }: Way, start: string, held: Hold): Walk {
+  const idea = (text: string, turns: readonly AlgStep[]) => pairIdea(slot, text, turns);
   return {
-    start, hold, turns: words(way.turns), from: 0,
-    ideas: [
-      ...(way.rotation ? [{ text: way.rotation.say, pieces, hold: way.hold, turns: [] }] : []),
-      ...way.steps.map(({ say, turns }) => ({ text: say, pieces, hold: way.hold, turns: words(turns).map((turn) => ({ turn, at: done++ })) })),
-    ],
+    start, hold: held, before: [],
+    ideas: [...(rotation ? [idea(rotation.say, readAlg(rotation.text, held))] : []), ...steps.map(({ say, turns }) => idea(say, written(hold, turns)))],
   };
 }
+export const pairIdea = (slot: Slot, text: string, turns: readonly AlgStep[]): Idea => ({ text, turns, lit: { pieces: pairPieces(slot) }, about: [slot, `U${slot}`] });
 
 /** Null while the cross is open, or if this pair is in. */
 export function pairPlan(state: string, slot: Slot, hold: Hold): Plan | null {
   const [way] = waysToSolve(state, slot, hold);
-  return way ? { walk: pairWalk(way, state, hold), look: null } : null;
+  if (!way) return null;
+  const walk = pairWalk(way, state, hold);
+  return { walk, hints: [walk.ideas[0]] };
 }
 
 /** Null if no pair went in. */
@@ -155,28 +196,118 @@ export function pairStory({ start, turns: made, times }: Made, hold: Hold): Stor
   const story = { best: Math.min(best.count, used), used, left: 0, fine: !cost, better: way && pairWalk(way, start, hold) };
   if (!cost) return { ...story, yours: null };
 
-  const quarters = words(made);
-  const { turns, at } = counted(quarters);
-  const part = (from: number, to: number) => quarters.slice(from, to).map((turn, i) => ({ turn, at: at[from + i] }));
-  const pieces = pairPieces(slot);
+  const { steps, at } = asMade(made, hold);
   // It begins with how many turns it takes and took, and those are above it already.
   const text = cost.kind === 'turns' ? review.say.slice(review.say.indexOf('. ') + 2) : review.say;
+  const from = at[cost.from];
   return {
     ...story,
     yours: {
-      start, hold, turns, from: 0,
-      ideas: [...(cost.from ? [{ text: '', pieces, hold, turns: part(0, cost.from) }] : []), { text, pieces, hold, turns: part(cost.from, cost.to) }],
+      start, hold, before: [],
+      ideas: [...(from ? [pairIdea(slot, '', steps.slice(0, from))] : []), pairIdea(slot, text, steps.slice(from, at[cost.to - 1] + 1))],
     },
   };
 }
 
-/** Quarter turns, and which of the turns a person counts each is part of. One that was undone counts: it was made. */
-function counted(quarters: readonly string[]): { turns: string[]; at: number[] } {
-  const turns: string[] = [];
-  const at = quarters.map((turn) => {
-    if (turns.at(-1) === turn) turns[turns.length - 1] = `${turn[0]}2`;
+/** Quarter turns as a person counts them, and which of those each is part of. One that was undone counts: it was made. */
+function asMade(made: string, hold: Hold): { steps: AlgStep[]; at: number[] } {
+  const turns: Turn[] = [];
+  const at = parseTurns(made).map((turn) => {
+    const last = turns.at(-1);
+    if (last?.face === turn.face && last.quarters === turn.quarters && turn.quarters !== 2) turns[turns.length - 1] = { face: turn.face, quarters: 2 };
     else turns.push(turn);
     return turns.length - 1;
   });
-  return { turns, at };
+  return { steps: written(hold, formatTurns(turns)), at };
+}
+
+const TOPS = ['', 'U', 'U2', "U'"];
+const isTop = (text: string) => TOPS.includes(text);
+const topOf = ({ chunks: [{ text }] }: Pick<Written, 'chunks'>) => Math.max(0, TOPS.indexOf(text));
+
+/** What to see, and then the algorithm in the pieces it's learned in. A top turn it begins with comes first, unless it's `seenFirst`. */
+function algorithmWalk(alg: Written, start: string, hold: Hold, see: Hint, why: string, { after = 0, seenFirst = false } = {}): Walk {
+  const lit: Highlight = { pieces: moving(alg, hold) };
+  let now = hold;
+  const read = (text: string) => {
+    const turns = readAlg(text, now);
+    now = turns.at(-1)?.hold ?? now;
+    return turns;
+  };
+  const [first, ...rest] = alg.chunks.map(({ text }) => text);
+  const top = isTop(first) ? [{ ...see, text: seenFirst ? '' : TOP_FIRST, about: [], turns: read(first) }] : [];
+  const seen = [{ ...see, turns: [] }];
+  const parts = [...(top.length ? rest : [first, ...rest]), ...(after ? [TOPS[after]] : [])];
+  return {
+    start, hold, before: [],
+    ideas: [...(seenFirst ? [...seen, ...top] : [...top, ...seen]), ...parts.map((text, i) => ({ text: i ? '' : why, turns: read(text), lit, about: [] }))],
+  };
+}
+const TOP_FIRST = 'Turn the top first.';
+
+/** What a case is called, if it's called anything, and what to look for. That's only true from where the first algorithm is done. */
+function seeing(it: Case, state: string, isReady = true): Hint {
+  const isPll = it.step === 'pll';
+  const about = isPll ? telling(state) : LAST_LAYER;
+  const name = it.name === it.id && !isPll ? '' : `${it.name}.`;
+  return { text: `${name} ${isReady ? it.look : ''}`.trim(), lit: isPll ? { pieces: about } : { colour: 'D' }, about };
+}
+/** Why it works, if this is the algorithm that was written about, or else what it's made of. */
+function whyOf(it: Case, { key, chunks }: Pick<Choice, 'key' | 'chunks'>): string {
+  if (it.idea && key === it.algs[0].text) return it.idea;
+  return chunks.some(({ name }) => name) ? `${recipe({ chunks: isTop(chunks[0].text) ? chunks.slice(1) : chunks })}.` : '';
+}
+
+/** One look at the last layer: what there is to see, and how it goes. */
+export interface Look { item: ItemId; walk: Walk }
+
+/** The case on this cube, with the algorithm they use for it. Null unless there's one left to do. */
+export function wholeLook(state: string, held: Hold, preferred: Preferred): Look | null {
+  const reading = recognise(state, held);
+  if (!('case' in reading)) return null;
+  const { case: it, hold, ways: [{ before }] } = reading;
+  const item = itemOf(it.step, it.id);
+  const [alg] = algorithms(it, preferred[item], state, hold);
+  return { item, walk: algorithmWalk(alg, state, hold, seeing(it, state, topOf(alg) === before), whyOf(it, alg), alg) };
+}
+
+/** The same in two looks, where one isn't known yet: the case for each, and how it goes. */
+export function lookByLook(state: string, held: Hold, preferred: Preferred): Look[] {
+  const whole = wholeLook(state, held, preferred);
+  const [first, second] = twoLook(state, held);
+  if (!whole || !second) return whole ? [whole] : [];
+  const step = kindOf(whole.item) as 'oll' | 'pll';
+  const lit: Highlight = step === 'oll' ? { colour: 'D' } : { pieces: LAST_LAYER };
+  const walk = algorithmWalk(afterTop(first.alg, first.before), state, whole.walk.hold, { text: first.hint.see, lit, about: [] }, `${recipe(first.alg)}.`);
+  const { state: next, hold } = endOf(walk);
+  return [{ item: itemOf(step, lookCase(first.id)), walk }, ...lookByLook(next, hold, preferred).filter(({ item }) => kindOf(item) === step)];
+}
+
+/** A case as it's met, with the algorithm they use for it. */
+export function caseWalk(item: ItemId, preferred?: string): Walk {
+  const it = caseOf(caseIn(item));
+  const start = readyState(it);
+  const [alg] = algorithms(it, preferred);
+  return algorithmWalk(alg, start, SOLVING_HOLD, seeing(it, start), whyOf(it, alg), { after: alg.after, seenFirst: true });
+}
+
+/** Every algorithm for a case that can be chosen, their own among them, and the one that's taught. */
+export function choicesFor(item: ItemId, preferred: string | undefined, goes: readonly Attempt[]): { all: Choice[]; chosen: string } {
+  const it = caseOf(caseIn(item));
+  const own = [preferred, ownWay(goes)].flatMap((text) => (text ? algorithms(it, text).slice(0, 1) : []));
+  const all = [...algorithms(it), ...own];
+  return { all: all.filter(({ key }, i) => all.findIndex((one) => one.key === key) === i), chosen: algorithms(it, preferred)[0].key };
+}
+
+/** The algorithm that's being shown in a drill, whichever side it's done from. */
+export function drilled(item: ItemId, { alg: index, top, front, from }: ShownWay, preferred: Preferred): Walk {
+  const it = caseOf(caseIn(item));
+  const alg = algorithms(it, preferred[item])[index];
+  return algorithmWalk(afterTop(alg, top), from, { up: 'D', front }, seeing(it, from, !topOf(alg)), whyOf(it, alg));
+}
+
+/** How many of these turns are done after this many quarter turns. */
+export function doneOf(steps: readonly AlgStep[], quarters: number): number {
+  let sum = 0;
+  return steps.filter(({ turns }) => (sum += turns.reduce((all, turn) => all + (turn.quarters === 2 ? 2 : 1), 0)) <= quarters).length;
 }

@@ -20,6 +20,8 @@ export interface Highlight {
   pieces?: readonly string[];
   /** Only stickers of this side's colour, such as D for yellow. */
   colour?: Face;
+  /** These keep some of their colour: they belong to it, but it's about the others now. */
+  quiet?: readonly string[];
   /** What happens to the rest. Ghosts let you see pieces behind them. */
   others?: 'black' | 'ghost';
 }
@@ -37,6 +39,7 @@ const PEEK_MS = 460;
 const PEEK_STAY_MS = 1_200;
 const SPRING_MS = 350;
 const GHOST = 0.13;
+const QUIET = 0.35;
 
 /** The next turn's layer leans this far, in quarter turns, this often, and then rests. */
 const NUDGE = 12 / 90;
@@ -52,16 +55,16 @@ const ZERO: Look = { turn: 0, height: 0 };
 
 interface Lights { stickers: Float32Array; focus: number; solid: number }
 
-/** 1 for each lit sticker, three to a piece in the order of its own directions. */
+/** From 0 for black to 1 for each sticker, three to a piece in the order of its own directions. */
 function lightsFor(highlight: Highlight | null): Lights {
   const stickers = new Float32Array(PIECES.length * 3).fill(1);
-  const { pieces, colour, others } = highlight ?? {};
+  const { pieces, colour, quiet, others } = highlight ?? {};
   if (!pieces && !colour) return { stickers, focus: 0, solid: 1 };
   const wanted = pieces && new Set(pieces.map(pieceIndex));
+  const lesser = new Set(quiet?.map(pieceIndex));
   PIECES.forEach(({ sides }, i) => {
-    sides.forEach((side, axis) => {
-      stickers[i * 3 + axis] = side && (!wanted || wanted.has(i)) && (!colour || side === colour) ? 1 : 0;
-    });
+    const light = !wanted || wanted.has(i) ? 1 : lesser.has(i) ? QUIET : 0;
+    sides.forEach((side, axis) => { stickers[i * 3 + axis] = side && (!colour || side === colour) ? light : 0; });
   });
   return { stickers, focus: 1, solid: others === 'ghost' ? GHOST : 1 };
 }

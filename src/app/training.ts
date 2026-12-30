@@ -5,8 +5,11 @@ import {
   type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, SESSION_MINUTES, type SessionPart,
   type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, planSession, skillOf, skillsOf, tasksFor,
 } from '../training';
+import type { Highlight } from '../view3d';
 import { type Preferred, itemOf } from './coaches';
-import { Practice, type PracticeOptions } from './practice';
+import { Coached } from './coached';
+import type { CubeLink } from './link';
+import type { Practice, PracticeOptions } from './practice';
 import type { Progress } from './progress';
 import type { Settings } from './settings';
 import { FIRST_PACE } from './steps';
@@ -14,6 +17,7 @@ import { FIRST_PACE } from './steps';
 export interface TrainingOptions extends Pick<PracticeOptions, 'ask' | 'path' | 'cues' | 'asAsked'> {
   settings: Settings;
   progress: Progress;
+  link: Pick<CubeLink, 'hold' | 'asked'>;
   /** The store, for the goes. */
   notes: Notes;
   /** Called after anything was stored, so it can be backed up. */
@@ -21,15 +25,15 @@ export interface TrainingOptions extends Pick<PracticeOptions, 'ask' | 'path' | 
 }
 
 export interface PracticeWish {
-  /** Which goes: `reviews`, `newCase`, `blindCrosses` and `toTheBeat` in src/training, or any function like them. */
+  /** Which goes: `reviews`, `newCase`, `crosses` and `toTheBeat` in src/training, or any function like them. */
   next: NextTask;
   /** What it's for. Left out, they just felt like it. */
   part?: Part;
   spot?: Spot;
   /** Set things up or judge them another way than usual. */
   coach?: Partial<Coach>;
-  /** Shows turns only when asked. */
-  patient?: boolean;
+  /** What to keep in colour before anything is set up. */
+  lit?: Highlight | null;
 }
 
 /** Working out what to practise takes a moment, so it waits until nothing has changed for this long. */
@@ -37,8 +41,9 @@ const QUIET_MS = 1_000;
 /** Nobody comes back to a session after this long. */
 const LEFT_MS = 3_600_000;
 const QUIZ_CUBES = 6;
-/** The one note with every preferred algorithm. */
+/** One note each: every preferred algorithm, and the cases they say they know. */
 const PREFERRED = 'algorithms';
+const KNOWN = 'known-cases';
 /** Solves that say how fast the pairs go, for the metronome's first tempo. */
 const RECENT = 12;
 
@@ -46,8 +51,8 @@ const RECENT = 12;
 export class Training {
   /** How long a session may take. */
   readonly minutes: Signal<number>;
-  /** Cases they say they know. Each is checked once before it's believed. */
-  readonly knows: Signal<readonly ItemId[]>;
+  /** Cases they say they know. Each is checked once before it's believed. Set it with `know`. */
+  get knows(): ReadonlySignal<readonly ItemId[]> { return this.said; }
   /** The algorithm they'd rather use, for cases where that isn't the first one listed. Set it with `prefer`. */
   get preferred(): ReadonlySignal<Preferred> { return this.chosen; }
   /** How well each thing in `catalogue` is known. */
@@ -57,6 +62,7 @@ export class Training {
   /** The parts of a session, if it began now. The first says best what today is about. */
   get plan(): ReadonlySignal<readonly SessionPart[]> { return this.planned; }
 
+  private readonly said = signal<readonly ItemId[]>([]);
   private readonly chosen = signal<Preferred>({});
   private readonly known = signal<ReadonlyMap<ItemId, Skill>>(new Map());
   private readonly planned = signal<readonly SessionPart[]>([]);
@@ -72,13 +78,12 @@ export class Training {
   static async open(options: TrainingOptions): Promise<Training> {
     const [catalogue, log] = await Promise.all([options.ask('catalogue'), PracticeLog.open(options.notes)]);
     const training = new Training(options, catalogue, log);
-    await training.readPreferred();
+    await training.readNotes();
     return training;
   }
 
   private constructor(private readonly options: TrainingOptions, readonly catalogue: readonly CatalogueItem[], private log: PracticeLog) {
     this.minutes = options.settings.of('sessionMinutes', SESSION_MINUTES);
-    this.knows = options.settings.of<readonly ItemId[]>('knownCases', TWO_LOOK_OLL.map((id) => itemOf('oll', id)));
     // The first time a page may be waiting for it.
     const quietly = (work: () => void, first: boolean) => {
       const timer = setTimeout(work, first ? 0 : QUIET_MS);
@@ -106,7 +111,7 @@ export class Training {
   /** Goes may have come from a backup. */
   async reload(): Promise<void> {
     this.log = await PracticeLog.open(this.options.notes);
-    await this.readPreferred();
+    await this.readNotes();
     this.reloads.value++;
   }
 
@@ -117,8 +122,18 @@ export class Training {
     this.options.saved?.();
   }
 
-  private async readPreferred(): Promise<void> {
-    this.chosen.value = (await this.options.notes.notes<Preferred>(PREFERRED)).at(-1)?.data ?? {};
+  /** They say they know a case, or that they don't. */
+  async know(item: ItemId, isKnown: boolean): Promise<void> {
+    this.said.value = [...this.said.peek().filter((id) => id !== item), ...(isKnown ? [item] : [])];
+    await this.options.notes.saveNote(KNOWN, this.said.peek(), KNOWN);
+    this.options.saved?.();
+  }
+
+  private async readNotes(): Promise<void> {
+    const { notes } = this.options;
+    const [chosen, said] = await Promise.all([notes.notes<Preferred>(PREFERRED), notes.notes<readonly ItemId[]>(KNOWN)]);
+    this.chosen.value = chosen.at(-1)?.data ?? {};
+    this.said.value = said.at(-1)?.data ?? TWO_LOOK_OLL.map((id) => itemOf('oll', id));
   }
 
   /** Every go so far, those in solves included, oldest first. */
@@ -130,15 +145,17 @@ export class Training {
   get goal(): number { return this.options.progress.goal.next.value; }
 
   /** Practice on the cube: hand it to `useCube`. */
-  practise({ next, part = 'free', spot, coach, patient }: PracticeWish): Practice {
-    const { ask, path, cues, asAsked } = this.options;
+  practise({ part = 'free', spot, ...wish }: PracticeWish): Coached {
+    const { ask, path, cues, asAsked, link } = this.options;
     const save = this.saver(part, spot);
-    return this.latest.value = new Practice({ ask, path, cues, asAsked, next, coach, patient, save, preferred: this.chosen.peek(), earlier: (item) => this.goesAt(item) });
+    const coached = new Coached({ ...wish, ask, path, cues, asAsked, link, save, preferred: this.chosen.peek(), earlier: (item) => this.goesAt(item) });
+    this.latest.value = coached.practice;
+    return coached;
   }
 
   /** One case until it's gone right three times in a row. */
-  learn(item: ItemId): Practice {
-    return this.practise({ next: this.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '', how: '' }) });
+  learn(item: ItemId): Coached {
+    return this.practise({ next: this.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '' }) });
   }
 
   /** "Where will this piece be?", on screen only. */
@@ -206,7 +223,7 @@ export class Session {
   /** What's being done. Null once it's all over. */
   readonly part = signal<SessionPart | null>(null);
   /** For the parts on the cube, and for the one that's only on screen. While both are null it's time for real solves. */
-  readonly practice = signal<Practice | null>(null);
+  readonly coached = signal<Coached | null>(null);
   readonly quiz = signal<Quiz | null>(null);
 
   private readonly began = Date.now();
@@ -215,7 +232,7 @@ export class Session {
 
   constructor(private readonly training: Training) { void this.next(); }
 
-  get isBegun(): boolean { return this.part.value !== null && (this.done.length > 0 || !!this.practice.value?.goes.value); }
+  get isBegun(): boolean { return this.part.value !== null && (this.done.length > 0 || !!this.coached.value?.practice.goes.value); }
   get isOver(): boolean { return this.ended || Date.now() - this.began > LEFT_MS; }
 
   /** On to the next part. Call it when one is finished, or to leave it out. After each real solve, too: there may be time for another. */
@@ -227,7 +244,7 @@ export class Session {
     const isQuiz = part?.items[0] === LOOK_QUIZ;
     const quiz = isQuiz ? await this.training.quiz(part.goes, 'weak', part.spot) : null;
     this.quiz.value = quiz;
-    this.practice.value = !part || isQuiz || part.part === 'solves' ? null
+    this.coached.value = !part || isQuiz || part.part === 'solves' ? null
       : this.training.practise({ next: this.training.tasksFor(part), part: part.part, spot: part.spot });
     this.part.value = part;
   }

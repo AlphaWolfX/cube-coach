@@ -45,8 +45,6 @@ export interface Made { start: string; turns: string; times: readonly number[] }
 export interface DrillOptions {
   coach: (item: ItemId) => Coach;
   next: NextTask;
-  /** In a test of a cross or pair, never shows turns by itself: there's a button for that. */
-  patient?: boolean;
   /** While true, a finished go stays until `again` or `skip`. */
   stays?: () => boolean;
   path: Scrambler['path'];
@@ -79,8 +77,10 @@ export class Drill {
   problem = '';
   readonly attempts: Attempt[] = [];
 
+  /** The cube the current go starts from, once it's known how to get there. */
+  target = SOLVED;
+
   private state = SOLVED;
-  private target = SOLVED;
   private asked = 0;
   private connected = false;
   /** Whether the current task has been turned at, and whether that go is over, so a new task is due. */
@@ -240,8 +240,8 @@ export class Drill {
     const helpOrFail = () => { if (!this.help()) fail(); };
     // Planning a blind cross has no limit here, and showing turns would spoil it.
     if (mode === 'blind') return this.phase === 'ready' ? null : { at: at(BLIND_MS), act: fail };
-    // Without turns to show, there's nothing to do but let the solver think.
-    if (!lastLayer && (!knowsAWay || (mode === 'test' && this.options.patient))) return null;
+    // A cross or a pair can be worked out, however long it takes. There's a button for the turns.
+    if (!lastLayer && (!knowsAWay || mode === 'test')) return null;
     if (mode === 'help') return { at: at(this.phase === 'ready' ? HELP_MS : HELP_TURNING_MS), act: helpOrFail };
     if (isOff && this.options.coach(item).over?.(this.state)) return { at: at(OVER_MS), act: fail };
     return { at: at(isOff && lastLayer ? LOST_MS : STUCK_MS), act: helpOrFail };

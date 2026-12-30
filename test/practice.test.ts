@@ -10,7 +10,7 @@ import { pathBetween } from '../src/scramble/generate';
 import { Store } from '../src/storage/store';
 import { LOOK_PAIRS, type NextTask, type Task, reviews } from '../src/training';
 import { ask } from './ask';
-import { Hands, setUp } from './practice-bench';
+import { HELD, Hands, setUp } from './practice-bench';
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
@@ -27,8 +27,9 @@ const list = (...tasks: Task[]): NextTask => () => tasks.shift() ?? null;
 describe('practice on the cube', () => {
   it('sets a case up, shows its turns, and keeps the go', async () => {
     const { training, store, saved } = await setUp();
-    const practice = training.practise({ next: list({ item: 'pll:T', mode: 'learn' }, { item: 'cross:4', mode: 'learn' }) });
-    const hands = new Hands(practice);
+    const coached = training.practise({ next: list({ item: 'pll:T', mode: 'learn' }, { item: 'cross:4', mode: 'learn' }) });
+    const { practice } = coached;
+    const hands = new Hands(coached);
     await hands.setUp();
     expect([practice.phase.value, practice.task.value?.item]).toEqual(['ready', 'pll:T']);
     expect(practice.next.value).toEqual(practice.hint.value[0]);
@@ -51,8 +52,9 @@ describe('practice on the cube', () => {
 
   it('helps after a while, from wherever the cube is by then', async () => {
     const { training } = await setUp();
-    const practice = training.practise({ next: list({ item: 'cross:3', mode: 'help' }) });
-    const hands = new Hands(practice);
+    const coached = training.practise({ next: list({ item: 'cross:3', mode: 'help' }) });
+    const { practice } = coached;
+    const hands = new Hands(coached);
     await hands.setUp();
     expect(practice.hint.value).toEqual([]);
     await hands.turn('R');
@@ -70,8 +72,9 @@ describe('practice on the cube', () => {
 
   it('shows the turns when asked, and does the last one again from the same start', async () => {
     const { training } = await setUp();
-    const practice = training.practise({ next: reviews(['f2l:top-front/right-r', 'oll:27']) });
-    const hands = new Hands(practice);
+    const coached = training.practise({ next: reviews(['f2l:top-front/right-r', 'oll:27']) });
+    const { practice } = coached;
+    const hands = new Hands(coached);
     await hands.setUp();
     const start = hands.state;
     await practice.show();
@@ -87,11 +90,12 @@ describe('practice on the cube', () => {
     const own = "R2 U R2 U' R2 U' D R2 U' R2 U R2 D'";
     await training.prefer('pll:T', own);
     expect(saved).toHaveBeenCalledTimes(1);
-    const again = await Training.open({ ask, path: async (from, to) => pathBetween(from, to), settings: new Settings(store), progress, notes: store, cues: new Cues() });
+    const again = await Training.open({ ask, path: async (from, to) => pathBetween(from, to), link: HELD, settings: new Settings(store), progress, notes: store, cues: new Cues() });
     expect(again.preferred.value).toEqual({ 'pll:T': own });
     for (const each of [training, again]) {
-      const practice = each.learn('pll:T');
-      const hands = new Hands(practice);
+      const coached = each.learn('pll:T');
+      const { practice } = coached;
+      const hands = new Hands(coached);
       await hands.setUp();
       expect(practice.way.value).toMatchObject({ alg: 0, done: 0 });
       expect(practice.hint.value.map(({ text }) => text).join(' ')).toBe(formatTurns(algTurns(own, SOLVING_HOLD)));
@@ -101,10 +105,11 @@ describe('practice on the cube', () => {
 
   it('lets a page set things up its own way', async () => {
     const { training } = await setUp();
-    const practice = training.practise({
-      next: list({ item: 'cross:5', mode: 'blind' }), coach: { setups: async () => ["R U F'"], prepare: async () => {} },
+    const coached = training.practise({
+      next: list({ item: 'cross:5', mode: 'blind' }), coach: { setups: async () => ["R U F'"] },
     });
-    const hands = new Hands(practice);
+    const { practice } = coached;
+    const hands = new Hands(coached);
     await hands.setUp();
     expect(hands.state).toBe(applyTurns(SOLVED, "R U F'"));
     await hands.turn('F');
@@ -114,8 +119,9 @@ describe('practice on the cube', () => {
   it('plays the beat only while turning is due', async () => {
     const { training, cues } = await setUp();
     const metronome = vi.spyOn(cues, 'metronome');
-    const practice = training.practise({ next: list({ item: LOOK_PAIRS, mode: 'test', bpm: 60 }) });
-    const hands = new Hands(practice);
+    const coached = training.practise({ next: list({ item: LOOK_PAIRS, mode: 'test', bpm: 60 }) });
+    const { practice } = coached;
+    const hands = new Hands(coached);
     await hands.setUp();
     expect(metronome.mock.calls).toEqual([[60]]);
     practice.skip();
@@ -139,8 +145,9 @@ describe('today’s session', () => {
     const { training } = await setUp();
     let plans = 0;
     const stop = effect(() => { training.plan.value; plans++; });
-    const practice = training.practise({ next: list({ item: 'pll:T', mode: 'learn' }, { item: 'pll:T', mode: 'learn' }) });
-    const hands = new Hands(practice);
+    const coached = training.practise({ next: list({ item: 'pll:T', mode: 'learn' }, { item: 'pll:T', mode: 'learn' }) });
+    const { practice } = coached;
+    const hands = new Hands(coached);
     await hands.setUp();
     await hands.followHints();
     expect(training.skills.value.get('pll:T')!.goes).toBe(1);
@@ -169,11 +176,12 @@ describe('today’s session', () => {
     const parts: string[] = [];
     while (session.part.value && session.part.value.part !== 'solves') {
       parts.push(session.part.value.part);
-      if (session.practice.value) {
-        const hands = new Hands(session.practice.value);
+      if (session.coached.value) {
+        const { practice } = session.coached.value;
+        const hands = new Hands(session.coached.value);
         await hands.setUp();
-        await session.practice.value.show();
-        if (session.practice.value.hint.value.length) await hands.followHints();
+        await practice.show();
+        if (practice.hint.value.length) await hands.followHints();
         else await hands.turn('R');
       } else expect(session.quiz.value!.question).not.toBeNull();
       await session.next();
@@ -182,7 +190,7 @@ describe('today’s session', () => {
     // Real solves are done on another page.
     expect(training.session()).toBe(session);
     expect(training.isUnderWay).toBe(true);
-    expect([session.practice.value, session.quiz.value]).toEqual([null, null]);
+    expect([session.coached.value, session.quiz.value]).toEqual([null, null]);
     const drilled = training.attempts.filter(({ source }) => source === 'drill');
     expect(drilled.length).toBeGreaterThan(0);
     // There's time for more of them until the ten minutes are over.

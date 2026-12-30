@@ -82,7 +82,7 @@ export function readChunks(written: string): Written {
 export const turnsOf = (alg: Written, hold = SOLVING_HOLD): Turn[] => algTurns(alg.text, hold);
 
 /** What to do in the fewest words: "Sexy move, sledgehammer", or "F, sexy move twice, F'". */
-export function recipe({ chunks }: Alg): string {
+export function recipe({ chunks }: Pick<Written, 'chunks'>): string {
   const parts: { text: string; times: number }[] = [];
   for (const chunk of chunks) {
     const text = chunk.name ?? chunk.text;

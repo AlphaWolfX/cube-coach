@@ -14,6 +14,8 @@ export interface ShownWay {
   front: Face;
   /** Quarter turns done of it, those of the top included. */
   done: number;
+  /** The cube it starts from. */
+  from: string;
 }
 
 /** The solver's own way may be this many turns longer than ours. More isn't one way any longer. */
@@ -48,6 +50,8 @@ export class Follower {
   private slips = 0;
   private mistake: Mistake | undefined;
   private state: string;
+  /** Where the ways start. */
+  private from = '';
   /** One algorithm was finished without reaching the goal, and then another was started. */
   private second = false;
 
@@ -66,7 +70,7 @@ export class Follower {
   /** Which way is being followed, and how far along it is, or was before a wrong turn. */
   get way(): ShownWay | null {
     const { line, off } = this;
-    return line && { alg: line.alg, top: line.top, front: SIDES[line.angle].front, done: off?.at ?? quarterCount(this.done) };
+    return line && { alg: line.alg, top: line.top, front: SIDES[line.angle].front, done: off?.at ?? quarterCount(this.done), from: this.from };
   }
 
   /** The step of the algorithm that's due, and how many came before it. */
@@ -79,7 +83,7 @@ export class Follower {
   lookFrom(state: string): boolean {
     const lines = linesFrom(state, this.coach.solutions(this.item, state), this.goal);
     if (!lines.length) return false;
-    [this.lines, this.line, this.done, this.off] = [lines, lines[0], [], null];
+    [this.lines, this.line, this.done, this.off, this.from] = [lines, lines[0], [], null, state];
     return true;
   }
 

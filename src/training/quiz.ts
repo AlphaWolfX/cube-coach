@@ -1,5 +1,5 @@
 import { type Face, type Turn, CORNER_SLOTS, EDGE_SLOTS, SOLVED, applyTurn, applyTurns, formatTurns, parseTurns, toPieces } from '../cube/state';
-import { COLOUR, SOLVING_HOLD, type Hold, cubeFace, heldFace, heldText } from '../cube/hold';
+import { COLOUR, SOLVING_HOLD, type Hold, cubeFace, heldFace } from '../cube/hold';
 import { dayOf } from './days';
 import { shuffled } from './random';
 import type { Attempt } from './types';
@@ -15,7 +15,7 @@ export interface QuizSource {
   start(): string;
 }
 
-/** "After these turns, where will this piece be?" The answers are places, to be tapped on the cube. */
+/** "After these turns, where will this piece be?" The answers are places. */
 export interface Question {
   piece: Piece;
   /** The first `ahead` of the turns, in cube names. */
@@ -96,10 +96,6 @@ export function movedTo(state: string, piece: Piece, slot: number): string {
 /** Such as "red-green corner". White needn't be said. */
 export const pieceText = (piece: Piece): string =>
   `${facesOf(piece, piece.home).filter((face) => face !== 'U').map((face) => COLOUR[face]).join('-')} ${piece.type}`;
-
-/** Such as "After R U R', where's the red-green corner?" */
-export const questionText = ({ piece, turns }: Question, hold: Hold = SOLVING_HOLD): string =>
-  `After ${heldText(hold, formatTurns(turns))}, where’s the ${pieceText(piece)}?`;
 
 export interface QuizOptions {
   source: QuizSource;

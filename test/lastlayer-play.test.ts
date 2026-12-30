@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
-import { SOLVED, applyTurn } from '../src/cube/state';
-import { CASES, afterTop, algorithms, beats, caseOf, f2lSolved, moving, oriented, readyState, telling } from '../src/lastlayer';
+import { SOLVED, applyTurn, invertTurn } from '../src/cube/state';
+import { CASES, afterTop, algorithms, caseOf, f2lSolved, moving, oriented, readyState, telling } from '../src/lastlayer';
 
 const LINED_UP = [0, 1, 2, 3].map((top) => Array.from({ length: top }, () => ({ face: 'D', quarters: 1 } as const)).reduce(applyTurn, SOLVED));
 
 describe('playing an algorithm', () => {
   it('solves the case it was looked at as, whichever algorithm is chosen', () => {
     for (const c of CASES) for (const alg of algorithms(c)) {
-      const end = beats(alg).flatMap(({ turns }) => turns).reduce(applyTurn, readyState(c));
+      const end = algTurns(alg.text, SOLVING_HOLD).reduce(applyTurn, readyState(c));
       expect([c.id, alg.text, c.step === 'oll' ? f2lSolved(end) && oriented(end) : LINED_UP.includes(end)]).toEqual([c.id, alg.text, true]);
     }
   });
@@ -39,20 +39,24 @@ describe('playing an algorithm', () => {
     for (const c of CASES) for (const { chunks, text } of algorithms(c)) expect([text, Math.max(...chunks.map((chunk) => chunk.text.split(' ').length)) <= 8]).toEqual([text, true]);
   });
 
-  it('counts the turns the cube reports, and follows how it’s held', () => {
-    const steps = beats({ chunks: [{ text: "M2 U", name: null }, { text: "x R'", name: null }] });
-    expect(steps.map(({ text, chunk, after }) => [text, chunk, after])).toEqual([['M2', 0, 4], ['U', 0, 5], ['x', 1, 5], ["R'", 1, 6]]);
-    expect(steps[2]).toMatchObject({ turns: [], from: steps[1].to });
-    expect(steps[3].turns).toEqual(algTurns("R'", steps[2].to));
+  it('goes from any cube, and says how far the top is left to turn', () => {
+    const c = caseOf('T');
+    for (const top of [0, 1, 2, 3]) for (const before of [0, 1, 2, 3]) {
+      const turned = (state: string, by: number) => Array.from({ length: by }, () => ({ face: 'D', quarters: 1 } as const)).reduce(applyTurn, state);
+      // The same case, turned as a whole, and with the rest of the cube turned below it.
+      const start = turned(algTurns(c.algs[0].text, SOLVING_HOLD).toReversed().map(invertTurn).reduce(applyTurn, turned(SOLVED, top)), before);
+      const [{ text, after }] = algorithms(c, undefined, start);
+      expect(turned(algTurns(text, SOLVING_HOLD).reduce(applyTurn, start), after)).toBe(SOLVED);
+    }
   });
 });
 
 describe('what to light', () => {
   it('shows only what a PLL is known by', () => {
     // Headlights on the left with a block touching them on either side.
-    expect(telling(caseOf('T'))).toHaveLength(1 + 2 + 2);
-    expect(telling(caseOf('E'))).toHaveLength(9);
-    expect(telling(caseOf('H'))).toHaveLength(1 + 4);
+    expect(telling(readyState(caseOf('T')))).toHaveLength(1 + 2 + 2);
+    expect(telling(readyState(caseOf('E')))).toHaveLength(9);
+    expect(telling(readyState(caseOf('H')))).toHaveLength(1 + 4);
   });
   it('lights the pairs an algorithm takes out', () => {
     expect(moving(algorithms(caseOf('Ua'))[0])).toHaveLength(9);

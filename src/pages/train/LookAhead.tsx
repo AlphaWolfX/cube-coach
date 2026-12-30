@@ -3,14 +3,14 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp } from '../../app/context';
 import { usePicture } from '../../app/hooks';
 import type { BorrowedPicture } from '../../app/picture';
+import { showPieces } from '../../app/player';
 import { pairPieces } from '../../app/walks';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { type Turn, applyTurns, formatTurns, invertTurns, parseTurns } from '../../cube/state';
 import { type Question, type Quiz, movedTo, pieceName, pieceText, placeText } from '../../training';
 import { CubeStage } from '../../ui';
 import { still } from '../../view3d';
-import { showPieces } from './player';
-import { Line } from './Trainer';
+import { Line } from '../coach/parts';
 
 const READ_MS = 1_800;
 const TURN_MS = 850;
@@ -84,7 +84,7 @@ export function LookAhead({ quiz, over }: { quiz: Quiz; over?: () => void }) {
   return (
     <>
       <CubeStage label="An example cube" />
-      <div class="trainer">
+      <div class="coach">
         <Line>{shown ? words(shown.stage, shown.question, quiz.chosen) : ''}</Line>
         {shown && <Places key={formatTurns(shown.question.turns) + quiz.state} quiz={quiz} question={shown.question} stage={stage!} onChoose={choose} />}
       </div>
@@ -100,7 +100,8 @@ async function see(cube: BorrowedPicture, state: string, pieces: readonly string
   cube.setHold(SOLVING_HOLD);
   cube.show(state);
   cube.highlight({ pieces });
-  await showPieces(cube, pieces);
+  // Everyone knows where the centres are.
+  await showPieces(cube, pieces.filter((piece) => piece.length > 1));
 }
 
 /** The places it could be, as small cubes with only that piece in colour. */

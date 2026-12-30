@@ -417,7 +417,7 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     const review = (await reviews.of(solving.finished.value!))!;
     expect(review.finished).toBe(true);
     expect(review.steps.at(-1)!.kind).toBe('pll');
-    expect(await reviews.lessons(review, [])).toHaveLength(7);
+    expect(await reviews.lessons(review, [], {})).toHaveLength(7);
   });
 
   it('compares another try at the same scramble with the last one, and never calls it a record', async () => {

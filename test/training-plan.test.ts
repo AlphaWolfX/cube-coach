@@ -6,7 +6,7 @@ import { Store } from '../src/storage/store';
 import {
   type Attempt, type SolveReport,
   PracticeLog, Race, ask, firstTempo, fromSolves, gapText, isClean, learning, learningText, loadAims, missedBeats,
-  nextTarget, nextTempo, pace, paceText, placeText, practiceDays, practiceDaysText, questionText,
+  nextTarget, nextTempo, pace, paceText, placeText, practiceDays, practiceDaysText,
   rival, saveAim, skillOf, skillsOf, tempoNow, turnsAhead, wayTo, weakSpots,
 } from '../src/training';
 import { dayOf } from '../src/training/days';
@@ -277,7 +277,6 @@ describe('look-ahead', () => {
     const turns = formatTurns(algTurns("R U R' U'", SOLVING_HOLD));
     const corner = { type: 'corner' as const, home: 0 };
     const question = ask(state, turns, [corner], 3, () => 0)!;
-    expect(questionText(question)).toBe("After R U R', where’s the red-green corner?");
     expect(placeText(corner, question.answer)).toBe('Front left, on top');
     expect(new Set(question.options).size).toBe(3);
     expect(question.options).toContain(question.answer);
@@ -307,27 +306,13 @@ describe('what’s said after a go', () => {
   });
 
   it('is one sentence about what stands out', () => {
-    expect(say({ seeMs: 5_100, turnMs: 2_200 })).toBe('5.1 to see it, 2.2 to turn it.');
-    expect(say({ seeMs: 5_100, turnMs: 2_200 }, [go('pll:T', 0, 0, { seeMs: 5_000, turnMs: 2_000 })])).toBe('');
     const pause = { step: 6, before: 'R2' };
     expect(say({ pause }, [go('pll:T', 0, 0, { pause })])).toBe('You stop before R2 each time.');
-    expect(say({ turnMs: 1_900 }, [0, 1, 2, 3, 4].map((minute) => go('pll:T', 0, minute)))).toBe('Your fastest yet: 3.4.');
+    expect(say({ turnMs: 1_900 }, [0, 1, 2, 3, 4].map((minute) => go('pll:T', 0, minute)))).toBe('Your fastest yet.');
   });
 
-  it('says once that the beat gets slower, and only if it does', () => {
-    const beat = (missed: number, earlier: number[] = []) => remark(go('look:pairs', 1, 0, { bpm: 60, missed }),
-      earlier.map((n, i) => go('look:pairs', 0, i, { bpm: 60, missed: n })), facts);
-    expect(beat(2)).toBe('Slower now, so you never have to stop.');
-    expect([beat(1), beat(2, [3])]).toEqual(['', '']);
-    expect(beat(2, [3, 0])).toBe('Slower now, so you never have to stop.');
-  });
-
-  it('keeps its word about a blind cross', () => {
-    const blind = (more: Partial<Attempt>) => remark(go('cross:4', 1, 0, { mode: 'blind', turns: 4, ...more }), [], facts);
-    expect(blind({})).toBe('');
-    expect(blind({ ok: false })).toBe('Same one again, with the cube showing.');
-    expect(blind({ pauses: 1, planned: 3, turns: 5 })).toBe('You stopped after three of five.');
-    expect(blind({ turns: 12 })).toBe('Four turns would do it.');
+  it('leaves crosses, pairs and the beat to their own coaches', () => {
+    for (const item of ['cross:4', 'f2l:a', 'look:pairs'] as const) expect(remark(go(item, 1, 0, { bpm: 60, missed: 5, mistake: { kind: 'long', turns: 4 } }), [], facts)).toBe('');
   });
 });
 

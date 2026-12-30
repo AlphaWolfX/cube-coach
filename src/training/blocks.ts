@@ -1,4 +1,4 @@
-import { blindItem, blindLevel } from './blind';
+import { crossLevel, crossTask } from './crosses';
 import { tempoNow } from './lookahead';
 import { shuffled } from './random';
 import type { SessionPart } from './session';
@@ -15,9 +15,9 @@ const LEAST_COST_MS = 300;
 const UNSEEN = 3;
 
 /**
- * Tests each item once, in this order. One that goes wrong is done again straight away with help
- * at hand, from the same cube, and comes back alone after one other. Stops after `most` goes,
- * those included.
+ * Tests each item once, in this order. One that goes wrong comes back alone after one other. Before that,
+ * an algorithm is done again straight away with help at hand, from the same cube: there's nothing to work
+ * out about it. Stops after `most` goes, those included.
  */
 export function reviews(items: readonly ItemId[], most = Infinity): NextTask {
   const queue: Task[] = items.map((item) => ({ item, mode: 'test' }));
@@ -28,8 +28,8 @@ export function reviews(items: readonly ItemId[], most = Infinity): NextTask {
     counted = done.length;
     if (last?.mode === 'test' && !isClean(last) && !missed.has(last.item)) {
       missed.add(last.item);
-      queue.unshift({ item: last.item, mode: 'help', again: true });
-      queue.splice(2, 0, { item: last.item, mode: 'test' });
+      queue.splice(1, 0, { item: last.item, mode: 'test' });
+      if (isLastLayer(last.item)) queue.unshift({ item: last.item, mode: 'help', again: true });
     }
     return done.length < most ? queue.shift() ?? null : null;
   };
@@ -86,18 +86,10 @@ function counter(goes: number): (done: readonly Attempt[], skipped?: Task) => bo
   };
 }
 
-/**
- * Blind crosses, getting harder or easier with how they go. One that goes wrong comes back once
- * with the cube in sight. `before` is every blind cross so far, oldest first.
- */
-export function blindCrosses(goes: number, before: readonly Attempt[]): NextTask {
+/** Crosses that get harder or easier with how they go. `before` is every one so far, oldest first. */
+export function crosses(goes: number, before: readonly Attempt[]): NextTask {
   const isOver = counter(goes);
-  return (done, skipped) => {
-    const over = isOver(done, skipped);
-    const last = done.at(-1);
-    if (!skipped && last?.mode === 'blind' && !last.ok) return { item: last.item, mode: 'help', again: true };
-    return over ? null : { item: blindItem(blindLevel([...before, ...done])), mode: 'blind' };
-  };
+  return (done, skipped) => (isOver(done, skipped) ? null : crossTask(crossLevel([...before, ...done])));
 }
 
 /** Pairs to a metronome that keeps up with the solver. */
@@ -157,5 +149,5 @@ export function tasksFor({ part, items, goes }: SessionPart, { now, skills, know
   }
   const before = inOrder(attempts, now);
   if (isLastLayer(item) || kindOf(item) === 'f2l') return reviews(items, goes);
-  return kindOf(item) === 'cross' ? blindCrosses(goes, before) : toTheBeat(item, goes, bpm, before);
+  return kindOf(item) === 'cross' ? crosses(goes, before) : toTheBeat(item, goes, bpm, before);
 }

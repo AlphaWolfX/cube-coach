@@ -1,37 +1,11 @@
-import { type Hold, SOLVING_HOLD, algTurns, cubeFace, readAlg } from '../cube/hold';
-import { SOLVED, type Turn } from '../cube/state';
+import { SOLVING_HOLD, algTurns, cubeFace } from '../cube/hold';
+import { SOLVED } from '../cube/state';
 import { type Written, readChunks } from './algs';
 import type { Case } from './cases';
 import { follow, readyState } from './effects';
-import { SIDES, f2lSolved, oriented, run, sideColours, stickers, topTurn } from './top';
+import { type Quarters, SIDES, f2lSolved, oriented, run, sideColours, stickers, topTurn } from './top';
 
-/** One movement of an algorithm as it's written, such as R, U2 or M'. */
-export interface Beat {
-  text: string;
-  /** Which chunk it's in. */
-  chunk: number;
-  /** What the cube reports, in cube names: two turns for a slice, none for turning the whole cube. */
-  turns: Turn[];
-  /** How the cube is held before and after it. */
-  from: Hold;
-  to: Hold;
-  /** Quarter turns the cube has reported once it's done. */
-  after: number;
-}
-
-const numbers = [0, 1, 2, 3];
-const quarters = (turns: readonly Turn[]) => turns.reduce((sum, turn) => sum + (turn.quarters === 2 ? 2 : 1), 0);
-
-/** An algorithm movement by movement, for playing it and for marking how far along it is. */
-export function beats({ chunks }: Pick<Written, 'chunks'>, hold = SOLVING_HOLD): Beat[] {
-  let from = hold;
-  let after = 0;
-  return chunks.flatMap(({ text }, chunk) => readAlg(text, from).map((step) => {
-    const beat = { text: step.text, chunk, turns: step.turns, from, to: step.hold, after: after += quarters(step.turns) };
-    from = step.hold;
-    return beat;
-  }));
-}
+const numbers = [0, 1, 2, 3] as const;
 
 const TOPS = ['', 'U', 'U2', "U'"];
 /** With these quarter turns of the top before it, joined to the one it may begin with. */
@@ -56,26 +30,33 @@ function inBites(alg: Written): Written {
   return { ...alg, chunks };
 }
 
-const solves = (c: Case, state: string) =>
-  (c.step === 'oll' ? f2lSolved(state) && oriented(state) : numbers.some((top) => run(state, topTurn(top)) === SOLVED));
+/** How far the top still has to turn after a case's algorithm. For an OLL that depends on the PLL, so it's nothing. Undefined if it wasn't solved. */
+const leftOver = (c: Case, state: string): Quarters | undefined =>
+  (c.step === 'oll' ? (f2lSolved(state) && oriented(state) ? 0 : undefined) : numbers.find((top) => run(state, topTurn(top)) === SOLVED));
 
-/** An algorithm as it goes from the way its case is looked at. */
+/** An algorithm as it goes from one cube, with any turn of the top before it. */
 export interface Choice extends Written {
   /** What to keep to find it again: the algorithm without the top turn it may begin with here. */
   key: string;
+  /** Quarter turns of the top that are left once a PLL is done. */
+  after: Quarters;
 }
 
 /**
- * The algorithms for a case, `first` before the others, which may be one that isn't listed. A case is always
- * looked at the same way, so an algorithm that starts from another side begins with a top turn here.
+ * The algorithms for a case, `first` before the others, which may be one that isn't listed. They go from `start`, or
+ * from the way the case is looked at, so an algorithm that starts from another side begins with a top turn here.
  */
-export function algorithms(c: Case, first?: string): Choice[] {
+export function algorithms(c: Case, first?: string, start = readyState(c), hold = SOLVING_HOLD): Choice[] {
   const known: readonly Written[] = c.algs.filter(({ sameTurns, text }) => !sameTurns || text === first);
   const list = first ? [known.find(({ text }) => text === first) ?? readChunks(first), ...known.filter(({ text }) => text !== first)] : known;
-  const start = readyState(c);
   return list.flatMap((alg) => {
-    const top = numbers.find((turns) => solves(c, run(start, [...topTurn(turns), ...algTurns(alg.text, SOLVING_HOLD)])));
-    return top === undefined ? [] : [{ ...afterTop(inBites(alg), top), key: alg.text }];
+    const turns = algTurns(alg.text, hold);
+    const ways = numbers.flatMap((top) => {
+      const after = leftOver(c, run(start, [...topTurn(top), ...turns]));
+      return after === undefined ? [] : [{ top, after }];
+    });
+    const way = ways.find(({ top, after }) => !top || !after) ?? ways[0];
+    return way ? [{ ...afterTop(inBites(alg), way.top), key: alg.text, after: way.after }] : [];
   });
 }
 
@@ -90,9 +71,9 @@ function piecesOnTop(state: string): { corners: string[]; edges: string[] } {
 }
 
 /** The pieces to look at to know a PLL: its headlights, blocks and bars, or all of them when nothing matches. Named by their colours. */
-export function telling(c: Case): string[] {
-  const { corners, edges } = piecesOnTop(readyState(c));
-  const found = sideColours(readyState(c), SOLVING_HOLD).flatMap(([left, middle, right], i) => {
+export function telling(state: string): string[] {
+  const { corners, edges } = piecesOnTop(state);
+  const found = sideColours(state, SOLVING_HOLD).flatMap(([left, middle, right], i) => {
     const [first, last] = [corners[(i + 3) % 4], corners[i]];
     return [...(left === right ? [first, last] : []), ...(left === middle ? [first, edges[i]] : []), ...(middle === right ? [edges[i], last] : [])];
   });
@@ -100,11 +81,11 @@ export function telling(c: Case): string[] {
 }
 
 /** The pieces that move while it's done: the last layer, and the pairs that leave their slots. */
-export function moving(alg: Written): string[] {
+export function moving(alg: Written, hold = SOLVING_HOLD): string[] {
   const { corners, edges } = piecesOnTop(SOLVED);
   const out = new Set(follow(alg).flatMap((step) => step.out));
   const pairs = [...out].flatMap((i) => {
-    const sides = [SIDES[i], SIDES[(i + 1) % 4]].map((side) => cubeFace(SOLVING_HOLD, side)).join('');
+    const sides = [SIDES[i], SIDES[(i + 1) % 4]].map((side) => cubeFace(hold, side)).join('');
     return [`U${sides}`, sides];
   });
   return ['D', ...corners, ...edges, ...pairs];

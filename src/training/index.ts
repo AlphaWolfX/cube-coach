@@ -17,14 +17,14 @@ export { type Skill, type SkillState, IN_A_ROW, fromSolves, isClean, isKnown, is
 export { type Part, type PracticeSet, PracticeLog } from './log';
 export { type SessionInput, type SessionPart, SESSION_MINUTES, newItem, planSession } from './session';
 export { LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ } from './weak';
-export { type BlockFacts, type WeakFacts, NEW_GOES, blindCrosses, mixed, newCase, reviews, tasksFor, toTheBeat, weakCases } from './blocks';
+export { type BlockFacts, type WeakFacts, NEW_GOES, crosses, mixed, newCase, reviews, tasksFor, toTheBeat, weakCases } from './blocks';
 export { type Spot, type WeakSpot, SHARES, itemTarget, nextTarget, weakSpots } from './targets';
 export { type Aim, type Pace, learning, learningText, loadAims, pace, paceText, saveAim, wayTo, weeksText } from './goals';
 export { type Run, Race, gapText, rival, runOf } from './race';
 export { firstTempo, missedBeats, nextTempo, tempoNow, wasTooFast } from './lookahead';
 export {
-  type Piece, type Question, type QuizOptions, type QuizSource, Quiz, ask, movedTo, pieceName, pieceText, placeText, questionText, turnsAhead, whereIs,
+  type Piece, type Question, type QuizOptions, type QuizSource, Quiz, ask, movedTo, pieceName, pieceText, placeText, turnsAhead, whereIs,
 } from './quiz';
-export { CROSS_LEVELS, type CrossLevel, blindItem, blindLevel, crossLevel, wasPlanned } from './blind';
+export { CROSS_LEVELS, type CrossLevel, crossLevel, crossTask } from './crosses';
 export { dayOf, practiceDays, practiceDaysText } from './days';
-export { ownWay } from './say';
+export { howTo, ownWay } from './say';

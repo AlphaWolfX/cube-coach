@@ -1,4 +1,4 @@
-import { blindItem, blindLevel } from './blind';
+import { crossItem, crossLevel } from './crosses';
 import { dayOf } from './days';
 import { dice } from './random';
 import type { Facts } from './session';
@@ -54,7 +54,7 @@ function exerciseFor({ spot, pair, over }: WeakSpot, facts: Facts): Omit<Exercis
   };
 
   switch (spot) {
-    case 'cross': return same(blindItem(blindLevel(attempts)));
+    case 'cross': return same(crossItem(crossLevel(attempts).turns));
     case 'finding': {
       const pairs = cases('f2l', ({ id, share }) => share * (skills.get(id)!.seeMs ?? 0));
       const ways = [same(pair === 0 ? LOOK_FIRST : LOOK_PAIRS), same(LOOK_QUIZ), ...(pairs ? [pairs] : [])];

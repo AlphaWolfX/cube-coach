@@ -148,8 +148,8 @@ function Turns() {
         <Button kind="quiet" danger onPress={() => setTurns([{ id: `undo ${turns.length}`, text: "F'", wrong: true }, ...turns])}>Wrong turn</Button>
       </div>
       <TurnStrip turns={[{ id: 'undo', text: 'B2', wrong: true }, ...SCRAMBLE.slice(4)]} />
-      <TurnRow turns={['U', "L'", 'B']} current={current} onTurn={setCurrent} />
-      <TurnRow turns={"R U R' U' R' F R2 U' R' U' R U R' F'".split(' ')} current={5} chunks={[4, 7, 10]} />
+      <TurnRow chunks={[['U'], ["L'", 'B']]} current={current} onTurn={setCurrent} />
+      <TurnRow chunks={["R U R' U'", "R' F R2", "U' R' U'", "R U R' F'"].map((text) => text.split(' '))} current={5} />
     </Section>
   );
 }

@@ -18,7 +18,7 @@ export function useReviewed(id = ''): { solve?: Solve; review?: Review | null; l
   useEffect(() => {
     if (!review || !ready) return;
     // Without them the solve can still be played.
-    reviews.lessons(review, ready.knows.peek()).then(setLessons, (error) => { console.error(error); setLessons([]); });
+    reviews.lessons(review, ready.knows.peek(), ready.preferred.peek()).then(setLessons, (error) => { console.error(error); setLessons([]); });
   }, [review, ready]);
   return { solve, review, lessons };
 }

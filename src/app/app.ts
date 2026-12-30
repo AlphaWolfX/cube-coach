@@ -150,7 +150,7 @@ export function createApp({ simulate = false } = {}): App {
     if (!library.reloads.value) return;
     opening = opening.then(async () => {
       if (training.peek()) return training.peek()!.reload();
-      training.value = await Training.open({ ask, path: real.path, settings, progress, notes: store, cues, asAsked, saved });
+      training.value = await Training.open({ ask, path: real.path, link, settings, progress, notes: store, cues, asAsked, saved });
     }).catch(console.error);
   });
   // Asks the browser not to clear this app's data when space runs low.

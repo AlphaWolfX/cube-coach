@@ -1,17 +1,22 @@
 import 'fake-indexeddb/auto';
+import { signal } from '@preact/signals';
 import { vi } from 'vitest';
 import { Library } from '../src/app/library';
-import type { CubeListener } from '../src/app/link';
+import type { Coached } from '../src/app/coached';
 import type { Practice } from '../src/app/practice';
 import { Progress } from '../src/app/progress';
 import { Settings } from '../src/app/settings';
 import { Training } from '../src/app/training';
+import { type Hold, SOLVING_HOLD } from '../src/cube/hold';
 import { SOLVED, applyTurn, applyTurns, formatTurn, parseTurns } from '../src/cube/state';
 import { CUE_SETTINGS, Cues } from '../src/cues';
 import { perform, randomScramble, seeded, solution } from '../src/review/synthetic';
 import { pathBetween } from '../src/scramble/generate';
 import { Store } from '../src/storage/store';
 import { ask } from './ask';
+
+/** They hold it the way they're asked to. */
+export const HELD = { hold: signal<Hold | null>(SOLVING_HOLD), asked: signal(SOLVING_HOLD) };
 
 let stores = 0;
 /** An app's training, with this many solves behind it. */
@@ -30,7 +35,7 @@ export async function setUp(solves = 0, name = `practice-test-${++stores}`) {
   await vi.waitFor(() => { if (!progress.loaded.value) throw new Error('Not yet'); });
   const saved = vi.fn();
   const cues = new Cues({ ...CUE_SETTINGS, control: true });
-  const training = await Training.open({ ask, path: async (from, to) => pathBetween(from, to), settings, progress, notes: store, cues, saved });
+  const training = await Training.open({ ask, path: async (from, to) => pathBetween(from, to), link: HELD, settings, progress, notes: store, cues, saved });
   await vi.advanceTimersByTimeAsync(10);
   return { store, name, library, progress, training, saved, cues };
 }
@@ -38,7 +43,11 @@ export async function setUp(solves = 0, name = `practice-test-${++stores}`) {
 /** A cube in someone's hands. */
 export class Hands {
   state = SOLVED;
-  constructor(private readonly practice: Practice, private readonly listener: CubeListener = practice) { listener.cubeState(this.state, ''); }
+  private readonly practice: Practice;
+  constructor(private readonly listener: Coached) {
+    this.practice = listener.practice;
+    listener.cubeState(this.state);
+  }
   async turn(turns: string, gap = 200): Promise<void> {
     for (const turn of parseTurns(turns)) {
       await vi.advanceTimersByTimeAsync(gap);

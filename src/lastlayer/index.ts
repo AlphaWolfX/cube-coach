@@ -5,7 +5,7 @@ export {
 } from './cases';
 export { type Step, type Swaps, does, follow, misturned, readyState, swaps } from './effects';
 export { type Pace, type Pick, learningOrder, nextToLearn, secondsSaved } from './order';
-export { type Beat, type Choice, afterTop, algorithms, beats, moving, telling } from './play';
+export { type Choice, afterTop, algorithms, moving, telling } from './play';
 export { type Drill, type DrillOptions, type Random, drill, randomCase, setupTurns } from './practice';
 export { type Reading, type Way, matchAlg, recognise, wayTurns } from './recognise';
 export { type Relation, related, twins } from './related';

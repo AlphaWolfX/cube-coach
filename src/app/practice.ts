@@ -11,8 +11,10 @@ import { type Preferred, coachFor } from './coaches';
 import type { CubeListener } from './link';
 import { stripOf } from './solving';
 
-export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'earlier' | 'patient'> {
+export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'earlier'> {
   ask: AskCoach;
+  /** The turns that are taught for a cross or a pair from this cube, as someone holding `hold` names them. Null if there's no one way. */
+  way: (item: ItemId, state: string) => Promise<string | null>;
   path: Scrambler['path'];
   cues?: Cues;
   /** They turned this side when it was asked for: see `CubeLink.turnedAsAsked`. */
@@ -24,7 +26,7 @@ export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'e
 }
 
 /** The coach for one thing, with everything slow asked of the worker beforehand. */
-function coachIn(ask: AskCoach, item: ItemId, own: Partial<Coach>, preferred: Preferred): Coach {
+function coachIn({ ask, way, coach: own, preferred = {} }: PracticeOptions, item: ItemId): Coach {
   const direct = coachFor(item, preferred);
   const ways = new Map<string, readonly string[]>();
   return {
@@ -33,7 +35,10 @@ function coachIn(ask: AskCoach, item: ItemId, own: Partial<Coach>, preferred: Pr
     start: (one) => ask('start', one, preferred),
     ...(!isLastLayer(item) && {
       solutions: (_, state) => ways.get(state) ?? [],
-      prepare: async (one, state) => { if (!ways.has(state)) ways.set(state, await ask('solutions', one, state)); },
+      prepare: async (one, state) => {
+        const found = ways.has(state) ? null : await way(one, state);
+        if (found) ways.set(state, [found]);
+      },
     }),
     ...own,
   };
@@ -44,7 +49,9 @@ export class Practice implements CubeListener {
   readonly hold = SOLVING_HOLD;
   readonly phase = signal<DrillPhase>('no-cube');
   readonly task = signal<Task | null>(null);
-  /** The way to the next start, in cube names. */
+  /** The cube this go starts from, or null while that isn't known. */
+  readonly start = signal<string | null>(null);
+  /** The way to it, in cube names. */
   readonly setup = signal<readonly StripTurn[]>([]);
   /** Turns shown as help, in cube names. */
   readonly hint = signal<readonly StripTurn[]>([]);
@@ -77,7 +84,7 @@ export class Practice implements CubeListener {
   constructor(private readonly options: PracticeOptions) {
     this.now = options.now ?? (() => performance.now());
     this.drill = new Drill({
-      next: options.next, path: options.path, save: options.save, earlier: options.earlier, patient: options.patient, now: this.now,
+      next: options.next, path: options.path, save: options.save, earlier: options.earlier, now: this.now,
       coach: (item) => this.coach(item),
       changed: () => this.sync(),
       stays: () => this.stays.peek(),
@@ -124,7 +131,7 @@ export class Practice implements CubeListener {
 
   private coach(item: ItemId): Coach {
     let coach = this.coaches.get(item);
-    if (!coach) this.coaches.set(item, coach = coachIn(this.options.ask, item, this.options.coach ?? {}, this.options.preferred ?? {}));
+    if (!coach) this.coaches.set(item, coach = coachIn(this.options, item));
     return coach;
   }
 
@@ -144,6 +151,7 @@ export class Practice implements CubeListener {
     batch(() => {
       this.phase.value = drill.phase;
       this.task.value = drill.task;
+      if (['setup', 'ready'].includes(drill.phase)) this.start.value = drill.target;
       this.setup.value = drill.phase === 'setup' ? stripOf(drill.guide) : [];
       const { hint, wrong } = drill;
       this.hint.value = hint.map((turn, i) => ({ id: `hint ${hint.length - i}`, text: formatTurn(turn), wrong: wrong && i === 0 }));
