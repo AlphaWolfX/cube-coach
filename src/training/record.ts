@@ -70,11 +70,11 @@ export function recordsOf(
   return new Map(cases.map(({ id, goes, done }) => {
     // Before it ever went right they were doing something else, such as PLL in two looks.
     const from = knows.has(id) ? 0 : goes.findIndex(isClean);
-    const wrong = new Set(from < 0 ? [] : goes.slice(from).filter(isWrong).map(({ at }) => at));
-    const all = [...done.map(({ at }) => ({ at, isWrong: false })), ...[...wrong].map((at) => ({ at, isWrong: true }))]
-      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    const isDone = new Set(done);
+    const all = goes.filter((go, i) => isDone.has(go) || (from >= 0 && i >= from && isWrong(go)));
+    const wrong = all.filter(isWrong).length;
     const last = all.slice(-LATELY);
-    const lately = { wrong: last.filter((one) => one.isWrong).length, of: last.length };
+    const lately = { wrong: last.filter(isWrong).length, of: last.length };
 
     const some = counted(done);
     const averageMs = some.length ? mean(some.map(timeOf)) : null;
@@ -84,7 +84,7 @@ export function recordsOf(
       : !isKnown(skill, knows) ? (skill.goes ? 'learning' : 'never')
         : done.length < JUDGED_FROM ? 'known' : against! > SLOW ? 'slow' : 'good';
     return [id, {
-      item: id, standing, times: done.length, wrong: wrong.size, lately, clean: all.length - 1 - all.findLastIndex((one) => one.isWrong), averageMs,
+      item: id, standing, times: done.length, wrong, lately, clean: all.length - 1 - all.findLastIndex(isWrong), averageMs,
       seeMs: some.length ? mean(some.map(({ seeMs }) => seeMs ?? 0)) : null, turnMs: some.length ? mean(some.map(({ turnMs }) => turnMs)) : null, against,
     }];
   }));

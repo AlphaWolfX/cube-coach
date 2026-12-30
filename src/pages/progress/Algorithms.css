@@ -3,7 +3,7 @@
 .algorithms h2 { margin-bottom: var(--2); }
 .algorithms [data-standing='messy'] h2 > .strong { color: var(--red); }
 .algorithms .cases { grid-template-columns: repeat(4, 1fr); gap: var(--4) var(--2); padding-top: 0; }
-.algorithms .cases button { gap: 0; }
+.algorithms .cases button { gap: 0; text-align: center; }
 .algorithms .still-cube { margin-bottom: var(--1); }
 .algorithms-times { display: flex; gap: var(--2); font-variant-numeric: tabular-nums; }
 /* There may be fifty of these: something for later. */

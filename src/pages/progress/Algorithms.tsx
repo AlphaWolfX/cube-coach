@@ -58,7 +58,7 @@ function Group({ standing, cases, step }: { standing: Standing; cases: readonly 
           const wrong = standing === 'messy' && `${lately.wrong} of ${lately.of} wrong`;
           return (
             <button key={item} type="button" data-stands={standing === 'never' ? 'new' : undefined} onClick={() => router.go(`train/case/${encodeURIComponent(item)}`)}
-              aria-label={[name, wrong && `went wrong ${lately.wrong} of the last ${lately.of} times`, times && `done ${times} times`, averageMs !== null && `${tenths(averageMs)} seconds on average`].filter(Boolean).join(', ')}>
+              aria-label={[name, wrong && `went wrong ${lately.wrong} of the last ${lately.of} times`, times && (times === 1 ? 'done once' : `done ${times} times`), averageMs !== null && `${tenths(averageMs)} seconds on average`].filter(Boolean).join(', ')}>
               <StillCube of={pictureOf(item, step)} />
               <span class="small strong">{name}</span>
               {wrong && <span class="small red">{wrong}</span>}

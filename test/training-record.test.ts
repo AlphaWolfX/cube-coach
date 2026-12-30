@@ -83,7 +83,9 @@ describe('how a case stands', () => {
 
   it('counts an algorithm that was held the wrong way as wrong, not as done', () => {
     const held = [met('pll:T', 1), wrong('pll:T', 1)];
-    expect(records([met('pll:T', 0), ...held])('pll:T')).toMatchObject({ times: 1, wrong: 1 });
+    expect(records([met('pll:T', 0), ...held])('pll:T')).toMatchObject({ times: 1, wrong: 1, clean: 0 });
+    // Done over after it went wrong, it was done.
+    expect(records([met('pll:T', 0), ...held.toReversed()])('pll:T')).toMatchObject({ times: 2, wrong: 1, clean: 1 });
   });
 
   it('averages the latest twelve, without the fastest and the slowest', () => {
