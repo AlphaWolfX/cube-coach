@@ -30,7 +30,7 @@
 .beat { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .beat span { height: 10px; border-radius: 5px; background: var(--f2l); opacity: var(--unfilled); transition: opacity var(--fade); }
 .beat [data-state='done'] { opacity: 1; }
-.beat[data-silent] [data-state='due'] { animation: beat var(--beat) ease-out infinite; }
+.beat [data-state='due'] { animation: beat var(--beat) ease-out infinite; }
 @keyframes beat { from { opacity: 1; } }
 
 .clock { display: grid; grid-template-columns: 116px 116px; justify-content: center; justify-items: center; }

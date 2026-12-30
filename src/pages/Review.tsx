@@ -78,7 +78,7 @@ export function ReviewPage({ params }: PageProps) {
   /** They've moved on to this step by themselves. */
   const reach = (step: number) => {
     if (!film!.reach(step)) return;
-    cues.cue('tap');
+    cues.feel('tap');
     setSeen(false);
   };
   /** Shows these steps from the start or another moment, or the whole solve. */
@@ -153,7 +153,7 @@ export function ReviewPage({ params }: PageProps) {
         {instead && <p key={instead} class="body review-instead">{instead}</p>}
         {lesson?.better && <Algorithms better={lesson.better} said={instead ?? text} />}
         {solve.turns > 0 && (review === null || review?.steps.length === 0) && <p class="body second review-line">Some of its turns are missing, so it can’t be played.</p>}
-        {steps && lessons && <SpeedSlider speed={speed} onTick={() => cues.cue('tap')} />}
+        {steps && lessons && <SpeedSlider speed={speed} onTick={() => cues.feel('tap')} />}
       </div>
       <SolveSheet solve={solve} open={editing} onClose={() => setEditing(false)} onDeleted={() => router.back()}>
         {hasDate(solve) && <p class="body second centre">{whenExactly(solve.at)}</p>}

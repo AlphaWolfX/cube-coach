@@ -15,8 +15,6 @@ export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   preferred: Preferred;
   /** What to keep in colour before anything is set up. */
   lit?: Highlight | null;
-  /** An algorithm that didn't go right, or not alone, waits for them to say how to go on. */
-  waits?: boolean;
 }
 
 /** After a result, the cube on screen stays as it is for this long before it shows how the next one is set up. */
@@ -225,7 +223,7 @@ export class Coached implements CubeListener {
     batch(() => { [this.last.value, this.story.value] = [last, null]; });
     // Not how the go was kept: after a long wait it counts for less, but there's as much to say.
     const { mode } = practice.task.peek()!;
-    if (isLastLayer(last.item)) practice.stays.value = !!this.options.waits && (last.helped || !last.ok);
+    if (isLastLayer(last.item)) practice.stays.value = !!this.options.offers && (last.helped || !last.ok);
     if (mode === 'learn' || isLastLayer(last.item) || kindOf(last.item) === 'look') return;
     practice.stays.value = true;
     const story = await this.options.ask('storyOf', last.item, practice.made!, this.heldNow).catch(console.error) ?? null;

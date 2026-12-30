@@ -1,7 +1,7 @@
 import { type Face, type Turn, applyTurn, formatTurns, invertTurn } from '../cube/state';
 import { heldText } from '../cube/hold';
 import { type Line, SIDES, TOP, after, heldName, isWhole, left, linesFrom, stepAt, withoutTop } from './lines';
-import { type Route, add, begins, quarterCount, turnCount, turnsOf } from './route';
+import { type Route, add, axisOf, begins, quarterCount, turnCount, turnsOf } from './route';
 import { type Coach, type Goal, type ItemId, type Mistake, isLastLayer } from './types';
 
 /** One of the coach's ways, as it goes from where the cube is. */
@@ -68,7 +68,12 @@ export class Follower {
   get isOff(): boolean { return this.off !== null; }
 
   /** What's left to do, starting with taking back what doesn't fit. */
-  get ahead(): Turn[] { return this.line ? left(this.line, this.done) : []; }
+  get ahead(): Turn[] {
+    const turns = this.line ? left(this.line, this.done) : [];
+    // The side opposite the one that's due was turned: taking that back comes first, though either would do.
+    const isSecond = this.off && turns.length > 1 && turns[1].face === this.previous?.face && axisOf(turns[0].face) === axisOf(turns[1].face);
+    return isSecond ? [turns[1], turns[0], ...turns.slice(2)] : turns;
+  }
 
   /** Which way is being followed, and how far along it is, or was before a wrong turn. */
   get way(): ShownWay | null {

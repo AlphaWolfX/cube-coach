@@ -52,7 +52,7 @@ States are 54 letters in the order U R F D L B (`src/cube/state.ts`). The cross 
 | `src/review` | Splitting a recorded solve into steps, and replaying it | the above |
 | `src/training` | What to practise next, and running drills | the above |
 | `src/progress` | Averages, trends, csTimer import | `solve`, `review` |
-| `src/cues` | Sound, vibration, voice, and listening for one word | `cube` |
+| `src/cues` | Voice, vibration, a metronome, and listening for "help" and "hint" | `cube` |
 | `src/view3d` | The realistic 3D cube | `cube` |
 | `src/ui` | Design system: tokens and components | nothing |
 | `src/app` | What every page shares: the router, the one cube on screen, and solving, solves, connection, settings and backup as signals | everything but `pages` |
@@ -67,7 +67,7 @@ Where separately built parts plug in:
 - `src/app/walks.ts`: what every coach says, as a `Walk`: a cube, and ideas of a few turns each with a sentence and the pieces it's about. It's the only form anything is taught in: hints, the way shown when someone is stuck, the look back on a go, a better way in a review, a case. `Player` (`src/app/player.ts`) plays walks on the cube and `WalkPage` shows one.
 - `Coached` (`src/app/coached.ts`): one go after another on the real cube, with those walks beside it. `training.practise` returns it and `Trainer` shows it. While `practice.stays` is true the last go stays in view and nothing new is set up.
 - `counted` (`src/progress/averages.ts`): which solves say how fast someone is. Averages, usual times, charts and training all go by it.
-- `App.cues`: sounds, vibration and voice. Screens only report what happened.
+- `App.cues`: voice, vibration and the metronome. Turns never make a sound.
 - `CubePicture` (`src/app/picture.ts`): whatever draws the cube.
 - A page that follows the cube is a `CubeListener`. Its `hold` says how to ask for the cube to be held while that isn't known.
 

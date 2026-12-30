@@ -1,8 +1,8 @@
 import { batch, computed, signal } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
-import { type Cues, newBest } from '../cues';
+import type { Cues } from '../cues';
 import { type Face, SOLVED, formatTurn, parseTurn } from '../cube/state';
-import { LiveSteps, type Takeaway, mistakeWords } from '../review';
+import { LiveSteps, type Takeaway } from '../review';
 import type { Scrambler } from '../scramble/scrambler';
 import { type Phase, SolveFlow } from '../solve/flow';
 import type { Recording, Solve } from '../solve/solve';
@@ -167,8 +167,10 @@ export class Solving implements CubeListener {
     if (this.following) this.follow(move);
     this.flow.cubeTurn(move);
     // Taking back the first turn means the solve hasn't started after all.
-    if (this.flow.phase !== 'solving') this.forgetSteps();
-    else if (!this.following) this.follow(move);
+    if (this.flow.phase !== 'solving') {
+      this.forgetSteps();
+      if (this.flow.phase === 'ready') this.options.stuck?.ready(move.state);
+    } else if (!this.following) this.follow(move);
   }
 
   cubeTilt(q: Quat): void { this.flow.cubeTilt(q); }
@@ -179,7 +181,7 @@ export class Solving implements CubeListener {
 
   private follow({ turn, state }: CubeMove): void {
     const first = !this.following;
-    if (first) this.options.cues?.cue('start');
+    if (first) this.options.cues?.talk('');
     this.following ??= new LiveSteps(this.flow.target);
     const steps = timesOf(this.following.turn(parseTurn(turn), this.flow.elapsed, state), this.pace.peek());
     const before = this.running.peek().steps;
@@ -216,14 +218,11 @@ export class Solving implements CubeListener {
       this.finishedId.value = solve.id;
       void library.add(solve, recording).catch(console.error);
     });
-    if (solve.penalty !== 'DNF') cues?.cue(isBest ? 'best' : 'solved', isBest ? newBest(result(solve)) : undefined);
+    if (solve.penalty !== 'DNF') cues?.feel(isBest ? 'best' : 'solved');
     void reviews.justNow(solve).then((review) => {
       // With turns missing it can't be taken apart again, and the steps as they were seen are the better ones.
       if (!review?.steps.length || this.finished.peek()?.id !== solve.id) return;
       this.ended.value = { ...this.ended.peek()!, steps: stepsOf(review, pace), takeaway: review.takeaway };
-      if (!review.takeaway || isBest) return;
-      const { mistake, ...step } = review.steps[review.takeaway.step];
-      cues?.cue('explain', mistake ? mistakeWords({ ...step, mistake }, true) : review.takeaway.text);
     }, console.error);
   }
 
@@ -237,6 +236,5 @@ export class Solving implements CubeListener {
       this.scramble.value = { turns: steps.map(formatTurn), done: next };
       this.turns.value = flow.phase !== 'scrambling' ? NO_TURNS : stripOf(flow.guide, this.turns.peek());
     });
-    if (flow.phase === 'scrambling' || flow.phase === 'ready') this.options.cues?.follow(flow.guide);
   }
 }

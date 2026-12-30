@@ -18,8 +18,8 @@ export interface Solve {
   thinking: number;
   /** False if some turns never arrived, so the solve can't be replayed exactly. */
   complete: boolean;
-  /** The steps of the last layer in which the app showed what to turn. Left out if it didn't. */
-  helped?: readonly ('oll' | 'pll')[];
+  /** The steps in which the app showed what to turn. Left out if it didn't. */
+  helped?: readonly ('cross' | 'f2l' | 'oll' | 'pll')[];
   /** Milliseconds since 1970. When two copies of a solve differ, the later one wins. */
   updatedAt: number;
   deletedAt: number | null;

@@ -1,9 +1,9 @@
 import { type CrossEdge, type Route, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
-import { type AlgStep, type Hold, SOLVING_HOLD, heldText, readAlg } from '../cube/hold';
-import { type Turn, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
+import { type AlgStep, COLOUR, type Hold, SOLVING_HOLD, heldText, readAlg } from '../cube/hold';
+import { type Face, type Turn, applyTurn, applyTurns, formatTurns, isSolved, parseTurns } from '../cube/state';
 import { EXTRA_TURNS, type Idea as PairIdea, SLOTS, type Slot, type Way, chooseNext, crossDone, pairName, pairSolved, reviewPair, tellTurns, waysToSolve } from '../f2l';
 import {
-  type Case, type Choice, type Written, TWO_LOOK_OLL, TWO_LOOK_PLL, afterTop, algorithms, caseOf, describe, lookCase, mentions, moving, nameOfWay, readChunks, readyState, recipe, recognise, suggestion, tellAlgorithm, telling, twoLook,
+  type Case, type Choice, type Written, HANDLES, TWO_LOOK_OLL, TWO_LOOK_PLL, afterTop, algorithms, caseOf, describe, lookCase, mentions, moving, nameOfWay, readChunks, readyState, recipe, recognise, suggestion, tellAlgorithm, telling, twoLook,
 } from '../lastlayer';
 import { type Attempt, type ItemId, LOOK_FIRST, type Made, type ShownWay, type UsualWay, kindOf, usualWay } from '../training';
 import type { Highlight } from '../view3d';
@@ -139,13 +139,16 @@ export function crossPlan(state: string, hold: Hold): Plan | null {
   return { walk, hints: [crossIdea(text!, edges, []), walk.ideas[0]] };
 }
 
-/** The same for the cube in their hands: a hint and an idea for every turn, so that both change with each one they make. */
+/** The same for the cube in their hands: a hint and an idea for every turn, so that both change with each one they make. Turns that bring in an edge together are written together. */
 function crossLesson(state: string, hold: Hold): Plan | null {
   const plan = crossPlan(state, hold);
   if (!plan) return null;
   const route = shortest(state, hold);
   const told = turnHints(state, route);
-  const ideas = written(hold, formatTurns(route.turns)).map((turn, i): Idea => ({ ...crossIdea(told[i].idea, told[i].edges, [turn]), look: told[i].look }));
+  const placing = route.jobs.map(({ places }) => !!places);
+  const ideas = written(hold, formatTurns(route.turns)).map((turn, i): Idea => (
+    // Lining the centers up at the end belongs to the last edge.
+    { ...crossIdea(told[i].idea, told[i].edges, [turn]), look: told[i].look, joins: i > 0 && (!placing[i - 1] || !placing.slice(i).some((places) => places)) }));
   return { ...plan, walk: { ...plan.walk, ideas } };
 }
 
@@ -229,6 +232,26 @@ function nextPairPlan(state: string, hold: Hold): Plan | null {
   const walk = pairWalk(way, state, hold);
   return { walk, hints: [pairIdea(slot, `Go for the ${pairName(slot)} pair.`, []), walk.ideas[0]] };
 }
+
+/** What comes next in a solve, before the last layer: which pieces, and the way. */
+export interface NextUp {
+  step: 'cross' | 'f2l';
+  /** What to look for: "White-red", "Green-red pair". */
+  name: string;
+  walk: Walk;
+}
+
+/** For someone who's stuck. `hadCross`: the white cross was done before, so if it isn't now, that's a side they opened for a pair. */
+export function nextUp(state: string, hold: Hold, hadCross: boolean): NextUp | null {
+  const cross = crossLesson(state, hold)?.walk;
+  if (cross && !hadCross) return { step: 'cross', name: named(`white-${COLOUR[cross.ideas[0].about[0][1] as Face]}`), walk: cross };
+  const between = cross ? endOf(cross).state : state;
+  const choice = chooseNext(between, hold);
+  const pair = choice && pairLesson(between, choice.slot, hold);
+  if (!pair) return cross ? { step: 'cross', name: 'White cross', walk: cross } : null;
+  return { step: 'f2l', name: named(`${pairName(choice.slot)} pair`), walk: { ...pair.walk, start: state, ideas: [...cross?.ideas ?? [], ...pair.walk.ideas] } };
+}
+const named = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
 
 /** Null if no pair went in. */
 export function pairStory({ start, turns: made, times }: Made, hold: Hold): Story | null {
@@ -414,6 +437,34 @@ export function drillLesson(item: ItemId, way: ShownWay, preferred: Preferred): 
       })),
     ],
   };
+}
+
+/** The same in the pieces a hand makes in one go, each with one thing to think. Only for the algorithms somebody wrote that for. */
+export function handLesson(item: ItemId, way: ShownWay, preferred: Preferred): Walk {
+  const it = caseOf(caseIn(item));
+  const alg = algorithms(it, preferred[item])[way.alg];
+  if (alg.key !== it.algs[0].text) return drillLesson(item, way, preferred);
+  const { top, idea, parts } = HANDLES[it.id];
+  // R2 may be the end of one piece and the beginning of the next.
+  const written = afterTop({ ...alg, chunks: parts.map(([text]) => ({ text, name: null })) }, way.top);
+  const see = seeing(it, way.from);
+  const walk = algorithmWalk(written, way.from, { up: 'D', front: way.front }, see, '');
+  const pieces = walk.ideas.filter(({ turns }) => turns.length);
+  // The top may have to be turned first.
+  const first = pieces.length - parts.length;
+  return {
+    ...walk,
+    ideas: pieces.map((piece, i): Idea => ({
+      ...piece, lit: see.lit, look: i < first ? top : idea, text: i < first ? [top, idea].filter(Boolean).join(' ') : parts[i - first][1] || idea,
+    })),
+  };
+}
+
+/** Only the top still has to be turned. Null if that isn't so. */
+export function lastTurn(state: string, hold: Hold): Walk | null {
+  const turn = [hold.up, `${hold.up}2`, `${hold.up}'`].find((one) => isSolved(applyTurns(state, one)));
+  if (!turn) return null;
+  return { start: state, hold, before: [], ideas: [{ text: 'Only the top is left.', look: '', turns: written(hold, turn), lit: { pieces: LAST_LAYER }, about: [] }] };
 }
 
 /** How many of these turns are done after this many quarter turns. */

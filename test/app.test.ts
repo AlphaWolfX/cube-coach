@@ -72,7 +72,7 @@ function setUp() {
     add: async (entries) => { await store.merge(entries); await library.reload(); },
   }, repeatable(5));
   const scrambler = simulator.scrambler({ scramble: async () => 'R', path: async (from, to) => pathBetween(from, to) });
-  const stuck = new Stuck({ cues, link, training: () => null });
+  const stuck = new Stuck({ ask, cues, link, training: () => null });
   const solving: Solving = new Solving({ scrambler, library, settings, progress, reviews, cues, stuck, asAsked: (face) => link.turnedAsAsked(face) });
   return { store, saved, library, settings, cube, picture: onScreen, view, shown, link, simulator, solving, stuck, progress, reviews, cues };
 }
@@ -634,7 +634,7 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
 
   it('compares another try at the same scramble with the last one, and never calls it a record', async () => {
     const { link, solving, simulator, progress, cues } = setUp();
-    const heard = vi.spyOn(cues, 'cue');
+    const heard = vi.spyOn(cues, 'feel');
     link.follow(solving);
     await simulator.connect();
     await simulator.fill(20);
@@ -647,7 +647,7 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
       return solving.finished.value!;
     };
     const first = await attempt(0.5);
-    expect(heard).toHaveBeenCalledWith('best', expect.anything());
+    expect(heard).toHaveBeenCalledWith('best');
     const { steps } = solving.steps.value;
     solving.again(first);
     expect(solving.screen.value).not.toBe('finished');
@@ -660,7 +660,7 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(second.scramble).toBe(first.scramble);
     expect(solving.difference.value).toEqual({ ms: second.time - first.time, than: 'last try' });
     expect(solving.steps.value.steps.map(({ usual }) => usual)).toEqual(steps.map(({ time }) => time));
-    expect(heard).toHaveBeenCalledWith('solved', undefined);
+    expect(heard).toHaveBeenCalledWith('solved');
     expect(heard.mock.calls.some(([cue]) => cue === 'best')).toBe(false);
 
     // Then it's back to a new one, against what's usual.

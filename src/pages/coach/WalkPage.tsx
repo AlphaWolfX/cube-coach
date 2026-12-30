@@ -29,7 +29,7 @@ export interface WalkPageProps {
 export function WalkPage({ walks, sides, waits, headline, corner, action, children }: WalkPageProps) {
   const { cues, settings } = useApp();
   const speed = settings.of('lessonSpeed', 1, readSpeed);
-  const player = useMemo(() => new Player((text) => cues.cue('explain', text), () => speed.peek()), [cues, speed]);
+  const player = useMemo(() => new Player(() => speed.peek()), [speed]);
   usePicture((cube) => {
     player.on(cube);
     if (!walks.length) return;
@@ -60,7 +60,7 @@ export function WalkPage({ walks, sides, waits, headline, corner, action, childr
         <Line>{player.text.value}</Line>
         {walk && <WalkTurns walk={walk} at={player.at.value} onTurn={(at) => player.look(at)} />}
         {children}
-        {walks.length > 0 && <SpeedSlider speed={speed} onTick={() => cues.cue('tap')} />}
+        {walks.length > 0 && <SpeedSlider speed={speed} onTick={() => cues.feel('tap')} />}
       </div>
     </Page>
   );

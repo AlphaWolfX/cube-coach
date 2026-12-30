@@ -44,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-describe('listening for help', () => {
+describe('listening for help and hint', () => {
   it('hears it once, in the middle of other words, and then stops', async () => {
     const heard = vi.fn();
     new Ear().listen(heard);
@@ -57,6 +57,23 @@ describe('listening for help', () => {
     expect(latest().isOn).toBe(false);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(Recognition.all).toHaveLength(1);
+  });
+
+  it('tells the two words apart, by any guess at what was said', async () => {
+    const ear = new Ear();
+    const heard = vi.fn();
+    for (const [said, word] of [['help me', 'help'], ['a hint please', 'hint'], ['Hint', 'hint'], ['mint', 'hint'], ['help', 'help']]) {
+      ear.listen(heard);
+      await vi.advanceTimersByTimeAsync(20);
+      latest().hear('a hunt', said);
+      expect(heard, said).toHaveBeenLastCalledWith(word);
+    }
+    ear.listen(heard);
+    await vi.advanceTimersByTimeAsync(20);
+    // One recording, and two guesses at it.
+    latest().onresult?.({ results: [[{ transcript: 'hand' }, { transcript: 'hint' }]] });
+    expect(heard).toHaveBeenLastCalledWith('hint');
+    expect(heard).toHaveBeenCalledTimes(6);
   });
 
   it('goes on after a silence, but not if it isn’t allowed to', async () => {

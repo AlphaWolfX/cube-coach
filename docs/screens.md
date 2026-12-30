@@ -18,7 +18,7 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 | Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
 | Solving | Cube, its step ring filling, and the time. Nothing else. Tapping the time shows "Stop" for a moment |
 | Cube lost | Nothing changes for 20 seconds while the app reconnects; then it's a DNF with the steps so far |
-| Stuck in the last layer | Only with the voice on, and only on a case they don't know well: after four seconds without a turn it says the name, which stays below the time, with "Help" at the bottom. Help, tapped or said, reads out the turns a few at a time, shows them below the name and the next one on the cube, and says how to undo a wrong one. A case solved like that doesn't count as known |
+| Stuck, at any step | After a few seconds without a turn (four in the cross and at a case, six for a pair, seven at a case they know well) it says what comes next: "White red", "Green red pair", "T perm". The name stays below the time with the turns, and "Hint" and "Help" at the bottom. Hint puts one idea in place of the turns, and the cube fades to the pieces it's about. Help gives one pattern at a time, waits until it's done, and shows how to undo a wrong turn. Said out loud, both answer out loud; tapped, they make no sound. Nothing is explained after a pattern. A case solved like that doesn't count as known |
 | Just finished | The time, large; how much faster or slower than usual; each step's time beside its own part of the ring, the one that cost the most brighter; the one takeaway; "Review", and beside it "Retry", the same scramble once more. After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
 
 Tapping the time opens penalties and delete, with the averages of 5 and 12.
@@ -139,7 +139,7 @@ What takes more than a moment is worked out by `overview` in the worker.
 
 ## Settings
 
-Three groups without titles: solving (goal, inspection, how long today's session takes), what it says and hears (sounds, vibration, voice, and with the voice on, listening for “help”), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one. The voice is on from the start, because it only helps someone who has not looked for it yet.
+Three groups without titles: solving (goal, inspection, how long today's session takes), what it says and hears (voice, with the voice on listening for “help” and “hint”, and vibration in the installed app), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on the voice lets it speak. It's on from the start, because it only helps someone who has not looked for it yet. Turns make no sound, right or wrong: the only other sound is the beat of "Steady" practice.
 
 **Backup** takes three taps besides GitHub's own pages: one opens a new private repository, already named; one opens a new key, already filled in; "Paste the key" does the rest, and brings back what was there. The key is only ever kept on the phone. Where an app may not read what was copied, a field appears instead.
 

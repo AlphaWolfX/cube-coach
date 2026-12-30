@@ -36,22 +36,22 @@ export interface TrainerProps {
   aims?: readonly Aim[];
   /** The one thing to do differently, said each time it's their turn. */
   tip?: string;
-  /** There's a better way than theirs, so before every go they choose: to try it, or to be led through it. */
-  offer?: boolean;
   /** There's nothing left to do. */
   onOver?: () => void;
 }
 
 /** One go after another on the real cube, with a coach: set it up, look, do it, and see how it went. */
-export function Trainer({ coached, corner, choice, always, why, aims, tip, offer, onOver }: TrainerProps) {
+export function Trainer({ coached, corner, choice, always, why, aims, tip, onOver }: TrainerProps) {
   const { link, picture } = useApp();
   const { practice, shown, hint } = coached;
   const phase = practice.phase.value;
   const story = coached.story.value;
-  /** What they chose. It holds for a go that starts over, too, but one they tried alone is theirs to choose again. */
-  const [way, setWay] = useState<'alone' | 'led' | null>(null);
+  const isChoosing = practice.asks.value;
+  const way = practice.choice.value;
+  /** What they chose holds for a go that starts over, too, but one they tried alone is theirs to choose again. */
+  const choose = (chosen: typeof way) => { practice.choice.value = chosen; };
   const again = (chosen: typeof way) => {
-    setWay(chosen);
+    choose(chosen);
     practice.again();
   };
   const [idea, hinted] = [coached.idea.value, hint.value];
@@ -60,17 +60,12 @@ export function Trainer({ coached, corner, choice, always, why, aims, tip, offer
   useHighlight(practice.hidden.value ? HIDDEN : (idea ?? hinted)?.lit ?? coached.lit.value);
   useImmersive(phase === 'turning');
   // It's chosen anew for every go.
-  useEffect(() => { if (phase === 'done') setWay(null); }, [phase]);
+  useEffect(() => { if (phase === 'done') choose(null); }, [phase]);
   useEffect(() => { if (hinted) void showPieces(picture.live, hinted.about, hinted.lit.colour); }, [hinted]);
   useEffect(() => { if (phase === 'finished') onOver?.(); }, [phase]);
   useEffect(() => { if (phase === 'ready' && way === 'led') void practice.show(true); }, [phase, way]);
-  const isChoosing = !!offer && phase === 'ready' && !way;
-  useEffect(() => {
-    practice.asks.value = isChoosing;
-    return () => { practice.asks.value = false; };
-  }, [practice, isChoosing]);
 
-  const next = <NextOne onPress={() => { setWay(null); practice.skip(); }} />;
+  const next = <NextOne onPress={() => { choose(null); practice.skip(); }} />;
   const last = coached.last.value;
   /** After a go that could be better: they've just been shown it, or they choose once more. */
   const onward = last?.helped ? <Button onPress={() => again('alone')}>Try it alone</Button>
@@ -99,7 +94,7 @@ export function Trainer({ coached, corner, choice, always, why, aims, tip, offer
     <Page back
       corner={phase === 'ready' || practice.problem.value || isOver ? next
         : phase === 'turning' ? <IconButton icon="again" label="Start over" onPress={() => again(way === 'led' ? way : null)} /> : !isWaiting && corner}
-      action={isOver ? onward : !isRunning ? !isWaiting && choice : isChoosing ? <Ways onAlone={() => setWay('alone')} onLed={() => setWay('led')} />
+      action={isOver ? onward : !isRunning ? !isWaiting && choice : isChoosing ? <Ways onAlone={() => choose('alone')} onLed={() => choose('led')} />
         : way !== 'led' && coached.canShow.value && <Button kind="quiet" onPress={() => void practice.show()}>Show me</Button>}>
       <CubeStage label="Your cube" />
       <div class="coach">
@@ -215,12 +210,12 @@ function Made({ turns, needed }: { turns: readonly string[]; needed: number }) {
   );
 }
 
-/** The four pairs, filled as they go in. If the sound is off, the one that's due shows the beat. */
+/** The four pairs, filled as they go in. The one that's due shows the beat. */
 function Beat({ bpm }: { bpm: number }) {
-  const { link, settings } = useApp();
+  const { link } = useApp();
   const done = SLOTS.length - open(link.state.value).length;
   return (
-    <div class="beat" role="img" aria-label={`${done} of ${SLOTS.length} pairs`} data-silent={!settings.cues.value.sound || undefined} style={{ '--beat': `${60 / bpm}s` }}>
+    <div class="beat" role="img" aria-label={`${done} of ${SLOTS.length} pairs`} style={{ '--beat': `${60 / bpm}s` }}>
       {SLOTS.map((_, i) => <span key={i} data-state={i < done ? 'done' : i === done ? 'due' : undefined} />)}
     </div>
   );

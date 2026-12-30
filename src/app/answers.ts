@@ -10,7 +10,7 @@ import { type Preferred, catalogue, coachFor, quizCubes } from './coaches';
 import { lessonsOf } from './lessons';
 import { overview } from './overview';
 import { readSolveFile } from './reading';
-import { planFor, storyOf } from './walks';
+import { nextUp, planFor, storyOf } from './walks';
 
 /**
  * Everything that can take more than a moment, answered by a worker: `await app.ask('planCross', state)`.
@@ -21,7 +21,7 @@ export const answers = {
   crossAgain: (state: string, earlier: string, hold?: Hold) => crossAgain(state, earlier, { hold }),
   practicePair: (state: string, wish: PairWish = {}, hold = SOLVING_HOLD) => practicePair(state, hold, wish, Math.random),
 
-  reviewSolve, summarise, lessonsOf, planFor, storyOf,
+  reviewSolve, summarise, lessonsOf, planFor, nextUp, storyOf,
 
   overview, readSolveFile,
 

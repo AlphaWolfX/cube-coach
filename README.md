@@ -29,7 +29,7 @@ With `?simulate`, the three dots at the top open the pretend cube's buttons: scr
 | `src/review` | Taking a solve apart, and what cost the most |
 | `src/training` | What to practise next, and the rules of a drill |
 | `src/progress` | Averages, trends, charts and csTimer import |
-| `src/cues` | Sound, vibration and voice |
+| `src/cues` | Voice, vibration and the metronome |
 | `src/ui` | Design tokens and components, including the step ring |
 | `src/app` | What every page shares: the router, the one cube on screen, and the app's state as signals |
 | `src/pages` | The screens |

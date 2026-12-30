@@ -19,6 +19,8 @@ export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'e
   cues?: Cues;
   /** They turned this side when it was asked for: see `CubeLink.turnedAsAsked`. */
   asAsked?: (face: Face) => void;
+  /** There's a better way than theirs, so before every go they choose: to try it alone, or to be led through it. */
+  offers?: boolean;
   /** Set things up or judge them another way than usual. */
   coach?: Partial<Coach>;
   preferred?: Preferred;
@@ -69,8 +71,10 @@ export class Practice implements CubeListener {
   readonly goes = signal(0);
   /** While true, the last go stays, and nothing new is set up until `again` or `skip`. */
   readonly stays = signal(false);
-  /** There's something to choose before this go, so nobody is waiting for a turn. */
-  readonly asks = signal(false);
+  /** How they chose to do this go: alone, or led through it. Null while they haven't. */
+  readonly choice = signal<'alone' | 'led' | null>(null);
+  /** They're to choose that first, so nobody is waiting for a turn. */
+  readonly asks = computed(() => !!this.options.offers && this.phase.value === 'ready' && !this.choice.value);
 
   private readonly drill: Drill;
   private readonly coaches = new Map<ItemId, Coach>();
@@ -166,7 +170,7 @@ export class Practice implements CubeListener {
       this.problem.value = drill.problem;
       this.goes.value = drill.attempts.length;
     });
-    this.cue(isNew);
+    this.beatOn();
     this.schedule();
   }
 
@@ -183,14 +187,9 @@ export class Practice implements CubeListener {
     this.sync();
   }
 
-  private cue(isNew: boolean): void {
+  private beatOn(): void {
     const { drill, options: { cues } } = this;
-    if (!cues) return;
-    if (drill.phase === 'setup' || drill.phase === 'ready') cues.follow(drill.guide);
     const bpm = drill.phase === 'ready' || drill.phase === 'turning' ? drill.task!.bpm ?? null : null;
-    if (bpm !== this.beat) cues.metronome(this.beat = bpm);
-    const { last } = drill;
-    if (!isNew || !last) return;
-    cues.cue(isClean(last) || (last.ok && last.mode === 'learn') ? 'drill-right' : 'drill-wrong', drill.remark || undefined);
+    if (bpm !== this.beat) cues?.metronome(this.beat = bpm);
   }
 }

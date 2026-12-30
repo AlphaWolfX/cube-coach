@@ -1,3 +1,3 @@
-export { type Cue, Cues } from './cues';
+export { Cues } from './cues';
+export type { Word } from './ear';
 export { CUE_SETTINGS, type CueSettings, readCueSettings } from './settings';
-export { newBest, pace } from './words';

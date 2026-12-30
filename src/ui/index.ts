@@ -23,6 +23,6 @@ export { TabBar, type Tab, type TabBarProps } from './TabBar';
 export { Toasts, toast } from './Toast';
 export { Toggle, type ToggleProps } from './Toggle';
 export { TrendChart, type TrendChartProps, type TrendData } from './TrendChart';
-export { TurnRow, type TurnRowProps } from './TurnRow';
+export { PatternRow, TurnRow, type TurnRowProps } from './TurnRow';
 export { TurnStrip, isPrime, nextSpoken, turnSpoken, turnText, type StripTurn } from './TurnStrip';
 export { QUICK, SMOOTH, Speed, Spring, onFrame, reducedMotion } from './motion';

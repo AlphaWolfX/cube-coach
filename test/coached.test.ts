@@ -22,7 +22,7 @@ afterEach(() => {
 const settle = () => vi.advanceTimersByTimeAsync(5_000);
 
 /** Practice with the cube in someone's hands. */
-async function begin(next: NextTask, wish: { waits?: boolean } = {}) {
+async function begin(next: NextTask, wish: { offers?: boolean } = {}) {
   const { training } = await setUp();
   const coached = training.practise({ next, lit: { pieces: CROSS_PIECES }, ...wish });
   const { practice } = coached;
@@ -240,14 +240,13 @@ describe('an algorithm with a coach', () => {
   });
 
   it('waits after being led, where they choose how to go on, and doesn’t count it as known', async () => {
-    const { coached, practice, hands } = await begin(tasks({ item: 'pll:T', mode: 'test' }), { waits: true });
+    const { coached, practice, hands } = await begin(tasks({ item: 'pll:T', mode: 'test' }), { offers: true });
     await hands.setUp();
     const start = hands.state;
     // Time to choose isn't time to look.
-    practice.asks.value = true;
     await vi.advanceTimersByTimeAsync(60_000);
-    expect([practice.phase.value, practice.hint.value, coached.hint.value]).toEqual(['ready', [], null]);
-    practice.asks.value = false;
+    expect([practice.phase.value, practice.asks.value, practice.hint.value, coached.hint.value]).toEqual(['ready', true, [], null]);
+    practice.choice.value = 'led';
     expect(practice.spent.seeing).toBeLessThan(1_000);
     await practice.show(true);
     await hands.followHints();

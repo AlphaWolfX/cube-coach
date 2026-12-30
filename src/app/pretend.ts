@@ -6,7 +6,7 @@ import { SOLVING_HOLD, algTurns } from '../cube/hold';
 import type { RawQuaternion } from '../cube/orientation';
 import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
 import { chooseNext, crossDone } from '../f2l';
-import { type CaseId, caseOf, recognise } from '../lastlayer';
+import { type CaseId, caseOf, f2lSolved, recognise } from '../lastlayer';
 import type { Scrambler } from '../scramble/scrambler';
 import { type Recording, type SolveEntry, countTurns } from '../solve/solve';
 
@@ -211,9 +211,9 @@ export class Simulator {
     return how === 'clumsily' || !this.solves.has(this.cube.state) ? this.solveClumsily(seconds) : this.solve(seconds);
   }
 
-  /** Solves as far as a PLL that few people know, and then does nothing. */
-  async getStuck(): Promise<void> {
-    this.lastLayer = [{ looks: 'OLL 27', times: 1 }, { looks: pick(['F', 'Ra', 'Ga', 'V'], this.random), times: 1 }];
+  /** Solves up to this step, and then does nothing. Its last layer is one that few people know. */
+  async getStuck(at: 'cross' | 'f2l' | 'oll' | 'pll' = 'pll'): Promise<void> {
+    this.lastLayer = [{ looks: at === 'oll' ? pick(['OLL 9', 'OLL 31', 'OLL 41'], this.random) : 'OLL 27', times: 1 }, { looks: pick(['F', 'Ra', 'Ga', 'V'], this.random), times: 1 }];
     this.app.newScramble!();
     // The new one is on its way.
     while (this.lastLayer) await this.wait(20);
@@ -222,7 +222,8 @@ export class Simulator {
     await this.wait(600);
     const known = this.solves.get(this.cube.state)!;
     let { state } = this.cube;
-    const upTo = known.turns.findIndex(({ turn }) => recognise(state = applyTurns(state, turn)).step === 'pll') + 1;
+    const isThere = { cross: () => true, f2l: crossDone, oll: f2lSolved, pll: (now: string) => recognise(now).step === 'pll' }[at];
+    const upTo = known.turns.findIndex(({ turn }) => isThere(state = applyTurns(state, turn))) + 1;
     this.cube.tilt(YELLOW_UP);
     await this.play(known.turns.slice(0, upTo), [], 10, Infinity);
   }

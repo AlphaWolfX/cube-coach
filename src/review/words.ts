@@ -32,16 +32,16 @@ export function findWords({ what, say: [best, ...others] }: Words, cost: number,
 const written = (turn: string) => turn.replace("'", '′');
 const listed = (things: readonly string[]) => [things.slice(0, -1).join(', '), ...things.slice(-1)].filter(Boolean).join(' and ');
 
-function happened({ during, alg, redone: { cross, pairs } }: Mistake, aloud: boolean): string {
+function happened({ during, alg, redone: { cross, pairs } }: Mistake): string {
   if (during === 'pair') return cross || !pairs.length ? 'The cross came apart.' : pairs.length > 1 ? `${pairs.length} pairs came out.` : `T${pairName(pairs[0]).slice(1)} came out.`;
   const name = alg ? trackName(alg.id) : during.toUpperCase();
-  if (alg?.turned && alg.should && !aloud) return `You turned ${written(alg.turned)}, not ${written(alg.should)}, in ${name}.`;
+  if (alg?.turned && alg.should) return `You turned ${written(alg.turned)}, not ${written(alg.should)}, in ${name}.`;
   return `${name[0].toUpperCase()}${name.slice(1)} went wrong.`;
 }
 
-/** What a mistake was and what it cost. Its time is cut like every time on screen, so that both say the same. Turns aren't read out. */
-export function mistakeWords({ mistake, done, start, end }: Pick<StepReview, 'done' | 'start' | 'end'> & { mistake: Mistake }, aloud = false): string {
-  const what = happened(mistake, aloud);
+/** What a mistake was and what it cost. Its time is cut like every time on screen, so that both say the same. */
+export function mistakeWords({ mistake, done, start, end }: Pick<StepReview, 'done' | 'start' | 'end'> & { mistake: Mistake }): string {
+  const what = happened(mistake);
   if (!done) return `${what} That ended the solve.`;
   const { cross, pairs, oll } = mistake.redone;
   const cost = `cost ${(Math.floor((end - start) / 100) / 10).toFixed(1)} s.`;

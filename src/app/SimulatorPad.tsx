@@ -5,7 +5,7 @@ import { useApp, useRouter } from './context';
 import type { Simulator } from './pretend';
 
 const TURNS = ['U', 'R', 'F', 'D', 'L', 'B', "U'", "R'", "F'", "D'", "L'", "B'"];
-const STUCK = 'Get stuck on a PLL';
+const STUCK = { cross: 'Get stuck in the cross', f2l: 'Get stuck on a pair', oll: 'Get stuck on an OLL', pll: 'Get stuck on a PLL' } as const;
 /** Beside the phone there's room for it. */
 const ROOMY = '(min-width: 1000px)';
 
@@ -55,11 +55,13 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
             {button('Solve', solving(() => simulator.whole(15)))}
             {button('Clumsy solve', solving(() => simulator.whole(20, 'clumsily')))}
             {button('Solve with a slip', solving(() => simulator.whole(25, 'with a slip')))}
-            <button type="button" aria-pressed={simulator.doing.value === STUCK} onClick={() => {
-              // In the tap itself, or some phones wouldn't let it speak.
-              settings.cues.value = { ...settings.cues.peek(), voice: true };
-              press(STUCK, solving(() => simulator.getStuck()));
-            }}>{STUCK}</button>
+            {(['cross', 'f2l', 'oll', 'pll'] as const).map((step) => (
+              <button key={step} type="button" aria-pressed={simulator.doing.value === STUCK[step]} onClick={() => {
+                // In the tap itself, or some phones wouldn't let it speak.
+                settings.cues.value = { ...settings.cues.peek(), voice: true };
+                press(STUCK[step], solving(() => simulator.getStuck(step)));
+              }}>{STUCK[step]}</button>
+            ))}
             {button('Do what it asks', () => simulator.follow())}
             {plain('Add 60 solves', () => simulator.fill())}
             {plain('Use my real cube', () => location.assign(location.pathname))}

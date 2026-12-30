@@ -60,8 +60,8 @@ function Try({ lesson: { text, instead }, better: { practice: { items, state, sl
       const item = items[last ? items.indexOf(last) + 1 : 0];
       return item ? { item, mode: 'test' } : null;
     };
-    return training.practise({ next, waits: true, ...(choice && { preferred: { [choice.item]: choice.alg } }), ...(!isLast && { coach: { setups, start: () => state } }) });
+    return training.practise({ next, offers: true, ...(choice && { preferred: { [choice.item]: choice.alg } }), ...(!isLast && { coach: { setups, start: () => state } }) });
   }, [items]);
   const where = `First, back to that ${isLast ? kindOf(items[0]).toUpperCase() : slot ? 'pair' : 'cross'}.`;
-  return <Trainer coached={coached} why={where} tip={(isLast && instead) || text} offer onOver={onOver} />;
+  return <Trainer coached={coached} why={where} tip={(isLast && instead) || text} onOver={onOver} />;
 }

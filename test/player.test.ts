@@ -1,3 +1,4 @@
+import { effect } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BorrowedPicture } from '../src/app/picture';
 import { Player } from '../src/app/player';
@@ -8,7 +9,7 @@ import { SOLVED, applyTurn, applyTurns } from '../src/cube/state';
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
-/** A player, what a cube on screen would show by now, and what was said. */
+/** A player, what a cube on screen would show by now, and every sentence there was. */
 function start(speed = 1) {
   const shown = { state: SOLVED, lit: {} as unknown, begun: '', turns: 0, arrow: null as Parameters<typeof applyTurn>[1] | null };
   const picture = {
@@ -21,7 +22,8 @@ function start(speed = 1) {
     lookAt: () => true,
   } as unknown as BorrowedPicture;
   const said: string[] = [];
-  const player = new Player((text) => said.push(text), () => speed);
+  const player = new Player(() => speed);
+  effect(() => { if (player.text.value) said.push(player.text.value); });
   player.on(picture);
   const pass = (ms = 100) => vi.advanceTimersByTimeAsync(ms);
   const toTheEnd = async () => { while (player.playing.value) await pass(); };
@@ -48,7 +50,7 @@ describe('a case', () => {
     expect(now()).toEqual([SOLVED, why.lit, why.text, 14]);
     await pass(2_000);
     expect(now()).toEqual(rest);
-    expect([vi.getTimerCount(), said]).toEqual([0, [why.text]]);
+    expect([vi.getTimerCount(), said]).toEqual([0, [see.text, why.text, see.text]]);
   });
 
   it('plays one part from the right place, and goes on from there', async () => {

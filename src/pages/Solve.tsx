@@ -2,12 +2,12 @@ import './Solve.css';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
-import { useCube, useHeld, useImmersive, useNextTurn } from '../app/hooks';
+import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../app/hooks';
 import { Page } from '../app/Pages';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, NumberDisplay, RingTimes, Sheet, StepRing, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
+  Button, CubeStage, Facts, NumberDisplay, PatternRow, RingTimes, Sheet, StepRing, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
 } from '../ui';
 import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
@@ -32,6 +32,7 @@ export function SolvePage() {
   // Ready by the time anyone asks for the review.
   useReviewed(solving.finished.value?.id);
   useCube(solving);
+  useHighlight(stuck.lit.value);
   useNextTurn(() => {
     if (stuck.next.value) return { turn: stuck.next.value, wait: stuck.next.value.whole ? HALF_MS : 0 };
     const [turn] = solving.turns.value;
@@ -64,11 +65,18 @@ export function SolvePage() {
   const open = done ? review : undefined;
   const compares = progress.usual.value !== null || solving.difference.value?.than === 'last try';
 
+  const isStuck = (screen === 'ready' || screen === 'solving') && stuck.name.value !== '';
+
   let action: ComponentChildren = null;
-  if (screen === 'solving') {
-    action = stopping ? <Button kind="quiet" onPress={() => solving.stop()}>Stop</Button>
-      : stuck.name.value && !stuck.shown.value && <Button kind="quiet" onPress={() => stuck.help()}>Help</Button>;
-  }
+  if (screen === 'solving' && stopping) action = <Button kind="quiet" onPress={() => solving.stop()}>Stop</Button>;
+  else if (isStuck) {
+    action = !stuck.helping.value && (
+      <>
+        {!stuck.hint.value && <Button kind="quiet" onPress={() => void stuck.giveHint()}>Hint</Button>}
+        <Button kind="quiet" onPress={() => stuck.help()}>Help</Button>
+      </>
+    );
+  } else if (screen === 'solving') action = null;
   else if (status === 'on') {
     action = done && (
       <>
@@ -96,7 +104,7 @@ export function SolvePage() {
             <TurnStrip turns={turns} onPress={() => setSheet('scramble')} />
           </>
         )}
-        {screen === 'solving' && stuck.name.value && <WayOut />}
+        {isStuck && <WayOut />}
         {(done || !timed) && <Line onReview={() => review()} />}
       </div>
       <p class="sr" role="status">
@@ -123,15 +131,16 @@ function countdown(left: number | null, inspection: boolean): string {
   return ms > 0 ? String(Math.ceil(ms / 1_000)) : '+2';
 }
 
-/** The case they're stuck on, and once they asked, every turn of it. */
+/** What they're stuck on, and the way on: all of it, or the idea alone, or a pattern at a time. */
 function WayOut() {
   const { stuck } = useApp();
   const held = useHeld();
-  const [shown, next] = [stuck.shown.value, stuck.next.value];
+  const [shown, next, pattern] = [stuck.shown.value, stuck.next.value, stuck.pattern.value];
   return (
     <>
       <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : stuck.name.value}</p>
-      {shown && <WalkTurns walk={shown.walk} at={shown.done} />}
+      <p class="solve-line solve-hint body second centre" role="status">{next?.wrong ? '' : turnText(stuck.hint.value)}</p>
+      {pattern ? <PatternRow {...pattern} /> : shown && <WalkTurns walk={shown.walk} at={shown.done} />}
     </>
   );
 }

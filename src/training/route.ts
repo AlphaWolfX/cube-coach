@@ -12,8 +12,10 @@ interface RoutePart { axis: number; quarters: readonly [number, number] }
 
 const AXES: readonly (readonly [Face, Face])[] = [['U', 'D'], ['R', 'L'], ['F', 'B']];
 
+export const axisOf = (face: Face): number => AXES.findIndex((pair) => pair.includes(face));
+
 export function add(route: Route, { face, quarters }: Turn): Route {
-  const axis = AXES.findIndex((pair) => pair.includes(face));
+  const axis = axisOf(face);
   const side = AXES[axis].indexOf(face);
   const last = route.at(-1);
   const joins = last?.axis === axis;
@@ -55,7 +57,7 @@ export const turnCount = (route: Route): number => turnsOf(route).length;
 /** Without the turns of one side at the end, which only line the last layer up. */
 export function withoutLast(route: Route, face: Face): Route {
   const last = route.at(-1);
-  const axis = AXES.findIndex((pair) => pair.includes(face));
+  const axis = axisOf(face);
   if (!last || last.axis !== axis) return route;
   const quarters = last.quarters.map((q, side) => (AXES[axis][side] === face ? 0 : q)) as [number, number];
   return quarters[0] || quarters[1] ? [...route.slice(0, -1), { axis, quarters }] : route.slice(0, -1);

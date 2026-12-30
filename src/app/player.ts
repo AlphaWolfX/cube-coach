@@ -41,7 +41,7 @@ interface Moment {
   /** What was turned since the start of the walk, and how it's held now. */
   made: readonly Turn[];
   hold: Hold;
-  /** What was said last. */
+  /** The last sentence there was. */
   text: string;
   ms: number;
   isLast: boolean;
@@ -83,7 +83,7 @@ export class Player {
    * between two if it's another turn that belongs there.
    */
   readonly at = signal(-1);
-  /** The last thing that was said. */
+  /** The sentence that goes with it. */
   readonly text = signal('');
   readonly playing = signal(false);
 
@@ -107,8 +107,8 @@ export class Player {
   /** Counts up whenever something else is played. */
   private run = 0;
 
-  /** `said` hears every sentence. `speed` makes the turns quicker or slower than usual, but never the reading. */
-  constructor(private readonly said: (text: string) => void, private readonly speed: () => number = () => 1) {}
+  /** `speed` makes the turns quicker or slower than usual, but never the reading. */
+  constructor(private readonly speed: () => number = () => 1) {}
 
   /** The cube to play on. Call it first, and again whenever it's another one. */
   on(cube: BorrowedPicture): void { [this.cube, this.start, this.idea] = [cube, '', null]; }
@@ -207,7 +207,6 @@ export class Player {
     this.enter(moment);
     // The parts of an algorithm share a sentence. Anything else that has none isn't what the last one was about.
     if (!text && lit !== this.moments[next - 1]?.idea.lit) this.text.value = '';
-    if (text) this.said(text);
     this.point(instead ?? (walk === this.own ? null : plainTurn(turns[0])));
     void showPieces(this.cube, about, lit.colour);
   }
@@ -253,7 +252,6 @@ export class Player {
   }
 
   private async explain({ idea: { text, about, lit } }: Moment): Promise<void> {
-    if (text) this.said(text);
     const { run } = this;
     await showPieces(this.cube, about, lit.colour);
     if (run === this.run) await this.wait(Math.max(BREATH_MS, readingMs(text) / 2));

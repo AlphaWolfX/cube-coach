@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { useRef, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
 import { Page } from '../app/Pages';
-import type { Cue, CueSettings } from '../cues';
+import type { CueSettings } from '../cues';
 import { formatSeconds } from '../progress';
 import { Button, Icon, type IconName, List, Row, Segmented, Sheet, Toggle } from '../ui';
 import { bringBack } from './changes';
@@ -15,11 +15,11 @@ import { SessionChoice } from './settings/Sessions';
 
 /** Everything that can be chosen, one line each. */
 export function SettingsPage() {
-  const { settings, link, backup, library, progress } = useApp();
+  const { settings, cues, link, backup, library, progress } = useApp();
   const router = useRouter();
   const [sheet, setSheet] = useState<'goal' | 'backup' | 'cube' | 'deleted' | null>(null);
   const close = () => setSheet(null);
-  const { inspection, minutes, cues } = settings;
+  const { inspection, minutes, cues: chosen } = settings;
   const deleted = library.deleted.value;
   // The last one brought back leaves nothing to show.
   const showsDeleted = sheet === 'deleted' && deleted.length > 0;
@@ -34,10 +34,9 @@ export function SettingsPage() {
               options={['5', '10', '20'].map((value) => ({ value, text: value }))} />}>Training minutes</Row>
         </List>
         <List>
-          <CueRow name="Sounds" icon="sound" cue="sound" example="drill-right" />
-          {Capacitor.isNativePlatform() && <CueRow name="Vibration" icon="vibration" cue="touch" example="solved" />}
-          <CueRow name="Voice" icon="voice" cue="voice" example="explain" words="Your coach sounds like this." detail="Names an OLL or PLL you’re stuck on" />
-          {cues.value.voice && <HelpRow />}
+          <CueRow name="Voice" icon="voice" cue="voice" onOn={() => cues.talk('Your coach sounds like this.')} detail="Says what’s next when you’re stuck" />
+          {chosen.value.voice && <HelpRow />}
+          {Capacitor.isNativePlatform() && <CueRow name="Vibration" icon="vibration" cue="touch" onOn={() => cues.feel('solved')} />}
         </List>
         <List>
           <Row before={<Icon name="cube" />} chevron onPress={() => setSheet('cube')} after={link.status.value === 'on' ? link.name.value : 'Not connected'}>Cube</Row>
@@ -58,16 +57,15 @@ export function SettingsPage() {
   );
 }
 
-interface CueRowProps { name: string; icon: IconName; cue: keyof CueSettings; example: Cue; words?: string; /** What it's good for, if that isn't clear. */ detail?: string }
+interface CueRowProps { name: string; icon: IconName; cue: keyof CueSettings; /** An example, which also shows whether the phone lets it through. */ onOn: () => void; /** What it's good for, if that isn't clear. */ detail?: string }
 
-/** Switching it on gives an example, which also shows whether the phone lets it through. */
-function CueRow({ name, icon, cue, example, words, detail }: CueRowProps) {
-  const { settings, cues } = useApp();
+function CueRow({ name, icon, cue, onOn, detail }: CueRowProps) {
+  const { settings } = useApp();
   return (
     <Row before={<Icon name={icon} />} detail={detail} after={
       <Toggle label={name} on={settings.cues.value[cue]} onChange={(on) => {
         settings.cues.value = { ...settings.cues.value, [cue]: on };
-        if (on) cues.cue(example, words);
+        if (on) onOn();
       }} />
     }>{name}</Row>
   );
@@ -83,11 +81,11 @@ function HelpRow() {
     // Everything else may be changed while they're being asked.
     const may = on && await cues.askToListen();
     settings.cues.value = { ...settings.cues.peek(), listen: may };
-    if (on && !may) setProblem('No microphone here. The Help button does the same.');
+    if (on && !may) setProblem('No microphone here. The buttons do the same.');
   };
   return (
-    <Row before={<Icon name="microphone" />} detail={<span role="status">{problem || 'Then it tells you every turn'}</span>}
-      after={<Toggle label="Listen for “help” in a solve" on={settings.cues.value.listen} onChange={(on) => void set(on)} />}>Listen for “help”</Row>
+    <Row before={<Icon name="microphone" />} detail={<span role="status">{problem || 'Help reads the turns, hint gives an idea'}</span>}
+      after={<Toggle label="Listen for “help” and “hint” in a solve" on={settings.cues.value.listen} onChange={(on) => void set(on)} />}>Listen for “help” and “hint”</Row>
   );
 }
 

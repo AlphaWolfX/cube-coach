@@ -1,11 +1,7 @@
 import { safely } from './safely';
 
-/** The review's takeaways are one sentence of up to this many. */
-const MOST_WORDS = 16;
 /** Some phones lose a line that starts right after another was cut off. */
 const AFTER_CANCEL_MS = 60;
-/** A call that comes later than this would be wrong, so its sound is played instead. */
-const BEGIN_WITHIN_MS = 500;
 /** iPhones sometimes never say that a line has ended. */
 const GIVE_UP_AFTER_MS = 10_000;
 
@@ -37,32 +33,8 @@ export function pickVoice<T extends VoiceInfo>(voices: readonly T[], language: s
   return usable[0] ?? null;
 }
 
-/** R', Uw2 or RUR'U', and any of their letters on its own. */
-const A_TURN = /^(?=.$|.*[w2'’‘′ʹ])(?:[URFDLBMESurfdlbxyz]w?2?['’‘′ʹ]?)+$/;
-/** Letters that name something instead: the F perm, a small L. But not the L move or the L side. */
-const NAMES = /\bF2L\b|\b[A-Z][a-d]?[- ]perms?\b|\bL[- ]shape[sd]?\b|\b(?:an|the|small) L\b(?!['’‘′ʹ]|[- ](?:move|turn|side|layer|slice))/gi;
-
-/**
- * What to say out loud, or null if the text only works on a screen.
- * Turns are never read out, and whole sentences are kept up to 16 words.
- */
-export function speakable(text: string): string | null {
-  if (text.replace(NAMES, ' ').split(/[^\p{L}\p{N}'’‘′ʹ]+/u).some((word) => A_TURN.test(word))) return null;
-  let line = '';
-  for (const sentence of text.match(/.+?(?:[.!?](?=\s|$)|$)/gs) ?? []) {
-    const longer = `${line} ${sentence.trim()}`.trim();
-    if (longer.split(/\s+/).length > MOST_WORDS) break;
-    line = longer;
-  }
-  return line.replace(/\bOLL\b/g, 'O L L').replace(/\bPLL\b/g, 'P L L').replace(/\bF2L\b/g, 'F 2 L')
-    .replace(/(\d) s\b/g, '$1 seconds') || null;
-}
-
 interface Line {
   words: string;
-  priority: number;
-  /** Called if it can't be said in time. */
-  failed: (() => void) | undefined;
   /** Called when it's over, said or not, but not if another line took its place. */
   over: (() => void) | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
@@ -88,11 +60,11 @@ export class Voice {
     speechSynthesis.getVoices();
   }
 
-  /** Replaces whatever is being said, unless that matters more. `failed` is called if it can't be said in time. */
-  say(words: string, priority: number, delay = 0, failed?: () => void, over?: () => void): void {
-    if (!supported() || (this.line && this.line.priority > priority)) return;
-    const wait = Math.max(0, delay, this.stop() ? AFTER_CANCEL_MS : 0);
-    const line: Line = { words, priority, failed, over, timer: undefined, utterance: null };
+  /** Replaces whatever is being said. */
+  say(words: string, over?: () => void): void {
+    if (!supported()) return;
+    const wait = this.stop() ? AFTER_CANCEL_MS : 0;
+    const line: Line = { words, over, timer: undefined, utterance: null };
     line.timer = setTimeout(() => safely(() => this.speak(line)), wait);
     this.line = line;
   }
@@ -115,7 +87,6 @@ export class Voice {
     const giveUp = () => safely(() => {
       if (this.line !== line) return;
       this.stop();
-      line.failed?.();
       line.over?.();
     });
     const within = (ms: number) => {
@@ -123,9 +94,7 @@ export class Voice {
       line.timer = setTimeout(giveUp, ms);
     };
     utterance.onstart = () => {
-      if (this.line !== line) return;
-      line.failed = undefined;
-      within(GIVE_UP_AFTER_MS);
+      if (this.line === line) within(GIVE_UP_AFTER_MS);
     };
     utterance.onend = () => {
       if (this.line !== line) return;
@@ -138,7 +107,7 @@ export class Voice {
       giveUp();
     };
     line.utterance = utterance;
-    within(line.failed ? BEGIN_WITHIN_MS : GIVE_UP_AFTER_MS);
+    within(GIVE_UP_AFTER_MS);
     if (!accepted(utterance)) giveUp();
   }
 }

@@ -5,6 +5,7 @@ interface Recognition {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  maxAlternatives: number;
   processLocally?: boolean;
   onstart: (() => void) | null;
   onend: (() => void) | null;
@@ -33,10 +34,20 @@ const AGAIN_MS = 250;
 /** Errors after which trying again would only fail again. Silence isn't one. */
 const HOPELESS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported']);
 
-const saysHelp = (results: ArrayLike<ArrayLike<{ transcript: string }>>): boolean =>
-  Array.from(results).some((result) => Array.from(result).some(({ transcript }) => /\bhelp\b/i.test(transcript)));
+/** What someone can say, with what a short word on its own is easily taken for. */
+const WORDS = { help: /\bhelp( me)?\b/i, hint: /\b(hints?|hent|mint)\b/i };
+export type Word = keyof typeof WORDS;
 
-/** Waits for one word: help. Nothing that's heard is kept, and wherever the device can work it out by itself, nothing leaves it. */
+/** The last of them that was said, if any. Every guess at what it was counts. */
+const wordIn = (results: ArrayLike<ArrayLike<{ transcript: string }>>): Word | null => {
+  for (const result of Array.from(results).reverse()) for (const { transcript } of Array.from(result)) {
+    const word = (['help', 'hint'] as const).find((one) => WORDS[one].test(transcript));
+    if (word) return word;
+  }
+  return null;
+};
+
+/** Waits for one of two words: help or hint. Nothing that's heard is kept, and wherever the device can work it out by itself, nothing leaves it. */
 export class Ear {
   static get exists(): boolean { return found() !== undefined; }
 
@@ -60,8 +71,8 @@ export class Ear {
     });
   }
 
-  /** Calls `heard` once, when someone says it. */
-  listen(heard: () => void): void {
+  /** Calls `heard` once, when someone says one of them. */
+  listen(heard: (word: Word) => void): void {
     this.stop();
     let times = 0;
     let isHopeless = false;
@@ -69,9 +80,10 @@ export class Ear {
       times++;
       this.begin({
         onresult: ({ results }) => {
-          if (!saysHelp(results)) return;
+          const word = wordIn(results);
+          if (!word) return;
           this.stop();
-          safely(heard);
+          safely(() => heard(word));
         },
         onerror: ({ error }) => { isHopeless = HOPELESS.has(error); },
         onend: () => {
@@ -98,7 +110,7 @@ export class Ear {
     if (!Class) return null;
     try {
       const recognition = new Class();
-      Object.assign(recognition, { lang: LANGUAGE, continuous: true, interimResults: true, ...(this.isLocal && { processLocally: true }) }, on);
+      Object.assign(recognition, { lang: LANGUAGE, continuous: true, interimResults: true, maxAlternatives: 4, ...(this.isLocal && { processLocally: true }) }, on);
       this.current = recognition;
       recognition.start();
       return recognition;

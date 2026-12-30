@@ -78,7 +78,6 @@ export function LookAhead({ quiz, over }: { quiz: Quiz; over?: () => void }) {
   const stage = shown?.stage;
   const choose = (slot: number) => {
     const ok = quiz.answer(slot);
-    cues.cue(ok ? 'drill-right' : 'drill-wrong');
     answered.current(ok);
   };
   return (

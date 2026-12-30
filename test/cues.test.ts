@@ -1,13 +1,8 @@
 import { Capacitor } from '@capacitor/core';
 import { Haptics } from '@capacitor/haptics';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CubeMove } from '../src/bluetooth/session';
-import { CUE_SETTINGS, type Cue, Cues, newBest, pace, readCueSettings } from '../src/cues';
-import { SOUNDS, type SoundName, renderSound } from '../src/cues/sounds';
-import { pickVoice, speakable } from '../src/cues/voice';
-import { SOLVED, applyTurn, applyTurns, invertTurns, parseTurns } from '../src/cube/state';
-import { pathBetween } from '../src/scramble/generate';
-import { SolveFlow } from '../src/solve/flow';
+import { CUE_SETTINGS, Cues, readCueSettings } from '../src/cues';
+import { pickVoice } from '../src/cues/voice';
 
 const RATE = 8_000;
 const VOICES = [
@@ -18,11 +13,11 @@ const VOICES = [
   { name: 'Amélie', lang: 'fr-CA', voiceURI: 'f', localService: true },
 ];
 
-/** Everything that is started: [milliseconds, sound or words]. */
+/** Everything that is started: [milliseconds, 'beat' or words]. */
 let heard: [number, string][] = [];
 const names = () => heard.map(([, what]) => what);
-/** How many milliseconds of each sound really came out, since audio that's turned off only pauses what's playing. */
-let playedFor = (_: string): number => 0;
+/** How many milliseconds of beats really came out, since audio that's turned off only pauses what's playing. */
+let beatsFor = (): number => 0;
 /** A finger on the screen. */
 let tap = () => {};
 
@@ -51,11 +46,9 @@ function pretendPhone({ resumeAfter = 0, suspendAfter = 0, voices = VOICES, spee
     tapping = false;
   };
 
-  const known = new Map((Object.keys(SOUNDS) as SoundName[]).map((name) => [renderSound(name, RATE).join(), name]));
   const later = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
-  const sources: { name: string; from: number; to: number; audio: FakeAudio }[] = [];
-  playedFor = (name) => Math.round(1_000 * sources.filter((source) => source.name === name)
-    .reduce((sum, { from, to, audio }) => sum + Math.max(0, Math.min(audio.currentTime, to) - from), 0));
+  const sources: { from: number; to: number; audio: FakeAudio }[] = [];
+  beatsFor = () => Math.round(1_000 * sources.reduce((sum, { from, to, audio }) => sum + Math.max(0, Math.min(audio.currentTime, to) - from), 0));
   class FakeAudio {
     state = 'suspended';
     sampleRate = RATE;
@@ -79,17 +72,16 @@ function pretendPhone({ resumeAfter = 0, suspendAfter = 0, voices = VOICES, spee
         return later(suspendAfter);
       }).then(() => { this.state = 'suspended'; }));
     }
-    createBuffer = (_: number, length: number) => ({ name: '', length, copyToChannel(samples: Float32Array) { this.name = known.get(samples.join())!; } });
-    createGain = () => ({ gain: { value: 1 }, connect: (to: unknown) => to });
+    createBuffer = (_: number, length: number) => ({ length, copyToChannel() {} });
     createBufferSource = () => {
       const audio = this;
-      const sound = { name: '', from: 0, to: 0, audio };
+      const sound = { from: 0, to: 0, audio };
       return {
-        buffer: null as { name: string; length: number } | null, playbackRate: { value: 1 }, connect: (to: unknown) => to,
+        buffer: null as { length: number } | null, connect: (to: unknown) => to,
         start(when = 0) {
           const from = Math.max(when, audio.currentTime);
-          sources.push(Object.assign(sound, { name: this.buffer!.name, from, to: from + this.buffer!.length / RATE }));
-          heard.push([Math.round(performance.now() + (from - audio.currentTime) * 1_000), this.buffer!.name]);
+          sources.push(Object.assign(sound, { from, to: from + this.buffer!.length / RATE }));
+          heard.push([Math.round(performance.now() + (from - audio.currentTime) * 1_000), 'beat']);
         },
         stop() { sound.to = Math.min(sound.to, audio.currentTime); },
       };
@@ -144,27 +136,31 @@ vi.mock('@capacitor/haptics', () => ({
 }));
 
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
-const speaking = { ...CUE_SETTINGS, voice: true };
 
 beforeEach(() => { vi.useFakeTimers(); pretendPhone(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('where nothing is supported', () => {
   const everything = (cues: Cues) => {
-    for (const cue of [...Object.keys(SOUNDS), 'start', 'tap', 'explain'] as Cue[]) cues.cue(cue, 'Red first.');
+    for (const what of ['tap', 'solved', 'best'] as const) cues.feel(what);
+    const over = vi.fn();
+    cues.talk('M two, U.', over);
+    cues.talk('');
+    cues.listen(() => {});
     cues.metronome(80);
     cues.metronome(null);
     cues.inspection(7_010);
     cues.inspection(6_990);
-    cues.settings = { ...speaking, sound: false };
-    cues.settings = speaking;
+    cues.settings = { ...CUE_SETTINGS, voice: false };
+    cues.settings = CUE_SETTINGS;
     cues.hush();
+    return over;
   };
 
-  it('stays silent and never fails', async () => {
+  it('stays silent and never fails, and nobody waits for it to have spoken', async () => {
     const warn = vi.spyOn(console, 'warn');
     vi.unstubAllGlobals();
-    everything(new Cues(speaking));
+    expect(everything(new Cues())).toHaveBeenCalledOnce();
     await pass(20_000);
     expect(warn).not.toHaveBeenCalled();
   });
@@ -174,35 +170,17 @@ describe('where nothing is supported', () => {
     const refuse = class { constructor() { throw new Error('no'); } };
     vi.stubGlobal('AudioContext', refuse);
     vi.stubGlobal('SpeechSynthesisUtterance', refuse);
-    everything(new Cues(speaking));
+    everything(new Cues());
     await pass(20_000);
     pretendPhone({ resumeAfter: null, speech: 'refused' });
-    everything(new Cues(speaking));
+    everything(new Cues());
     await pass(20_000);
     expect(heard).toEqual([]);
   });
 });
 
-describe('sound', () => {
-  it('drops a cue that would come too late, and waits a little longer for the ones that matter', async () => {
-    for (const [delay, expected] of [[100, ['turn-right', 'solved']], [300, ['solved']], [500, []]] as const) {
-      pretendPhone({ resumeAfter: delay });
-      new Cues().cue('turn-right');
-      new Cues().cue('solved');
-      await pass(1_000);
-      expect(names()).toEqual(expected);
-    }
-  });
-
-  it('is off when it’s switched off', async () => {
-    const cues = new Cues({ ...CUE_SETTINGS, sound: false });
-    cues.cue('solved');
-    cues.metronome(120);
-    await pass(2_000);
-    expect(heard).toEqual([]);
-  });
-
-  it('keeps an even beat, changes speed without a stumble and stops', async () => {
+describe('the beat', () => {
+  it('is even, changes speed without a stumble and stops', async () => {
     const cues = new Cues();
     cues.metronome(120);
     await pass(2_990);
@@ -220,86 +198,49 @@ describe('sound', () => {
     expect(heard).toEqual([]);
   });
 
-  it('ends a sound that’s stopped, instead of playing the rest of it later', async () => {
-    const stops: [string, (cues: Cues) => void, (cues: Cues) => void][] = [
-      ['hushed', (cues) => cues.hush(), () => {}],
-      ['switched off and on', (cues) => { cues.settings = { ...CUE_SETTINGS, sound: false }; }, (cues) => { cues.settings = CUE_SETTINGS; }],
-      ['hidden and shown', () => { Object.assign(document, { hidden: true }); document.dispatchEvent(new Event('visibilitychange')); },
-        () => { Object.assign(document, { hidden: false }); document.dispatchEvent(new Event('visibilitychange')); }],
-    ];
-    for (const suspendAfter of [0, 15]) for (const [how, stop, back] of stops) {
+  it('stops beats that were already on their way, and begins again right after', async () => {
+    for (const suspendAfter of [0, 15]) {
       pretendPhone({ suspendAfter });
       const cues = new Cues();
-      cues.cue('best');
-      await pass(150);
-      stop(cues);
-      await pass(2_000);
-      back(cues);
-      cues.cue('turn-right');
+      cues.metronome(120);
+      while (heard.length < 3) await pass(1);
+      cues.hush();
+      const before = beatsFor();
       await pass(1_000);
-      expect(playedFor('best'), how).toBeLessThanOrEqual(150);
-      expect(playedFor('turn-right'), how).toBe(35);
+      expect(beatsFor()).toBe(before);
+      cues.metronome(120);
+      await pass(1_000);
+      expect(beatsFor()).toBeGreaterThan(before);
     }
   });
 
-  it('stops beats that were already on their way', async () => {
-    const cues = new Cues();
-    cues.metronome(120);
-    while (heard.length < 3) await pass(1);
-    cues.hush();
-    const before = playedFor('metronome');
-    await pass(1_000);
-    cues.cue('step');
-    await pass(1_000);
-    expect(playedFor('metronome')).toBe(before);
-  });
-
-  it('plays a cue right after being hushed, though audio still says it’s running', async () => {
-    pretendPhone({ suspendAfter: 15 });
-    const cues = new Cues();
-    cues.cue('turn-right');
-    await pass(500);
-    cues.hush();
-    cues.cue('solved');
-    await pass(1_000);
-    expect(playedFor('solved')).toBe(410);
-  });
-
-  it('stays off if it’s hushed while still coming on', async () => {
+  it('stays off if it’s stopped while still coming on, and after a tap that only allows it', async () => {
     pretendPhone({ resumeAfter: 50 });
     const contexts: AudioContext[] = [];
     const Audio = AudioContext;
     vi.stubGlobal('AudioContext', class extends Audio { constructor() { super(); contexts.push(this); } });
     const cues = new Cues();
-    cues.cue('solved');
+    cues.metronome(120);
     await pass(20);
     cues.hush();
     await pass(1_000);
+    tap();
+    await pass(1_000);
     expect(heard).toEqual([]);
     expect(contexts.map(({ state }) => state)).toEqual(['suspended']);
-  });
-
-  it('turns audio off after three quiet minutes, and back on for the next cue', async () => {
-    const suspend = vi.spyOn(AudioContext.prototype, 'suspend');
-    const cues = new Cues();
-    cues.cue('step');
-    await pass(179_000);
-    expect(suspend).not.toHaveBeenCalled();
-    await pass(2_000);
-    expect(suspend).toHaveBeenCalledOnce();
-    cues.cue('step');
-    await pass(10);
-    expect(names()).toEqual(['step', 'step']);
+    cues.metronome(120);
+    await pass(200);
+    expect(names()).toContain('beat');
   });
 });
 
 describe('the phone', () => {
   it('turns speech on with the first tap, whatever was tried before it', async () => {
     const begins: [string, () => Cues][] = [
-      ['with voice on', () => new Cues(speaking)],
-      ['with settings that arrive later', () => { const cues = new Cues(); cues.settings = speaking; return cues; }],
-      ['after the app was left and reopened', () => { const cues = new Cues(speaking); document.dispatchEvent(new Event('visibilitychange')); return cues; }],
-      ['after trying to speak', () => { const cues = new Cues(speaking); cues.cue('explain', 'Never said.'); return cues; }],
+      ['with voice on', () => new Cues()],
+      ['with settings that arrive later', () => { const cues = new Cues({ ...CUE_SETTINGS, voice: false }); cues.settings = CUE_SETTINGS; return cues; }],
+      ['after the app was left and reopened', () => { const cues = new Cues(); document.dispatchEvent(new Event('visibilitychange')); return cues; }],
+      ['after trying to speak', () => { const cues = new Cues(); cues.talk('Never said.'); return cues; }],
     ];
     for (const [when, begin] of begins) {
       pretendPhone({ needsTap: true });
@@ -307,6 +248,7 @@ describe('the phone', () => {
       const cues = begin();
       await pass(100);
       expect(names(), when).toEqual([]);
+      cues.talk('');
       speak.mockClear();
       tap();
       tap();
@@ -314,146 +256,78 @@ describe('the phone', () => {
       await pass(100);
       tap();
       expect(speak, when).toHaveBeenCalledOnce();
-      cues.cue('explain', 'Red first.');
+      cues.talk('Ub perm.');
       await pass(2_000);
-      expect(names(), when).toEqual(['“Red first.”']);
+      expect(names(), when).toEqual(['“Ub perm.”']);
     }
   });
 
   it('stops everything when the app is hidden', async () => {
-    const cues = new Cues(speaking);
+    const cues = new Cues();
     tap();
     await pass(100);
     cues.metronome(120);
     await pass(1_200);
-    cues.cue('explain', 'Red first. It brings blue round, ready for one more turn.');
+    cues.talk('M two, U prime, M.');
     await pass(100);
     Object.assign(document, { hidden: true });
     document.dispatchEvent(new Event('visibilitychange'));
-    expect(names()).toEqual(['metronome', 'metronome', 'metronome', '“Red first. It brings blue round, ready for one more turn.”', 'cut off']);
+    expect(names()).toEqual(['beat', 'beat', 'beat', '“M two, U prime, M.”', 'cut off']);
     await pass(5_000);
     expect(heard).toHaveLength(5);
   });
 
-  it('vibrates for three things only, in the installed app only, and doesn’t mind if it can’t', async () => {
+  it('vibrates in the installed app only, and doesn’t mind if it can’t', async () => {
     const felt = () => [...vi.mocked(Haptics.impact).mock.calls, ...vi.mocked(Haptics.notification).mock.calls].map(([options]) => Object.values(options!)[0]);
-    const everyCue = (settings = CUE_SETTINGS) => {
+    const feelAll = (settings = CUE_SETTINGS) => {
       const cues = new Cues(settings);
-      for (const cue of [...Object.keys(SOUNDS), 'start', 'tap', 'explain'] as Cue[]) cues.cue(cue);
+      for (const what of ['solved', 'tap', 'best'] as const) cues.feel(what);
     };
-    everyCue();
+    feelAll();
     expect(felt()).toEqual([]);
     vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
-    everyCue({ ...CUE_SETTINGS, touch: false });
+    feelAll({ ...CUE_SETTINGS, touch: false });
     expect(felt()).toEqual([]);
     vi.mocked(Haptics.impact).mockRejectedValue(new Error('Not implemented'));
-    everyCue();
+    feelAll();
     await pass(100);
     expect(felt()).toEqual(['MEDIUM', 'LIGHT', 'SUCCESS']);
   });
 });
 
 describe('voice', () => {
-  it('says the words after the sound, and nothing when it’s off', async () => {
-    new Cues({ ...CUE_SETTINGS, voice: false }).cue('best', newBest(47_320));
+  it('says nothing when it’s off, and tells when it’s over', async () => {
+    const over = vi.fn();
+    new Cues({ ...CUE_SETTINGS, voice: false }).talk('Ub perm.', over);
+    expect(over).toHaveBeenCalledOnce();
     await pass(3_000);
-    expect(names()).toEqual(['best']);
-    heard = [];
-    const now = performance.now();
-    new Cues(speaking).cue('best', newBest(47_320));
+    expect(heard).toEqual([]);
+    new Cues().talk('Ub perm.', over);
+    await pass(100);
+    expect([names(), over.mock.calls.length]).toEqual([['“Ub perm.”'], 1]);
     await pass(3_000);
-    expect(heard).toEqual([[now, 'best'], [now + 600, '“New best. 47.3.”']]);
+    expect(over).toHaveBeenCalledTimes(2);
   });
 
-  it('speaks inspection calls instead of playing them, but plays them if it can’t', async () => {
-    const count = async (phone: Phone) => {
-      pretendPhone(phone);
-      const cues = new Cues(speaking);
-      const now = performance.now();
-      cues.inspection(7_010);
-      cues.inspection(6_990);
-      await pass(3_000);
-      return heard.map(([at, what]) => [Math.round((at - now) / 10) * 10, what]);
-    };
-    expect(await count({})).toEqual([[0, '“8 seconds.”']]);
-    // Without a voice, refused with an error, ignored without one, or accepted but never begun.
-    const phones: Phone[] = [{ voices: [] }, { speech: 'refused' }, { needsTap: true }];
-    for (const phone of phones) expect(await count(phone)).toEqual([[0, 'inspection-8']]);
-    expect(await count({ speech: 'stuck' })).toEqual([[500, 'inspection-8']]);
+  it('calls 8 and 12 seconds of an inspection', async () => {
+    const cues = new Cues();
+    for (const left of [7_010, 6_990]) cues.inspection(left);
+    await pass(3_000);
+    for (const left of [3_010, 2_990]) cues.inspection(left);
+    await pass(3_000);
+    expect(names()).toEqual(['“8 seconds.”', '“12 seconds.”']);
   });
 
-  it('never talks over itself: what matters more wins, and the rest is dropped', async () => {
-    const cues = new Cues(speaking);
-    cues.cue('drill-wrong', 'Yellow corner front left, before you start.');
+  it('never talks over itself: what’s new is said', async () => {
+    const cues = new Cues();
+    cues.talk('R, U, R prime, U prime.');
     await pass(400);
-    cues.cue('step', 'First pair.');
-    await pass(400);
-    cues.cue('inspection-8');
+    cues.talk('Go back. U prime.');
     await pass(3_000);
-    expect(names()).toEqual(['drill-wrong', '“Yellow corner front left, before you start.”', 'step', 'cut off', '“8 seconds.”']);
-  });
-
-  it('goes quiet on the first turn of a solve', async () => {
-    const cues = new Cues(speaking);
-    cues.cue('explain', 'Red first. It brings blue round, ready for one more turn.');
-    await pass(500);
-    cues.cue('start');
-    cues.cue('explain', 'Never said.');
-    cues.cue('start');
+    cues.talk('R two.');
+    cues.talk('');
     await pass(3_000);
-    expect(names()).toEqual(['“Red first. It brings blue round, ready for one more turn.”', 'cut off']);
-  });
-
-  it('never reads out turns, however they’re written', () => {
-    for (const text of [
-      "Do R U R' U'.", 'Turn U2 first.', 'F R U then stop.', 'Finish with Rw.', 'R’ brings it back.', 'Turn R, then U.', 'U, then Sune.',
-      'U, then wide sexy move, M, sexy move backwards.', 'Next: R.', "R-U-R'", "(R'U')", 'RUR’U’ twice.', 'R′ then U', 'Turn R/L.', 'The L move, then U2.',
-      'The L move on its own.', 'Sune with r at both ends.', 'Start with an F turn.', '', '  ',
-    ]) expect(speakable(text), text).toBeNull();
-  });
-
-  it('knows letters that are names', () => {
-    for (const text of [
-      'Matching corners left, a pair on each side of them: T.', 'Hold the L at the back left.', 'The F perm swaps two edges.', 'Look for a U-perm or Ua perm.',
-      'Small L, back edge yellow, headlights on the right, no bar.', 'An L shape, front and right.', 'New best. 47.3.', 'I’d open blue first: it’s ready.',
-    ]) expect(speakable(text), text).toBe(text);
-    expect(speakable('OLL took longest.')).toBe('O L L took longest.');
-  });
-
-  it('can say every takeaway of a review', () => {
-    // One of each kind that src/review writes, as long as they get.
-    const takeaways = [
-      'Finding the red-green pair took 12.2 s, but its pieces never moved during the pair before.',
-      'Finding the red-green pair took 3.2 s: spot it while you finish the pair before.',
-      'You stopped for 12.3 s between pairs: turn slower and watch for the next one.',
-      'Your cross took 13 turns; every cross can be done in 8 or fewer.',
-      'You stopped for 7.1 s during the cross: plan all four edges before your first turn.',
-      'You stopped for 4.1 s after the cross: find a pair while you finish it.',
-      'You stopped for 8.2 s in the middle of pairs: plan each one before starting it.',
-      'Taking the red-green pair back out cost 3.2 s: open an empty slot instead.',
-      'The red-green pair took 14 turns; about 8 is usual.',
-      'You turned the whole cube 5 times during F2L: try filling back slots where they are.',
-      'An extra OLL algorithm cost 3.2 s: check which way the shape points before you start.',
-      'PLL went wrong partway and cost 3.2 s: repeat it slowly until your hands know it.',
-      'An extra PLL algorithm cost 3.2 s: match the side colors before you start.',
-      'You looked at OLL for 3.2 s: watch yellow as the last pair goes in.',
-      'You looked at PLL for 3.2 s: two sides are enough to tell which it is.',
-      'You stopped for 5.1 s partway through PLL: repeat it slowly until it flows.',
-      'This was the Jb perm in two looks; learning it whole would save about 7.9 s.',
-      'The Jb perm took two looks: in one it would save about 7.9 s.',
-      'One Y perm was enough: check which side faces you, to save about 7.9 s.',
-    ];
-    for (const text of takeaways) expect(speakable(text), text).not.toBeNull();
-    expect(speakable(takeaways[2])).toBe('You stopped for 12.3 seconds between pairs: turn slower and watch for the next one.');
-    expect(speakable(takeaways[16])).toBe('This was the Jb perm in two looks; learning it whole would save about 7.9 seconds.');
-  });
-
-  it('keeps whole sentences, up to 16 words', () => {
-    expect(speakable('Look for the second pair while you place the first. Start with the blue and red one.'))
-      .toBe('Look for the second pair while you place the first.');
-    const words = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen';
-    expect(speakable(words)).toBe(words);
-    expect(speakable(`${words} seventeen`)).toBeNull();
+    expect(names()).toEqual(['“R, U, R prime, U prime.”', 'cut off', '“Go back. U prime.”']);
   });
 
   it('picks a natural voice in the phone’s accent', () => {
@@ -465,86 +339,7 @@ describe('voice', () => {
   });
 });
 
-it('words a record and a pace', () => {
-  expect([47_320, 47_990, 60_000, 62_340, 125_000].map(newBest))
-    .toEqual(['New best. 47.3.', 'New best. 47.9.', 'New best. 1 minute.', 'New best. 1 minute 2.3.', 'New best. 2 minutes 5.0.']);
-  expect(pace(60, 45)).toBe(80);
-});
-
 it('reads saved settings, whatever they are', () => {
-  for (const saved of [undefined, null, 'yes', 3, [], { sound: 'no' }]) expect(readCueSettings(saved)).toEqual(CUE_SETTINGS);
-  expect(readCueSettings({ sound: false, voice: true, old: 1 })).toEqual({ ...speaking, sound: false });
-});
-
-describe('a whole session', () => {
-  const SCRAMBLE = "R U2 F' L D2 B'";
-  let state = SOLVED;
-  let cues: Cues;
-  let flow: SolveFlow;
-
-  async function turn(text: string, gap = 200) {
-    for (const t of parseTurns(text)) for (const q of t.quarters === 2 ? [1, 1] as const : [t.quarters]) {
-      await pass(gap);
-      state = applyTurn(state, { face: t.face, quarters: q });
-      const now = performance.now();
-      const move: CubeMove = { turn: t.face + (q === 3 ? "'" : ''), state, localTime: now, cubeTime: now };
-      flow.cubeTurn(move);
-    }
-  }
-
-  beforeEach(async () => {
-    state = SOLVED;
-    cues = new Cues();
-    let phase = '';
-    flow = new SolveFlow({
-      scrambler: { scramble: async () => SCRAMBLE, path: async (from, to) => pathBetween(from, to) },
-      save: () => cues.cue('solved'),
-      changed: () => {
-        cues.follow(flow.guide);
-        if (flow.phase === 'solving' && phase !== 'solving') cues.cue('start');
-        phase = flow.phase;
-      },
-      inspection: () => false,
-    });
-    flow.cubeState(state, 'GAN');
-    await pass(1);
-  });
-
-  const TICKS = Array.from({ length: 5 }, () => 'turn-right');
-
-  it('ticks through the scramble, is silent while solving and marks the end', async () => {
-    await turn(SCRAMBLE);
-    expect(names()).toEqual([...TICKS, 'scrambled']);
-    heard = [];
-    await pass(2_000);
-    await turn(invertTurns(SCRAMBLE));
-    expect(names()).toEqual(['solved']);
-  });
-
-  it('says a turn after the solve was wrong at once, and the next scramble as usual', async () => {
-    await turn(SCRAMBLE);
-    await turn(invertTurns(SCRAMBLE));
-    await pass(600);
-    heard = [];
-    await turn('U');
-    expect(names()).toEqual(['turn-wrong']);
-    await turn("U'");
-    await turn(SCRAMBLE);
-    expect(names()).toEqual(['turn-wrong', ...TICKS, 'scrambled']);
-  });
-
-  it('says a wrong first turn was wrong before the next one is made', async () => {
-    for (const wrong of ["R'", 'F']) {
-      await turn(SCRAMBLE);
-      await turn(invertTurns(SCRAMBLE));
-      await pass(1_500);
-      heard = [];
-      await turn(wrong);
-      const at = performance.now();
-      await pass(2_000);
-      expect(heard).toEqual([[at, 'turn-wrong']]);
-      await turn(invertTurns(wrong));
-      expect(names()).toEqual(['turn-wrong']);
-    }
-  });
+  for (const saved of [undefined, null, 'yes', 3, [], { voice: 'no' }]) expect(readCueSettings(saved)).toEqual(CUE_SETTINGS);
+  expect(readCueSettings({ sound: false, voice: false, listen: true })).toEqual({ ...CUE_SETTINGS, voice: false, listen: true });
 });

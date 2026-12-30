@@ -22,3 +22,11 @@
 .turn-row [data-middle] { z-index: 1; }
 .turn-row [data-middle] span { transform: none; opacity: 1; }
 .turn-row [data-turn='done'] span { opacity: .3; }
+
+.pattern-row { display: flex; justify-content: center; align-items: center; gap: 14px; height: 80px; margin-inline: calc(-1 * var(--4)); font-size: 56px; letter-spacing: -.03em; white-space: nowrap; animation: pattern-in var(--fade); }
+.pattern-row[data-long] { gap: 10px; font-size: 40px; }
+.pattern-row span { opacity: .45; transition: opacity var(--quick); }
+.pattern-row [data-prime] { color: var(--prime); }
+.pattern-row [data-turn='next'] { opacity: 1; }
+.pattern-row [data-turn='done'] { opacity: .2; }
+@keyframes pattern-in { from { opacity: 0; } }

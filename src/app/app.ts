@@ -123,7 +123,7 @@ export function createApp({ simulate = false } = {}): App {
   }
   const real = startScrambler();
   const asAsked = (face: Face) => link.turnedAsAsked(face);
-  const stuck = new Stuck({ cues, link, training: () => training.peek() });
+  const stuck = new Stuck({ ask, cues, link, training: () => training.peek() });
   const solving: Solving = new Solving({
     scrambler: simulator?.scrambler(real) ?? real,
     library, settings, progress, reviews, cues, stuck, asAsked,
