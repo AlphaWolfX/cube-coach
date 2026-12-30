@@ -352,7 +352,7 @@ export class Simulator {
   /** Connects a cube that's already scrambled, and solves it as it is. */
   async asItIs(seconds = 20): Promise<void> {
     await this.dropOut(300);
-    this.cube.state = applyTurns(SOLVED, formatTurns(pretendSolve(50, this.random).turns.map(({ turn }) => parseTurn(turn))));
+    this.cube.state = pretendSolve(50, this.random).start;
     while (!this.app.isConnected() || !this.app.turnsLeft()?.length) await this.wait(50);
     await this.wait(1_500);
     await this.solveClumsily(seconds);

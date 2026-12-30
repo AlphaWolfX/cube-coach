@@ -29,8 +29,8 @@ const KEEP_EVERY_MS = 1_000;
 /** Without a turn for this long, they've finished scrambling. Turned over, that's clear much sooner. */
 const SCRAMBLED_MS = 2_000;
 const TURNED_OVER_MS = 400;
-/** The start of a solve that's running is only moved for a good reason, and later less easily: a stop to think in the cross belongs to it. */
-const MOVE_START = { unsure: 3, later: 1, earlier: 0 };
+/** The start of a solve that's running is only moved for a good reason: a stop to think in the cross belongs to it. Most of all if the cube was as they found it. */
+const MOVE_START = { unsure: 3, found: 2, scrambled: 0.5, earlier: 0 };
 /** Solving is only shown in place of scrambling once it's this much likelier. */
 const SEE_START = 1;
 /** Turns from a solved cube that nobody asked for become a scramble only after this many. */
@@ -157,7 +157,7 @@ export class SolveFlow {
         this.notice(isIdle);
         break;
       case 'scrambling': {
-        const asked = this.guide.todo;
+        const asked = this.guide.todo.slice();
         if (!isIdle) this.guide.follow(parseTurn(turn));
         if (state === this.target) this.becomeReady();
         else if (!isIdle && !this.guide.wrong) this.strayed = null;
@@ -385,7 +385,7 @@ export class SolveFlow {
     } else {
       const from = this.heard.length - this.turns.length;
       const now = chances.find((chance) => chance.from === from)?.odds ?? -Infinity;
-      const needs = !best?.crossDone ? MOVE_START.unsure : best.from > from ? MOVE_START.later : MOVE_START.earlier;
+      const needs = !best?.crossDone ? MOVE_START.unsure : best.from < from ? MOVE_START.earlier : from ? MOVE_START.scrambled : MOVE_START.found;
       if (best && best.odds > Math.max(0, now + needs)) this.startAt(best.from);
       else if (now < -MOVE_START.unsure) this.stillScrambling();
     }

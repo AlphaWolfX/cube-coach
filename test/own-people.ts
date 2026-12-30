@@ -1,8 +1,8 @@
 import { vi } from 'vitest';
 import { crossTurnsLeft, mergedText } from '../src/cross';
 import { FACES, type Face, SOLVED, type Turn, applyTurn, applyTurns, formatTurn, formatTurns, invertTurn, invertTurns, isSolved, parseTurns } from '../src/cube/state';
-import { type Random, seeded, solution } from '../src/review/synthetic';
-import { HOLDS, SOLVING_HOLD, algTurns } from '../src/cube/hold';
+import { type Random, solution } from '../src/review/synthetic';
+import { SOLVING_HOLD, readAlg } from '../src/cube/hold';
 import { type Phase, SolveFlow } from '../src/solve/flow';
 import type { Side } from '../src/solve/own';
 import type { Recording, Solve } from '../src/solve/solve';
@@ -128,7 +128,6 @@ export async function solve(stage: Stage, { look = 6_000, good = 0.65, stuck = 0
   const parts = solution(stage.state, random);
   let hold = SOLVING_HOLD;
   for (const { alg } of whole ? parts : []) {
-    const { readAlg } = await import('../src/cube/hold');
     const steps = readAlg(alg, hold);
     await go(steps.flatMap(({ turns }) => turns), between(600, 4_000, random));
     hold = steps.at(-1)?.hold ?? hold;
@@ -155,4 +154,4 @@ export async function follow(stage: Stage, { slips, readsOn = 2 }: Following): P
   }
 }
 
-export { HOLDS, algTurns, applyTurns, formatTurns, parseTurns, seeded };
+

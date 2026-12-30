@@ -70,7 +70,7 @@ const PAUSE_BEFORE = odds(WAITS.before, WAITS.scrambling);
 /** A solve can begin at any turn, but at most at one. */
 const BEGINS_HERE = -3;
 /** A scrambled cube that nobody has turned yet is more often solved than scrambled again. */
-const BEGINS_AT_ONCE = 2;
+const BEGINS_AT_ONCE = 3;
 /** Some scramble with white up and solve with yellow up. Most never turn it over, so not doing so says nothing. */
 const TURNED_OVER = { sure: 2.7, unsure: 1.8 };
 
