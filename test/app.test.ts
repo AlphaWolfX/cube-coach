@@ -14,7 +14,7 @@ import { Reviews } from '../src/app/reviews';
 import { Settings } from '../src/app/settings';
 import { Solving } from '../src/app/solving';
 import { stepsOf } from '../src/app/steps';
-import { Cues } from '../src/cues';
+import { CUE_SETTINGS, Cues } from '../src/cues';
 import { LiveSteps } from '../src/review';
 import { SOLVED, applyTurns, isSolved, parseTurn } from '../src/cube/state';
 import { pathBetween } from '../src/scramble/generate';
@@ -43,7 +43,7 @@ function setUp() {
   const shown: string[] = [];
   const view: DrawnCube = picture({ show: (state) => { shown.push(state); } });
   const onScreen = new Picture(() => view, 1);
-  const cues = new Cues();
+  const cues = new Cues({ ...CUE_SETTINGS, control: true });
   const link = new CubeLink({ open: async () => cube, picture: onScreen.live, patience: 1_500, always: cues });
   const progress = new Progress(library, store, ask);
   const reviews = new Reviews({ ask, library, store, tiltStart: () => link.tiltStart });
@@ -486,6 +486,29 @@ describe('looking back', () => {
     expect(seen.slice(seen.findIndex((count) => count > 0)).every((count) => count >= steps - 1)).toBe(true);
   });
 
+  it('draws the chart again only when something in it changed', async () => {
+    const { library, store } = await solved();
+    let asked = 0;
+    const progress = new Progress(library, store, ((name, ...args) => { asked += Number(name === 'overview'); return ask(name, ...args); }) as typeof ask);
+    await until(() => progress.loaded.value);
+    await progress.lookBack();
+    const { chart, pace } = progress.overview.value!;
+    // Slower ones may lie outside, but the goal is always in it.
+    expect(chart!.points).toHaveLength(library.current.value.filter(({ penalty }) => penalty !== 'DNF').length);
+    expect(chart!.y.from).toBeLessThanOrEqual(progress.goal.time.value);
+    expect(pace.kind).toBe('early');
+    await progress.lookBack();
+    expect(asked).toBe(1);
+    await progress.lookBack(5);
+    expect(progress.overview.value!.chart!.points.length).toBeLessThanOrEqual(5);
+    progress.goal.choose(20_000);
+    // It still shows as many solves.
+    await progress.lookBack();
+    expect(asked).toBe(3);
+    expect(progress.overview.value!.chart!.points.length).toBeLessThanOrEqual(5);
+    expect(progress.overview.value!.chart!.y.from).toBeLessThanOrEqual(20_000);
+  });
+
   it('works a solve out once, and tells it the same way after the app was closed', async () => {
     const { library, store, reviews, link } = await solved();
     const asked: string[] = [];
@@ -682,9 +705,7 @@ describe('online backup', () => {
     }
     const library = new Library(store, () => {});
     await library.reload();
-    const shared: string[] = [];
-    const backup = new OnlineBackup(store, library, async (_, text) => { shared.push(text); return 'Exported.'; });
-    return { store, library, backup, shared };
+    return { store, library, backup: new OnlineBackup(store, library) };
   }
   /** The parts of a page that say it's online or in front again. */
   function page() {
@@ -757,14 +778,5 @@ describe('online backup', () => {
     await phone.backup.forget();
     expect(phone.backup.state.value).toBe('off');
     expect(phone.library.current.value).toHaveLength(4);
-  });
-
-  it('exports a file that can be imported somewhere else', async () => {
-    const from = await withSolves(3);
-    expect(await from.backup.export()).toBe(true);
-    const to = await withSolves(0);
-    expect(await to.backup.import({ text: async () => `${from.shared[0]}\nnonsense` })).toBe(true);
-    expect(to.library.current.value).toHaveLength(3);
-    expect(to.backup.outcome.value!.text).toBe('3 solves added or updated. 1 line couldn’t be read.');
   });
 });

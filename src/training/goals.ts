@@ -68,13 +68,19 @@ export function pace(solves: readonly { at: string; time: number }[], averageMs:
   return { kind: 'gaining', weeks: weeks[1] <= FARTHEST_WEEKS ? [weeks[0], weeks[1]] : null };
 }
 
-export function paceText(pace: Pace, averageMs: number, targetMs: number): string {
+export function paceText(pace: Pace, averageMs: number): string {
   if (pace.kind === 'early') return '';
   if (pace.kind === 'holding') return `Holding at ${Math.round(averageMs / 1000)}.`;
   if (pace.kind === 'slower') return 'A little slower lately.';
-  if (!pace.weeks) return 'Slowly getting faster.';
+  const weeks = weeksText(pace);
+  return weeks ? `${weeks[0].toUpperCase()}${weeks.slice(1)} away.` : 'Slowly getting faster.';
+}
+
+/** How long the target will take, or null if that can't be said. */
+export function weeksText(pace: Pace): string | null {
+  if (pace.kind !== 'gaining' || !pace.weeks) return null;
   const [soon, late] = pace.weeks;
-  return `${soon === late ? `About ${soon}` : `${soon} to ${late}`} week${late === 1 ? '' : 's'} to ${targetMs / 1000}.`;
+  return `${soon === late ? `about ${soon}` : `${soon} to ${late}`} week${late === 1 ? '' : 's'}`;
 }
 
 /** Days for one case at the very best: it has to go right on the third day after. */

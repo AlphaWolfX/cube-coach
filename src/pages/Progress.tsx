@@ -1,21 +1,21 @@
-import './Progress.css';
-import { signal } from '@preact/signals';
-import { useMemo, useState } from 'preact/hooks';
+import './progress/Progress.css';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
 import { Page } from '../app/Pages';
+import { formatSeconds, hasDate, levelSize, stepAverages, stepTargets, towardsTarget } from '../progress';
 import type { Solve } from '../solve/solve';
-import { average, best, formatTime } from '../solve/stats';
-import { Button, CubeStage, Facts, GROUP_NAMES, LongList, NumberDisplay, Row, Sheet, SplitChart, type StepGroup, TrendChart } from '../ui';
+import { formatTime } from '../solve/stats';
+import { weeksText } from '../training';
+import { Button, CubeStage, GROUP_NAMES, Icon, LongList, NumberDisplay, Row, Segmented, SplitChart, type StepGroup, TrendChart } from '../ui';
 import { remove } from './changes';
 import { CubeSign } from './CubeSign';
-import { averages, resultSpoken, resultText, usualFor, when } from './numbers';
+import { GoalSheet } from './GoalSheet';
+import { resultSpoken, resultText, when } from './numbers';
+import { AveragesSheet } from './progress/Averages';
+import { StepSheet } from './progress/Step';
+import { BackupSheet } from './settings/Backup';
 
-/** The longest average there are enough solves for is the one that counts. */
-const SIZES = [50, 12, 5];
-/** How much of the list there is. Kept while looking at something else. */
-const drawn = signal(40);
-
-/** The current average, how it's going, where the time goes, and every solve. */
+/** What they average, how it's going, where the time goes, and every solve. */
 export function ProgressPage() {
   const { library, open } = useApp();
   const router = useRouter();
@@ -25,21 +25,27 @@ export function ProgressPage() {
   if (!solves.length && (library.loaded.value || problem)) {
     return (
       <Page tabs corner={<CubeSign />} action={problem ? <Button onPress={() => void open()}>Try again</Button>
-        : <Button onPress={() => router.tab('solve')}>Do your first solve</Button>}>
+        : (
+          <>
+            <Button onPress={() => router.tab('solve')}>Do your first solve</Button>
+            <Button kind="quiet" onPress={() => router.go('settings')}>Import earlier ones</Button>
+          </>
+        )}>
         {problem ? <p class="body centre progress-problem" role="alert">{problem}</p> : <CubeStage label="Your cube" />}
       </Page>
     );
   }
   return (
     <Page tabs scroll corner={<CubeSign />}>
-      <Overview solves={solves} />
-      {problem && (
-        <div role="alert"><button type="button" class="body centre progress-note" onClick={() => void open()}>{problem} <span class="strong">Try again</span></button></div>
-      )}
-      <LongList items={solves} drawn={drawn} label="Solves" row={(solve) => (
-        <Row key={solve.id} label={`${resultSpoken(solve)}, ${when(solve.at)}`} after={when(solve.at)}
-          onPress={() => router.go(`review/${solve.id}`)} onDelete={() => remove(library, solve)}><Result solve={solve} /></Row>
-      )} />
+      <Overview />
+      <Notice />
+      <LongList items={solves} label="Solves" row={(solve) => {
+        const day = hasDate(solve) ? when(solve.at) : '';
+        return (
+          <Row key={solve.id} label={[resultSpoken(solve), day].filter(Boolean).join(', ')} after={day}
+            onPress={() => router.go(`review/${solve.id}`)} onDelete={() => remove(library, solve)}><Result solve={solve} /></Row>
+        );
+      }} />
     </Page>
   );
 }
@@ -50,36 +56,82 @@ function Result({ solve }: { solve: Solve }) {
   return <><span class="strong">{resultText(solve)}</span>{why && <span class="small second"> {why}</span>}</>;
 }
 
-/** Simple numbers from the solves themselves, until src/progress brings better ones. */
-function Overview({ solves }: { solves: readonly Solve[] }) {
-  const pace = useApp().progress.pace.value;
-  const [open, setOpen] = useState(false);
-  const size = SIZES.find((n) => solves.length >= n);
-  const now = size ? average(solves, size) : null;
+/** With fewer solves than this, all of them are as good as the latest. */
+const CHOICE_FROM = 200;
+const LATEST = 100;
 
-  const points = useMemo(() => {
-    const smooth = Math.min(size ?? 5, 12);
-    return Array.from({ length: Math.max(0, solves.length - smooth + 1) }, (_, back) => ({
-      value: average(solves.slice(back, back + smooth), smooth) ?? Infinity,
-      note: new Date(solves[back].at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }),
-    })).filter(({ value }) => Number.isFinite(value)).reverse();
-  }, [solves, size]);
-  const split = useMemo(() => (Object.keys(GROUP_NAMES) as StepGroup[]).map((kind) =>
-    ({ kind, time: usualFor(pace, kind) })), [pace]);
+function Overview() {
+  const { library, progress, settings } = useApp();
+  const [sheet, setSheet] = useState<'averages' | 'goal' | StepGroup | null>(null);
+  const { averages } = progress;
+  const reviewed = progress.reviewed.value;
+  const goal = progress.goal.time.value;
+  const overview = progress.overview.value;
+  const range = settings.of<'latest' | 'all'>('chartRange', 'all');
+  const choice = averages.solves.length > CHOICE_FROM;
+  const last = choice && range.value === 'latest' ? LATEST : Infinity;
+  useEffect(() => { progress.lookBack(last).catch(console.error); }, [progress, averages.solves, reviewed, goal, last]);
 
+  const steps = useMemo(() => stepAverages(reviewed), [reviewed]);
+  const first = useMemo(() => stepTargets(reviewed, progress.goal.next.value)?.[0].name, [reviewed, progress.goal.next.value]);
+  const groups = Object.keys(GROUP_NAMES) as StepGroup[];
+  const size = levelSize(averages);
   // Too few for an average: the list says it all.
-  if (now === null) return <div class="progress-few" />;
+  if (!size) return <div class="progress-few" />;
+  const now = formatTime(averages.at(size));
+  const line = overview && (overview.changed ?? towardsTarget(averages, goal))?.text;
+  const weeks = overview && weeksText(overview.pace);
+  const close = () => setSheet(null);
   return (
     <div class="progress-top">
       <div>
-        <NumberDisplay read={() => formatTime(now)} label={`Average of ${size}: ${formatTime(now)}. More numbers`} onPress={() => setOpen(true)} />
-        <p class="small second centre" aria-hidden="true">Average of {size}</p>
+        <NumberDisplay read={() => now} label={`Average of ${size}: ${now}. More averages`} onPress={() => setSheet('averages')} />
+        <p class="small second progress-size" aria-hidden="true">Average of {size}<Icon name="forward" size={14} /></p>
       </div>
-      {points.length > 1 && <TrendChart points={points} format={(ms) => String(Math.round(ms / 1_000))} label="Average" />}
-      <SplitChart steps={split} />
-      <Sheet open={open} onClose={() => setOpen(false)} label="Averages">
-        <Facts facts={[{ name: 'Best', value: formatTime(best(solves)) }, ...averages(solves, SIZES.filter((n) => n < size!).reverse())]} />
-      </Sheet>
+      {line !== undefined && <p class="body centre progress-line">{line}</p>}
+      <div class="progress-chart">
+        {overview?.chart && (
+          <TrendChart data={overview.chart} label="Your solves over time" goal={{ at: goal, text: weeks ? `${formatSeconds(goal)} in ${weeks}` : `Goal ${formatSeconds(goal)}`, onPress: () => setSheet('goal') }}
+            describe={({ id, y }) => {
+              const solve = library.find(id);
+              return `${formatTime(y)}${solve && hasDate(solve) ? `  ${when(solve.at)}` : ''}`;
+            }} />
+        )}
+      </div>
+      {choice && (
+        <Segmented label="Solves in the chart" value={range.value} onChange={(value) => { range.value = value; }}
+          options={[{ value: 'latest', text: `Last ${LATEST}` }, { value: 'all', text: 'All' }]} />
+      )}
+      {steps && <SplitChart rows={groups.map((kind) => ({ kind, name: GROUP_NAMES[kind], ...steps[kind], first: kind === first }))} onRow={(i) => setSheet(groups[i])} />}
+      <AveragesSheet open={sheet === 'averages'} onClose={close} />
+      <GoalSheet open={sheet === 'goal'} onClose={close} />
+      {steps && groups.map((kind) => <StepSheet key={kind} step={kind} averages={steps} open={sheet === kind} onClose={close} />)}
     </div>
+  );
+}
+
+/** Only one phone has them. That's worth saying once there's something to lose. */
+const WORTH_KEEPING = 25;
+/** Being offline for a while is no reason to worry. */
+const PATIENCE_MS = 86_400_000;
+
+/** What stands between the solves and being safe, if anything, with the way to put it right. */
+function Notice() {
+  const { library, backup, open, settings } = useApp();
+  const [opened, setOpened] = useState(false);
+  const seen = settings.of('backupSeen', false);
+  const problem = library.problem.value;
+  const failing = backup && Date.now() - (backup.lastAt.value ?? 0) > PATIENCE_MS ? backup.problem.value : '';
+  const missing = backup?.state.value === 'off' && !seen.value && library.current.value.length >= WORTH_KEEPING;
+  const say = (text: string, act: string, onPress: () => void) => (
+    <button type="button" class="body centre progress-note" onClick={onPress}>{text} <span class="strong">{act}</span></button>
+  );
+  return (
+    <>
+      {problem ? <div role="alert">{say(problem, 'Try again', () => void open())}</div>
+        : failing ? say(failing, 'Backup', () => setOpened(true))
+          : (missing || opened) && say('These are only on this phone.', 'Back up', () => { setOpened(true); })}
+      {backup && <BackupSheet open={opened} onClose={() => { setOpened(false); seen.value = true; }} />}
+    </>
   );
 }

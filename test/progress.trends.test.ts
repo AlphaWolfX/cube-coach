@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   Averages, type Reviewed, STEP_NAMES, type StepName, Summaries, addsUp, afterSolve, formatDay,
-  practiceDays, stepChanges, stepChart, stepTargets, timeChanges, timeChart, timeOf, towardsTarget, usualSteps, whatChanged,
+  practiceDays, stepAverages, stepChanges, stepChart, stepTargets, timeChanges, timeChart, timeOf, towardsTarget, usualSteps, whatChanged,
 } from '../src/progress';
 import { stretch } from '../src/progress/trends';
 import type { StepSummary, StepTotals } from '../src/review';
@@ -329,6 +329,18 @@ describe('after a solve', () => {
   });
 });
 
+it('says where the time of the latest 50 goes, all of it', () => {
+  const reviewed = someone(2);
+  const average = stepAverages(reviewed)!;
+  const latest = reviewed.slice(-50);
+  const mean = (of: (one: (typeof latest)[number]) => number) => latest.reduce((sum, one) => sum + of(one), 0) / 50;
+  expect(average.pll.thinking).toBeCloseTo(mean(({ steps }) => steps.pll.thinking));
+  expect(average.f2l.turns).toBeCloseTo(mean(({ steps }) => steps.f2l.turns));
+  const pairs = average.pairs.reduce((sum, { thinking, turning }) => sum + thinking + turning, 0);
+  expect(pairs).toBeCloseTo(average.f2l.thinking + average.f2l.turning);
+  expect(stepAverages(reviewed.slice(0, 4))).toBeNull();
+});
+
 describe('charts', () => {
   it('stay small, yet never lose a best', () => {
     const reviewed = Array.from({ length: 8 }, (_, i) => someone(i + 1, { f2l: [-2, 0] }, 1_000 - i)).reduce((a, b) => (a.length > b.length ? a : b));
@@ -337,7 +349,8 @@ describe('charts', () => {
     expect(averages.solves.length).toBeGreaterThan(5_000);
     expect(chart.points).toHaveLength(200);
     expect(chart.line).toHaveLength(200);
-    expect(chart.bests.map(({ id }) => id)).toEqual(averages.bests(1).map(({ id }) => id));
+    // Being the fastest of the first five is nothing.
+    expect(chart.bests.map(({ id }) => id)).toEqual(averages.bests(1).filter(({ index }) => index >= 5).map(({ id }) => id));
     expect(chart.bests.at(-1)!.outside).toBe(false);
     for (const { x, y, id } of [...chart.points, ...chart.bests]) {
       expect(averages.solves[x - 1].id).toBe(id);
@@ -357,9 +370,12 @@ describe('charts', () => {
       x.ticks.slice(1).forEach((tick, i) => expect(tick.at - x.ticks[i].at).toBeGreaterThanOrEqual((x.to - x.from) / 8));
     }
     expect(timeChart(averages, { locale: 'en-GB' })!.x.ticks.map(({ label }) => label)).toEqual(['Oct', 'Nov', 'Dec']);
+    // A day and its month take more room.
+    const days = timeChart(plain(1, 300, 21), { locale: 'en-GB' })!.x;
+    expect(days.ticks.length).toBeGreaterThanOrEqual(3);
+    days.ticks.slice(1).forEach((tick, i) => expect(tick.at - days.ticks[i].at).toBeGreaterThanOrEqual((days.to - days.from) / 4));
     expect(timeChart(averages, { last: 200 })!.band).toEqual([]);
     expect(timeChart(new Averages())).toBeNull();
-    expect(Object.values(stepChart(someone(3))!.lines).every((line) => line.length === 200)).toBe(true);
   });
 
   /** Solves that vary by 15%, on days that vary by 3%, around a level. */
@@ -431,12 +447,26 @@ describe('charts', () => {
     expect([averages.solves[year.at - 2], averages.solves[year.at - 1]].map(({ at }) => new Date(at).getFullYear())).toEqual([2025, 2026]);
   });
 
-  it('have a line for every step from the start, even after a skipped PLL', () => {
-    const reviewed = someone(9).slice(-100);
+  it('show one step too, without the solves that skipped it', () => {
+    const reviewed = someone(9).slice(-101);
     const none = { thinking: 0, turning: 0, turns: 0 };
-    const { lines } = stepChart(reviewed.with(10, { ...reviewed[10], steps: { ...reviewed[10].steps, pll: none } }))!;
-    expect(STEP_NAMES.map((name) => lines[name].length)).toEqual([100, 100, 100, 99]);
-    expect(stepChart(reviewed.slice(1))).toBeNull();
+    const skipped = reviewed.with(10, { ...reviewed[10], steps: { ...reviewed[10].steps, pll: none } });
+    expect(STEP_NAMES.map((name) => stepChart(skipped, name)!.points.length)).toEqual([101, 101, 101, 100]);
+    const { points, line, bests } = stepChart(skipped, 'pll')!;
+    expect(points.find(({ id }) => id === reviewed[10].solve.id)).toBeUndefined();
+    for (const { x, y, id } of points) expect([reviewed[x - 1].solve.id, timeOf(reviewed[x - 1].steps.pll)]).toEqual([id, y]);
+    expect(line).toHaveLength(100);
+    expect(bests).toEqual([]);
+    expect(stepChart([], 'pll')).toBeNull();
+  });
+
+  it('always have room for the goal', () => {
+    const averages = plain(1, 300, 60);
+    const without = timeChart(averages)!.y;
+    const { y } = timeChart(averages, { goal: 20_000 })!;
+    expect(without.from).toBeGreaterThan(20_000);
+    expect(y.from).toBeLessThanOrEqual(20_000);
+    expect(y.to).toBeGreaterThanOrEqual(without.to);
   });
 
   it('follow a straight line exactly', () => {

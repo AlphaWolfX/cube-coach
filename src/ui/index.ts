@@ -9,7 +9,7 @@ export { NumberDisplay, type NumberDisplayProps } from './NumberDisplay';
 export { type Live } from './reactive';
 export { Segmented, type SegmentedProps } from './Segmented';
 export { Sheet, type SheetProps } from './Sheet';
-export { SplitChart, type SplitChartProps } from './SplitChart';
+export { SplitChart, type SplitChartProps, type SplitRow } from './SplitChart';
 export { StepBar, type StepBarProps } from './StepBar';
 export { StepRing, type StepRingProps } from './StepRing';
 export { StepTimes, type StepTimesProps } from './StepTimes';
@@ -20,7 +20,7 @@ export {
 export { TabBar, type Tab, type TabBarProps } from './TabBar';
 export { Toasts, toast } from './Toast';
 export { Toggle, type ToggleProps } from './Toggle';
-export { TrendChart, type TrendChartProps, type TrendPoint } from './TrendChart';
+export { TrendChart, type TrendChartProps, type TrendData } from './TrendChart';
 export { TurnRow, type TurnRowProps } from './TurnRow';
 export { TurnStrip, nextSpoken, turnSpoken, turnText, type StripTurn } from './TurnStrip';
 export { QUICK, SMOOTH, Speed, Spring, onFrame, reducedMotion } from './motion';

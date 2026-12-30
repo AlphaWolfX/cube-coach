@@ -1,7 +1,6 @@
 import { batch, computed, signal } from '@preact/signals';
 import { AutoBackup } from '../storage/auto';
 import { Backup, BackupError, type Restored } from '../storage/backup';
-import { fromText, toText } from '../storage/format';
 import { GitHubBackup } from '../storage/github';
 import type { Store } from '../storage/store';
 import type { Library } from './library';
@@ -11,11 +10,9 @@ const KEY = 'githubKey';
 const LAST = 'lastBackup';
 const OFF = 'Online backup is off.';
 
-export type ShareFile = (name: string, text: string) => Promise<string>;
+export type BackupAction = 'connect' | 'now' | 'restore' | 'forget';
 
-export type BackupAction = 'connect' | 'now' | 'restore' | 'forget' | 'export' | 'import';
-
-/** Online backup, restore, export and import. */
+/** Online backup and restore. */
 export class OnlineBackup {
   /** `starting` until it's known whether there's a key. */
   readonly state = signal<'starting' | 'off' | 'on'>('starting');
@@ -33,8 +30,7 @@ export class OnlineBackup {
   private auto: AutoBackup | null = null;
   private readonly retry = () => { if (!this.auto) void this.start(); };
 
-  /** `share` gives a file to the person and says where it went. */
-  constructor(private readonly store: Store, private readonly library: Library, private readonly share: ShareFile) {}
+  constructor(private readonly store: Store, private readonly library: Library) {}
 
   /** Turns the online backup back on when the app opens. */
   async start(): Promise<void> {
@@ -87,24 +83,6 @@ export class OnlineBackup {
       await this.store.set(KEY, undefined);
       batch(() => { this.state.value = 'off'; this.problem.value = ''; });
       return 'Online backup is off. Your backups on GitHub are still there.';
-    });
-  }
-
-  export(): Promise<boolean> {
-    return this.work('export', 'Exporting…', async () => {
-      const everything = await this.store.everything();
-      if (!everything.length) return 'There’s nothing to export yet.';
-      return this.share(`cube-coach-${new Date().toISOString().slice(0, 10)}.jsonl`, toText(everything));
-    });
-  }
-
-  import(file: Pick<File, 'text'>): Promise<boolean> {
-    return this.work('import', 'Importing…', async () => {
-      const { entries, damaged } = fromText(await file.text());
-      const changed = await this.store.merge(entries);
-      await this.library.reload();
-      this.saved();
-      return report({ changed, damaged });
     });
   }
 

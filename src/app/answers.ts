@@ -4,10 +4,13 @@ import { SOLVING_HOLD, type Hold } from '../cube/hold';
 import { SOLVED } from '../cube/state';
 import { type PairWish, chooseNext, practiceAll, practicePair, rankPairs, reviewPair, waysToSolve, whereNext } from '../f2l';
 import { type CaseId, type DrillOptions, drill, learningOrder, nextToLearn, recognise, reviewLastLayer, twoLook } from '../lastlayer';
+import { stepChart } from '../progress';
 import { reviewSolve, summarise } from '../review';
 import type { ItemId } from '../training';
 import { type Preferred, catalogue, coachFor, quizCubes } from './coaches';
 import { lessonsOf } from './lessons';
+import { overview } from './overview';
+import { readSolveFile } from './reading';
 import { crossPlan, crossStory, pairPlan, pairStory } from './walks';
 
 /**
@@ -31,6 +34,8 @@ export const answers = {
   reviewSolve, summarise, lessonsOf,
 
   crossPlan, crossStory, pairPlan, pairStory,
+
+  overview, stepChart, readSolveFile,
 
   catalogue, quizCubes,
   solutions: (item: ItemId, state: string) => coachFor(item).solutions(item, state),

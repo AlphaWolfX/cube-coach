@@ -1,0 +1,5 @@
+.gestures { display: grid; gap: var(--4); justify-items: center; }
+.gestures-names { display: flex; }
+.gestures-names button { display: flex; align-items: center; gap: 4px; min-height: var(--touch); padding: 0 var(--4); color: var(--text-2); }
+.gestures-names [aria-pressed='true'] { color: var(--text); font-weight: 600; }
+.gestures p { max-width: 17em; min-height: 2.6em; text-wrap: balance; }

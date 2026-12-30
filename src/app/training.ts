@@ -1,9 +1,9 @@
 import { type ReadonlySignal, type Signal, computed, effect, signal } from '@preact/signals';
 import { TWO_LOOK_OLL } from '../lastlayer';
-import { type Reviewed, level } from '../progress';
+import type { Reviewed } from '../progress';
 import {
   type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, SESSION_MINUTES, type SessionPart,
-  type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, nextTarget, planSession, skillOf, skillsOf, tasksFor,
+  type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, planSession, skillOf, skillsOf, tasksFor,
 } from '../training';
 import { type Preferred, itemOf } from './coaches';
 import { Practice, type PracticeOptions } from './practice';
@@ -86,7 +86,7 @@ export class Training {
     };
     effect(() => {
       const reviewed = options.progress.reviewed.value;
-      this.reloads.value;
+      this.reloads.value; this.goal;
       return quietly(() => {
         this.reports = reviewed.map(reportOf);
         this.fromSolves = fromSolves(this.reports);
@@ -127,7 +127,7 @@ export class Training {
   }
 
   /** The solve time to aim for next, in milliseconds. */
-  get goal(): number { return nextTarget(level(this.options.progress.averages) ?? this.options.progress.usualTime ?? sum(FIRST_PACE)); }
+  get goal(): number { return this.options.progress.goal.next.value; }
 
   /** Practice on the cube: hand it to `useCube`. */
   practise({ next, part = 'free', spot, coach, patient }: PracticeWish): Practice {
@@ -174,6 +174,9 @@ export class Training {
   tasksFor(part: SessionPart): NextTask {
     return tasksFor(part, { now: Date.now(), skills: this.skills.peek(), knows: new Set(this.knows.peek()), attempts: this.attempts, bpm: this.tempo() });
   }
+
+  /** When something was practised, for the calendar. */
+  get practised(): string[] { return this.log.attempts.map(({ at }) => at); }
 
   /** Every go at one thing, oldest first. */
   goesAt(item: ItemId): Attempt[] { return this.attempts.filter((go) => go.item === item); }

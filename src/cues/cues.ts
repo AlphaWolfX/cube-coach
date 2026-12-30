@@ -117,10 +117,11 @@ export class Cues {
   /**
    * Lets the cube give these commands. Call it when a finished solve, drill or lesson step appears,
    * with the cube's state. It closes by itself after next or again, once the cube is scrambled and when a solve
-   * starts. After more it stays open, because the same thing is still on screen.
+   * starts. After more it stays open, because the same thing is still on screen. Until they've switched it on,
+   * it only listens to someone who's `learning` it.
    */
-  openControl(state: string, commands: Commands): void {
-    if (!this.current.control) return;
+  openControl(state: string, commands: Commands, { learning = false } = {}): void {
+    if (!this.current.control && !learning) return;
     this.commands = commands;
     this.control.open(state, performance.now(), Object.keys(commands) as Command[]);
     this.wait();

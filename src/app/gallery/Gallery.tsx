@@ -4,6 +4,7 @@ import { useSignal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { parseTurn } from '../../cube/state';
+import { Averages, timeChart } from '../../progress';
 import { formatTime } from '../../solve/stats';
 import {
   Battery, Button, CubeLayer, CubeStage, Facts, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, Row, Segmented, Sheet,
@@ -165,23 +166,25 @@ const Numbers = () => (
   </Section>
 );
 
+/** Made-up solves, slowly getting faster. */
+function manySolves(count: number): Averages {
+  const random = repeatable(3);
+  return new Averages(Array.from({ length: count }, (_, i) => ({
+    id: String(i), at: new Date(Date.UTC(2026, 2, 1) + i * 5 * 3_600_000).toISOString(), penalty: '' as const,
+    time: (60 - (i / count) * 14 + (random() + random() - 1) * 11) * 1_000, scramble: '', turns: 60, thinking: 0, complete: true, updatedAt: 0, deletedAt: null,
+  })));
+}
+
 function Charts() {
-  const points = useMemo(() => {
-    const random = repeatable(3);
-    const singles = Array.from({ length: 140 }, (_, i) => (56 - i * 0.075 + (random() + random() - 1) * 11) * 1_000);
-    return singles.map((_, i) => {
-      const last = singles.slice(Math.max(0, i - 11), i + 1);
-      return { value: last.reduce((a, b) => a + b) / last.length, note: `${1 + (i % 28)} Nov` };
-    });
-  }, []);
-  const format = (ms: number) => String(Math.round(ms / 1_000));
+  const [many, few] = useMemo(() => [timeChart(manySolves(1_200), { goal: 40_000 })!, timeChart(manySolves(9))!], []);
+  const describe = ({ y }: { y: number }) => formatTime(y);
   return (
     <Section name="charts">
-      <TrendChart points={points} format={format} goal={45_000} label="Average" />
-      <TrendChart points={points.slice(0, 3)} format={format} label="Average" height={140} />
-      <SplitChart onStep={(step) => toast(step)} steps={[
-        { kind: 'cross', time: 7_400, target: 6_500 }, { kind: 'f2l', time: 28_900, target: 24_500 },
-        { kind: 'oll', time: 7_100, target: 7_200 }, { kind: 'pll', time: 8_200, target: 6_800 }]} />
+      <TrendChart data={many} goal={{ at: 40_000, text: '40 in 8 to 20 weeks', onPress: () => toast('Goal') }} describe={describe} label="Solves" />
+      <TrendChart data={few} describe={describe} label="Solves" height={160} />
+      <SplitChart onRow={(row) => toast(`Row ${row + 1}`)} rows={[
+        { kind: 'cross', name: 'Cross', thinking: 900, turning: 6_500 }, { kind: 'f2l', name: 'F2L', thinking: 11_900, turning: 17_000, first: true },
+        { kind: 'oll', name: 'OLL', thinking: 2_800, turning: 4_300 }, { kind: 'pll', name: 'PLL', thinking: 2_600, turning: 5_600 }]} />
     </Section>
   );
 }

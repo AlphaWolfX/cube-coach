@@ -61,10 +61,11 @@ States are 54 letters in the order U R F D L B (`src/cube/state.ts`). The cross 
 Where separately built parts plug in:
 
 - `App.ask` (`src/app/answers.ts`): every coach question that can take more than a moment, answered in a worker. Add one to the table there; what goes in and out is plain data.
-- `App.reviews` and `App.progress`: the only places that take a stored solve apart, so all screens say the same about it.
+- `App.reviews` and `App.progress`: the only places that take a stored solve apart, so all screens say the same about it. `App.progress.goal` is the average they're working towards; `goal.next` is the nearer one practice aims for.
+- `App.files` (`src/app/files.ts`): import and export. Reading a file is worked out in the worker, and storing it is one step: all of it or none.
 - `App.training` (`src/app/training.ts`): what to practise, today's session, and `practise` for any drill on the cube. The Train tab appears once it's set. `coachFor` (`src/app/coaches.ts`) joins the training engine to the coaches. `prefer` keeps the algorithm someone chose for a case, in one note, and every drill teaches that one.
 - `src/app/walks.ts`: what the cross and pair coaches say, as turns to play and a sentence for each few of them. Both trainers show it the same way: `Trainer` and `Coached` in `src/pages/train`. While `Practice.stays` is true the last go stays in view and nothing new is set up.
-- `App.cues`: hears the cube by itself; screens only report what happened.
+- `App.cues`: hears the cube by itself; screens only report what happened. Its commands stay off until they've been learned at `settings/gestures`, so never offer one as the only way.
 - `CubePicture` (`src/app/picture.ts`): whatever draws the cube.
 - A page that follows the cube is a `CubeListener`. Its `hold` says how to ask for the cube to be held while that isn't known.
 
@@ -74,6 +75,7 @@ Everything outside `src/view3d`, `src/ui`, `src/app`, `src/pages` and `src/cues`
 
 - A solve is a `Solve` plus a `Recording` (`src/solve/solve.ts`). Don't change what existing fields mean: real solves are already stored.
 - Anything else worth keeping is a `Note` with a `kind`, through `store.saveNote(kind, data, id?)`. Notes are backed up like solves. Use a fixed `id` for things there is only one of.
+- A backup goes out in files of up to a million characters, each only ticked off once it has arrived. Thousands of imported solves become a few files, not hundreds.
 - Anything that can be worked out from a recording isn't stored, or is stored only as a cache.
 
 ## Rules

@@ -39,6 +39,7 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
             {button('Low battery', () => { simulator.cube.battery = 9; simulator.cube.sendBattery(); })}
             {button('Lose next turn', () => { simulator.cube.dropNext = 1; })}
             {button('Tilt', () => simulator.tilt())}
+            {button('Tip over and back', () => simulator.tipOver())}
           </div>
           <div class="simulator-turns">{TURNS.map((turn) => button(turn, () => simulator.turn(turn)))}</div>
         </div>

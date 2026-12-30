@@ -77,12 +77,29 @@ Every coach uses the same drill screen: the cube goes from where it is to the ne
 
 ## Progress
 
-One number (your current average), its trend, and where the time goes by step against the next target. Then every solve. Tapping one opens its review. Swipe to delete, with undo. Fewer than five solves have no average, so then it's only the list.
+From the top, each only when there's enough to say it honestly:
+
+- The average of 50 (12 or 5 until then). Tapping it shows every average with its best, and the days practised.
+- One line: what changed most, if something really did; otherwise how often the goal was already reached; otherwise nothing.
+- Every solve as a dot, a line through them, a band where 8 in 10 lie, and a ring for each record. The goal is a dotted line that says how many weeks it's away, but only when the last six weeks show it. Tapping that changes the goal; touching the chart reads a solve. "Last 100" and "All" from 200 solves.
+- Where the time goes: a bar for each step on one scale, thinking pale and turning solid, the one with the most to win brighter. Tapping one shows its pairs, its own chart and "Practise".
+- If the solves are only on this phone, or the backup hasn't worked for a day: one line that opens the backup.
+- Every solve. Tapping one opens its review. Swipe to delete, with undo. Only the rows near the screen exist, so 10,000 are as quick as ten.
+
+Fewer than five solves have no average, so then it's only the list. With none: the cube, "Do your first solve", and quietly "Import earlier ones".
+
+What takes more than a moment is worked out by `overview` in the worker.
 
 ## Settings
 
-Goal, inspection, ring or bar, sound, vibration, voice, backup (with export and import), cube (recentre, mark as solved, disconnect, details), and deleted solves, which can be brought back for 30 days. A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere.
+Three groups without titles: the solve (goal, inspection, ring or bar), what it says and hears (sounds, vibration, voice, gestures), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
+
+**Gestures** are off at first. Their page shows one at a time on the cube, and the person does it on theirs; what they do is shown instead while they try. Once all three have worked, they're on.
+
+**Backup** takes three taps besides GitHub's own pages: one opens a new private repository, already named; one opens a new key, already filled in; "Paste the key" does the rest, and brings back what was there. The key is only ever kept on the phone. Where an app may not read what was copied, a field appears instead.
+
+**Import** reads csTimer and the app's own export. If a csTimer session doesn't look like ordinary solves, it asks which to bring in. The same file twice adds nothing.
 
 ## First time
 
-Connect; hold the cube white up, green in front; done. After five solves the coach says what to work on first.
+"Connect cube", and the first scramble is there with "White up, green facing you". No tour. After five solves the app says what to work on first.
