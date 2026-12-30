@@ -92,6 +92,7 @@ export function SolvePage() {
       <>
         {done.scramble && <Button kind="beside" label="Retry the same scramble" onPress={() => solving.again(done)}>Retry</Button>}
         <Button onPress={() => review()}>Review</Button>
+        <CoachButton />
       </>
     );
     if (screen === 'scrambling') action = <CoachButton />;
