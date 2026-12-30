@@ -32,10 +32,10 @@ function path(reach: number): { steps: Step[]; at: number[] } {
 }
 
 /** The strip for a band, with distances along and across it for the shader to draw the arrow in. */
-export function arrowGeometry({ axis, from, to, half }: Band): BufferGeometry {
+export function arrowGeometry({ axis, from, to, half, middle }: Band): BufferGeometry {
   const { steps, at } = path(half ? HALF_TURN_REACH : 0);
   const point = ({ out, along }: Step, side: number): Vec =>
-    [0, 1, 2].map((k) => from[k] * out + to[k] * along + axis[k] * (1 + side * HALF_WIDTH)) as unknown as Vec;
+    [0, 1, 2].map((k) => from[k] * out + to[k] * along + axis[k] * ((middle ? 0 : 1) + side * HALF_WIDTH)) as unknown as Vec;
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(steps.flatMap((s) => [...point(s, -1), ...point(s, 1)])), 3));
   geometry.setAttribute('along', new BufferAttribute(new Float32Array(at.flatMap((v) => [v, -HALF_WIDTH, v, HALF_WIDTH])), 2));

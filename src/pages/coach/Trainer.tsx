@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Aim } from '../../app/aim';
-import { type Coached, type Summary, patternsOf } from '../../app/coached';
+import { type Coached, type Round, type Summary, patternsOf } from '../../app/coached';
 import { caseIn, open } from '../../app/coaches';
 import { useApp } from '../../app/context';
 import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../../app/hooks';
@@ -92,19 +92,21 @@ export function Trainer({ coached, corner, choice, always, why, aims, tip, used,
   const isWaiting = phase === 'done' && practice.stays.value;
   /** An algorithm has nothing to compare, only how it went. */
   const isMissed = isWaiting && !!last && !last.ok && isLastLayer(last.item);
-  /** What comes next is the same once more, without any help. */
-  const isAlone = !!summary && (isWaiting || (phase === 'setup' && task?.item === summary.item && task.mode !== 'learn'));
+  /** What comes next is the same once more, without any help. Its turns are only in view until the way there is: that has its own. */
+  const isAlone = !!summary && isWaiting;
+  const isLearning = task?.mode === 'learn' && isLastLayer(task.item);
   return (
     <Page back
       corner={phase === 'ready' || practice.problem.value || isWaiting ? next
         : phase === 'turning' ? <IconButton icon="again" label="Start over" onPress={() => coached.again(way === 'led' ? way : null)} /> : corner}
       action={isMissed ? onward : isAlone ? alone : !isRunning ? !isWaiting && choice
         : isChoosing ? <Ways onAlone={() => { practice.choice.value = 'alone'; }} onLed={() => { practice.choice.value = 'led'; }} />
-          : way !== 'led' && task?.mode !== 'learn' && coached.canAsk.value && <Helpers coached={coached} />}>
+          : isLearning ? <Button kind="quiet" onPress={() => coached.fromMemory()}>Hide the alg</Button>
+            : way !== 'led' && task?.mode !== 'learn' && coached.canAsk.value && <Helpers coached={coached} />}>
       <CubeStage label="Your cube" />
       <div class="coach coach-go">
         {isRunning ? <Running coached={coached} tip={tip} aims={aims} isChoosing={isChoosing} />
-          : summary ? <Learned summary={summary} used={summary.used ?? used} isAlone={isAlone} />
+          : summary && phase !== 'setup' ? <Learned summary={summary} used={summary.used ?? used} isAlone={isAlone} />
             : isMissed ? <Words headline={<Headline now="Not yet." />}>{practice.remark.value || lookOf(last.item)}</Words>
               : <Setup coached={coached} why={why} aims={aims} />}
       </div>
@@ -157,22 +159,33 @@ function Setup({ coached, why, aims }: { coached: Coached; why?: string; aims?: 
   const last = coached.last.value;
   const { value: task } = practice.task;
   const turns = practice.setup.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
-  const hold = useHoldAsked(turns.length > 0);
+  const { value: twice } = coached.twice;
+  // A middle turn takes the centers along, so it's only held like that at the beginning.
+  const hold = useHoldAsked(turns.length > 0 && !twice?.done);
   const aimAt = (item?: ItemId) => aims?.find((one) => one.item === item);
   const isDone = practice.phase.value === 'done';
-  const { value: twice } = coached.twice;
+  const [{ value: learning }, { value: summary }] = [coached.learning, coached.summary];
+  const name = task?.mode === 'learn' ? nameIn(task.item) : '';
+  // The last go went right with its turns in view, and that's in the dots.
+  const isNamed = !!name && (!last || (last.item === task!.item && last.ok));
+  const isAgain = !name && !!summary && summary.item === task?.item;
   return (
     <>
       {practice.problem.value ? <Words quiet>{practice.problem.value}</Words>
         : twice && turns[0]?.wrong ? <Words wrong>{`Undo with ${turns[0].text}`}</Words>
-          : last ? <Result coached={coached} last={last} aim={aimAt(last.item)} line={hold} />
-            : <Before coached={coached} why={why} aim={aimAt(task?.item)} line={hold || (twice ? 'Twice brings it back.' : '')} />}
+          : isAgain ? <Words headline={<Headline now={nameIn(summary.item) || `${plural(countOf(summary.walk), 'turn')}.`} />}>{hold || 'Set it up again, then alone.'}</Words>
+            : last && !isNamed ? <Result coached={coached} last={last} aim={aimAt(last.item)} line={hold} />
+              : <Before coached={coached} why={why} aim={aimAt(task?.item)} line={hold || (twice ? timesLeft(twice) : learning ? 'Set it up first.' : '')} />}
       {isDone && !isLastLayer(task!.item) && !task!.bpm ? <Made turns={coached.made.value} needed={coached.needed.value} />
-        : twice ? <Alg {...twice} /> : <TurnStrip turns={turns} />}
+        : twice ? <Alg {...twice} />
+          : learning ? <div class="coach-alg" data-step><TurnStrip turns={turns} /><Patterns groups={learning} size={17} at={-1} /></div> : <TurnStrip turns={turns} />}
       {turns.length > 0 && <p class="sr" role="status">{nextSpoken(turns)}</p>}
     </>
   );
 }
+
+/** Done twice or three times, it brings the cube back. */
+const timesLeft = ({ left, of }: Round) => (left < of ? 'Once more.' : of === 2 ? 'Twice brings it back.' : 'Three times bring it back.');
 
 /** How to hold it, while it isn't held like that. */
 function useHoldAsked(matters: boolean, front = SOLVING_HOLD.front): string {
@@ -227,9 +240,11 @@ function Running({ coached, tip, aims, isChoosing }: { coached: Coached; tip?: s
   const first = !isReady ? '' : task.mode === 'learn' || aim?.trouble === 'new' ? lookOf(task.item) : tip || (aim?.trouble === 'turns' && !isLast ? aim.why : brief);
   const isWrong = next?.wrong || said?.wrong;
   const text = next?.wrong ? `Undo with ${held(next.text)}` : hold || (task.mode === 'learn' && first) || said?.text || first;
+  // Whoever is learning one always sees what it's called.
+  const name = task.mode === 'learn' || task.named ? nameIn(task.item) : '';
   return (
     <>
-      <Words look={isWrong || hold || text !== said?.text ? '' : said.look} wrong={isWrong}>{text}</Words>
+      <Words headline={name && <Headline now={name} />} look={isWrong || hold || text !== said?.text ? '' : said.look} wrong={isWrong}>{text}</Words>
       {alg.value ? <Alg {...alg.value} /> : task.bpm ? <Beat bpm={task.bpm} />
         : isLast ? !isChoosing && <Clock practice={practice} isReady={isReady} /> : <Made turns={coached.made.value} needed={coached.needed.value} />}
       {next && <p class="sr" role="status">{nextSpoken([{ ...next, text: held(next.text) }])}</p>}

@@ -39,11 +39,12 @@ function side(toCamera: Quat, at: Vec, out: Vec, up: Vec, colour: string, line =
   };
 }
 
-function arrow(toCamera: Quat, { axis, from, to, half }: Band, colour: string): string {
+function arrow(toCamera: Quat, { axis: side, from, to, half, middle }: Band, colour: string): string {
+  const axis: Vec = middle ? [0, 0, 0] : side;
   const at = (a: Vec, by: number, b: Vec, along: number) => onPaper(rotate(toCamera, add(add(axis, a, by), b, along)));
   const [out, tip] = [1.52, half ? -1.1 : 0];
   const start = half ? at(from, out, to, -1.1) : onPaper(rotate(toCamera, add(axis, from, out)));
-  const head = (across: number) => onPaper(rotate(toCamera, add(add(add(axis, to, out), from, tip + 0.35), axis, across)));
+  const head = (across: number) => onPaper(rotate(toCamera, add(add(add(axis, to, out), from, tip + 0.35), side, across)));
   const line = `M${start}L${at(from, out, to, out)}L${at(to, out, from, tip)}M${head(0.3)}L${at(to, out, from, tip)}L${head(-0.3)}`;
   return ['#000', colour].map((c, i) =>
     `<path d="${line}" fill="none" stroke="${c}" stroke-width="${i ? 3.5 : 6}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');

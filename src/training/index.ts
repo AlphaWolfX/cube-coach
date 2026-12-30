@@ -13,7 +13,7 @@ export { isLastLayer, kindOf } from './types';
 export { type AlgCases, algCoach } from './coach';
 export { type DrillOptions, type DrillPhase, Drill, type Made } from './drill';
 export { Follower, type ShownWay } from './follow';
-export { type Skill, type SkillState, IN_A_ROW, fromSolves, isClean, isKnown, isSolid, skillOf, skillsOf } from './skill';
+export { type Skill, type SkillState, IN_A_ROW, fromSolves, isClean, isKnown, isRight, isSolid, rightInARow, skillOf, skillsOf } from './skill';
 export { type Focus, type FocusFacts, type Trouble, focusOn, focusRun, forOneRun, isWithin, streak } from './focus';
 export { type CaseRecord, STANDINGS, type Standing, isMastered, recordsOf } from './record';
 export { type Part, type PracticeSet, PracticeLog } from './log';

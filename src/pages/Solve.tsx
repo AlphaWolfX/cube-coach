@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
 import { useCube, useHeld, useHighlight, useImmersive, useListening, useNextTurn } from '../app/hooks';
 import { Page } from '../app/Pages';
+import { nextOnCube } from '../app/walks';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
@@ -18,8 +19,6 @@ import { SolveSheet } from './SolveSheet';
 
 /** The solved cube is only a solved cube for this long. Then it shows how the next scramble begins. */
 const NEXT_AFTER_MS = 3_000;
-/** The second half of a double turn usually follows at once, so the arrow for it can wait. */
-const HALF_MS = 500;
 
 /** One page for everything around a solve. What's on it follows what the cube does. */
 export function SolvePage() {
@@ -32,9 +31,10 @@ export function SolvePage() {
   useCube(solving);
   useHighlight(stuck.lit.value);
   useNextTurn(() => {
-    if (stuck.next.value) return { turn: stuck.next.value, wait: stuck.next.value.whole ? HALF_MS : 0 };
+    if (stuck.next.value) return stuck.onCube();
     const [turn] = solving.turns.value;
-    return { turn, wait: solving.screen.value === 'finished' ? NEXT_AFTER_MS : turn?.whole ? HALF_MS : 0 };
+    const next = nextOnCube(turn, []);
+    return solving.screen.value === 'finished' ? { ...next, wait: NEXT_AFTER_MS } : next;
   });
   const { steps } = solving;
   const screen = solving.screen.value;

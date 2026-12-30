@@ -99,7 +99,7 @@ describe('the buttons of the pretend cube', () => {
     const { link, cube, simulator } = setUp();
     link.follow(new Proxy({ hold: SOLVING_HOLD }, { get: (parts, name) => Reflect.get(parts, name) ?? (() => {}) }) as unknown as CubeListener);
     await link.connect();
-    simulator.turnAsHeld('R');
+    await simulator.turnAsHeld('R');
     // Yellow is up and green in front, so that's orange.
     expect(cube.state).toBe(applyTurns(SOLVED, 'L'));
     cube.turn("L'");
@@ -109,7 +109,7 @@ describe('the buttons of the pretend cube', () => {
       // However the one before it ended.
       const [before, hold] = [cube.state, link.grip.peek()!];
       for (const step of readAlg(text, hold)) {
-        simulator.turnAsHeld(step.text);
+        await simulator.turnAsHeld(step.text);
         await until(() => link.state.value === cube.state && link.grip.peek()?.up === step.hold.up && link.grip.peek()?.front === step.hold.front);
       }
       expect(cube.state, id).toBe(applyTurns(before, formatTurns(algTurns(text, hold))));

@@ -3,7 +3,7 @@ export { type Alg, type Chunk, type Written, readChunks, recipe, turnsOf } from 
 export { type Slip, fromBracket, habitIn } from './brackets';
 export { HANDLES, type Handle } from './handles';
 export { lineUp } from './lineup';
-export { type Suggestion, describe, nameOfWay, nameWay, suggestion } from './better';
+export { type Suggestion, describe, lacksMiddle, nameOfWay, nameWay, suggestion } from './better';
 export {
   CASES, type Case, type CaseId, OLL, type OllId, PLL, type PllId, DOT_MOVE, LINE_MOVE, L_MOVE, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf, casesIn, mentions,
 } from './cases';

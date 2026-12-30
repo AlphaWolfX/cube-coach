@@ -5,7 +5,7 @@
  * Commands return whether anything changed, so the view can stay asleep when nothing did.
  */
 import type { Hold } from '../cube/hold';
-import { type Face, NORMALS, type Turn } from '../cube/state';
+import { type Face, NORMALS, type NextTurn, type Turn } from '../cube/state';
 import {
   type Band, type Look, USUAL_LOOK, arrowBand, clearerSide, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers, readable,
 } from './look';
@@ -102,7 +102,7 @@ export class Director {
   /** A white turn takes the place that's meant along. */
   private gap: Highlight['gap'];
 
-  private next: { turn: Turn; wrong: boolean; since: number } | null = null;
+  private next: { turn: NextTurn; wrong: boolean; since: number } | null = null;
   private band: Band | null = null;
   private rear = false;
   private wakeAt: number | null = null;
@@ -159,8 +159,8 @@ export class Director {
     return true;
   }
 
-  showNext(turn: Turn | null, now: number, wrong = false): boolean {
-    const same = turn && this.next && turn.face === this.next.turn.face && turn.quarters === this.next.turn.quarters && wrong === this.next.wrong;
+  showNext(turn: NextTurn | null, now: number, wrong = false): boolean {
+    const same = turn && this.next && turn.face === this.next.turn.face && turn.quarters === this.next.turn.quarters && !turn.middle === !this.next.turn.middle && wrong === this.next.wrong;
     if (same || (!turn && !this.next)) return false;
     this.next = turn && { turn, wrong, since: now + NUDGE_WAIT_MS };
     this.band = null;
@@ -260,8 +260,8 @@ export class Director {
     }
 
     const look = { turn: this.look.turn + this.aside.turn, height: this.look.height + this.aside.height };
-    const orientation = this.motion.orientation;
-    const toCamera = multiply(lookTurn(look), orientation);
+    let orientation = this.motion.orientation;
+    let toCamera = multiply(lookTurn(look), orientation);
     let turning = this.motion.turning(now);
     let arrow: Picture['arrow'] = null;
     // The arrow waits for the last turn to finish: until then its layer may not even be whole.
@@ -274,12 +274,17 @@ export class Director {
       if (wait !== null) wake(wait);
       if (lean && !turning.angles[0] && !turning.angles[1]) {
         const angle = (turn.quarters === 3 ? -1 : 1) * lean * (Math.PI / 2) * (end ? -1 : 1);
-        turning = { axis, angles: end ? [0, angle] : [angle, 0] };
+        turning = { axis, angles: turn.middle ? [-angle, -angle] : end ? [0, angle] : [angle, 0] };
+        // The middle carries the rest of the cube, so all of it leans, and the two sides stay where they are.
+        if (turn.middle) {
+          orientation = multiply(orientation, around(axisVector(axis), angle));
+          toCamera = multiply(lookTurn(look), orientation);
+        }
       }
       arrow = {
         band,
         colour: wrong ? 'wrong' : turn.quarters === 3 ? 'prime' : 'regular',
-        lean: turning.axis === axis ? around(axisVector(axis), turning.angles[end]) : STILL,
+        lean: turning.axis === axis && !turn.middle ? around(axisVector(axis), turning.angles[end]) : STILL,
       };
     }
     this.wakeAt = wakeAt;

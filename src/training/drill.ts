@@ -76,8 +76,11 @@ export class Drill {
   problem = '';
   readonly attempts: Attempt[] = [];
 
-  /** The way there is the algorithm itself: done twice, it brings the cube back. So that's once more to learn it. */
-  isTwice = false;
+  /**
+   * The way there is the algorithm itself: done twice or three times, it brings the cube back. So that's more goes to
+   * learn it by. `left` counts them, this one included, and `of` is how often it takes. Null for any other way there.
+   */
+  round: { left: number; of: number } | null = null;
 
   /** The cube the current go starts from, once it's known how to get there. */
   target = SOLVED;
@@ -108,6 +111,8 @@ export class Drill {
   isShown = false;
   /** They were, or they were told what comes next. */
   private helped = false;
+  /** With a round to go after this one: the cube that begins from. */
+  private between: string | null = null;
   /** The turns since the first one that fits no way, and what was left to do before it. */
   private off: { turns: Turn[]; rest: readonly Turn[] } | null = null;
   /** They chose to be led through this one, so it says nothing about what they know. */
@@ -243,6 +248,15 @@ export class Drill {
     this.options.changed();
   }
 
+  /** They'd rather try without the turns in view. It only counts as done alone if that's before the first one. */
+  hide(): void {
+    if (this.task?.mode !== 'learn') return;
+    this.task = { ...this.task, mode: 'test', named: true };
+    this.isShown = false;
+    if (this.phase !== 'turning') this.helped = false;
+    this.options.changed();
+  }
+
   /** They were told what comes next, so they didn't do this one alone. */
   told(): void { this.helped = true; }
 
@@ -305,18 +319,19 @@ export class Drill {
     try {
       let from: string;
       let way: Route;
-      let twice: Route | null;
+      let round: ReturnType<Drill['roundFrom']>;
       do {
         from = this.state;
         if (this.repeat?.from !== from) this.repeat = null;
-        twice = this.repeat ? null : this.twiceFrom(task, from);
-        way = this.repeat?.way ?? twice ?? await this.wayTo(task, from);
+        round = this.repeat ? null : this.roundFrom(task, from);
+        way = this.repeat?.way ?? round?.way ?? await this.wayTo(task, from);
         if (ask === this.asked) await this.options.coach(task.item).prepare?.(task.item, after(from, way));
         if (ask !== this.asked) return;
         // Turned in the meantime: these turns no longer start from here.
       } while (from !== this.state);
       this.target = after(from, way);
-      this.isTwice = twice !== null;
+      this.round = round && { left: round.left, of: round.of };
+      this.between = round && round.left > 2 ? this.target : null;
       this.guide = new ScrambleGuide(formatTurns(turnsOf(way)));
       this.phase = 'setup';
       if (this.guide.done) this.arrive();
@@ -328,16 +343,21 @@ export class Drill {
     this.options.changed();
   }
 
-  /** From a finished cube, the algorithm they're learning, if one more leaves it finished again. Some need the top turned in between. */
-  private twiceFrom({ item, mode, start }: Task, from: string): Route | null {
+  /** From a finished cube, the algorithm they're learning, if one or two more leave it finished again. Some need the top turned in between. */
+  private roundFrom({ item, mode, start }: Task, from: string): { way: Route; left: number; of: number } | null {
     const coach = this.options.coach(item);
-    if (kindOf(item) !== 'pll' || mode !== 'learn' || start || !coach.goal(item, from)(from)) return null;
+    const isBetween = from === this.between;
+    if (kindOf(item) !== 'pll' || mode !== 'learn' || start || !(isBetween || coach.goal(item, from)(from))) return null;
     const [taught] = coach.solutions(item, from);
-    // Nobody can do it twice without a stop if the whole cube lies another way after the first time.
+    // Nobody can go on without a stop if the whole cube lies another way after the first time.
     if (!taught || readAlg(taught, SOLVING_HOLD).at(-1)!.hold.front !== SOLVING_HOLD.front) return null;
     const [line] = everyLine([taught]);
     const ways = ([0, 1, 2, 3] as const).map((quarters) => (quarters ? add(line.route, { face: TOP, quarters }) : line.route));
-    return ways.find((way) => works(line, after(from, way), coach.goal(item, after(from, way)))) ?? null;
+    const lastFrom = (state: string) => ways.find((way) => works(line, after(state, way), coach.goal(item, after(state, way))));
+    const last = lastFrom(from);
+    if (last) return { way: last, left: 2, of: isBetween ? 3 : 2 };
+    const first = isBetween ? undefined : ways.find((way) => lastFrom(after(from, way)));
+    return first ? { way: first, left: 3, of: 3 } : null;
   }
 
   private async wayTo(task: Task, from: string): Promise<Route> {
@@ -381,7 +401,7 @@ export class Drill {
   }
 
   private arrive(): void {
-    if (this.repeat) {
+    if (this.repeat || this.between) {
       this.repeat = null;
       void this.prepare();
       return;

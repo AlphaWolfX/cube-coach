@@ -8,8 +8,8 @@ import type { Highlight } from '../view3d';
 import { type Bite, bitesFor, hintIn, spokenText, spokenTurn, spokenTurns } from './bites';
 import { type Preferred, itemOf } from './coaches';
 import type { CubeLink, CubeListener } from './link';
-import { Practice, type PracticeOptions, quartersIn } from './practice';
-import { type Hint, type Idea, LAST_LAYER, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, stateAfter, turnsIn } from './walks';
+import { Practice, type PracticeOptions } from './practice';
+import { type Hint, type Idea, LAST_LAYER, type Plan, type NextOnCube, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, nextOnCube, quartersIn, stateAfter, turnsIn } from './walks';
 
 export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   link: Pick<CubeLink, 'hold' | 'asked'>;
@@ -31,8 +31,6 @@ export interface Summary {
   used?: number;
 }
 
-/** The second half of a double turn usually follows at once. */
-const HALF_MS = 500;
 /** Without a turn for this long, the coach gives a hint without being asked: long enough to see it alone, too short to get stuck. */
 const LOOKING_MS = { f2l: 5_000, oll: 3_000, pll: 3_000, look: 3_000 };
 /** The cross is planned as a whole, so that takes longer the more turns it has. */
@@ -57,6 +55,8 @@ const STRAIGHT: readonly ItemId[] = [LINE_MOVE, DOT_MOVE].map((id) => itemOf('ol
 interface At { walk: Walk; done: number }
 /** All of its turns, in patterns. They stay in view until they're done. `step`: they take one pattern at a time. */
 export interface Alg { patterns: readonly (readonly string[])[]; done: number; step: boolean }
+/** The algorithm as the way to where it begins: done twice or three times, it brings the cube back. `left` counts this time as well. */
+export interface Round extends Alg { left: number; of: number }
 
 /** The turns of a walk, in the patterns they're taught in. */
 export function patternsOf(step: Parameters<typeof bitesFor>[0], walk: Walk): string[][] {
@@ -115,13 +115,21 @@ export class Coached implements CubeListener {
   readonly shown: ReadonlySignal<At | null>;
   readonly alg: ReadonlySignal<Alg | null>;
   /** The set-up, where that's the algorithm itself. */
-  readonly twice: ReadonlySignal<Alg | null>;
+  readonly twice: ReadonlySignal<Round | null>;
+  /** The algorithm they're learning, while a set-up of other turns has the large place. */
+  readonly learning: ReadonlySignal<readonly (readonly string[])[] | null>;
+  /** They'd rather not see its turns, until they ask for them again. */
+  readonly isFromMemory = signal(false);
   /** The thought for what's due of it. */
   readonly idea: ReadonlySignal<Said | null>;
-  /** The turn to show on the cube, and how many milliseconds it can wait, for `useNextTurn`. */
-  readonly next = computed(() => {
-    const { value: turn } = this.practice.next;
-    return { turn, wait: turn?.whole ? HALF_MS : 0 };
+  /** The turn to show on the cube, for `useNextTurn`. */
+  readonly next = computed((): NextOnCube => {
+    const { practice: { hint, setup, twice, way, start, task, next: { value: turn } } } = this;
+    const { value: shown } = this.shown;
+    const ahead = (hint.value.length ? hint : setup).value.map(({ text }) => parseTurn(text));
+    if (hint.value.length && shown && way.value) return nextOnCube(turn, ahead, turnsIn(shown.walk), way.value.done);
+    if (twice.value && start.value) return nextOnCube(turn, ahead, turnsIn(this.taught(task.peek()!.item, start.value)), twice.value.done);
+    return nextOnCube(turn, ahead);
   });
 
   /** Where they are, whether that's in view or not. */
@@ -200,12 +208,17 @@ export class Coached implements CubeListener {
     this.twice = computed(() => {
       const [{ value: twice }, { value: from }] = [practice.twice, practice.start];
       if (!twice || !from) return null;
-      const first = handLesson(practice.task.peek()!.item, { alg: 0, top: 0, front: SOLVING_HOLD.front, done: 0, from }, preferred);
+      const first = this.taught(practice.task.peek()!.item, from);
       const steps = turnsIn(first);
       // The top may have to be turned before the second time.
       const isMore = quartersIn(twice.turns) > quartersIn(steps.flatMap(({ turns }) => turns));
       const more = isMore ? [[heldText(SOLVING_HOLD, formatTurn(twice.turns.at(-1)!))]] : [];
-      return { patterns: [...patternsOf('pll', first), ...more], done: seenDone(steps, doneOf(steps, twice.done), link.hold.value), step: true };
+      return { patterns: [...patternsOf('pll', first), ...more], done: seenDone(steps, doneOf(steps, twice.done), link.hold.value), step: true, left: twice.left, of: twice.of };
+    });
+    this.learning = computed(() => {
+      const [{ value: task }, { value: from }] = [practice.task, practice.start];
+      if (practice.phase.value !== 'setup' || !from || task?.mode !== 'learn' || !isLastLayer(task.item) || practice.twice.value || this.isFromMemory.value) return null;
+      return patternsOf(this.step, this.taught(task.item, from));
     });
     this.idea = computed(() => {
       const { value: shown } = this.shown;
@@ -231,6 +244,7 @@ export class Coached implements CubeListener {
       }));
     });
     effect(() => { if (practice.phase.value === 'ready' && practice.choice.value === 'led') untracked(() => { this.wants.value = 'help'; void practice.show(true); }); });
+    effect(() => { if (practice.phase.value === 'ready' && this.isFromMemory.value) untracked(() => practice.hide()); });
     effect(() => { if (practice.isShown.value) this.wereShown = true; });
     effect(() => {
       const isQuiet = !practice.hint.value.length && this.giving.value === 'nothing' && !practice.asks.value;
@@ -287,10 +301,22 @@ export class Coached implements CubeListener {
     if (!this.canAsk.peek() || (wants.peek() === 'help' && (this.isAloud || !isAloud))) return;
     this.answer(isAloud);
     const isLed = practice.asks.peek();
+    this.isFromMemory.value = false;
     wants.value = 'help';
     if (isLed) practice.choice.value = 'led';
     else if (practice.isShown.peek()) this.say();
     else void practice.show();
+  }
+
+  /** They want to try the algorithm they're learning without its turns, this time and from then on. */
+  fromMemory(): void {
+    this.answer(false);
+    batch(() => {
+      this.wants.value = 'nothing';
+      this.isFromMemory.value = true;
+      this.practice.hide();
+      this.wereShown = this.practice.phase.peek() === 'turning';
+    });
   }
 
   /** They know the way now. All of it stays in view. */
@@ -434,6 +460,11 @@ export class Coached implements CubeListener {
     const all = due < 0 ? ideas : ideas.slice(0, due + 1);
     const { look = '', lit, about } = all.at(-1)!;
     return { look: this.step === 'f2l' ? look : '', text: all.findLast(({ text }) => text)?.text ?? '', lit, about };
+  }
+
+  /** The algorithm that's taught for a case, from the side it's taught from. */
+  private taught(item: ItemId, from: string): Walk {
+    return handLesson(item, { alg: 0, top: 0, front: SOLVING_HOLD.front, done: 0, from }, this.options.preferred);
   }
 
   private get step(): 'cross' | 'f2l' | 'oll' | 'pll' {

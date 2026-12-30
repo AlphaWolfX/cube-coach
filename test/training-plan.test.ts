@@ -59,11 +59,23 @@ describe('skill', () => {
     expect(skill([])).toMatchObject({ state: 'new', due: null, goes: 0 });
     const all = learned('pll:T', 0);
     expect(skill(all.slice(0, 1))).toMatchObject({ state: 'new', goes: 1 });
-    expect(skill(all.slice(0, 3))).toMatchObject({ state: 'learning', due: dayOf(at(1)), check: null });
+    expect(skill(all.slice(0, 2))).toMatchObject({ state: 'learning', due: dayOf(at(1)), check: null });
+    // Three good ones in a row, the first with its turns in view.
+    expect(skill(all.slice(0, 3))).toMatchObject({ state: 'learning', due: dayOf(at(1)), check: 1 });
     expect(skill(all.slice(0, 4))).toMatchObject({ state: 'learning', due: dayOf(at(1)), check: 1 });
     expect(skill(all.slice(0, 5))).toMatchObject({ state: 'learning', due: dayOf(at(3)), check: 2 });
     // Good on days 0, 1 and 3 is remembered for 16 days.
     expect(skill(all)).toMatchObject({ state: 'known', due: dayOf(at(3 + 16)), learnedOn: dayOf(at(3)) });
+  });
+
+  it('asks the day after for one that went right with its turns in view, and counts nothing as known before that', () => {
+    const seen = [0, 1, 2].map((minute) => go('pll:T', 0, minute, { mode: 'learn', helped: true }));
+    expect(skill(seen.slice(0, 2))).toMatchObject({ state: 'new', due: null, check: null });
+    expect(skill(seen)).toMatchObject({ state: 'learning', due: dayOf(at(1)), check: 1, memory: null });
+    expect(skill([seen[0], { ...seen[1], slips: 1 }, seen[2]])).toMatchObject({ state: 'new', check: null });
+    expect(skill([...seen, go('pll:T', 1)])).toMatchObject({ state: 'learning', due: dayOf(at(3)), check: 2 });
+    expect(skill([...seen, go('pll:T', 1), go('pll:T', 3)])).toMatchObject({ state: 'known' });
+    expect(skill([...seen, go('pll:T', 1, 0, { ok: false })])).toMatchObject({ state: 'learning', due: dayOf(at(2)), check: null });
   });
 
   it('starts over if a check goes wrong', () => {

@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { HOLDS, SCRAMBLE_HOLD, SOLVING_HOLD } from '../src/cube/hold';
-import { FACES, NORMALS, SOLVED, applyTurns, parseTurn } from '../src/cube/state';
+import { HOLDS, SCRAMBLE_HOLD, SOLVING_HOLD, readAlg } from '../src/cube/hold';
+import { FACES, NORMALS, SOLVED, applyTurns, formatTurn, parseTurn } from '../src/cube/state';
 import { Director, type Highlight } from '../src/view3d/director';
 import { flatDrawing } from '../src/view3d/flat';
 import { ARROW_COLOURS } from '../src/view3d/painter';
+import { axisVector } from '../src/view3d/motion';
 import { holdTurn, placedStickers, readable } from '../src/view3d/look';
 import type { Picture } from '../src/view3d/painter';
 import { PIECES, pieceIndex, stickersOf } from '../src/view3d/pieces';
-import { DEGREE, STILL, angleBetween } from '../src/view3d/quat';
+import { DEGREE, STILL, angleBetween, around, multiply } from '../src/view3d/quat';
 import { Sharpness } from '../src/view3d/sharpness';
 import { pictureOf } from '../src/view3d/stills';
 
@@ -123,6 +124,28 @@ describe('the next turn', () => {
       director.setTurn('R', 0, 0);
       director.setTurn(face, 0.5, 0);
       expect(director.picture(0).arrow!.lean, face).toEqual(STILL);
+    }
+  });
+
+  it('nudges the middle layer with the rest of the cube, while both sides stay where they are', () => {
+    for (const [text, sides] of [['M', "R L'"], ["M'", "R' L"], ['E', "U D'"], ['S', "F' B"]] as const) {
+      const { middle, turns } = readAlg(text, SCRAMBLE_HOLD)[0];
+      expect(turns.map(formatTurn).join(' ')).toBe(sides);
+      const [nudge, turn] = [new Director(), new Director()];
+      nudge.showNext({ ...middle!, middle: true }, 0);
+      for (const one of turns) turn.turn(one, 0);
+      const { toCamera: before, arrow } = nudge.picture(0);
+      expect(arrow!.band.middle).toBe(true);
+      turn.picture(0);
+      const [leaning, made] = [nudge.picture(350 + 380), turn.picture(40)];
+      const signs = ({ turning: { angles } }: Picture) => angles.map((angle) => Math.sign(Math.round(angle * 1e6)));
+      expect(leaning.turning.axis).toBe(made.turning.axis);
+      expect(signs(leaning), text).toEqual(signs(made));
+      for (const angle of leaning.turning.angles) {
+        expect(angleBetween(multiply(leaning.toCamera, around(axisVector(leaning.turning.axis), angle)), before)).toBeCloseTo(0);
+      }
+      expect(angleBetween(leaning.toCamera, before)).toBeGreaterThan(0.05);
+      expect(leaning.arrow!.lean).toEqual(STILL);
     }
   });
 

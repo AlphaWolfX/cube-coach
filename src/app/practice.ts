@@ -10,6 +10,7 @@ import type { AskCoach } from './answers';
 import { type Preferred, coachFor } from './coaches';
 import type { CubeListener } from './link';
 import { halfOf, stripOf } from './solving';
+import { quartersIn } from './walk';
 
 export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'earlier'> {
   ask: AskCoach;
@@ -46,8 +47,6 @@ function coachIn({ ask, way, coach: own, preferred = {} }: PracticeOptions, item
   };
 }
 
-export const quartersIn = (turns: readonly Pick<Turn, 'quarters'>[]): number => turns.reduce((sum, { quarters }) => sum + (quarters === 2 ? 2 : 1), 0);
-
 /** Runs one go after another on the cube, and makes visible what's happening. The rules are in Drill. Give it to `useCube`. */
 export class Practice implements CubeListener {
   readonly hold = SOLVING_HOLD;
@@ -57,8 +56,8 @@ export class Practice implements CubeListener {
   readonly start = signal<string | null>(null);
   /** The way to it, in cube names. */
   readonly setup = signal<readonly StripTurn[]>([]);
-  /** The same, where it's the algorithm itself: all of it, and how many quarter turns are done. */
-  readonly twice = signal<{ turns: readonly Turn[]; done: number } | null>(null);
+  /** The same, where it's the algorithm itself: all of it, how many quarter turns are done, and how often it takes, this time included. */
+  readonly twice = signal<{ turns: readonly Turn[]; done: number; left: number; of: number } | null>(null);
   /** Turns shown as help, in cube names. */
   readonly hint = signal<readonly StripTurn[]>([]);
   /** They're in view, and stay until the go is over. */
@@ -127,6 +126,9 @@ export class Practice implements CubeListener {
   /** Every go so far. `goes` says when there's one more. */
   get attempts(): readonly Attempt[] { return this.drill.attempts; }
 
+  /** The turns out of view, for whoever is learning an algorithm and wants to try it from memory. */
+  hide(): void { this.drill.hide(); }
+
   /** The last one again, from the same start. */
   again(): void { this.drill.again(); }
   /** On to the next one. */
@@ -185,9 +187,9 @@ export class Practice implements CubeListener {
       if (['setup', 'ready'].includes(drill.phase)) this.start.value = drill.target;
       this.setup.value = drill.phase === 'setup' ? stripOf(drill.guide, this.setup.peek()) : [];
       const { steps: turns, todo, wrong: isAstray } = drill.guide;
-      if (drill.phase !== 'setup' || !drill.isTwice) this.twice.value = null;
+      if (drill.phase !== 'setup' || !drill.round) this.twice.value = null;
       // A wrong turn leaves it where it was.
-      else if (!isAstray || !this.twice.peek()) this.twice.value = { turns, done: quartersIn(turns) - quartersIn(todo) };
+      else if (!isAstray || !this.twice.peek()) this.twice.value = { turns, done: quartersIn(turns) - quartersIn(todo), ...drill.round };
       const { hint, wrong } = drill;
       const before = this.hint.peek();
       this.hint.value = hint.map((turn, i) => halfOf({ id: `hint ${hint.length - i}`, text: formatTurn(turn), wrong: wrong && i === 0 }, before));

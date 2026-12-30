@@ -3,22 +3,20 @@ import { focusRun } from './focus';
 import { tempoNow } from './lookahead';
 import { shuffled } from './random';
 import type { SessionPart } from './session';
-import { IN_A_ROW, type Skill, inOrder, isClean, isKnown, longestRun, usualMs } from './skill';
+import { IN_A_ROW, type Skill, inOrder, isClean, isKnown, longestRun, rightInARow, usualMs } from './skill';
 import { itemTarget } from './targets';
 import { type Attempt, type CatalogueItem, type ItemId, type Kind, type NextTask, type Task, isLastLayer, kindOf } from './types';
 import { LOOK_AHEAD } from './weak';
 
 /** A new case stops here for the day, even if it isn't going well. */
 export const NEW_GOES = 8;
-const GUIDED_GOES = 2;
-const MIXED_IN = 3;
 /** A case that's quick enough still comes by now and then, and so do the first few that have never come up. */
 const LEAST_COST_MS = 300;
 const UNSEEN = 3;
 
 /**
  * Tests each item once, in this order. One that goes wrong comes back alone after one other. Before that,
- * an algorithm is done again straight away with help at hand, from the same cube: there's nothing to work
+ * an algorithm is done again straight away with its turns in view, from the same cube: there's nothing to work
  * out about it. Stops after `most` goes, those included.
  */
 export function reviews(items: readonly ItemId[], most = Infinity): NextTask {
@@ -31,7 +29,7 @@ export function reviews(items: readonly ItemId[], most = Infinity): NextTask {
     if (last?.mode === 'test' && !isClean(last) && !missed.has(last.item)) {
       missed.add(last.item);
       queue.splice(1, 0, { item: last.item, mode: 'test' });
-      if (isLastLayer(last.item)) queue.unshift({ item: last.item, mode: 'help', again: true });
+      if (isLastLayer(last.item)) queue.unshift({ item: last.item, mode: 'learn', again: true });
     }
     return done.length < most ? queue.shift() ?? null : null;
   };
@@ -51,31 +49,14 @@ export function mixed(items: readonly ItemId[], random = Math.random): NextTask 
 }
 
 /**
- * One new case: twice with every turn shown, once with help at hand, then alone until it's gone
- * right three times in a row. From the second time alone, a known case comes in between. Skipping
- * the case ends it for the day.
+ * One case to learn, with its turns in view all the time, until it's gone right three times in a row. Whoever puts them
+ * away does it alone from then on: see `Coached.hide`. Skipping the case ends it for the day.
  */
-export function newCase(item: ItemId, known: readonly ItemId[], started = false, most = NEW_GOES): NextTask {
-  let mixed = 0;
-  let mixNext = false;
+export function newCase(item: ItemId, most = NEW_GOES): NextTask {
   let over = false;
   return (done, skipped) => {
-    const goes = done.filter((go) => go.item === item);
-    over ||= skipped?.item === item || done.length >= most || longestRun(goes) >= IN_A_ROW;
-    if (over) return null;
-    if (!started && goes.filter(({ mode }) => mode === 'learn').length < GUIDED_GOES) return { item, mode: 'learn' };
-    const last = goes.findLast(({ mode }) => mode !== 'learn');
-    // After help, needed or not, it's time to try alone. Someone who's slow to recall it would never get there otherwise.
-    if (!last || (last.mode !== 'help' && !isClean(last))) {
-      mixNext = false;
-      return { item, mode: 'help', ...(last && { again: true }) };
-    }
-    if (mixNext && known.length) {
-      mixNext = false;
-      return { item: known[mixed++ % known.length], mode: 'test' };
-    }
-    mixNext = true;
-    return { item, mode: 'test' };
+    over ||= skipped?.item === item || done.length >= most || rightInARow(done.filter((go) => go.item === item)) >= IN_A_ROW;
+    return over ? null : { item, mode: 'learn' };
   };
 }
 
@@ -140,15 +121,11 @@ export interface BlockFacts {
  * The goes for one part of a session, for `Drill`. Ask for them when the part starts. Real solves
  * have none: `SolveFlow` runs those.
  */
-export function tasksFor({ part, items, goes, focus }: SessionPart, { now, skills, knows = new Set(), attempts, bpm }: BlockFacts): NextTask {
+export function tasksFor({ part, items, goes, focus }: SessionPart, { now, knows = new Set(), attempts, bpm }: BlockFacts): NextTask {
   const [item] = items;
   if (part === 'solves') return () => null;
   if (part === 'review') return reviews(items);
-  if (part === 'new') {
-    const known = [...skills.values()].filter((skill) => isKnown(skill, knows) && kindOf(skill.item) === kindOf(item) && skill.item !== item)
-      .sort((a, b) => (a.lastDay ?? 0) - (b.lastDay ?? 0)).slice(0, MIXED_IN).map((skill) => skill.item);
-    return newCase(item, known, knows.has(item) || (skills.get(item)?.goes ?? 0) > 0, goes);
-  }
+  if (part === 'new') return newCase(item, goes);
   if (focus) {
     const run = focusRun(focus, Math.random, [...knows]);
     return (done, skipped) => (done.length < goes ? run(done, skipped) : null);

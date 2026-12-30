@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COLOUR, HOLDS, SCRAMBLE_HOLD, SOLVING_HOLD, algTurns, cubeFace, heldFace, heldText, readAlg, rotateHold,
+  COLOUR, HOLDS, SCRAMBLE_HOLD, SOLVING_HOLD, algTurns, cubeFace, heldFace, heldText, middleOf, middleText, readAlg, rotateHold,
 } from '../src/cube/hold';
-import { SOLVED, applyTurn, applyTurns } from '../src/cube/state';
+import { SOLVED, applyTurn, applyTurns, parseTurns } from '../src/cube/state';
 
 const run = (alg: string, hold = SCRAMBLE_HOLD, state = SOLVED) => algTurns(alg, hold).reduce(applyTurn, state);
 
@@ -58,6 +58,27 @@ describe('reading algorithms', () => {
       expect(run(`${sexy} `.repeat(6), hold)).toBe(SOLVED);
       const last = readAlg("x y' M z2", hold).at(-1)!;
       expect(HOLDS).toContainEqual(last.hold);
+    }
+  });
+});
+
+describe('the middle layer', () => {
+  const [m2] = readAlg('M2', SCRAMBLE_HOLD);
+  const due = (ahead: string) => { const turn = middleOf(m2, parseTurns(ahead)); return turn && middleText(SCRAMBLE_HOLD, turn); };
+
+  it('is due as long as both sides have as much left', () => {
+    expect([due('R2 L2 U'), due('L2 R2 U'), due("R L'"), due("L' R U")]).toEqual(['M2', 'M2', 'M', 'M']);
+    // One side came first, or there's nothing left of it.
+    expect([due('L2 U'), due('R L2'), due("L' U"), due('U R2'), due('')]).toEqual([null, null, null, null, null]);
+    expect(middleOf(readAlg('R', SCRAMBLE_HOLD)[0], parseTurns('R'))).toBeNull();
+  });
+
+  it('is written as whoever holds the cube names it', () => {
+    for (const hold of HOLDS) {
+      for (const text of ['M', "M'", 'M2', 'E', "S'"]) {
+        const [step] = readAlg(text, hold);
+        expect(middleText(hold, middleOf(step, step.turns)!)).toBe(text);
+      }
     }
   });
 });

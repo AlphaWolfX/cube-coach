@@ -2,11 +2,12 @@ import { type ReadonlySignal, computed, effect } from '@preact/signals';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { heldText } from '../cube/hold';
 import { parseTurn } from '../cube/state';
-import { PageContext, type StripTurn } from '../ui';
+import { PageContext } from '../ui';
 import type { Highlight } from '../view3d';
 import { useApp, useRouter } from './context';
 import type { CubeListener } from './link';
 import type { BorrowedPicture } from './picture';
+import type { NextOnCube } from './walks';
 
 /** Whether this page is the one being looked at, and not under another. */
 export function useActive(): ReadonlySignal<boolean> {
@@ -48,14 +49,14 @@ export function usePicture(show: (picture: BorrowedPicture) => void | (() => voi
  * Shows the next turn on the real cube while this page is the one being looked at. `read` uses signals, and is
  * asked again when they change. `wait` puts it off by that many milliseconds.
  */
-export function useNextTurn(read: () => { turn?: Pick<StripTurn, 'text' | 'wrong' | 'whole'>; wait?: number }): void {
+export function useNextTurn(read: () => NextOnCube): void {
   const { live } = useApp().picture;
   const active = useActive().value;
   useEffect(() => {
     if (!active) return;
     const stop = effect(() => {
-      const { turn, wait = 0 } = read();
-      const show = () => live.next(turn ? parseTurn(turn.text) : null, turn?.wrong);
+      const { turn, middle, wait } = read();
+      const show = () => live.next(middle ?? (turn ? parseTurn(turn.text) : null), turn?.wrong);
       if (!wait) return show();
       live.next(null);
       const timer = setTimeout(show, wait);

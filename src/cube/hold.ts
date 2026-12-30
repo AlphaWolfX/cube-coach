@@ -1,4 +1,4 @@
-import { type Face, NORMALS, type Turn, type Vec, formatTurn, parseTurn } from './state';
+import { type Face, NORMALS, type NextTurn, type Turn, type Vec, formatTurn, parseTurn } from './state';
 
 /**
  * How the cube is held: which of its faces are up and in front.
@@ -65,6 +65,8 @@ export interface AlgStep {
   turns: Turn[];
   /** How the cube is held after this step. */
   hold: Hold;
+  /** For a slice: the middle layer's own turn, named by the side it goes along with. */
+  middle?: Turn;
 }
 
 /** Wide turns and slices are an outer turn plus a rotation of the whole cube. */
@@ -73,11 +75,10 @@ const WIDE: Record<string, { face: Face; axis: 'x' | 'y' | 'z'; reverse: boolean
   u: { face: 'D', axis: 'y', reverse: false }, d: { face: 'U', axis: 'y', reverse: true },
   f: { face: 'B', axis: 'z', reverse: false }, b: { face: 'F', axis: 'z', reverse: true },
 };
-/** M follows L, E follows D, S follows F. */
-const SLICE: Record<string, { turns: [Face, 1 | 3][]; axis: 'x' | 'y' | 'z'; reverse: boolean }> = {
-  M: { turns: [['R', 1], ['L', 3]], axis: 'x', reverse: true },
-  E: { turns: [['U', 1], ['D', 3]], axis: 'y', reverse: true },
-  S: { turns: [['F', 3], ['B', 1]], axis: 'z', reverse: false },
+const SLICE: Record<string, { along: Face; turns: [Face, 1 | 3][]; axis: 'x' | 'y' | 'z'; reverse: boolean }> = {
+  M: { along: 'L', turns: [['R', 1], ['L', 3]], axis: 'x', reverse: true },
+  E: { along: 'D', turns: [['U', 1], ['D', 3]], axis: 'y', reverse: true },
+  S: { along: 'F', turns: [['F', 3], ['B', 1]], axis: 'z', reverse: false },
 };
 
 const times = (a: number, b: number) => ((a * b) % 4) as 1 | 2 | 3;
@@ -92,6 +93,7 @@ export function readAlg(alg: string, hold: Hold): AlgStep[] {
     const quarters = match[3]?.startsWith('2') ? 2 : match[3] ? 3 : 1;
     const turn = (held: Face, q: number): Turn => ({ face: cubeFace(now, held), quarters: times(q, quarters) });
     let turns: Turn[] = [];
+    let middle: Turn | undefined;
     if (/[xyz]/.test(name)) {
       now = rotateHold(now, name as 'x', quarters);
     } else if (WIDE[name]) {
@@ -101,11 +103,12 @@ export function readAlg(alg: string, hold: Hold): AlgStep[] {
     } else if (SLICE[name]) {
       const slice = SLICE[name];
       turns = slice.turns.map(([face, q]) => turn(face, q));
+      middle = turn(slice.along, 1);
       now = rotateHold(now, slice.axis, times(slice.reverse ? 3 : 1, quarters));
     } else {
       turns = [turn(name as Face, 1)];
     }
-    return { text, turns, hold: now };
+    return { text, turns, hold: now, ...(middle && { middle }) };
   });
 }
 
@@ -114,3 +117,22 @@ export const algTurns = (alg: string, hold: Hold): Turn[] => readAlg(alg, hold).
 
 export const heldText = (hold: Hold, cubeTurns: string): string =>
   toHeld(hold, cubeTurns.trim().split(/\s+/).filter(Boolean).map(parseTurn)).map(formatTurn).join(' ');
+
+/**
+ * The turn of the middle layer that's due, if that's all that's left of a slice: after half of an M2 it's an M. `ahead`
+ * is what the cube still has to report. Null once only one of its two sides is to be turned, or if it's no slice.
+ */
+export function middleOf({ middle }: Pick<AlgStep, 'middle'>, ahead: readonly Turn[]): NextTurn | null {
+  if (!middle) return null;
+  const [own, other] = [middle.face, OPPOSITE[middle.face]].map((face) => ahead.slice(0, 2).find((turn) => turn.face === face));
+  return own && other && (own.quarters + other.quarters) % 4 === 0 ? { face: own.face, quarters: times(3, own.quarters), middle: true } : null;
+}
+
+/** A turn of the middle layer as someone holding the cube like this writes it. */
+export function middleText(hold: Hold, { face, quarters }: Turn): string {
+  for (const [name, { along }] of Object.entries(SLICE)) {
+    const side = cubeFace(hold, along);
+    if (side === face || side === OPPOSITE[face]) return name + ['', '', '2', "'"][side === face ? quarters : times(3, quarters)];
+  }
+  throw new Error(`No layer between ${face} and the side opposite`);
+}

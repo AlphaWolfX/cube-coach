@@ -1,7 +1,7 @@
 import { reviews } from './blocks';
 import { shuffled } from './random';
 import type { CaseRecord } from './record';
-import { IN_A_ROW, type Skill, group, isClean, isKnown, usualMs } from './skill';
+import { IN_A_ROW, type Skill, group, isClean, isKnown, rightInARow, usualMs } from './skill';
 import { SEEING, itemTarget, median } from './targets';
 import { type Attempt, type CatalogueItem, type ItemId, type NextTask, type SolveReport, type Task, isLastLayer, kindOf } from './types';
 
@@ -153,7 +153,7 @@ export const forOneRun = (focuses: readonly Focus[]): Focus[] => focuses.slice(0
 /** Goes at one case before it's time for another, however it goes. */
 const MOST = { new: 10, other: 8 };
 /** How often every turn is shown first. Whoever is only slow at an algorithm knows it already, but a pair that takes long to see has an easier way. */
-const SHOWN: Record<Trouble, number> = { new: 2, wrong: 1, turns: 1, seeing: 0, turning: 0 };
+const SHOWN: Record<Exclude<Trouble, 'new'>, number> = { wrong: 1, turns: 1, seeing: 0, turning: 0 };
 
 /** Cases that look the same at first. */
 const ALIKE: readonly (readonly ItemId[])[] = [
@@ -188,7 +188,7 @@ export function focusRun(focuses: readonly Focus[], random = Math.random, known:
       if (task && isLastLayer(focus.item) && go?.item === focus.item && !skipped) {
         const { mistake } = go;
         // They're next to each other now, so what tells them apart can be seen.
-        if (mistake?.kind === 'other') return { item: mistake.item!, mode: known.includes(mistake.item!) ? 'test' : 'help' };
+        if (mistake?.kind === 'other') return { item: mistake.item!, mode: known.includes(mistake.item!) ? 'test' : 'learn' };
         const other = go.mode !== 'learn' && isClean(go) ? another(focus.item, goes.findLast(({ item }) => item !== focus.item)?.item) : undefined;
         if (other) return { item: other, mode: 'test' };
       }
@@ -204,20 +204,24 @@ export function focusRun(focuses: readonly Focus[], random = Math.random, known:
 /** `goes` are all since this case began, those at others in between included. */
 function goAt({ item, trouble, targetMs }: Focus, goes: readonly Attempt[]): Task | null {
   const own = goes.filter((go) => go.item === item);
+  // Nobody learns an algorithm by having to remember it first.
+  if (trouble === 'new') return rightInARow(own) >= IN_A_ROW || own.length >= MOST.new ? null : { item, mode: 'learn' };
   const alone = own.filter(({ mode }) => mode !== 'learn');
-  if (inARow(alone, trouble === 'new' ? Infinity : targetMs, repeatsIn(goes)) >= IN_A_ROW || own.length >= (trouble === 'new' ? MOST.new : MOST.other)) return null;
+  if (inARow(alone, targetMs, repeatsIn(goes)) >= IN_A_ROW || own.length >= MOST.other) return null;
   const shown = trouble === 'seeing' && !isLastLayer(item) ? 1 : SHOWN[trouble];
   if (own.length - alone.length < shown) return { item, mode: 'learn' };
   const last = alone.at(-1);
-  if (!last) return { item, mode: trouble === 'new' ? 'help' : 'test' };
+  if (!last) return { item, mode: 'test' };
   // Whoever took it for another case knows the turns.
-  const isLost = isLastLayer(item) && last.mode !== 'help' && !isClean(last) && last.mistake?.kind !== 'other';
-  return isLost ? { item, mode: 'help', again: true } : { item, mode: 'test' };
+  const isLost = isLastLayer(item) && !isClean(last) && last.mistake?.kind !== 'other';
+  return isLost && own.at(-1) === last ? { item, mode: 'learn', again: true } : { item, mode: 'test' };
 }
 
 /** How many of the last goes at it in a row were good enough. */
 export function streak(goes: readonly Attempt[], { item, trouble, targetMs }: Focus): number {
-  const alone = goes.filter((go) => go.item === item && go.mode !== 'learn');
+  const own = goes.filter((go) => go.item === item);
+  if (trouble === 'new') return Math.min(IN_A_ROW, rightInARow(own));
+  const alone = own.filter(({ mode }) => mode !== 'learn');
   const repeats = repeatsIn(goes);
-  return Math.min(IN_A_ROW, alone.length - 1 - alone.findLastIndex((go) => !isWithin(go, trouble === 'new' ? Infinity : targetMs, repeats.has(go))));
+  return Math.min(IN_A_ROW, alone.length - 1 - alone.findLastIndex((go) => !isWithin(go, targetMs, repeats.has(go))));
 }

@@ -1,6 +1,6 @@
 /** Where the cube is seen from, and what can be seen from there. */
 import { cubeFace, type Hold } from '../cube/hold';
-import { FACES, type Face, NORMALS, type Turn, type Vec } from '../cube/state';
+import { FACES, type Face, NORMALS, type NextTurn, type Turn, type Vec } from '../cube/state';
 import { PIECES, type Sticker } from './pieces';
 import { axisOf } from './motion';
 import { DEGREE, type Quat, around, cross, dot, fromAxes, invert, multiply, rotate } from './quat';
@@ -85,7 +85,7 @@ export function rearSize(width: number, height: number): number {
 }
 
 /** The way an arrow lies on a layer: along two neighbouring sides, over the edge they share. */
-export interface Band { axis: Vec; from: Vec; to: Vec; half: boolean }
+export interface Band { axis: Vec; from: Vec; to: Vec; half: boolean; /** On the middle layer. */ middle?: boolean }
 
 /** Keep the arrow where it is unless another edge faces the camera clearly more. */
 const STAY = 0.35;
@@ -94,7 +94,7 @@ const STAY = 0.35;
  * Lays an arrow for a turn over the edge of its layer nearest the camera. It runs from the middle of one
  * side to the middle of the next, which is exactly how far a quarter turn carries a sticker.
  */
-export function arrowBand({ face, quarters }: Turn, toCamera: Quat, before?: Band | null): Band {
+export function arrowBand({ face, quarters, middle }: NextTurn, toCamera: Quat, before?: Band | null): Band {
   const axis = NORMALS[face];
   const camera = rotate(invert(toCamera), [0, 0, 1]);
   const sides = FACES.map((f) => NORMALS[f]).filter((_, i) => axisOf(FACES[i]) !== axisOf(face));
@@ -106,7 +106,7 @@ export function arrowBand({ face, quarters }: Turn, toCamera: Quat, before?: Ban
     const to = quarters === 3 ? cross(axis, from) : next;
     let score = dot(camera, from) + dot(camera, to);
     if (before && before.axis === axis && dot(before.from, from) > 0.5 && dot(before.to, to) > 0.5) score += STAY;
-    if (score > bestScore) { bestScore = score; best = { axis, from, to, half: quarters === 2 }; }
+    if (score > bestScore) { bestScore = score; best = { axis, from, to, half: quarters === 2, ...(middle && { middle }) }; }
   }
   return best!;
 }

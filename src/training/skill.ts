@@ -51,6 +51,11 @@ const WORKED_OUT = { seeMs: 8_000, turnMs: 1_000 };
 export const isClean = ({ ok, helped, mode, mistake }: Attempt): boolean =>
   ok && !helped && mode !== 'learn' && mistake?.kind !== 'long';
 
+/** The same, or without a wrong turn while all of them were in view: that's good enough to go on with, but it says nothing about knowing it. */
+export const isRight = (go: Attempt): boolean => isClean(go) || (go.mode === 'learn' && go.ok && !go.slips && !go.mistake);
+/** How many of the last goes went right, one after another. */
+export const rightInARow = (goes: readonly Attempt[]): number => goes.length - 1 - goes.findLastIndex((go) => !isRight(go));
+
 export const isSolid = ({ state }: Skill): boolean => state === 'known' || state === 'slow';
 /** Done once in a solve is known for good. Otherwise what they say counts, until a go shows otherwise. */
 export const isKnown = (skill: Skill, knows: ReadonlySet<ItemId>): boolean => skill.times > 0 || (skill.goes ? isSolid(skill) : knows.has(skill.item));
@@ -161,7 +166,7 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
       const right = isClean(first);
       const unsure = first.slips > 0 || (first.seeMs !== null && seen.length >= ENOUGH && first.seeMs > SLOW_TO_SEE * middle(seen));
       memory = review(memory, !right ? 'again' : unsure ? 'hard' : 'good', lastTry === null ? 0 : day - lastTry);
-      if (lastTry === null) {
+      if (lastTry === null && stage === 'learning') {
         // Tested before it was ever taught: the solver says they know it. One slip doesn't prove them wrong.
         const tested = first === goes[0];
         if (tested && (right || today.some((go) => go.mode === 'test' && isClean(go)))) stage = 'solid';
@@ -178,7 +183,8 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
       failed = !right;
       lastTry = day;
     }
-    if (stage === 'learning' && longestRun(today) >= IN_A_ROW) {
+    // With its turns in view it was only learned. Whether it stuck is seen the next day, without them.
+    if (stage === 'learning' && (longestRun(today) >= IN_A_ROW || today.some((_, i) => rightInARow(today.slice(0, i + 1)) >= IN_A_ROW))) {
       stage = 'first check';
       strongOn = day;
     }
@@ -203,10 +209,10 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
   const slow = turning.length >= ENOUGH && usualMs({ item: info.id, seeMs, turnMs }) > itemTarget(info, goalMs);
   return {
     item: info.id, memory, seeMs, turnMs, learnedOn, lastDay,
-    state: !memory ? 'new' : !solid ? 'learning' : failed ? 'forgotten' : slow ? 'slow' : 'known',
-    due: lastTry === null || !memory ? null
-      : stage === 'learning' ? lastTry + 1
-        : stage === 'first check' ? strongOn + FIRST_CHECK
+    state: !memory && stage === 'learning' ? 'new' : !solid ? 'learning' : failed ? 'forgotten' : slow ? 'slow' : 'known',
+    due: stage === 'first check' ? strongOn + FIRST_CHECK
+      : lastTry === null || !memory ? null
+        : stage === 'learning' ? lastTry + 1
           : stage === 'second check' ? Math.max(lastTry + 1, strongOn + SECOND_CHECK)
             : lastTry + (failed ? 1 : Math.min(LONGEST_DAYS, Math.max(1, Math.round(memory.stability)))),
     check: stage === 'first check' ? 1 : stage === 'second check' ? 2 : null,

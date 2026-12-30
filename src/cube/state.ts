@@ -60,6 +60,8 @@ const SOURCE = Object.fromEntries(FACES.map((face) => {
 })) as Record<Face, number[]>;
 
 export interface Turn { face: Face; /** Clockwise quarter turns: 1, 2 or 3. */ quarters: 1 | 2 | 3 }
+/** A turn to show. `middle`: it's the layer between this side and the one opposite that turns, the same way as this side would. */
+export interface NextTurn extends Turn { middle?: boolean }
 
 export function parseTurn(text: string): Turn {
   const match = /^([URFDLB])(2|')?$/.exec(text);

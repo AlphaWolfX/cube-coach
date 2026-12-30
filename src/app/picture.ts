@@ -1,5 +1,5 @@
 import type { Hold } from '../cube/hold';
-import { type Face, SOLVED, type Turn, applyTurn } from '../cube/state';
+import { type Face, type NextTurn, SOLVED, type Turn, applyTurn } from '../cube/state';
 import type { StageCube } from '../ui';
 import type { Highlight, Quat } from '../view3d';
 
@@ -16,7 +16,7 @@ export interface CubePicture {
   /** Turns the whole cube so that these sides are up and in front, for an example that no one is holding. */
   setHold(hold: Hold): void;
   /** Shows which turn to make next, or none. `wrong` if it only undoes a mistake. Call it again after each turn. */
-  next(turn: Turn | null, wrong?: boolean): void;
+  next(turn: NextTurn | null, wrong?: boolean): void;
   /** Keeps these pieces in colour and turns all others black. Null brings every colour back. */
   highlight(highlight: Highlight | null): void;
   /** Looks from whichever side shows these pieces better, or from the usual one with null. False if some stay hidden: then `peek`. */
@@ -32,7 +32,7 @@ export interface DrawnCube extends CubePicture { rest?(resting: boolean): void }
 class Remembered implements CubePicture {
   private parts: [face: Face, progress: number][] = [];
   /** The turn being asked for. */
-  coming: Turn | null = null;
+  coming: NextTurn | null = null;
   private wrong = false;
   private lit: Highlight | null = null;
   private looking: { pieces: readonly string[] | null; colour?: Face } = { pieces: null };
@@ -46,7 +46,7 @@ class Remembered implements CubePicture {
   }
   hold(orientation: Quat): void { this.held = orientation; this.view()?.hold(orientation); }
   setHold(hold: Hold): void { this.held = hold; this.view()?.setHold(hold); }
-  next(turn: Turn | null, wrong = false): void { this.coming = turn; this.wrong = wrong; this.view()?.next(turn, wrong); }
+  next(turn: NextTurn | null, wrong = false): void { this.coming = turn; this.wrong = wrong; this.view()?.next(turn, wrong); }
   highlight(highlight: Highlight | null): void { this.lit = highlight; this.view()?.highlight(highlight); }
   lookAt(pieces: readonly string[] | null, colour?: Face): boolean {
     this.looking = { pieces, colour };

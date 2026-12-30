@@ -15,7 +15,7 @@ import type { CubeLink } from './link';
 import type { Helper } from './settings';
 import { halfOf } from './solving';
 import type { Training } from './training';
-import { type NextUp, type Walk, doneOf, endOf, handLesson, lastTurn, turnsIn } from './walks';
+import { type NextOnCube, type NextUp, type Walk, doneOf, endOf, handLesson, lastTurn, nextOnCube, turnsIn } from './walks';
 
 export interface StuckOptions {
   ask: AskCoach;
@@ -464,6 +464,13 @@ export class Stuck {
   /** From the scramble to the end of the solve. It never says these words itself, so it can't hear itself ask. */
   private listen(): void {
     this.options.cues.listen((word) => { if (word === 'help') this.help(true); else void this.giveHint(true); });
+  }
+
+  /** The next turn as the cube shows it: a turn of the middle layer is one arrow. */
+  onCube(): NextOnCube {
+    const { value: turn } = this.next;
+    const { met, at } = this;
+    return turn && met?.follower && at ? nextOnCube(turn, met.follower.ahead, turnsIn(at.walk), met.follower.way?.done) : nextOnCube(turn, []);
   }
 
   private show(): void {

@@ -3,9 +3,9 @@ import { Quaternion } from 'three';
 import type { SimulatedCube } from '../bluetooth/simulated';
 import { planCross } from '../cross';
 import { type AskAddress, CubeError, type CubeTransport, normaliseAddress } from '../bluetooth/transport';
-import { type Hold, SOLVING_HOLD, algTurns, readAlg } from '../cube/hold';
+import { type Hold, SOLVING_HOLD, algTurns, middleText, readAlg } from '../cube/hold';
 import { type RawQuaternion, drawnAs } from '../cube/orientation';
-import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
+import { type NextTurn, SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
 import { chooseNext, crossDone } from '../f2l';
 import { type CaseId, caseOf, f2lSolved, recognise } from '../lastlayer';
 import type { Scrambler } from '../scramble/scrambler';
@@ -160,7 +160,7 @@ export class Simulator {
       /** Whether the page wants yellow on top. */
       wantsYellow(): boolean;
       turnsLeft(): readonly string[] | null;
-      turnShown(): Turn | null;
+      turnShown(): NextTurn | null;
       /** How the cube is held, as the letters on screen are meant. */
       heldAs(): Hold;
       /** They hold it the way they were asked to. */
@@ -296,8 +296,9 @@ export class Simulator {
   }
 
   /** The same as it's written on screen, for whoever holds the cube as it's drawn there: "f R U R' U' f'", with x, y and z for the whole cube. */
-  turnAsHeld(text: string): void {
-    this.obey();
+  async turnAsHeld(text: string): Promise<void> {
+    // How it's held now has to have arrived before anything is said about how it's held next.
+    if (this.obey()) await this.wait(1);
     const from = this.app.heldAs();
     const steps = readAlg(text, from);
     this.cube.turn(formatTurns(steps.flatMap(({ turns }) => turns)));
@@ -315,12 +316,13 @@ export class Simulator {
     return true;
   }
 
-  /** Someone who practices turns the whole cube over when they're asked to. In a solve that's part of the solve. */
-  private obey(): void {
+  /** Someone who practices turns the whole cube over when they're asked to. In a solve that's part of the solve. True if they just did. */
+  private obey(): boolean {
     const wanted = this.app.wantsYellow();
-    if (this.app.isSolving() || wanted === this.isOver) return;
+    if (this.app.isSolving() || wanted === this.isOver) return false;
     this.isOver = wanted;
     this.cube.tilt(wanted ? YELLOW_UP : WHITE_UP);
+    return true;
   }
   private isOver = false;
 
@@ -356,14 +358,15 @@ export class Simulator {
 
   /** The one that's due, with the whole cube turned first if it has to be. Null if there's something to choose, false if there's nothing to do. */
   async next(): Promise<boolean | null> {
-    this.obey();
+    if (this.obey()) await this.wait(1);
     const wanted = this.app.holdWanted?.();
     if (wanted && this.holdLike(this.app.heldAs(), wanted.now)) await this.wait(HELD_MS);
     const known = this.app.turnsKnown();
     if (!known) return null;
-    const turn = this.app.turnShown() ?? known[0];
+    const turn: NextTurn | undefined = this.app.turnShown() ?? known[0];
     if (!turn) return false;
-    this.turn(formatTurn(turn));
+    if (turn.middle) await this.turnAsHeld(middleText(this.app.heldAs(), turn));
+    else this.turn(formatTurn(turn));
     await this.wait(1);
     // That was the last one.
     if (wanted && !this.app.holdWanted!()) this.holdLike(this.app.heldAs(), wanted.then);

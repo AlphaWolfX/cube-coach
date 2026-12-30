@@ -457,14 +457,14 @@ describe('a go', () => {
   });
 
   it('ends a new case with one skip, even when it can’t be set up', async () => {
-    const bench = new Bench(newCase('pll:Ua', ['pll:T']));
+    const bench = new Bench(newCase('pll:Ua'));
     await bench.connect();
     await bench.setUp();
     bench.drill.skip();
     await settle();
     expect(bench.drill.phase).toBe('finished');
 
-    const broken = new Bench(newCase('pll:Ua', ['pll:T']), SOLVED, { ...lastLayer, setups: () => { throw new Error('No way'); } });
+    const broken = new Bench(newCase('oll:27'), SOLVED, { ...lastLayer, setups: () => { throw new Error('No way'); } });
     const log = console.error;
     console.error = () => {};
     await broken.connect();

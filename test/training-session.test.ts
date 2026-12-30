@@ -19,39 +19,30 @@ const play = (next: NextTask, misses: readonly number[] = [], more: (i: number) 
 const text = (done: readonly Attempt[]) => done.map(({ item, mode }) => `${item.slice(4)} ${mode}`).join(', ');
 
 describe('the order of goes', () => {
-  it('introduces a new case: shown, then helped, then alone with a known one in between', () => {
-    expect(text(play(newCase('pll:Jb', ['pll:T', 'pll:Ja'])))).toBe('Jb learn, Jb learn, Jb help, Jb test, T test, Jb test');
-    expect(text(play(newCase('pll:Jb', [])))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb test');
-    // A miss brings help back, and three in a row are needed again.
-    expect(text(play(newCase('pll:Jb', ['pll:T']), [3]))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb help, Jb test, T test, Jb test');
-    expect(text(play(newCase('pll:Jb', ['pll:T'], true)))).toBe('Jb help, Jb test, T test, Jb test');
+  it('keeps the turns of a new case in view until it’s gone right three times in a row', () => {
+    expect(text(play(newCase('pll:Jb')))).toBe('Jb learn, Jb learn, Jb learn');
+    expect(text(play(newCase('pll:Jb'), [1]))).toBe('Jb learn, Jb learn, Jb learn, Jb learn, Jb learn');
+    // A wrong turn on the way counts as well.
+    expect(play(newCase('pll:Jb'), [], (i) => (i === 1 ? { slips: 1 } : {}))).toHaveLength(5);
+    // Whoever puts them away does it alone from then on.
+    expect(play(newCase('pll:Jb'), [], (i) => (i ? { mode: 'test', helped: false } : {}))).toHaveLength(3);
   });
 
-  it('lets someone try alone who’s slow to recall it, instead of helping forever', () => {
-    const slowToStart = play(newCase('pll:Jb', ['pll:T']), [], (i) => (i === 2 ? { helped: true } : {}));
-    expect(text(slowToStart)).toBe('Jb learn, Jb learn, Jb help, Jb test, T test, Jb test, T test, Jb test');
-  });
-
-  it('stops a new case after eight goes, however it’s going', () => {
-    expect(play(newCase('pll:Jb', ['pll:T']), Array.from({ length: 30 }, (_, i) => i))).toHaveLength(8);
-  });
-
-  it('ends a new case when it’s skipped, but not when a known one is', () => {
-    const next = newCase('pll:Jb', ['pll:T'], true);
-    const done = [go('pll:Jb', 0, 0, { mode: 'help' }), go('pll:Jb', 0, 1)];
-    expect([next([]), next(done.slice(0, 1))]).toEqual([{ item: 'pll:Jb', mode: 'help' }, { item: 'pll:Jb', mode: 'test' }]);
-    expect(next(done)).toEqual({ item: 'pll:T', mode: 'test' });
-    expect(next(done, { item: 'pll:T', mode: 'test' })).toEqual({ item: 'pll:Jb', mode: 'test' });
-    expect(next(done, { item: 'pll:Jb', mode: 'test' })).toBeNull();
-    expect(next(done)).toBeNull();
+  it('stops a new case after eight goes, however it’s going, and when it’s skipped', () => {
+    expect(play(newCase('pll:Jb'), Array.from({ length: 30 }, (_, i) => i))).toHaveLength(8);
+    expect(play(newCase('pll:Jb', 2))).toHaveLength(2);
+    const next = newCase('pll:Jb');
+    expect(next([])).toEqual({ item: 'pll:Jb', mode: 'learn' });
+    expect(next([], { item: 'pll:Jb', mode: 'learn' })).toBeNull();
+    expect(next([])).toBeNull();
   });
 
   it('brings a missed review back after one other, once', () => {
     expect(text(play(reviews(['pll:T', 'pll:Ja', 'pll:H'])))).toBe('T test, Ja test, H test');
-    expect(text(play(reviews(['pll:T', 'pll:Ja', 'pll:H']), [0]))).toBe('T test, T help, Ja test, T test, H test');
-    expect(text(play(reviews(['pll:T']), [0, 2]))).toBe('T test, T help, T test');
+    expect(text(play(reviews(['pll:T', 'pll:Ja', 'pll:H']), [0]))).toBe('T test, T learn, Ja test, T test, H test');
+    expect(text(play(reviews(['pll:T']), [0, 2]))).toBe('T test, T learn, T test');
     // With two algorithms it was solved, but not known.
-    expect(text(play(reviews(['pll:T']), [], (i) => (i ? {} : { mistake: { kind: 'long', turns: 14 } })))).toBe('T test, T help, T test');
+    expect(text(play(reviews(['pll:T']), [], (i) => (i ? {} : { mistake: { kind: 'long', turns: 14 } })))).toBe('T test, T learn, T test');
   });
 
   it('goes over cases for as long as someone likes, never the same one twice in a row', () => {
@@ -63,18 +54,8 @@ describe('the order of goes', () => {
     expect(done.filter((item, i) => item === done[i - 1])).toEqual([]);
     expect(new Set(Array.from({ length: 10 }, (_, i) => done.slice(i * 3, i * 3 + 3).join())).size).toBeGreaterThan(1);
     // A miss is shown and comes back, as in any review.
-    expect(text(play(mixed(['pll:T']), [0])).startsWith('T test, T help, T test')).toBe(true);
+    expect(text(play(mixed(['pll:T']), [0])).startsWith('T test, T learn, T test')).toBe(true);
     expect(mixed([])([])).toBeNull();
-  });
-
-  it('believes what someone says they know, until a go shows otherwise', () => {
-    const part: SessionPart = { part: 'new', items: ['pll:Jb'], goes: 8, seconds: 0, why: '' };
-    const facts = (attempts: Attempt[], ...knows: ItemId[]) => ({ now: at(0), skills: skillsOf(CATALOGUE, attempts, 45_000, at(0)), knows: new Set(knows), attempts, bpm: 40 });
-    expect(text(play(tasksFor(part, facts([]))))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb test');
-    // Their word is enough to mix a case in, and to begin without being shown every turn.
-    expect(text(play(tasksFor(part, facts([], 'pll:T'))))).toBe('Jb learn, Jb learn, Jb help, Jb test, T test, Jb test');
-    expect(text(play(tasksFor(part, facts([], 'pll:Jb'))))).toBe('Jb help, Jb test, Jb test');
-    expect(text(play(tasksFor(part, facts([go('pll:T', -1, 0, { ok: false })], 'pll:T'))))).toBe('Jb learn, Jb learn, Jb help, Jb test, Jb test');
   });
 
   it('makes a cross blind after three good ones, longer after three more, and goes back after three bad ones', () => {
@@ -171,12 +152,14 @@ describe('today’s session', () => {
     }
   });
 
-  it('gets to a new case in three minutes, over two days', () => {
+  it('gets to a new case in three minutes, and asks for it the day after', () => {
     const first = find(plan({ minutes: 3 }), 'new')!;
     expect(first).toMatchObject({ items: ['pll:T'], goes: 4 });
     const goes = play(tasksFor(first, facts([])));
-    expect(text(goes)).toBe('T learn, T learn, T help, T test');
-    expect(find(plan({ minutes: 3, attempts: goes, now: at(1) }), 'new')).toMatchObject({ items: ['pll:T'], why: 'T isn’t solid yet.' });
+    expect(text(goes)).toBe('T learn, T learn, T learn');
+    // Whether it stuck is seen the next day.
+    expect(find(plan({ minutes: 3, attempts: goes, now: at(1) }), 'review')!.items).toContain('pll:T');
+    expect(find(plan({ minutes: 3, attempts: goes.slice(0, 2), now: at(1) }), 'new')).toMatchObject({ items: ['pll:T'], why: 'T isn’t solid yet.' });
   });
 
   it('brings a case that isn’t solid back every day, even when there’s little time', () => {
