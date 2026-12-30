@@ -22,6 +22,7 @@ const yellowUp = (state: string) => {
 };
 
 const review = ({ solve, recording }: { solve: Solve; recording: Recording }, history: Review[] = []) => reviewSolve(solve, recording, history)!;
+const timeOf = (step: StepReview) => stretchesOf(step).reduce((sum, { start, end }) => sum + end - start, 0);
 const spans = (steps: StepReview[]) => steps.map(({ kind, from, to }) => `${kind} ${from}-${to}`);
 
 const random = seeded(2024);
@@ -194,9 +195,19 @@ describe('following a solve live', () => {
       parseTurns(recording.turns).forEach((turn, t) => live.turn(turn, recording.times[t]));
       live.steps.forEach((step, s) => {
         const { kind, slot, from, to, start, end, done, free, redone } = REVIEWS[i].steps[s];
-        expect(step).toMatchObject({ kind, slot, from, to, start, end, done, free, redone });
+        expect(step).toMatchObject({ kind, slot, from, to, start, end, done, free, redone, time: timeOf(REVIEWS[i].steps[s]) });
       });
     });
+  });
+
+  it('times a pair with every go at it, and never more than the solve so far', () => {
+    const made = doing("U R U' R' R U R' L' U2 L R U R'", 300, { 4: 900 });
+    const live = new LiveSteps(made.recording.start);
+    parseTurns(made.recording.turns).forEach((turn, i) => {
+      const done = live.turn(turn, made.recording.times[i]).reduce((sum, { time }) => sum + (time ?? 0), 0);
+      expect(done).toBeLessThanOrEqual(made.recording.times[i]);
+    });
+    expect(live.steps.map(({ time }) => time)).toEqual(review(made).steps.map(timeOf));
   });
 
   it('always knows the step being done, and never takes back a finished one unless the pair came out', () => {
@@ -301,6 +312,24 @@ describe('timing', () => {
     });
     const { solve, recording } = doing('R U', 200, {}, solvedBy("R U R'"));
     expect(summarise(solve, recording)).toBeNull();
+  });
+
+  it('notes the cases, and which of them the solver knew', () => {
+    const last = (alg: string, stops: Record<number, number> = {}) => summarise(...entries(doing(alg, 200, stops)))!.cases.map(({ step, id, ok, turns }) => [step, id, ok, turns]);
+    const entries = ({ solve, recording }: { solve: Solve; recording: Recording }) => [solve, recording] as const;
+    expect(last(`R U R' U R U2 R' ${PLL.T}`)).toEqual([[5, 'OLL 27', true, 7], [6, 'T', true, 14]]);
+    // Two looks: each of their cases is known, and the one they stood for isn't.
+    const edges = "F R U R' U' F'";
+    expect(last(`${edges} R U R' U R U2 R'`, { 6: 900 }).map(([, id, ok]) => [id, ok])).toEqual([['OLL 45', true], ['OLL 27', true], [expect.stringMatching(/^OLL/), false]]);
+    // A pair: its shortest way, a long way round, and put in twice.
+    const pair = (alg: string) => summarise(...entries(doing(alg)))!.cases.map(({ id, ok }) => [id, ok]);
+    expect(pair("U R U' R'")).toEqual([['top-front/right-r', true]]);
+    expect(pair("U R U' R' R U R' U' U R U' R'")[0][1]).toBe(false);
+    for (const [i, { solve, recording }] of SOLVES.entries()) {
+      const { cases, pairs } = summarise(solve, recording)!;
+      for (const { step, thinking, turning, turns } of cases.filter(({ step }) => step < 5)) expect({ thinking, turning, turns }).toEqual(pairs[step - 1]);
+      expect(cases.some(({ step, ok }) => step === 6 && !ok)).toBe(REVIEWS[i].steps[6].looks.length > 1);
+    }
   });
 });
 

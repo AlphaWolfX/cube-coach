@@ -1,6 +1,6 @@
 import { type Turn, applyTurn } from '../cube/state';
 import { type Facts, factsOf } from './facts';
-import { type StepSpan, split } from './split';
+import { type Span, type StepSpan, split, stretchesOf } from './split';
 
 export interface LiveStep extends Omit<StepSpan, 'looks'> {
   /** Milliseconds after the first turn of the solve. */
@@ -9,6 +9,8 @@ export interface LiveStep extends Omit<StepSpan, 'looks'> {
   firstTurn: number | null;
   /** Null while it's being done. */
   end: number | null;
+  /** How long it took, earlier goes included. All of them, with what the current one has had so far, add up to the solve. */
+  time: number | null;
 }
 
 /**
@@ -45,6 +47,7 @@ export class LiveSteps {
     const time = (turns: number) => (turns ? this.times[turns - 1] : 0);
     return split(this.facts, this.turns).map(({ looks: _, ...step }) => ({
       ...step, start: time(step.from), firstTurn: step.to > step.from ? this.times[step.from] : null, end: step.done ? time(step.to) : null,
+      time: step.done ? stretchesOf<Span>(step).reduce((sum, { from, to }) => sum + time(to) - time(from), 0) : null,
     }));
   }
 }

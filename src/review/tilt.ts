@@ -20,8 +20,11 @@ const MOVED_BEFORE_MS = 50;
 const SILENT_MS = 1_500;
 const SMOOTH_MS = 40;
 
+/** How the cube was held at some moments, in order. */
+export interface Tilt { times: number[]; poses: Quaternion[] }
+
 /** Reads `Recording.tilt`. Null if the cube's tilt is missing for much of the first `length` milliseconds. */
-export function readTilt(tilt: readonly number[], length: number): Pose | null {
+export function readTilt(tilt: readonly number[], length: number): Tilt | null {
   const times: number[] = [];
   const poses: Quaternion[] = [];
   for (let i = 0; i + 4 < tilt.length; i += 5) {
@@ -36,8 +39,11 @@ export function readTilt(tilt: readonly number[], length: number): Pose | null {
     const next = Math.min(times[i + 1] ?? Infinity, length);
     silent += Math.max(0, next - Math.max(0, times[i] + SILENT_MS));
   }
-  if (times.length < 2 || times[0] > SILENT_MS || silent > length / 5) return null;
+  return times.length < 2 || times[0] > SILENT_MS || silent > length / 5 ? null : { times, poses };
+}
 
+/** How it was held at any moment. */
+export function poseBetween({ times, poses }: Tilt): Pose {
   const at = (time: number): Quaternion => {
     const after = firstAfter(times, time);
     if (after === 0) return poses[0].clone();

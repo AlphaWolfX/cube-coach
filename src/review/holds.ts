@@ -3,7 +3,7 @@ import { HOLDS, type Hold, SCRAMBLE_HOLD, SOLVING_HOLD, heldFace } from '../cube
 import { FACES, type Face } from '../cube/state';
 import type { Move } from './moves';
 import { type Naming, namings, rotationText, sameHold } from './naming';
-import { type Pose, firstAfter, holdRotation, straighten } from './tilt';
+import { type Pose, type Tilt, firstAfter, holdRotation, poseBetween, readTilt, straighten } from './tilt';
 
 /** Turning the whole cube between two moves. However it was done, it counts once. */
 export interface Rotation { at: number; text: string }
@@ -32,9 +32,8 @@ export interface Holds {
    * it isn't that, the cube was never centred, or in the wrong hold. Null if that isn't sure.
    */
   centre: Hold | null;
-  at(time: number): Hold;
-  /** The cube's rotation as the solver saw it, from white up and green in front. */
-  pose: Pose;
+  /** The cube's rotation as the solver saw it, from white up and green in front: time, x, y, z, w, repeated. Null without a gyro. */
+  tilt: number[] | null;
 }
 
 /** A turn takes about this long, and arrives when it ends. */
@@ -55,17 +54,31 @@ const COST = { wide: 2.5, twoSidesAtOnce: 2, layerSlice: 2, rotation: 3.5, doubl
  * centres. So holds and turns are read together: of all the ways the solve could have gone,
  * this picks the one that fits the tilt best with the fewest rotations.
  */
-export function readHolds(moves: readonly Move[], raw: Pose | null, afterCross: number, known: Hold | null): Holds {
-  if (!raw || !moves.length) {
-    const path = mostLikely(moves, null);
-    return withPose(moves, path, null, null);
-  }
+export function readHolds(moves: readonly Move[], tilt: Tilt | null, afterCross: number, known: Hold | null): Holds {
+  if (!tilt || !moves.length) return { moves: heldMoves(moves, mostLikely(moves, null), null), sure: false, centre: null, tilt: null };
+  const raw = poseBetween(tilt);
   const straight = straighten(raw, moves.map(({ end }) => end));
   const pose: Pose = (time) => straight(time).multiply(raw(time));
   const path = mostLikely(moves, pose);
   const { turn, centre } = whichWayRound(path, straight(0), afterCross, known);
-  const turnedPath = turnHolds(path, turn);
-  return withPose(moves, turnedPath, (time) => turn.clone().multiply(pose(time)), centre);
+  const seen = tilt.times.flatMap((time, i) => [time, ...turn.clone().multiply(straight(time)).multiply(tilt.poses[i]).toArray()]);
+  return { moves: heldMoves(moves, turnHolds(path, turn), (time) => turn.clone().multiply(pose(time))), sure: centre !== null, centre, tilt: seen };
+}
+
+type Held = Move & Omit<HeldMove, 'text'>;
+
+/** How the cube was held at a moment of the solve. */
+export function holdAt(moves: readonly Held[], time: number): Hold {
+  const next = moves.findIndex(({ end }) => end > time);
+  if (next < 0) return moves[moves.length - 1]?.after ?? SOLVING_HOLD;
+  const { before, rotation } = moves[next];
+  return rotation && time < rotation.at ? moves[next - 1].after : before;
+}
+
+/** The cube's rotation at any moment, from `Holds.tilt`. Without that, it's shown as straight as it was held. */
+export function poseOf(moves: readonly Held[], tilt: Holds['tilt']): Pose {
+  const read = tilt && readTilt(tilt, 0);
+  return read ? poseBetween(read) : fromHolds(moves);
 }
 
 interface Seen { turns: Move['turns']; before: Hold; naming: Naming }
@@ -212,24 +225,14 @@ function turnHolds(path: readonly Seen[], turn: Quaternion): Seen[] {
   });
 }
 
-function withPose(moves: readonly Move[], path: readonly Seen[], pose: Pose | null, centre: Hold | null): Holds {
-  const held = path.map(({ before, naming }, m): HeldMove => {
-    const last = path[m - 1]?.naming.after ?? before;
-    return {
-      before, after: naming.after, text: naming.text,
-      rotation: sameHold(last, before) ? null
-        : { at: whenTurned(pose!, last, before, moves[m - 1].end, moves[m].start), text: rotationText(last, before) },
-    };
-  });
-  const ends = moves.map(({ end }) => end);
-  const at = (time: number): Hold => {
-    const next = firstAfter(ends, time);
-    if (next === held.length) return held[next - 1]?.after ?? SOLVING_HOLD;
-    const { before, rotation } = held[next];
-    return rotation && time < rotation.at ? held[next - 1].after : before;
+const heldMoves = (moves: readonly Move[], path: readonly Seen[], pose: Pose | null): HeldMove[] => path.map(({ before, naming }, m) => {
+  const last = path[m - 1]?.naming.after ?? before;
+  return {
+    before, after: naming.after, text: naming.text,
+    rotation: sameHold(last, before) ? null
+      : { at: whenTurned(pose!, last, before, moves[m - 1].end, moves[m].start), text: rotationText(last, before) },
   };
-  return { moves: held, sure: centre !== null, centre, at, pose: pose ?? fromHolds(moves, held) };
-}
+});
 
 /** The last moment before `end` when the cube was still closer to the hold it came from. */
 function whenTurned(pose: Pose, from: Hold, to: Hold, start: number, end: number): number {
@@ -239,13 +242,13 @@ function whenTurned(pose: Pose, from: Hold, to: Hold, start: number, end: number
 }
 
 /** Without a gyro, the cube is shown straight, and turns only when the middle goes with a wide turn or slice. */
-function fromHolds(moves: readonly Move[], held: readonly HeldMove[]): Pose {
+function fromHolds(moves: readonly Held[]): Pose {
   const ends = moves.map(({ end }) => end);
   return (time) => {
-    const next = Math.min(firstAfter(ends, time), held.length - 1);
+    const next = Math.min(firstAfter(ends, time), moves.length - 1);
     if (next < 0) return holdRotation(SOLVING_HOLD).clone();
     const from = Math.max(moves[next].start - TURN_MS, ends[next - 1] ?? -Infinity);
     const share = Math.min(1, Math.max(0, (time - from) / Math.max(1, ends[next] - from)));
-    return holdRotation(held[next].before).clone().slerp(holdRotation(held[next].after), share);
+    return holdRotation(moves[next].before).clone().slerp(holdRotation(moves[next].after), share);
   };
 }

@@ -20,12 +20,17 @@ export interface Look {
   then: string;
 }
 
-/** One algorithm for each edge shape. The dot does the line's and then the L's. */
+/** The case each edge shape is done with. The dot does the line's algorithm and then the L's. */
+const EDGE_CASES: Record<EdgeShape, CaseId> = { line: LINE_MOVE, L: L_MOVE, dot: DOT_MOVE };
+const moveFor = (id: EdgeShape) => caseOf(EDGE_CASES[id]).algs[0];
 const EDGE_MOVES: Record<EdgeShape, { name: string; alg: Alg; see: string }> = {
-  line: { name: 'Line', alg: caseOf(LINE_MOVE).algs[0], see: 'Line, left to right.' },
-  L: { name: 'L', alg: caseOf(L_MOVE).algs[0], see: 'L, front and right.' },
-  dot: { name: 'Dot', alg: caseOf(DOT_MOVE).algs[0], see: 'Dot.' },
+  line: { name: 'Line', alg: moveFor('line'), see: 'Line, left to right.' },
+  L: { name: 'L', alg: moveFor('L'), see: 'L, front and right.' },
+  dot: { name: 'Dot', alg: moveFor('dot'), see: 'Dot.' },
 };
+
+/** The case whose algorithm a look uses. */
+export const lookCase = (id: EdgeShape | CaseId): CaseId => EDGE_CASES[id as EdgeShape] ?? id;
 
 /** What to call a look on screen. */
 export const nameOf = (id: EdgeShape | CaseId): string => (EDGE_MOVES[id as EdgeShape] ?? caseOf(id as CaseId)).name;

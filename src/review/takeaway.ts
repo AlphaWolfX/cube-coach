@@ -1,8 +1,9 @@
 import type { Hold } from '../cube/hold';
 import { crossTurnsLeft } from '../cross';
 import { pairName, plainToSee, pllCase } from './facts';
+import { holdAt } from './holds';
 import { BEFORE_START_MS } from './replay';
-import type { Review, StepReview, Stretch } from './review';
+import type { Earlier, Review, StepReview, Stretch } from './review';
 import { pairTarget, targetFor } from './targets';
 import type { Pause } from './timing';
 import { findWords } from './words';
@@ -284,19 +285,19 @@ function candidates(review: Parts, level: number): Candidate[] {
 }
 
 /** What this solver manages in the best third of recent solves; null if there are too few. */
-function ownBest(topic: Topic, history: readonly Review[]): number | null {
+function ownBest(topic: Topic, history: readonly Earlier[]): number | null {
   const costs = history.slice(0, HISTORY).flatMap(({ findings }) => findings.filter((one) => one.topic === topic).map(({ cost }) => cost));
   return costs.length < 5 ? null : costs.sort((a, b) => a - b)[Math.floor(costs.length / 3)];
 }
 
 /** How many solves in a row, up to the last one, were given this takeaway. */
-function saidInARow(topic: Topic, history: readonly Review[]): number {
+function saidInARow(topic: Topic, history: readonly Earlier[]): number {
   const other = history.findIndex(({ takeaway }) => takeaway?.topic !== topic);
   return other < 0 ? history.length : other;
 }
 
 /** 1.5 if it keeps happening, 0.5 if it hardly ever does. */
-function pattern({ topic, step }: Candidate, { steps }: Parts, history: readonly Review[], bar: number): number {
+function pattern({ topic, step }: Candidate, { steps }: Parts, history: readonly Earlier[], bar: number): number {
   if (topic === 'pll-two-looks') {
     // A different case each time, so it isn't one habit. Once is enough for each, and not every solve.
     const again = history.slice(0, HISTORY).some(({ takeaway }, i) => takeaway?.topic === topic
@@ -317,7 +318,7 @@ function pattern({ topic, step }: Candidate, { steps }: Parts, history: readonly
  * `history` is recent solves, newest first.
  */
 export function findTakeaway(
-  review: Parts, level: number, history: readonly Review[],
+  review: Parts, level: number, history: readonly Earlier[],
 ): { takeaway: Takeaway | null; findings: Finding[] } {
   const all = candidates(review, level)
     .map((one) => ({ ...one, saving: one.cost - Math.min(one.fair, ownBest(one.topic, history) ?? Infinity) }));
@@ -339,7 +340,7 @@ export function findTakeaway(
     takeaway: {
       topic, cost, saving, to, step, at,
       text: findWords(chosen, cost, last?.topic === topic ? last : null, saidInARow(topic, history)),
-      state: review.states[review.times.filter((time) => time <= at).length], hold: review.holds.at(at),
+      state: review.states[review.times.filter((time) => time <= at).length], hold: holdAt(review.moves, at),
     },
     findings,
   };

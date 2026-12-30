@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { HOLDS, type Hold, SOLVING_HOLD, cubeFace, rotateHold } from '../src/cube/hold';
 import { Orientation } from '../src/cube/orientation';
 import { NORMALS, SOLVED, applyTurns } from '../src/cube/state';
-import { type Review, holdRotation, reviewSolve } from '../src/review';
+import { holdAt, holdRotation, poseOf, reviewSolve } from '../src/review';
 import { type Manner, type Part, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
 
 // Making up a solve takes a while on a busy machine.
@@ -93,12 +93,12 @@ describe('how the cube was held', () => {
   it('is never sure and wrong about a solve that stopped early, whichever way the cube was centred', () => {
     const random = seeded(4242);
     const wrong = HOLDS.filter((hold) => hold.up !== 'U' || hold.front !== 'F');
-    /** The first parts of a solve, and what's made of them after the solves in `history`. */
+    /** The first parts of a solve, and what's made of them once it's known how the cube was centred. */
     const stopped = (centred: Hold, parts: number) => {
       const start = applyTurns(SOLVED, randomScramble(random));
       const { solve, recording, truth } = perform(start, solution(start, random).slice(0, parts), random, { gyro: { centred } });
-      return (history: Review[] = []) => {
-        const { holds } = reviewSolve(solve, recording, history)!;
+      return (centre: Hold | null = null) => {
+        const { holds } = reviewSolve(solve, recording, [], centre)!;
         return { holds, misled: holds.sure && holds.moves.some(({ text }, i) => text !== truth.steps[i].text) };
       };
     };
@@ -109,7 +109,7 @@ describe('how the cube was held', () => {
       const whole = reviewSolve(...wholeSolve(wrong[hold], random))!;
       if (!whole.holds.sure) return [];
       expect(whole.holds.centre).toEqual(wrong[hold]);
-      return [stopped(wrong[hold], 4), stopped(wrong[hold], 4)].map((read) => read([whole]));
+      return [stopped(wrong[hold], 4), stopped(wrong[hold], 4)].map((read) => read(whole.holds.centre));
     });
     expect(again.length).toBeGreaterThan(5);
     expect(again.filter(({ misled }) => misled)).toEqual([]);
@@ -135,7 +135,7 @@ describe('how the cube was held', () => {
     for (const { review, truth } of readBack(2, () => ({ centred: { up: 'U', front: 'R' }, lean: 20, wobble: 6 }))) {
       if (!review.holds.sure) continue;
       review.moves.forEach(({ start }, i) => {
-        const off = review.holds.pose(start - 150).angleTo(holdRotation(truth.before[i]));
+        const off = poseOf(review.moves, review.holds.tilt)(start - 150).angleTo(holdRotation(truth.before[i]));
         expect((off * 180) / Math.PI).toBeLessThan(60);
       });
     }
@@ -145,7 +145,7 @@ describe('how the cube was held', () => {
     const [{ review }] = readBack(1, () => ({}));
     const seen = new Set<string>();
     for (let time = 0; time <= review.time; time += 10) {
-      const { up, front } = review.holds.at(time);
+      const { up, front } = holdAt(review.moves, time);
       seen.add(up + front);
     }
     expect(seen).toEqual(new Set(review.holds.moves.flatMap(({ before, after }) => [before.up + before.front, after.up + after.front])));
@@ -159,9 +159,9 @@ describe('how the cube was held', () => {
       expect([holds.sure, rotations]).toEqual([false, null]);
       expect(moves.every(({ text }) => text === null)).toBe(true);
       expect(holds.moves.map(({ text }) => text).join(' ')).toBe(parts[0].alg);
-      expect(holds.at(-500)).toEqual(SOLVING_HOLD);
+      expect(holdAt(moves, -500)).toEqual(SOLVING_HOLD);
       expect(holds.moves[0].after).toEqual(rotateHold(SOLVING_HOLD, 'x', 2));
-      const still = holds.pose(-500);
+      const still = poseOf(moves, holds.tilt)(-500);
       expect(new Quaternion(still.x, still.y, still.z, still.w).angleTo(holdRotation(SOLVING_HOLD))).toBeLessThan(0.01);
     }
   });

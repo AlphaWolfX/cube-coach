@@ -1,6 +1,7 @@
 import { type Hold, SOLVING_HOLD } from '../cube/hold';
 import { type Turn, applyTurn, isSolved, parseTurns } from '../cube/state';
 import type { Recording, Solve } from '../solve/solve';
+import { type MetCase, casesMet } from './cases';
 import { type Facts, factsOf } from './facts';
 import { type HeldMove, type Holds, readHolds } from './holds';
 import { type Miss, findMisses } from './misses';
@@ -13,7 +14,7 @@ import { readTilt } from './tilt';
 import { type Pace, type Timing, joinTimings, paceOf, timeMoves, total } from './timing';
 
 /** Raise this whenever solves would be split or timed differently, so cached results are worked out again. */
-export const REVIEW_VERSION = 2;
+export const REVIEW_VERSION = 3;
 
 /** Part of a solve, with all another part of the app needs to look at it more closely. */
 export interface Stretch extends Span, Timing {
@@ -62,6 +63,8 @@ export interface Review {
   recovered: number;
   /** Milliseconds from the first turn to the last, or to the moment the solver gave up. */
   time: number;
+  /** All seven steps were done. */
+  finished: boolean;
   /** Milliseconds between the end of the scramble and the first turn. */
   inspection: number;
   /** Half turns and slices count as one, so this can be lower than `Solve.turns`. */
@@ -77,6 +80,9 @@ export interface Review {
   /** What each kind of trouble cost, for comparing with later solves. */
   findings: Finding[];
 }
+
+/** What a review needs to know of the solves before it. Small enough to keep for every solve. */
+export type Earlier = Pick<Review, 'time' | 'finished' | 'takeaway' | 'findings'>;
 
 interface Parts {
   turns: Turn[];
@@ -124,8 +130,8 @@ const lasted = ({ start, end }: Timing) => end - start;
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 
 /** The time of the solver's usual solve, or of this one until there are five to go by. */
-function levelOf(steps: readonly Omit<StepReview, 'target' | 'against'>[], history: readonly Review[]): number {
-  const finished = history.filter((review) => review.steps[6]?.done).slice(0, 12);
+function levelOf(steps: readonly Omit<StepReview, 'target' | 'against'>[], history: readonly Earlier[]): number {
+  const finished = history.filter((review) => review.finished).slice(0, 12);
   if (finished.length >= 5) return median(finished.map(({ time }) => time));
   const done = steps.filter((step) => step.done);
   const share = sum(done.map(({ kind }) => (kind === 'pair' ? SHARES.pairs / 4 : SHARES[kind])));
@@ -134,17 +140,17 @@ function levelOf(steps: readonly Omit<StepReview, 'target' | 'against'>[], histo
 
 /**
  * Takes one solve apart. Give the reviews of the solves before it, newest first, to compare it
- * with what's usual for this solver. Null if there's nothing to review.
+ * with what's usual for this solver, and the `Holds.centre` of another solve since the cube
+ * connected or was centred. Null if there's nothing to review. The result is plain data.
  */
-export function reviewSolve(solve: Solve, recording: Recording, history: readonly Review[] = []): Review | null {
+export function reviewSolve(solve: Solve, recording: Recording, history: readonly Earlier[] = [], centre: Hold | null = null): Review | null {
   const parts = takeApart(solve, recording);
   if (!parts) return null;
   const { turns, times, states, facts, spans, moves, pace, recovered, time } = parts;
   const timeAt = (turn: number) => (turn ? times[turn - 1] : 0);
 
   const tilt = readTilt(recording.tilt, times[times.length - 1]);
-  const known = history.find((review) => review.holds.centre)?.holds.centre ?? null;
-  const holds = readHolds(moves, tilt, spans.length ? within(moves, spans[0]).length : 0, known);
+  const holds = readHolds(moves, tilt, spans.length ? within(moves, spans[0]).length : 0, centre);
   const held = moves.map((move, i): ReviewedMove => ({ ...move, ...holds.moves[i], text: holds.sure ? holds.moves[i].text : null }));
   const countRotations = (list: readonly ReviewedMove[]) => (tilt ? list.filter(({ rotation }) => rotation).length : null);
 
@@ -184,7 +190,7 @@ export function reviewSolve(solve: Solve, recording: Recording, history: readonl
 
   const turning = steps.length ? sum(steps.flatMap(stretchesOf).map((one) => one.turning)) : timeMoves(moves, 0, time, pace, false).turning;
   const review = {
-    id: solve.id, steps, moves: held, turns, times, states, recovered, time, inspection: solve.thinking,
+    id: solve.id, steps, moves: held, turns, times, states, recovered, time, finished: steps[6]?.done ?? false, inspection: solve.thinking,
     turnCount: moves.length,
     turnsPerSecond: time ? (moves.length * 1_000) / time : 0,
     fluency: time ? Math.round((100 * turning) / time) : 100,
@@ -197,7 +203,7 @@ export function reviewSolve(solve: Solve, recording: Recording, history: readonl
 /** Milliseconds not turning, milliseconds turning, and turns. */
 export interface StepTotals { thinking: number; turning: number; turns: number }
 
-/** The times of a solve's steps and nothing else, for averages and trends. */
+/** The times of a solve's steps and the cases in it, for averages, trends and choosing what to practise. */
 export interface StepSummary {
   id: string;
   version: number;
@@ -207,6 +213,8 @@ export interface StepSummary {
   pll: StepTotals;
   /** In the order they were solved, each with every go at it. They add up to `f2l`. */
   pairs: StepTotals[];
+  /** In the order they came up. */
+  cases: MetCase[];
 }
 
 /** Much quicker than a full review, because it leaves out how the cube was held. Null unless every step was finished. */
@@ -226,5 +234,5 @@ export function summarise(solve: Solve, recording: Recording): StepSummary | nul
   const f2l: StepTotals = {
     thinking: sum(pairs.map(({ thinking }) => thinking)), turning: sum(pairs.map(({ turning }) => turning)), turns: sum(pairs.map(({ turns }) => turns)),
   };
-  return { id: solve.id, version: REVIEW_VERSION, cross, f2l, oll, pll, pairs };
+  return { id: solve.id, version: REVIEW_VERSION, cross, f2l, oll, pll, pairs, cases: casesMet(parts, totals) };
 }

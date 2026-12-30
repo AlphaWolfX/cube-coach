@@ -1,6 +1,7 @@
+import type { StepTotals } from '../review';
 import type { Solve } from '../solve/solve';
 import { DAY_MS, dayOf, hasDate } from './days';
-import { type Reviewed, STEP_NAMES, type Step, type StepName, timeOf } from './steps';
+import { type Reviewed, STEP_NAMES, type StepName, timeOf } from './steps';
 import { quantile } from './usual';
 
 /** How the last two weeks differ from some time before: milliseconds, or turns. */
@@ -101,7 +102,7 @@ export function stepChanges(reviewed: readonly Reviewed[], now: Date): Record<St
   const recent = lately(reviewed, ({ solve }) => solve, now);
   return Object.fromEntries(STEP_NAMES.map((name) => {
     const steps = recent.map(({ item, day }) => ({ day, step: item.steps[name] })).filter(({ step }) => timeOf(step) > 0);
-    const part = (of: (step: Step) => number) => changesOf(steps.map(({ day, step }) => ({ day, value: of(step) })), now);
+    const part = (of: (step: StepTotals) => number) => changesOf(steps.map(({ day, step }) => ({ day, value: of(step) })), now);
     return [name, { total: part(timeOf), thinking: part((step) => step.thinking), turning: part((step) => step.turning), turns: part((step) => step.turns) }];
   })) as Record<StepName, StepChanges>;
 }

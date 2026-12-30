@@ -9,7 +9,7 @@ export { type Import, ImportError, type ImportSession, readCsTimer } from './cst
 export { formatDay, formatDifference, formatSeconds, formatTime } from './format';
 export { type Remark, afterSolve, towardsTarget, whatChanged } from './remarks';
 export {
-  type Cache, type Reviewed, STEP_NAMES, type Step, type StepName, type StepSummary, Summaries, type Summarise, addsUp, timeOf,
+  type Cache, type Reviewed, STEP_NAMES, type StepName, Summaries, type Summarise, addsUp, timeOf,
 } from './steps';
 export { type Change, type Changes, type StepChanges, stepChanges, timeChanges } from './trends';
 export {

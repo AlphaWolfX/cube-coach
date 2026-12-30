@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  Averages, type Reviewed, STEP_NAMES, type Step, type StepName, Summaries, type StepSummary, addsUp, afterSolve, formatDay,
+  Averages, type Reviewed, STEP_NAMES, type StepName, Summaries, addsUp, afterSolve, formatDay,
   practiceDays, stepChanges, stepChart, stepTargets, timeChanges, timeChart, timeOf, towardsTarget, usualSteps, whatChanged,
 } from '../src/progress';
 import { stretch } from '../src/progress/trends';
+import type { StepSummary, StepTotals } from '../src/review';
 import type { Solve } from '../src/solve/solve';
 
 const NOW = new Date(2026, 11, 30, 21);
@@ -39,13 +40,13 @@ function someone(seed: number, change: Slopes | Level = {}, span = 80, turnsASec
         const part = (p: 0 | 1) => Math.round(1_000 * Math.max(0.2, USUAL[name][p] + extra(name, p, ago)) * Math.exp(moods[s] + normal() * 0.25));
         const [thinking, turning] = [part(0), part(1)];
         return [name, { thinking, turning, turns: turnsASecond ? Math.round(turning * turnsASecond / 1_000) : 9 + Math.floor(next() * 3) }];
-      })) as Record<StepName, Step>;
+      })) as Record<StepName, StepTotals>;
       const id = `${seed}-${ago}-${i}`;
       const time = STEP_NAMES.reduce((sum, name) => sum + timeOf(steps[name]), 0);
       const at = new Date(2026, 11, 30 - ago, 18, i).toISOString();
       solves.push({
         solve: { id, at, time, penalty: '', scramble: '', turns: 40, thinking: 0, complete: true, updatedAt: 1, deletedAt: null },
-        steps: { ...steps, id, version: 1, pairs: [steps.f2l] },
+        steps: { ...steps, id, version: 1, pairs: [steps.f2l], cases: [] },
       });
     }
   }

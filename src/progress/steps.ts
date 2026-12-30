@@ -1,28 +1,20 @@
+import type { StepSummary, StepTotals } from '../review';
 import type { Recording, Solve } from '../solve/solve';
-
-/** Milliseconds not turning, milliseconds turning, and turns. All zero if the step was skipped. */
-export interface Step { thinking: number; turning: number; turns: number }
 
 export const STEP_NAMES = ['cross', 'f2l', 'oll', 'pll'] as const;
 export type StepName = (typeof STEP_NAMES)[number];
 
-/**
- * All that progress needs to know from a review. The times of the four steps add up to
- * the solve's time, and those of the pairs, in the order they were solved, to F2L's.
- */
-export interface StepSummary extends Record<StepName, Step> { id: string; version: number; pairs: Step[] }
-
-/** Provided by src/review. Null if the solve can't be split into steps. */
-export type Summarise = (solve: Solve, recording: Recording) => StepSummary | null;
+/** `summarise` from src/review, perhaps in a worker. Null if the solve can't be split into steps. */
+export type Summarise = (solve: Solve, recording: Recording) => StepSummary | null | Promise<StepSummary | null>;
 
 /** A solve together with its steps. */
 export interface Reviewed { solve: Solve; steps: StepSummary }
 
-export const timeOf = (step: Step): number => step.thinking + step.turning;
+export const timeOf = (step: StepTotals): number => step.thinking + step.turning;
 
 /** Whether the steps really cover the whole solve, give or take rounding. */
 export function addsUp(solve: Solve, steps: StepSummary): boolean {
-  const total = (list: Step[]) => list.reduce((sum, step) => sum + timeOf(step), 0);
+  const total = (list: StepTotals[]) => list.reduce((sum, step) => sum + timeOf(step), 0);
   return Math.abs(total(STEP_NAMES.map((name) => steps[name])) - solve.time) <= 4
     && Math.abs(total(steps.pairs) - timeOf(steps.f2l)) <= 4;
 }
@@ -33,17 +25,18 @@ export interface Cache {
   set(key: string, value: unknown): Promise<void>;
 }
 
-/** One month of solves. Each is a flat list of numbers, to load fast; null can't be split into steps. */
-interface Chunk { version: number; steps: Record<string, number[] | null> }
+/** One month of solves. Each is a flat list of numbers and the cases in it, to load fast; null can't be split into steps. */
+interface Chunk { version: number; steps: Record<string, Flat | null> }
+type Flat = [numbers: number[], cases: StepSummary['cases']];
 
-const flat = ({ cross, f2l, oll, pll, pairs }: StepSummary) =>
-  [cross, f2l, oll, pll, ...pairs].flatMap(({ thinking, turning, turns }) => [thinking, turning, turns]);
+const flat = ({ cross, f2l, oll, pll, pairs, cases }: StepSummary): Flat =>
+  [[cross, f2l, oll, pll, ...pairs].flatMap(({ thinking, turning, turns }) => [thinking, turning, turns]), cases];
 
-function unflat(id: string, version: number, numbers: number[]): StepSummary {
-  const steps: Step[] = [];
+function unflat(id: string, version: number, [numbers, cases]: Flat): StepSummary {
+  const steps: StepTotals[] = [];
   for (let i = 0; i < numbers.length; i += 3) steps.push({ thinking: numbers[i], turning: numbers[i + 1], turns: numbers[i + 2] });
   const [cross, f2l, oll, pll, ...pairs] = steps;
-  return { id, version, cross, f2l, oll, pll, pairs };
+  return { id, version, cross, f2l, oll, pll, pairs, cases };
 }
 
 const monthOf = (solve: Solve) => solve.at.slice(0, 7);
@@ -69,8 +62,8 @@ export class Summaries {
     await Promise.all([...new Set(solves.map(monthOf))].map(async (month) => {
       const chunk = await this.cache.setting<Chunk>(keyOf(month));
       if (chunk?.version !== this.version) return;
-      for (const [id, numbers] of Object.entries(chunk.steps)) {
-        if (!this.known.has(id)) this.known.set(id, numbers && unflat(id, this.version, numbers));
+      for (const [id, steps] of Object.entries(chunk.steps)) {
+        if (!this.known.has(id)) this.known.set(id, steps && unflat(id, this.version, steps));
       }
     }));
   }
@@ -93,7 +86,7 @@ export class Summaries {
       const batch = missing.slice(i, i + BATCH);
       for (const solve of batch) {
         const recording = await this.recording(solve.id);
-        this.known.set(solve.id, recording && this.split(solve, recording));
+        this.known.set(solve.id, recording && await this.split(solve, recording));
       }
       await this.save(solves, new Set(batch.map(monthOf)));
       if (!(await carryOn())) return;
@@ -101,9 +94,9 @@ export class Summaries {
   }
 
   /** One solve that can't be split must not stop the rest. */
-  private split(solve: Solve, recording: Recording): StepSummary | null {
+  private async split(solve: Solve, recording: Recording): Promise<StepSummary | null> {
     try {
-      const steps = this.summarise(solve, recording);
+      const steps = await this.summarise(solve, recording);
       return steps && addsUp(solve, steps) ? { ...steps, version: this.version } : null;
     } catch (error) {
       console.error(error);

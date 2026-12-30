@@ -1,10 +1,10 @@
 import type { Hold } from '../cube/hold';
 import type { Turn } from '../cube/state';
 import type { Quat } from '../solve/tilt';
-import { TURN_MS } from './holds';
+import { TURN_MS, holdAt, poseOf } from './holds';
 import type { Review } from './review';
 import { type Span, stretchesOf } from './split';
-import { firstAfter } from './tilt';
+import { type Pose, firstAfter } from './tilt';
 
 /** A solve as a film, in milliseconds after its first turn. Pauses keep their length: they're what there is to learn from. */
 export interface Replay {
@@ -15,6 +15,7 @@ export interface Replay {
   /** When each quarter turn starts and ends on screen. */
   from: number[];
   to: number[];
+  pose: Pose;
 }
 
 /** What to show at one moment. */
@@ -58,20 +59,20 @@ export function makeReplay(review: Review): Replay {
       from[i] = Math.max(last < 0 ? -Infinity : to[last], to[i] - TURN_MS);
     }
   }
-  return { review, start: Math.min(BEFORE_START_MS, ...from.slice(0, 1)), end: review.time + LEAD_OUT_MS, from, to };
+  return { review, start: Math.min(BEFORE_START_MS, ...from.slice(0, 1)), end: review.time + LEAD_OUT_MS, from, to, pose: poseOf(moves, review.holds.tilt) };
 }
 
 export function frameAt(replay: Replay, time: number): Frame {
-  const { review, from, to } = replay;
+  const { review, from, to, pose } = replay;
   const done = firstAfter(to, time);
   const turning: Frame['turning'] = [];
   for (let i = done; i < to.length && from[i] < time; i++) {
     turning.push({ turn: review.turns[i], progress: (time - from[i]) / (to[i] - from[i]) });
   }
-  const { x, y, z, w } = review.holds.pose(time);
+  const { x, y, z, w } = pose(time);
   const move = review.moves.findIndex((one) => one.to > done);
   return {
-    state: review.states[done], turning, done, orientation: { x, y, z, w }, hold: review.holds.at(time),
+    state: review.states[done], turning, done, orientation: { x, y, z, w }, hold: holdAt(review.moves, time),
     step: stepAt(replay, done), move: move < 0 ? review.moves.length : move,
   };
 }
