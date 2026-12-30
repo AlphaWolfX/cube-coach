@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type Hold, SOLVING_HOLD, readAlg } from '../src/cube/hold';
 import { SOLVED, applyTurns, formatTurns, toPieces } from '../src/cube/state';
-import { type Review, frameAt, makeReplay, reviewSolve, stretchesOf } from '../src/review';
+import { type Review, frameAt, makeReplay, reviewSolve } from '../src/review';
 import { crossTurnsLeft } from '../src/cross';
 import { plainToSee } from '../src/review/facts';
 import { PLL, doing, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
@@ -53,7 +53,8 @@ describe('the one takeaway', () => {
       expect(text.split(' ').length, text).toBeLessThanOrEqual(16);
       expect(text).toMatch(/^[A-Z].*\d.*\.$/);
       expect(text).not.toMatch(/undefined|NaN|null|lookahead|TPS|fluency/i);
-      expect(stretchesOf(now.steps[step]).some(({ start, end }) => (start ? start <= at : true) && at <= end)).toBe(true);
+      const { start, end } = now.steps[step];
+      expect((start ? start <= at : true) && at <= end).toBe(true);
       expect(frameAt(makeReplay(now), at)).toMatchObject({ state, hold });
       expect(cost).toBeGreaterThan(0);
     }
@@ -153,11 +154,8 @@ describe('the one takeaway', () => {
 
   it('counts only the redo of a pair that was taken out', () => {
     const later = review(told(`U R U' R' (1) R U R' L' U2 L (1.5) R U R' ${LAST_LAYER}`));
-    expect(later.takeaway).toMatchObject({ topic: 'pair-undone', cost: 3 * 400 + 1_500 });
+    expect(later.takeaway).toMatchObject({ topic: 'mistake', cost: 3 * 400 + 1_500, text: 'The green-orange pair came out. Redoing it cost 2.7 s.' });
     expect(later.findings.some(({ topic }) => topic === 'long-pair')).toBe(false);
-    // Back in straight away: the look before it came out was for the next pair.
-    const straight = review(told(`U R U' R' (1) R U R' (2) R U' R' (1) U' L' U L ${LAST_LAYER}`));
-    expect(straight.takeaway).toMatchObject({ topic: 'pair-undone', cost: 6 * 400 + 2_000 });
   });
 
   it('mentions turning the whole cube only when that was more than twice', () => {
@@ -219,12 +217,9 @@ describe('the one takeaway', () => {
     // Y passes through whole layers in the middle. Stopping there doesn't make it wrong.
     expect(review(doing(PLL.Y, 300, { 9: 1_800 })).steps[6].misses).toEqual([]);
     expect(review(doing(`${PLL.Y} ${PLL.Ua}`, 300, { 9: 1_800, 17: 1_500 })).steps[6]).toMatchObject({ misses: [], looks: [{}, {}] });
-    // Half of a Y, then OLL all over again and another PLL, does.
-    const half = "F R U' R' U' R U R' F'";
-    const oll = "U2 F R U R' U' F' U2 R U R' U R U' R' U R U2 R'";
-    const broken = review(doing(`${half} ${oll} U' ${PLL.Rb}`, 200, { 9: 2_000 }));
-    expect(broken.steps[6].misses).toMatchObject([{ from: 0, to: 9, broke: true }]);
-    expect(broken.takeaway!.text).toBe('PLL went wrong partway and cost 4.2 s: repeat it slowly until your hands know it.');
+    // Nor is it one to take a wrong start back.
+    const back = review(doing(`R U R' U' R' F R F' R U R U' R' ${PLL.T}`, 300, { 5: 900, 13: 1_800 }));
+    expect(back.steps[6].misses).toEqual([]);
   });
 
   it('doesn’t call a stop halfway through OLL 41 or 42 an extra algorithm', () => {

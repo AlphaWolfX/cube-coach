@@ -3,7 +3,7 @@ import type { Turn } from '../cube/state';
 import type { Quat } from '../solve/tilt';
 import { TURN_MS, holdAt, poseOf } from './holds';
 import type { Review } from './review';
-import { type Span, stretchesOf } from './split';
+import type { Span } from './split';
 import { type Pose, firstAfter } from './tilt';
 
 /** A solve as a film, in milliseconds after its first turn. Pauses keep their length: they're what there is to learn from. */
@@ -80,7 +80,7 @@ export function frameAt(replay: Replay, time: number): Frame {
 
 /** The step the next turn belongs to; after the last turn, the one that wasn't finished or else the last that took any turns. */
 function stepAt({ review: { steps } }: Replay, done: number): number {
-  const now = steps.findIndex((step) => stretchesOf(step).some(({ from, to }) => from <= done && done < to));
+  const now = steps.findIndex(({ from, to }) => from <= done && done < to);
   if (now >= 0) return now;
   return steps.findLastIndex((step) => !step.done || step.to > step.from);
 }
@@ -95,8 +95,7 @@ const stops = ({ review, start, to }: Replay, ends: readonly Span[]): number[] =
   return review.time > review.times[review.times.length - 1] ? [...all, review.time] : all;
 };
 const moveStops = (replay: Replay) => stops(replay, replay.review.moves);
-const stepStops = (replay: Replay) => stops(replay, replay.review.steps.flatMap(stretchesOf)
-  .filter(({ from, to }) => to > from).sort((a, b) => a.to - b.to));
+const stepStops = (replay: Replay) => stops(replay, replay.review.steps.filter(({ from, to }) => to > from));
 
 const after = (all: readonly number[], time: number) => all.find((stop) => stop > time) ?? time;
 // Just after the last stop nothing moves any more, so that counts as being there.

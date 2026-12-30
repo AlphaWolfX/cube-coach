@@ -1,7 +1,7 @@
 import { SOLVING_HOLD } from '../cube/hold';
 import type { Turn } from '../cube/state';
 import { ELSEWHERE, type Slot as PairSlot, SLOTS, caseOf, waysToSolve } from '../f2l';
-import { type StepReview, caseOf as lastLayerCase, lookCase, nameWay, reviewLastLayer } from '../lastlayer';
+import { type StepReview, caseOf as lastLayerCase, lookCase, nameWay, recognise, reviewLastLayer } from '../lastlayer';
 import { type Slot, slotFaces } from './facts';
 import type { StepSpan } from './split';
 
@@ -10,11 +10,11 @@ export const pairSlot = (slot: Slot): PairSlot => SLOTS.find((id) => slotFaces(s
 
 /** One case the solver met, for keeping track of which ones they know. */
 export interface MetCase {
-  /** Place in the seven steps. */
+  /** Place in the seven steps. Mistakes don't count: a case that went wrong is in the step it belongs to. */
   step: number;
   /** Which case: for a pair as in `src/f2l`, for OLL and PLL as in `src/lastlayer`. */
   id: string;
-  /** Done in one go, in about as few turns as it takes. */
+  /** Done without a mistake, in about as few turns as it takes. */
   ok: boolean;
   thinking: number;
   turning: number;
@@ -30,34 +30,48 @@ const OWN_WAY = 1.5;
 
 interface Parts { turns: readonly Turn[]; times: readonly number[]; states: readonly string[]; spans: readonly StepSpan[] }
 
-/** The cases in a finished solve. `totals` are the times of its seven steps. */
+const [OLL_STEP, PLL_STEP] = [5, 6];
+
+/** The cases in a finished solve. `totals` are the times of its steps and mistakes. */
 export function casesMet({ turns, times, states, spans }: Parts, totals: readonly Omit<MetCase, 'step' | 'id' | 'ok'>[]): MetCase[] {
-  const pairs = spans.flatMap((span, step): MetCase[] => {
+  const pairs = spans.filter(({ kind }) => kind !== 'mistake').flatMap((span, step): MetCase[] => {
     if (span.kind !== 'pair' || span.free || span.pairs > 1) return [];
-    const start = states[span.goes[0].from];
+    const start = states[span.from];
     const slot = pairSlot(span.slot!);
     const id = caseOf(start, slot);
     if (!id || id === ELSEWHERE) return [];
     const [best] = waysToSolve(start, slot, SOLVING_HOLD, 1);
-    return [{ step, id, ...totals[step], ok: span.goes.length === 1 && totals[step].turns <= best.count + DETOUR }];
+    const total = totals[spans.indexOf(span)];
+    return [{ step, id, ...total, ok: total.turns <= best.count + DETOUR }];
   });
 
-  const { from } = spans[5];
-  const after = turns.slice(from);
-  const last = reviewLastLayer({ start: states[from], turns: after, times: times.slice(from), since: from ? times[from - 1] : 0 });
-  const looks = (step: number, review: StepReview | null | undefined): MetCase[] => {
-    if (!review) return [];
-    const known = review.looks.flatMap(({ id, alg, looking, turning, turns: count }): MetCase[] =>
-      // An OLL algorithm on the way through a PLL isn't a case they met.
-      (id && lastLayerCase(lookCase(id)).step === lastLayerCase(review.case).step ? [{ step, id: lookCase(id), ok: true, thinking: Math.max(0, looking!), turning: turning!, turns: count, alg: alg!.text }] : []));
-    if (known.length === 1 && known[0].id === review.case) return known;
-    // In more looks than one, its own case is one the solver didn't know this time.
-    const [look, second] = review.looks;
-    const ok = !second && review.turns <= OWN_WAY * review.best.turns;
-    // Timed like any other look, so that ways to do the same case can be compared.
-    return [...known, ok ? {
-      step, id: review.case, ok, thinking: Math.max(0, look.looking!), turning: look.turning!, turns: look.turns, alg: nameWay(after.slice(look.from, look.to)),
-    } : { step, id: review.case, ok, ...totals[step] }];
+  const lastLayer = (kind: 'oll' | 'pll'): MetCase[] => {
+    const step = kind === 'oll' ? OLL_STEP : PLL_STEP;
+    const failed = spans.flatMap(({ mistake, from }, i): MetCase[] => {
+      if (mistake?.during !== kind) return [];
+      const reading = recognise(states[from]);
+      const id = mistake.alg ? lookCase(mistake.alg.id) : 'case' in reading ? reading.case.id : null;
+      return id ? [{ step, id, ok: false, ...totals[i] }] : [];
+    });
+    const at = spans.findIndex((span) => span.kind === kind);
+    const { from } = spans[at];
+    const after = turns.slice(from, kind === 'oll' ? spans[at].to : undefined);
+    const review = reviewLastLayer({ start: states[from], turns: after, times: times.slice(from, from + after.length), since: from ? times[from - 1] : 0 })?.[kind];
+    return review ? [...failed, ...met(step, review, after, totals[at])] : failed;
   };
-  return [...pairs, ...looks(5, last?.oll), ...looks(6, last?.pll)];
+  return [...pairs, ...lastLayer('oll'), ...lastLayer('pll')];
+}
+
+function met(step: number, review: StepReview, after: readonly Turn[], total: Omit<MetCase, 'step' | 'id' | 'ok'>): MetCase[] {
+  const known = review.looks.flatMap(({ id, alg, looking, turning, turns: count }): MetCase[] =>
+    // An OLL algorithm on the way through a PLL isn't a case they met.
+    (id && lastLayerCase(lookCase(id)).step === lastLayerCase(review.case).step ? [{ step, id: lookCase(id), ok: true, thinking: Math.max(0, looking!), turning: turning!, turns: count, alg: alg!.text }] : []));
+  if (known.length === 1 && known[0].id === review.case) return known;
+  // In more looks than one, its own case is one the solver didn't know this time.
+  const [look, second] = review.looks;
+  const ok = !second && review.turns <= OWN_WAY * review.best.turns;
+  // Timed like any other look, so that ways to do the same case can be compared.
+  return [...known, ok ? {
+    step, id: review.case, ok, thinking: Math.max(0, look.looking!), turning: look.turning!, turns: look.turns, alg: nameWay(after.slice(look.from, look.to)),
+  } : { step, id: review.case, ok, ...total }];
 }

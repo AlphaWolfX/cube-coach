@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Better, type Lesson, lessonsOf } from '../src/app/lessons';
 import { type Walk, endOf, turnsIn } from '../src/app/walks';
-import { momentAt, partsOf, placeAt } from '../src/app/steps';
+import { STEP_ORDER, stepsOf } from '../src/app/steps';
 import { readAlg } from '../src/cube/hold';
 import { SOLVED, type Turn, applyTurn, applyTurns, formatTurns, isSolved } from '../src/cube/state';
 import { SLOTS, crossDone, pairSolved, practicePair } from '../src/f2l';
@@ -56,7 +56,7 @@ describe('what a teacher says about each step', () => {
   });
 
   it('shows a better way that does the step, from the cube as it was', () => {
-    const shown = { cross: 0, pair: 0, oll: 0, pll: 0 };
+    const shown = { cross: 0, pair: 0, oll: 0, pll: 0, mistake: 0 };
     for (const { review, i, lesson: { better }, step } of all(['oll:33', ...EVERY_PLL])) {
       if (!better) continue;
       shown[step.kind]++;
@@ -74,7 +74,7 @@ describe('what a teacher says about each step', () => {
       if (first !== start) expect(review.states.slice(review.steps[i - 1].from, step.from)).toContain(first);
       expect(better.practice.items.length).toBeGreaterThan(0);
     }
-    for (const count of Object.values(shown)) expect(count).toBeGreaterThan(5);
+    for (const kind of ['cross', 'pair', 'oll', 'pll'] as const) expect(shown[kind]).toBeGreaterThan(5);
   });
 
   it('writes the turns for the way the cube is held by then', () => {
@@ -166,23 +166,18 @@ describe('trying it on the cube', () => {
 
 describe('the bar of a review', () => {
   // A pair put in, taken out, and only put back after the next one.
-  const { solve, recording } = doing("U R U' R' R U R' L' U2 L R U R'", 300, { 4: 900 });
+  const { solve, recording } = doing("U R U' R' R U R' L' U2 L R U R'", 300, { 4: 900, 11: 1_500 });
   const review = reviewSolve(solve, recording)!;
-  const parts = partsOf(review);
 
-  it('has every moment once, with both goes at a pair in one place', () => {
-    expect(parts.reduce((sum, { start, end }) => sum + end - start, 0)).toBe(solve.time);
-    expect(parts.every(({ place }, i) => !i || place === parts[i - 1].place + parts[i - 1].end - parts[i - 1].start)).toBe(true);
-    const twice = parts.filter(({ step }, _, all) => all.filter((one) => one.step === step).length === 2);
-    expect(twice).toHaveLength(2);
-    expect(twice[1].start).toBeGreaterThan(twice[0].end);
-    expect(twice[1].place).toBe(twice[0].place + twice[0].end - twice[0].start);
+  it('has the mistake where it happened, and every moment once', () => {
+    const { steps, status } = stepsOf(review, [1, 2, 3, 4, 5, 6, 7]);
+    expect(status).toBe('done');
+    expect(steps.map(({ kind }) => kind)).toEqual(STEP_ORDER.toSpliced(5, 0, 'mistake'));
+    expect(steps.map(({ usual }) => usual)).toEqual([1, 2, 3, 4, 5, 0, 6, 7]);
+    expect(steps.reduce((sum, { time }) => sum + time!, 0)).toBe(solve.time);
   });
 
-  it('goes from a place to its moment and back', () => {
-    for (let place = 0; place < solve.time; place += 50) expect(placeAt(parts, momentAt(parts, place))).toBe(place);
-    expect(placeAt(parts, -500)).toBe(parts[0].place);
-    expect(placeAt(parts, solve.time)).toBe(parts.at(-1)!.place + parts.at(-1)!.end - parts.at(-1)!.start);
-    expect(momentAt(parts, solve.time)).toBe(parts.at(-1)!.end);
+  it('says what happened, and nothing to do instead', () => {
+    expect(lessonsOf(review, [], {})[5]).toEqual({ text: 'The green-orange pair came out. Redoing it cost 2.4 s.', better: null });
   });
 });

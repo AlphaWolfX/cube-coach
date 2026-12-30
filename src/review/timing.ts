@@ -62,12 +62,6 @@ export function timeMoves(moves: readonly Move[], start: number, end: number, { 
   return timing(start, end, thinking, pauses, moves.length);
 }
 
-/** Stretches that follow straight on from each other, as one. */
-export const joinTimings = (parts: readonly Timing[]): Timing => timing(
-  parts[0].start, parts[parts.length - 1].end, parts.reduce((sum, { thinking }) => sum + thinking, 0),
-  parts.flatMap(({ pauses }) => pauses), parts.reduce((sum, { turns }) => sum + turns, 0),
-);
-
 function timing(start: number, end: number, thinking: number, pauses: Pause[], turns: number): Timing {
   const turning = end - start - thinking - total(pauses);
   return { start, end, thinking, pauses, turning, turns, turnsPerSecond: turning > 0 ? (turns * 1_000) / turning : 0 };

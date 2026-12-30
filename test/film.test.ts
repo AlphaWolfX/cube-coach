@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CubePicture } from '../src/app/picture';
-import { partsOf, placeAt } from '../src/app/steps';
 import { type Turn, applyTurn } from '../src/cube/state';
 import { Film } from '../src/pages/review/film';
-import { reviewSolve, stretchesOf } from '../src/review';
+import { reviewSolve, slipMoment } from '../src/review';
 import type { Highlight } from '../src/view3d';
 import { doing } from '../src/review/synthetic';
 
 // A pair put in, taken out, and only put back after the next one.
-const { solve, recording } = doing("U R U' R' R U R' L' U2 L R U R'", 300, { 4: 900 });
+const { solve, recording } = doing("U R U' R' R U R' L' U2 L R U R'", 300, { 4: 900, 11: 1_500 });
 const review = reviewSolve(solve, recording)!;
-const twice = review.steps.findIndex(({ redone }) => redone);
+const wrong = review.steps.findIndex(({ mistake }) => mistake);
+const put = review.steps.findIndex(({ slot }) => slot === 'green-orange');
 
 let frames: ((now: number) => void)[] = [];
 let now = 0;
@@ -53,20 +53,34 @@ describe('the film of a solve', () => {
     expect(frames).toEqual([]);
   });
 
-  it('plays both goes at a pair without what came between them', () => {
+  it('plays what was chosen without what came between', () => {
     const film = new Film(review);
     const seen = watch(film);
-    film.choose([twice]);
+    film.choose([put, wrong - 1]);
     film.go();
     film.play();
     draw();
-    const [first, second] = review.steps[twice].goes;
+    const [first, second] = [review.steps[put], review.steps[wrong - 1]];
     expect(new Set(seen.states)).toEqual(new Set([...review.states.slice(first.from, first.to + 1), ...review.states.slice(second.from, second.to + 1)]));
     // Played again, it begins again.
     film.play();
     draw(100);
     expect(seen.states.at(-1)).toBe(review.states[first.from]);
     film.pause();
+  });
+
+  it('opens a mistake just before the turn that went wrong, even if that was in the step before', () => {
+    const film = new Film(review);
+    const seen = watch(film);
+    const { from, to, mistake } = review.steps[wrong];
+    expect(mistake!.slip).toBeLessThan(from);
+    film.choose([wrong]);
+    film.go();
+    expect(film.position.value).toBe(slipMoment(review, mistake!));
+    film.play();
+    draw();
+    expect(seen.states).toEqual(expect.arrayContaining(review.states.slice(mistake!.slip, to + 1)));
+    expect(film.position.value).toBe(review.steps[wrong].end);
   });
 
   it('plays slower or faster, and never waits longer than they did', () => {
@@ -112,7 +126,7 @@ describe('the film of a solve', () => {
     film.go();
     const state = () => { draw(); return seen.states.at(-1); };
     review.moves.slice(0, 5).forEach(({ to }) => {
-      expect(film.step(1)).toBe(review.steps.findIndex((step) => stretchesOf(step).some((go) => go.from < to && to <= go.to)));
+      expect(film.step(1)).toBe(review.steps.findIndex((step) => step.from < to && to <= step.to));
       expect(state()).toBe(review.states[to]);
       expect(seen.part).toBeNull();
     });
@@ -133,9 +147,9 @@ describe('the film of a solve', () => {
   it('keeps only the pieces in colour that a step on its own is about', () => {
     const film = new Film(review);
     const seen = watch(film);
-    film.choose([twice]);
+    film.choose([put]);
     expect(seen.lit!.pieces).toHaveLength(4);
-    film.choose([twice, twice + 1]);
+    film.choose([put, put + 1]);
     expect(seen.lit).toBeNull();
   });
 
@@ -145,7 +159,7 @@ describe('the film of a solve', () => {
     const [at, next] = [review.times[1], review.times[2]];
     const turned = (turn: Turn) => applyTurn(review.states[2], turn);
     for (const share of [0.25, 0.8]) {
-      film.scrub(placeAt(partsOf(review), at + (next - at) * share));
+      film.scrub(at + (next - at) * share);
       expect(seen.states.at(-1)).toBe(review.states[2]);
       expect(seen.part![0]).toBe(review.turns[2].face);
       expect(Math.abs(seen.part![1])).toBeCloseTo(share, 1);

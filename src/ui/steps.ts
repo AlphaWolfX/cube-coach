@@ -2,13 +2,13 @@
  * The one description of a solve's steps that both the ring and the bar draw.
  * All times are milliseconds.
  */
-export type StepKind = 'cross' | 'pair' | 'oll' | 'pll';
+export type StepKind = 'cross' | 'pair' | 'oll' | 'pll' | 'mistake';
 /** The four names people time themselves by: F2L is all the pairs together. */
 export type StepGroup = 'cross' | 'f2l' | 'oll' | 'pll';
 
 export interface StepTime {
   kind: StepKind;
-  /** How long this step usually takes this solver. */
+  /** How long this step usually takes this solver. 0 for a mistake. */
   usual: number;
   /** How long it took: 0 if it was skipped, null until it's finished. */
   time: number | null;
@@ -19,23 +19,25 @@ export interface StepTime {
 export interface SolveSteps {
   /** ready: before the first turn. solving: the first unfinished step is filling. stopped: given up partway. */
   status: 'ready' | 'solving' | 'done' | 'stopped';
-  /** In solving order: cross, four pairs, OLL, PLL. */
+  /** In solving order: cross, four pairs, OLL, PLL. Whatever had to be done again is a mistake among them, where it happened. */
   steps: readonly StepTime[];
   /** Time since the first turn. While solving it's read on every frame. */
   elapsed: () => number;
 }
 
 export const GROUP_NAMES: Record<StepGroup, string> = { cross: 'Cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL' };
-export const groupOf = (kind: StepKind): StepGroup => (kind === 'pair' ? 'f2l' : kind);
+/** Null for a mistake, which is in none of them. */
+export const groupOf = (kind: StepKind): StepGroup | null => (kind === 'pair' ? 'f2l' : kind === 'mistake' ? null : kind);
 
 /** Places of a group's steps: four for F2L, one for the others. */
 export const inGroup = (steps: readonly StepTime[], group: StepGroup): number[] =>
   steps.flatMap(({ kind }, i) => (groupOf(kind) === group ? [i] : []));
 
 /** What to call each step aloud. */
-export const stepName = (steps: readonly StepTime[], index: number): string =>
-  steps[index].kind === 'pair' ? `Pair ${steps.slice(0, index + 1).filter(({ kind }) => kind === 'pair').length}`
-    : GROUP_NAMES[groupOf(steps[index].kind)];
+export function stepName(steps: readonly StepTime[], index: number): string {
+  const group = groupOf(steps[index].kind);
+  return group === 'f2l' ? `Pair ${steps.slice(0, index + 1).filter(({ kind }) => kind === 'pair').length}` : group ? GROUP_NAMES[group] : 'Mistake';
+}
 
 /** The unfinished step the solver is on, or -1. */
 export const currentStep = ({ status, steps }: SolveSteps): number =>

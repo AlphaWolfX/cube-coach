@@ -2,7 +2,7 @@ import { reviewCross } from '../cross';
 import { formatTurns } from '../cube/state';
 import { type Slot, caseOf as pairCaseOf, chooseNext, crossDone, pairName, reviewPair, upright, waysToSolve } from '../f2l';
 import { type Case, type StepReview as LastLayerStep, type LookTaken, PLL, type Suggestion, caseOf, handTurns, nameOf, nameOfWay, nameWay, readChunks, recognise, reviewLastLayer, suggestion, tidy } from '../lastlayer';
-import { type Review, type StepReview, pairSlot } from '../review';
+import { type Review, type StepReview, mistakeWords, pairSlot } from '../review';
 import type { ItemId } from '../training';
 import { type Preferred, itemOf } from './coaches';
 import { type Walk, countOf, crossPlan, lookByLook, pairIdea, pairPieces, pairWalk, wholeLook, written } from './walks';
@@ -60,6 +60,7 @@ const count = (walks: readonly Walk[]) => walks.reduce((sum, walk) => sum + coun
  * `preferred` the algorithms they'd rather use.
  */
 export const lessonsOf = (review: Review, knows: readonly ItemId[], preferred: Preferred): Lesson[] => review.steps.map((step, i) => {
+  if (step.mistake) return { text: mistakeWords({ ...step, mistake: step.mistake }), better: null };
   if (!step.done) {
     const better = step.kind === 'cross' ? crossWay(step) : step.kind === 'pair' ? nextPair(step) : lastLayerWay(step, true, preferred);
     return { text: `You stopped here after ${seconds(step.end - step.start)}.`, better };
@@ -117,7 +118,7 @@ function pair(review: Review, index: number): Lesson {
 function seenSooner({ steps, turns, states }: Review, index: number): Better | null {
   const step = steps[index];
   const before = steps.findLast(({ to, from }, i) => i < index && to === step.from && to > from);
-  if (!before) return null;
+  if (!before || before.kind === 'mistake') return null;
   const slot = pairSlot(step.slot!);
   const hold = upright(before.hold);
   const isCross = before.kind === 'cross';

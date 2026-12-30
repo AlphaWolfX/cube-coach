@@ -13,10 +13,10 @@ export interface Reviewed { solve: Solve; steps: StepSummary }
 
 export const timeOf = (step: StepTotals): number => step.thinking + step.turning;
 
-/** Whether the steps really cover the whole solve, give or take rounding. */
+/** Whether the steps and the mistakes really cover the whole solve, give or take rounding. */
 export function addsUp(solve: Solve, steps: StepSummary): boolean {
   const total = (list: StepTotals[]) => list.reduce((sum, step) => sum + timeOf(step), 0);
-  return Math.abs(total(STEP_NAMES.map((name) => steps[name])) - solve.time) <= 4
+  return Math.abs(total([...STEP_NAMES.map((name) => steps[name]), ...steps.mistakes]) - solve.time) <= 4
     && Math.abs(total(steps.pairs) - timeOf(steps.f2l)) <= 4;
 }
 
@@ -30,14 +30,15 @@ export interface Cache {
 interface Chunk { version: number; steps: Record<string, Flat | null> }
 type Flat = [numbers: number[], cases: StepSummary['cases']];
 
-const flat = ({ cross, f2l, oll, pll, pairs, cases }: StepSummary): Flat =>
-  [[cross, f2l, oll, pll, ...pairs].flatMap(({ thinking, turning, turns }) => [thinking, turning, turns]), cases];
+const PAIRS = 4;
+const flat = ({ cross, f2l, oll, pll, pairs, mistakes, cases }: StepSummary): Flat =>
+  [[cross, f2l, oll, pll, ...pairs, ...mistakes].flatMap(({ thinking, turning, turns }) => [thinking, turning, turns]), cases];
 
 function unflat(id: string, version: number, [numbers, cases]: Flat): StepSummary {
   const steps: StepTotals[] = [];
   for (let i = 0; i < numbers.length; i += 3) steps.push({ thinking: numbers[i], turning: numbers[i + 1], turns: numbers[i + 2] });
-  const [cross, f2l, oll, pll, ...pairs] = steps;
-  return { id, version, cross, f2l, oll, pll, pairs, cases };
+  const [cross, f2l, oll, pll, ...more] = steps;
+  return { id, version, cross, f2l, oll, pll, pairs: more.slice(0, PAIRS), mistakes: more.slice(PAIRS), cases };
 }
 
 const monthOf = (solve: Solve) => solve.at.slice(0, 7);

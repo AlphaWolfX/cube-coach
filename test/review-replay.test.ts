@@ -127,11 +127,11 @@ describe('replaying a solve', () => {
   });
 
   it('knows whose turns they are when a pair is put back after another', () => {
-    const { solve, recording } = doing("U R U' R' R U R' L' U2 L R U R'");
+    const { solve, recording } = doing("U R U' R' R U R' L' U2 L R U R'", 200, { 11: 1_500 });
     const replay = makeReplay(reviewSolve(solve, recording)!);
-    const slots = replay.to.map((time) => replay.review.steps[frameAt(replay, time - 1).step].slot);
-    expect(slots).toEqual([...Array(4).fill('green-orange'), ...Array(7).fill('red-green'), ...Array(3).fill('green-orange')]);
-    // Every go ends somewhere to jump to.
+    const slots = replay.to.map((time) => replay.review.steps[frameAt(replay, time - 1).step]).map(({ kind, slot }) => slot ?? kind);
+    expect(slots).toEqual([...Array(4).fill('green-orange'), ...Array(7).fill('red-green'), ...Array(3).fill('mistake')]);
+    // Every one ends somewhere to jump to.
     let time = replay.start;
     const stops: number[] = [];
     while (nextStep(replay, time) > time) stops.push(time = nextStep(replay, time));

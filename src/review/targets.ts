@@ -11,7 +11,7 @@ import type { StepKind, StepSpan } from './split';
 export const SHARES = { cross: 0.12, pairs: 0.54, oll: 0.16, pll: 0.18 } as const;
 
 /** What the four pairs, or any other step, would take in a solve of `time`. */
-export const targetFor = (kind: StepKind, time: number, pairsWorkedOn = 4): number =>
+export const targetFor = (kind: Exclude<StepKind, 'mistake'>, time: number, pairsWorkedOn = 4): number =>
   Math.round(time * (kind === 'pair' ? SHARES.pairs / Math.max(1, pairsWorkedOn) : SHARES[kind]));
 
 /** A fair time for one pair. Any that were home from the start leave more time for the others. */

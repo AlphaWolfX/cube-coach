@@ -11,7 +11,7 @@ import { Page } from '../app/Pages';
 import { caseWalk, turnsIn } from '../app/walks';
 import { caseOf } from '../lastlayer';
 import { hasDate } from '../progress';
-import { type Review, stretchesOf } from '../review';
+import { type Review, slipMoment } from '../review';
 import { formatTime } from '../solve/stats';
 import { isLastLayer, kindOf } from '../training';
 import {
@@ -33,7 +33,7 @@ const cut = (ms: number) => Math.floor(ms / 100) * 100;
 
 /** How long nothing was turned in these steps, or in all of them: before the first turn, and wherever they stopped. */
 const lookingIn = ({ steps }: Review, chosen: readonly number[] | null): number => steps.filter(({ done }, i) => done && (!chosen || chosen.includes(i)))
-  .flatMap(stretchesOf).reduce((sum, { thinking, pauses }) => pauses.reduce((all, { length }) => all + length, sum + thinking), 0);
+  .reduce((sum, { thinking, pauses }) => pauses.reduce((all, { length }) => all + length, sum + thinking), 0);
 
 /** The algorithms a last layer needed. Each leads to its case in Train. */
 function Algorithms({ better: { practice: { items }, choice }, said = '' }: { better: Better; said?: string }) {

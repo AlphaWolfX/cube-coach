@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SOLVED, applyTurns, formatTurns, parseTurns, toPieces } from '../src/cube/state';
-import { LiveSteps, type Review, type StepReview, reviewSolve, stretchesOf, summarise } from '../src/review';
+import { LiveSteps, type Review, type StepReview, reviewSolve, summarise } from '../src/review';
 import { crossTurnsLeft } from '../src/cross';
 import { PLL, type Part, type Performance, doing, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
 import type { Recording, Solve } from '../src/solve/solve';
@@ -22,7 +22,7 @@ const yellowUp = (state: string) => {
 };
 
 const review = ({ solve, recording }: { solve: Solve; recording: Recording }, history: Review[] = []) => reviewSolve(solve, recording, history)!;
-const timeOf = (step: StepReview) => stretchesOf(step).reduce((sum, { start, end }) => sum + end - start, 0);
+const timeOf = ({ start, end }: StepReview) => end - start;
 const spans = (steps: StepReview[]) => steps.map(({ kind, from, to }) => `${kind} ${from}-${to}`);
 
 const random = seeded(2024);
@@ -128,45 +128,13 @@ describe('splitting', () => {
     expect(cross.target! / (cross.target! + 2 * steps[3].target!)).toBeGreaterThan(0.12);
   });
 
-  it('moves a pair that was taken out to where it went back in', () => {
-    const { steps, takeaway } = review(doing("R U R' L' U2 L R U R'", 400));
-    expect(steps.slice(3, 5).map(({ slot, from, to, redone }) => [slot, from, to, redone])).toEqual([
-      ['red-green', 0, 7, false], ['green-orange', 7, 10, true],
-    ]);
-    expect(takeaway).toMatchObject({ topic: 'pair-undone', step: 4, text: 'Taking the green-orange pair back out cost 1.2 s: open an empty slot instead.' });
-  });
-
-  it('counts every go at a pair for that pair, and for no other', () => {
-    // Put in, taken straight back out and put back, then the next pair.
-    const straight = "U R U' R' R U R' R U' R' U' L' U L";
-    // Put in, and only put back after the next pair.
-    const later = "U R U' R' R U R' L' U2 L R U R'";
-    for (const [alg, order, goes, turns] of [
-      [straight, ['green-orange', 'red-green'], [[0, 4], [4, 10]], [10, 4]],
-      [later, ['red-green', 'green-orange'], [[0, 4], [11, 14]], [6, 3]],
-    ] as const) {
-      const made = doing(alg, 300, { 4: 900 });
-      const live = new LiveSteps(made.recording.start);
-      parseTurns(made.recording.turns).forEach((turn, i) => live.turn(turn, made.recording.times[i]));
-      const { steps, turnCount, time } = review(made);
-      for (const list of [steps, live.steps]) {
-        const pairs = list.filter(({ kind, free }) => kind === 'pair' && !free);
-        expect(pairs.map(({ slot }) => slot)).toEqual(order);
-        expect(pairs.map(({ redone }) => redone)).toEqual(order.map((slot) => slot === 'green-orange'));
-        expect(pairs.find(({ redone }) => redone)!.goes.map(({ from, to }) => [from, to])).toEqual(goes);
-      }
-      // The next pair isn't charged for the first one's turns, and still nothing is lost or counted twice.
-      expect(steps.filter(({ kind, free }) => kind === 'pair' && !free).map((step) => step.turns)).toEqual(turns);
-      const stretches = steps.flatMap(stretchesOf);
-      expect(stretches.reduce((sum, one) => sum + one.turns, 0)).toBe(turnCount);
-      expect(stretches.reduce((sum, { start, end }) => sum + end - start, 0)).toBe(time);
-      const { pairs } = summarise(made.solve, made.recording)!;
-      expect(pairs.reduce((sum, one) => sum + one.turns, 0)).toBe(turnCount);
-    }
-    // This one only moves aside, and comes back on the very turn that finishes the other. That's no mistake.
+  it('has a pair that was put back without a stop in the step it was moved aside for', () => {
+    const { steps } = review(doing("R U R' L' U2 L R U R'", 400));
+    expect(steps.slice(3, 5).map(({ slot, from, to, free }) => [slot, from, to, free])).toEqual([['blue-red', 0, 0, true], ['red-green', 0, 10, false]]);
+    // This one comes back on the very turn that finishes the other.
     const aside = review(doing("R U R' U R U2 R2 U R"));
     expect(aside.states.filter((state) => crossHome(state) && !pairHome(state, 'green-orange')).length).toBeGreaterThan(0);
-    expect(aside.steps.every(({ redone }) => !redone)).toBe(true);
+    expect(aside.steps).toHaveLength(7);
   });
 
   it('splits what there is of a solve that stopped', () => {
@@ -194,13 +162,13 @@ describe('following a solve live', () => {
       const live = new LiveSteps(recording.start);
       parseTurns(recording.turns).forEach((turn, t) => live.turn(turn, recording.times[t]));
       live.steps.forEach((step, s) => {
-        const { kind, slot, from, to, start, end, done, free, redone } = REVIEWS[i].steps[s];
-        expect(step).toMatchObject({ kind, slot, from, to, start, end, done, free, redone, time: timeOf(REVIEWS[i].steps[s]) });
+        const { kind, slot, from, to, start, end, done, free } = REVIEWS[i].steps[s];
+        expect(step).toMatchObject({ kind, slot, from, to, start, end, done, free, time: timeOf(REVIEWS[i].steps[s]) });
       });
     });
   });
 
-  it('times a pair with every go at it, and never more than the solve so far', () => {
+  it('never counts more than the solve so far', () => {
     const made = doing("U R U' R' R U R' L' U2 L R U R'", 300, { 4: 900 });
     const live = new LiveSteps(made.recording.start);
     parseTurns(made.recording.turns).forEach((turn, i) => {
@@ -225,18 +193,19 @@ describe('following a solve live', () => {
     }
   });
 
-  it('reopens a pair that comes out', () => {
+  it('doesn’t count a pair that was home by luck until it’s back', () => {
     const alg = "R U R' L' U2 L R U R'";
     const live = new LiveSteps(solvedBy(alg));
     const done = () => live.steps.filter((step) => step.kind === 'pair' && step.done).map(({ slot }) => slot);
     expect(done()).toContain('green-orange');
-    const seen = parseTurns(doing(alg).recording.turns).map((turn, i) => {
-      live.turn(turn, i * 300);
+    const { turns, times } = doing(alg, 300, { 7: 1_500 }).recording;
+    const seen = parseTurns(turns).map((turn, i) => {
+      live.turn(turn, times[i]);
       return done();
     });
     expect(seen[6]).toHaveLength(3);
     expect(seen[6]).not.toContain('green-orange');
-    expect(live.steps[4]).toMatchObject({ slot: 'green-orange', redone: true, start: 1_800, firstTurn: 2_100, end: 2_700 });
+    expect(live.steps[4]).toMatchObject({ kind: 'pair', slot: 'green-orange', free: false, start: 1_800, firstTurn: 3_600, end: 4_200 });
   });
 });
 
@@ -321,10 +290,10 @@ describe('timing', () => {
     // Two looks: each of their cases is known, and the one they stood for isn't.
     const edges = "F R U R' U' F'";
     expect(last(`${edges} R U R' U R U2 R'`, { 6: 900 }).map(([, id, ok]) => [id, ok])).toEqual([['OLL 45', true], ['OLL 27', true], [expect.stringMatching(/^OLL/), false]]);
-    // A pair put in the shortest way, and one put in twice.
+    // A pair put in the shortest way, and one that took the last one out and back first.
     const pair = (alg: string) => summarise(...entries(doing(alg)))!.cases.map(({ id, ok }) => [id, ok]);
     expect(pair("U R U' R'")).toEqual([['top-front/right-r', true]]);
-    expect(pair("U R U' R' R U R' R U' R' U' L' U L").map(([, ok]) => ok)).toEqual([false, true]);
+    expect(pair("U R U' R' R U R' R U' R' U' L' U L").map(([, ok]) => ok)).toEqual([true, false]);
     for (const [i, { solve, recording }] of SOLVES.entries()) {
       const { cases, pairs } = summarise(solve, recording)!;
       for (const { step, thinking, turning, turns } of cases.filter(({ step }) => step < 5)) expect({ thinking, turning, turns }).toEqual(pairs[step - 1]);

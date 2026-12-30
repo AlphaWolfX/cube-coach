@@ -166,23 +166,42 @@ const TWO_LOOK_PLL = ['T', 'Y', 'Ua', 'Ub', 'H', 'Z'].map((name) => PLL[name]);
 
 export type PartKind = 'cross' | 'pair' | 'oll' | 'pll' | 'lineUp';
 /** Turns with one purpose, in held names, including turns of the whole cube. */
-export interface Part { kind: PartKind; alg: string }
+export interface Part { kind: PartKind; alg: string; /** Which of its steps was the wrong turn. */ slip?: number }
 
 export interface Habits {
   /** Cross turns that don't help. */
   crossExtra?: number;
   /** Knows only the six cases of 2-look PLL. */
   twoLookPll?: boolean;
+  /** Turns one side the wrong way partway through the first algorithm of this kind, or the last pair, goes on for `more` steps, and does over whatever that broke. */
+  slip?: { during: 'pair' | 'oll' | 'pll'; more?: number };
+}
+
+const WRONG_WAY: Record<string, string> = { '': "'", "'": '', 2: '' };
+/** The algorithm up to a wrong turn, and `more` steps on from there. Not at its first turns, because that's seen at once. */
+function slipped(alg: string, more: number, random: Random): { alg: string; slip: number } | null {
+  const steps = alg.split(' ');
+  const places = steps.flatMap((text, i) => (i > 2 && /^[RLFBrlfb]/.test(text) ? [i] : []));
+  if (!places.length) return null;
+  const slip = pick(places, random);
+  return { slip, alg: [...steps.slice(0, slip), steps[slip][0] + WRONG_WAY[steps[slip].slice(1)], ...steps.slice(slip + 1, slip + 1 + more)].join(' ') };
 }
 
 /** A plausible CFOP solution, starting with yellow up and green in front. */
-export function solution(start: string, random: Random, { crossExtra = 0, twoLookPll = false }: Habits = {}): Part[] {
+export function solution(start: string, random: Random, { crossExtra = 0, twoLookPll = false, slip }: Habits = {}): Part[] {
   const parts: Part[] = [];
   let state = start;
   let hold = SOLVING_HOLD;
+  let toSlip = slip;
+  /** Turns the cube back to yellow on top, if a wide turn went wrong. */
+  let upright = '';
   const add = (kind: PartKind, alg: string) => {
-    parts.push({ kind, alg });
-    for (const step of readAlg(alg, hold)) { state = run(state, step.turns); hold = step.hold; }
+    const wrong = toSlip?.during === kind && (kind !== 'pair' || factsOf(state).pairs.filter(Boolean).length === 3) ? slipped(alg, toSlip.more ?? 0, random) : null;
+    if (wrong) toSlip = undefined;
+    const part = { kind, alg, ...wrong };
+    parts.push(upright ? { ...part, alg: `${upright} ${part.alg}` } : part);
+    upright = '';
+    for (const step of readAlg(part.alg, hold)) { state = run(state, step.turns); hold = step.hold; }
   };
   const addFirst = (kind: PartKind, algs: readonly string[], goal: (now: Facts) => boolean) => {
     for (const top of ['', 'U ', "U' ", 'U2 ']) {
@@ -192,16 +211,27 @@ export function solution(start: string, random: Random, { crossExtra = 0, twoLoo
     throw new Error(`No ${kind} algorithm fits`);
   };
 
-  const cross = crossTurns(state, crossExtra, random);
-  if (cross.length) add('cross', formatTurns(toHeld(hold, cross)));
-  while (!factsOf(state).twoLayers) add('pair', pairAlg(state, hold));
-  if (factsOf(state).yellowEdges < 4) addFirst('oll', YELLOW_EDGES, (now) => now.twoLayers && now.yellowEdges === 4);
-  if (!factsOf(state).yellowDone) addFirst('oll', YELLOW_CORNERS, (now) => now.yellowDone);
-  const done = (now: Facts) => now.yellowTurnsLeft !== null;
-  if (twoLookPll && !factsOf(state).cornersDone) addFirst('pll', TWO_LOOK_PLL.slice(0, 2), (now) => now.cornersDone);
-  if (!done(factsOf(state))) addFirst('pll', twoLookPll ? TWO_LOOK_PLL : Object.values(PLL), done);
-  const left = factsOf(state).yellowTurnsLeft!;
-  if (left) add('lineUp', ['', 'U', 'U2', "U'"][left]);
+  /** Whatever comes next, so that it finds its own way after a slip. */
+  const next = (now: Facts): boolean => {
+    if (hold.up !== SOLVING_HOLD.up) {
+      upright = ['x', "x'", 'x2', 'z', "z'"].find((text) => readAlg(text, hold)[0].hold.up === SOLVING_HOLD.up)!;
+      hold = readAlg(upright, hold)[0].hold;
+    }
+    if (!now.cross) add('cross', formatTurns(toHeld(hold, crossTurns(state, parts.length ? 0 : crossExtra, random))));
+    else if (!now.twoLayers) add('pair', pairAlg(state, hold));
+    else if (now.yellowEdges < 4) addFirst('oll', YELLOW_EDGES, (then) => then.twoLayers && then.yellowEdges === 4);
+    else if (!now.yellowDone) addFirst('oll', YELLOW_CORNERS, (then) => then.yellowDone);
+    else if (now.yellowTurnsLeft === null) {
+      if (twoLookPll && !now.cornersDone) addFirst('pll', TWO_LOOK_PLL.slice(0, 2), (then) => then.cornersDone);
+      else addFirst('pll', twoLookPll ? TWO_LOOK_PLL : Object.values(PLL), (then) => then.yellowTurnsLeft !== null);
+    } else {
+      const left = now.yellowTurnsLeft;
+      if (left) add('lineUp', ['', 'U', 'U2', "U'"][left]);
+      return false;
+    }
+    return true;
+  };
+  while (next(factsOf(state)));
   return parts;
 }
 
@@ -277,7 +307,9 @@ export function perform(start: string, parts: readonly Part[], random: Random, m
       if (turns.length) {
         const last = now;
         now += BEAT[kind] * speed * Math.exp(0.3 * bell());
-        if (first) now += between(manner.thinking?.[kind] ?? THINKING[kind]);
+        // A cross that has to be done again takes as much finding as a pair.
+        const looksFor = kind === 'cross' ? 'pair' : kind;
+        if (first) now += between(manner.thinking?.[looksFor] ?? THINKING[looksFor]);
         else if (random() < stuck) now += between([600, 2_500]);
         if (turning) {
           const long = between([220, 420]);

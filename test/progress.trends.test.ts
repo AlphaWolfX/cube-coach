@@ -46,7 +46,7 @@ function someone(seed: number, change: Slopes | Level = {}, span = 80, turnsASec
       const at = new Date(2026, 11, 30 - ago, 18, i).toISOString();
       solves.push({
         solve: { id, at, time, penalty: '', scramble: '', turns: 40, thinking: 0, complete: true, updatedAt: 1, deletedAt: null },
-        steps: { ...steps, id, version: 1, pairs: [steps.f2l], cases: [] },
+        steps: { ...steps, id, version: 1, pairs: [steps.f2l], mistakes: [], cases: [] },
       });
     }
   }
@@ -250,6 +250,10 @@ describe('steps', () => {
     expect(addsUp(solve, steps)).toBe(true);
     expect(addsUp({ ...solve, time: solve.time + 40 }, steps)).toBe(false);
     expect(addsUp(solve, { ...steps, pairs: [] })).toBe(false);
+    // What went into a mistake is part of the solve too.
+    const mistakes = [{ thinking: 2_000, turning: 3_000, turns: 9 }];
+    expect(addsUp(solve, { ...steps, mistakes })).toBe(false);
+    expect(addsUp({ ...solve, time: solve.time + 5_000 }, { ...steps, mistakes })).toBe(true);
   });
 });
 

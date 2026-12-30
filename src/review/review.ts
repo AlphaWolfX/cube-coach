@@ -7,14 +7,14 @@ import { type HeldMove, type Holds, readHolds } from './holds';
 import { type Miss, findMisses } from './misses';
 import { type Move, groupMoves } from './moves';
 import { fillTimes, recover } from './recover';
-import { type Span, type StepSpan, split, stretchesOf } from './split';
+import { type Span, type StepSpan, split } from './split';
 import { type Finding, type Takeaway, findTakeaway } from './takeaway';
 import { type Against, SHARES, against, median, pairTarget, targetFor } from './targets';
 import { readTilt } from './tilt';
-import { type Pace, type Timing, joinTimings, paceOf, timeMoves, total } from './timing';
+import { type Pace, type Timing, paceOf, timeMoves, total } from './timing';
 
 /** Raise this whenever solves would be split or timed differently, so cached results are worked out again. */
-export const REVIEW_VERSION = 4;
+export const REVIEW_VERSION = 5;
 
 /** Part of a solve, with all another part of the app needs to look at it more closely. */
 export interface Stretch extends Span, Timing {
@@ -25,16 +25,12 @@ export interface Stretch extends Span, Timing {
   rotations: number | null;
 }
 
-export interface StepReview extends Omit<StepSpan, 'goes' | 'looks' | 'lineUp'>, Stretch {
-  goes: Stretch[];
+export interface StepReview extends Omit<StepSpan, 'looks' | 'lineUp'>, Stretch {
   looks: Stretch[];
   lineUp: Stretch | null;
   /** Algorithms in this step that didn't help. */
   misses: Miss[];
-  /**
-   * A fair time for all this step finished at this solver's level, and how it went, counting
-   * every go at a pair. Null for an unfinished step.
-   */
+  /** A fair time for all this step finished at this solver's level, and how it went. Null for an unfinished step, and for a mistake. */
   target: number | null;
   against: Against | null;
 }
@@ -49,9 +45,9 @@ export interface Review {
   id: string;
   /**
    * Cross, four pairs in the order they were done, OLL, PLL: always seven, or as far as the solve
-   * got. Their times add up to the solve's time and their turns to its turns, together with any
-   * earlier goes at a pair that lie outside its step (see `goes`). Empty if turns are missing that
-   * couldn't be worked out: then the states are wrong too, so there's nothing to replay.
+   * got. Any mistakes stand among them, where they happened. All their times add up to the solve's
+   * time and their turns to its turns. Empty if turns are missing that couldn't be worked out: then
+   * the states are wrong too, so there's nothing to replay.
    */
   steps: StepReview[];
   moves: ReviewedMove[];
@@ -98,11 +94,11 @@ interface Parts {
 }
 
 /** Where steps, goes and looks end, and new ones start. */
-const cutsOf = (spans: readonly StepSpan[]) => new Set(spans.flatMap(({ to, goes, looks, lineUp }) =>
-  [to, ...goes.map((go) => go.to), ...looks.map((look) => look.to), ...(lineUp ? [lineUp.from] : [])]));
+const cutsOf = (spans: readonly StepSpan[]) => new Set(spans.flatMap(({ to, looks, lineUp }) =>
+  [to, ...looks.map((look) => look.to), ...(lineUp ? [lineUp.from] : [])]));
 
 /** Everything that needs only the turns and their times. */
-function takeApart(solve: Solve, recording: Recording): Parts | null {
+function takeApart(solve: Solve, recording: Recording, theirs: readonly string[] = []): Parts | null {
   const parsed = parseTurns(recording.turns);
   if (!parsed.length || recording.times.length !== parsed.length) return null;
   const whole = solve.complete ? null : recover(recording.start, parsed, recording.times);
@@ -110,11 +106,11 @@ function takeApart(solve: Solve, recording: Recording): Parts | null {
   const states = [recording.start];
   for (const turn of turns) states.push(applyTurn(states[states.length - 1], turn));
   const facts = states.map(factsOf);
-  const spans = solve.complete || whole ? split(facts, turns) : [];
+  const beat = whole && paceOf(groupMoves(parsed, recording.times), new Set()).beat;
+  const timesWith = (cuts: ReadonlySet<number>) => (whole ? fillTimes(whole.times, cuts, beat!) : recording.times);
+  const spans = solve.complete || whole ? split({ turns, times: timesWith(new Set()), states, facts }, theirs) : [];
   const cuts = cutsOf(spans);
-  const times = whole
-    ? fillTimes(whole.times, cuts, paceOf(groupMoves(parsed, recording.times), new Set()).beat)
-    : recording.times;
+  const times = timesWith(cuts);
   const moves = groupMoves(turns, times, cuts);
   const last = times[times.length - 1];
   return {
@@ -134,17 +130,20 @@ function levelOf(steps: readonly Omit<StepReview, 'target' | 'against'>[], histo
   const finished = history.filter((review) => review.finished).slice(0, 12);
   if (finished.length >= 5) return median(finished.map(({ time }) => time));
   const done = steps.filter((step) => step.done);
-  const share = sum(done.map(({ kind }) => (kind === 'pair' ? SHARES.pairs / 4 : SHARES[kind])));
-  return share ? sum(done.flatMap(stretchesOf).map(lasted)) / share : 0;
+  const share = sum(done.map(({ kind }) => (kind === 'pair' ? SHARES.pairs / 4 : kind === 'mistake' ? 0 : SHARES[kind])));
+  return share ? sum(done.filter(({ kind }) => kind !== 'mistake').map(lasted)) / share : 0;
 }
 
 /**
  * Takes one solve apart. Give the reviews of the solves before it, newest first, to compare it
  * with what's usual for this solver, and the `Holds.centre` of another solve since the cube
- * connected or was centred. Null if there's nothing to review. The result is plain data.
+ * connected or was centred. `theirs` are the algorithms they use for the last layer, to say what
+ * a wrong turn should have been. Null if there's nothing to review. The result is plain data.
  */
-export function reviewSolve(solve: Solve, recording: Recording, history: readonly Earlier[] = [], centre: Hold | null = null): Review | null {
-  const parts = takeApart(solve, recording);
+export function reviewSolve(
+  solve: Solve, recording: Recording, history: readonly Earlier[] = [], centre: Hold | null = null, theirs: readonly string[] = [],
+): Review | null {
+  const parts = takeApart(solve, recording, theirs);
   if (!parts) return null;
   const { turns, times, states, facts, spans, moves, pace, recovered, time } = parts;
   const timeAt = (turn: number) => (turn ? times[turn - 1] : 0);
@@ -168,29 +167,26 @@ export function reviewSolve(solve: Solve, recording: Recording, history: readonl
     /** Its last part goes on until the solver gave up, if that's how the solve ended. */
     const stretches = (list: readonly Span[]) => list.map((one, i) =>
       stretch(one, looking, span.done || i < list.length - 1 ? undefined : time));
-    const goes = stretches(span.goes);
-    // Each go starts with a search of its own.
-    const inside = goes.filter(({ from }) => from >= span.from);
     const looks = stretches(span.looks);
     // OLL 56 is a known case that's done as two short algorithms, so without a stop that's one look.
     const oneLook = span.kind === 'oll' && looks.length > 1 && looks[1].thinking <= pace.limit - pace.beat;
     return {
-      ...span, ...stretch(span, looking, span.done ? undefined : time), ...(inside.length ? joinTimings(inside) : {}),
-      goes, looks: oneLook ? stretches([{ from: looks[0].from, to: looks[1].to }]) : looks,
+      ...span, ...stretch(span, looking, span.done ? undefined : time),
+      looks: oneLook ? stretches([{ from: looks[0].from, to: looks[1].to }]) : looks,
       lineUp: span.lineUp && stretch(span.lineUp, looking),
       misses: findMisses(span, facts, moves, pace.limit),
     };
   });
   const level = levelOf(timed, history);
   const steps = timed.map((step): StepReview => {
-    if (!step.done) return { ...step, target: null, against: null };
+    if (!step.done || step.kind === 'mistake') return { ...step, target: null, against: null };
     const target = (step.kind === 'pair' ? 0 : targetFor(step.kind, level)) + step.pairs * pairTarget(spans, level);
-    return { ...step, target, against: against(sum(stretchesOf(step).map(lasted)), target) };
+    return { ...step, target, against: against(lasted(step), target) };
   });
 
-  const turning = steps.length ? sum(steps.flatMap(stretchesOf).map((one) => one.turning)) : timeMoves(moves, 0, time, pace, false).turning;
+  const turning = steps.length ? sum(steps.map((one) => one.turning)) : timeMoves(moves, 0, time, pace, false).turning;
   const review = {
-    id: solve.id, steps, moves: held, turns, times, states, recovered, time, finished: steps[6]?.done ?? false, inspection: solve.thinking,
+    id: solve.id, steps, moves: held, turns, times, states, recovered, time, finished: steps.some(({ kind, done }) => kind === 'pll' && done), inspection: solve.thinking,
     turnCount: moves.length,
     turnsPerSecond: time ? (moves.length * 1_000) / time : 0,
     fluency: time ? Math.round((100 * turning) / time) : 100,
@@ -211,8 +207,10 @@ export interface StepSummary {
   f2l: StepTotals;
   oll: StepTotals;
   pll: StepTotals;
-  /** In the order they were solved, each with every go at it. They add up to `f2l`. */
+  /** In the order they were solved. They add up to `f2l`. */
   pairs: StepTotals[];
+  /** What went into doing steps again, in the order it happened. It's in none of the steps. */
+  mistakes: StepTotals[];
   /** In the order they came up. */
   cases: MetCase[];
 }
@@ -224,15 +222,14 @@ export function summarise(solve: Solve, recording: Recording): StepSummary | nul
   const { spans, moves, times, pace } = parts;
   const timeAt = (turn: number) => (turn ? times[turn - 1] : 0);
   const totals = spans.map((span): StepTotals => {
-    const goes = (span.goes.length ? span.goes : [span]).map((one) =>
-      timeMoves(within(moves, one), timeAt(one.from), timeAt(one.to), pace, canLook(span)));
-    const still = Math.round(sum(goes.map(({ thinking, pauses }) => thinking + total(pauses))));
-    return { thinking: still, turning: sum(goes.map(lasted)) - still, turns: sum(goes.map(({ turns }) => turns)) };
+    const timing = timeMoves(within(moves, span), timeAt(span.from), timeAt(span.to), pace, canLook(span));
+    const still = Math.round(timing.thinking + total(timing.pauses));
+    return { thinking: still, turning: lasted(timing) - still, turns: timing.turns };
   });
-  const [cross, first, second, third, fourth, oll, pll] = totals;
-  const pairs = [first, second, third, fourth];
+  const of = (kind: StepSpan['kind']) => totals.filter((_, i) => spans[i].kind === kind);
+  const [[cross], pairs, [oll], [pll], mistakes] = [of('cross'), of('pair'), of('oll'), of('pll'), of('mistake')];
   const f2l: StepTotals = {
     thinking: sum(pairs.map(({ thinking }) => thinking)), turning: sum(pairs.map(({ turning }) => turning)), turns: sum(pairs.map(({ turns }) => turns)),
   };
-  return { id: solve.id, version: REVIEW_VERSION, cross, f2l, oll, pll, pairs, cases: casesMet(parts, totals) };
+  return { id: solve.id, version: REVIEW_VERSION, cross, f2l, oll, pll, pairs, mistakes, cases: casesMet(parts, totals) };
 }

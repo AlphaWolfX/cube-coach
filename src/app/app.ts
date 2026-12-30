@@ -79,7 +79,9 @@ export function createApp({ simulate = false } = {}): App {
   const ask = askWorker<typeof answers>(new Worker(new URL('./answers.worker.ts', import.meta.url), { type: 'module' }));
   const progress = new Progress(library, store, ask);
   const files = new SolveFiles({ store, library, ask, share: shareFile, saved });
-  const reviews = new Reviews({ ask, library, store, tiltStart: () => link.tiltStart });
+  const reviews = new Reviews({
+    ask, library, store, tiltStart: () => link.tiltStart, theirs: () => Object.values(training.peek()?.taught.peek() ?? {}).filter((alg) => alg !== undefined),
+  });
   const cues = new Cues();
   effect(() => { cues.settings = settings.cues.value; });
 

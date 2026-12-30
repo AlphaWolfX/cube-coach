@@ -1,50 +1,57 @@
 import { type Signal, batch, signal } from '@preact/signals';
 import type { CubePicture } from '../../app/picture';
-import { type Part, momentAt, partsOf, placeAt } from '../../app/steps';
 import { CROSS_PIECES, pairPieces } from '../../app/walks';
 import type { Face } from '../../cube/state';
-import { type Replay, type Review, frameAt, makeReplay, moveStart, pairSlot, stretchesOf } from '../../review';
+import { type Replay, type Review, frameAt, makeReplay, moveStart, pairSlot, slipMoment } from '../../review';
 import { QUICK, Spring, onFrame } from '../../ui';
 import type { Highlight } from '../../view3d';
 
 /** Under a finger a turn takes this long, or as long as there is, so that it can be held part of the way. */
 const SCRUB_TURN_MS = 600;
 
+/** Part of a solve, from when to when, and the moment to open it at. */
+interface Part { start: number; end: number; opens: number }
+
 /** A solve on the cube, held as it was: played as fast as it was, or moved by a finger. */
 export class Film {
   readonly playing = signal(false);
-  /** Milliseconds along the bar, which has every go at a pair in one place. */
+  /** Milliseconds along the bar. */
   readonly position = signal(0);
   /** The pieces a step on its own is about. The others are black, as when it's practised, so it's clear which corner is meant. */
   private readonly lit = signal<Highlight | null>(null);
 
-  private readonly parts: readonly Part[];
   private readonly replay: Replay;
   private readonly underFinger: Replay;
   /** Milliseconds after the first turn, and which of the two shows it. */
   private readonly shown: Signal<{ moment: number; replay: Replay }>;
   private readonly settling: Spring;
   private stop = () => {};
-  /** What's played, in the order it was done. */
+  /** What's played. */
   private chosen: readonly Part[] = [];
 
   /** `speed` is asked all the time while it plays. */
   constructor(private readonly review: Review, private readonly speed: () => number = () => 1) {
-    this.parts = partsOf(review);
     this.replay = makeReplay(review);
     this.underFinger = makeReplay(review, SCRUB_TURN_MS);
     this.shown = signal({ moment: this.replay.start, replay: this.replay });
-    this.settling = new Spring(0, (moment) => this.to(moment, placeAt(this.parts, moment), this.underFinger));
+    this.settling = new Spring(0, (moment) => this.to(moment, this.underFinger));
   }
 
   /** From here on, only these steps are played, or everything. */
   choose(steps: readonly number[] | null): void {
-    this.chosen = this.parts.filter(({ step }) => !steps || steps.includes(step)).toSorted((a, b) => a.start - b.start);
+    this.chosen = this.review.steps.flatMap(({ start, end, mistake }, i): Part[] => {
+      if (steps && !steps.includes(i)) return [];
+      // The first moment of all is a little earlier, so that the first turn can be seen.
+      const from = start || this.replay.start;
+      // The turn that went wrong may have been one of the step before.
+      const opens = steps && mistake ? slipMoment(this.review, mistake) : from;
+      return [{ start: Math.min(from, opens), end, opens }];
+    });
     this.lit.value = steps?.length === 1 ? this.piecesOf(steps[0]) : null;
   }
 
   /** Goes to a moment, or to where what's chosen begins. */
-  go(moment = this.startOf(this.chosen[0])): void {
+  go(moment = this.chosen[0].opens): void {
     this.pause();
     this.to(moment);
   }
@@ -60,8 +67,7 @@ export class Film {
       if (!part) return this.pause();
       // Slower is for seeing the turns. Waiting for the next one needn't take longer than it did.
       const pace = frameAt(this.replay, this.moment).turning.length ? this.speed() : Math.max(1, this.speed());
-      const moment = Math.min(part.end, Math.max(this.startOf(part), this.moment + seconds * 1_000 * pace));
-      this.to(moment, part.place + Math.max(0, moment - part.start));
+      this.to(Math.min(part.end, Math.max(part.start, this.moment + seconds * 1_000 * pace)));
     });
   }
 
@@ -74,7 +80,7 @@ export class Film {
   /** Follows a finger along the bar. */
   scrub(place: number): void {
     this.pause();
-    this.to(momentAt(this.parts, place), place, this.underFinger);
+    this.to(place, this.underFinger);
   }
 
   /** The finger is gone, so a layer that was part of the way falls into place. */
@@ -101,7 +107,7 @@ export class Film {
     const [start, end] = [moveStart(replay, made), replay.to[made.to - 1]];
     this.settling.set(by > 0 ? Math.max(now, start) : Math.min(now, end));
     this.settling.to(by > 0 ? end : start, { feel: QUICK });
-    return this.review.steps.findIndex((one) => stretchesOf(one).some(({ from, to }) => from <= made.from && made.from < to));
+    return this.review.steps.findIndex(({ from, to }) => from <= made.from && made.from < to);
   }
 
   /** Shows it on the cube until the returned function is called. */
@@ -130,13 +136,10 @@ export class Film {
 
   private get moment(): number { return this.shown.peek().moment; }
 
-  /** A little earlier for the first turn of all, so that it can be seen. */
-  private startOf({ start }: Part): number { return start || this.replay.start; }
-
-  private to(moment: number, place = placeAt(this.parts, moment), replay = this.replay): void {
+  private to(moment: number, replay = this.replay): void {
     batch(() => {
       this.shown.value = { moment, replay };
-      this.position.value = place;
+      this.position.value = Math.min(this.review.time, Math.max(0, moment));
     });
   }
 }

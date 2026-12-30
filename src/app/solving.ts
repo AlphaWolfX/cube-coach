@@ -79,7 +79,9 @@ export class Solving implements CubeListener {
   /** How long each step took in the last try, or usually takes. */
   private readonly pace = computed(() => {
     const [usual, steps] = [this.options.progress.pace.value, this.lastTry.value?.steps];
-    return usual.map((time, i) => steps?.[i]?.time ?? time);
+    // What went wrong last time isn't something to keep pace with.
+    const last = steps?.filter(({ kind }) => kind !== 'mistake');
+    return usual.map((time, i) => last?.[i]?.time ?? time);
   });
   /** The steps of the solve that's running, or null before one. */
   private readonly live = signal<SolveSteps | null>(null);
@@ -166,10 +168,10 @@ export class Solving implements CubeListener {
     const first = !this.following;
     if (first) this.options.cues?.cue('start');
     this.following ??= new LiveSteps(this.flow.target);
-    const steps = this.following.turn(parseTurn(turn), this.flow.elapsed, state);
+    const steps = timesOf(this.following.turn(parseTurn(turn), this.flow.elapsed, state), this.pace.peek());
     const before = this.running.peek().steps;
-    if (first || before.some(({ time }, i) => time !== (steps[i]?.time ?? null))) {
-      this.live.value = { status: 'solving', steps: timesOf(steps, this.pace.peek()), elapsed: this.elapsed };
+    if (first || steps.length !== before.length || steps.some(({ kind, time }, i) => kind !== before[i].kind || time !== before[i].time)) {
+      this.live.value = { status: 'solving', steps, elapsed: this.elapsed };
     }
   }
 

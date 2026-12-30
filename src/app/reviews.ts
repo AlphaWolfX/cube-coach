@@ -21,6 +21,8 @@ export interface ReviewsOptions {
   store: Pick<Store, 'setting' | 'set'>;
   /** Changes whenever the cube may count its tilt from another start. */
   tiltStart: () => number;
+  /** The algorithms they use for the last layer, to say what a wrong turn should have been. */
+  theirs?: () => readonly string[];
 }
 
 /** The one place that reviews stored solves. Each is worked out once, in the background. */
@@ -28,6 +30,8 @@ export class Reviews {
   private readonly whole = new Map<string, Promise<Review | null>>();
   private readonly taught = new WeakMap<Review, { for: readonly unknown[]; lessons: Promise<Lesson[]> }>();
   private readonly kept = new Map<string, Promise<Kept | null>>();
+  /** How the cube was centred for solves that have to be reviewed again. Only what came before them could tell. */
+  private readonly centres = new Map<string, Hold>();
   /** How the cube was centred, as the last solve that showed it says. */
   private centre: { hold: Hold; since: number } | null = null;
 
@@ -73,7 +77,7 @@ export class Reviews {
     const { ask, library } = this.options;
     const [recording, before, kept] = await Promise.all([library.recording(solve.id), this.before(solve), this.read(solve)]);
     if (!recording) return null;
-    const review = await ask('reviewSolve', solve, recording, before, kept?.centre ?? centre);
+    const review = await ask('reviewSolve', solve, recording, before, kept?.centre ?? this.centres.get(solve.id) ?? centre, this.options.theirs?.() ?? []);
     if (!review) return null;
     if (kept) return { ...review, takeaway: kept.takeaway, findings: kept.findings };
     this.keep(solve, review);
@@ -95,7 +99,11 @@ export class Reviews {
   private read(solve: Solve): Promise<Kept | null> {
     let kept = this.kept.get(solve.id);
     if (!kept) {
-      kept = this.options.store.setting<Kept>(keyOf(solve)).then((saved) => (saved?.version === REVIEW_VERSION ? saved : null), () => null);
+      kept = this.options.store.setting<Kept>(keyOf(solve)).then((saved) => {
+        if (saved?.version === REVIEW_VERSION) return saved;
+        if (saved?.centre) this.centres.set(solve.id, saved.centre);
+        return null;
+      }, () => null);
       this.kept.set(solve.id, kept);
     }
     return kept;
@@ -103,7 +111,7 @@ export class Reviews {
 
   private async work(solve: Solve, before: readonly Earlier[]): Promise<Kept | null> {
     const recording = await this.options.library.recording(solve.id);
-    const review = recording && await this.options.ask('reviewSolve', solve, recording, before);
+    const review = recording && await this.options.ask('reviewSolve', solve, recording, before, this.centres.get(solve.id) ?? null, this.options.theirs?.() ?? []);
     return review && this.keep(solve, review);
   }
 

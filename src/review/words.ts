@@ -1,3 +1,7 @@
+import { trackName } from '../lastlayer';
+import { pairName } from './facts';
+import type { Mistake } from './mistakes';
+import type { StepReview } from './review';
 import type { Takeaway, Words } from './takeaway';
 
 /** The same sentence with other numbers and colours still sounds the same. */
@@ -23,4 +27,25 @@ export function findWords({ what, say: [best, ...others] }: Words, cost: number,
   const ways = [best, ...(what ? [change(what, cost, last.cost)] : []), ...others];
   const turn = inARow % ways.length;
   return [...ways.slice(turn), ...ways.slice(0, turn)].find((text) => sound(text) !== sound(last.text)) ?? best;
+}
+
+const written = (turn: string) => turn.replace("'", '′');
+const listed = (things: readonly string[]) => [things.slice(0, -1).join(', '), ...things.slice(-1)].filter(Boolean).join(' and ');
+
+function happened({ during, alg, redone: { cross, pairs } }: Mistake): string {
+  if (during === 'pair') return cross || !pairs.length ? 'The cross came apart.' : pairs.length > 1 ? `${pairs.length} pairs came out.` : `T${pairName(pairs[0]).slice(1)} came out.`;
+  const name = alg ? trackName(alg.id) : during.toUpperCase();
+  if (alg?.turned && alg.should) return `You turned ${written(alg.turned)}, not ${written(alg.should)}, in ${name}.`;
+  return `${name[0].toUpperCase()}${name.slice(1)} went wrong.`;
+}
+
+/** What a mistake was and what it cost. Its time is cut like every time on screen, so that both say the same. */
+export function mistakeWords({ mistake, done, start, end }: Pick<StepReview, 'done' | 'start' | 'end'> & { mistake: Mistake }): string {
+  const what = happened(mistake);
+  if (!done) return `${what} That ended the solve.`;
+  const { cross, pairs, oll } = mistake.redone;
+  const cost = `cost ${(Math.floor((end - start) / 100) / 10).toFixed(1)} s.`;
+  if (mistake.during === 'pair' && !(cross && pairs.length)) return `${what} Redoing ${pairs.length > 1 ? 'them' : 'it'} ${cost}`;
+  const again = [cross && 'the cross', pairs.length && (pairs.length > 1 ? `${pairs.length} pairs` : 'a pair'), oll && 'OLL'].filter((one) => one) as string[];
+  return `${what} ${again.length ? `Redoing ${listed(again)}` : 'It'} ${cost}`;
 }

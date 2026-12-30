@@ -675,15 +675,19 @@ describe('looking back', () => {
   });
 
   it('works out again what an older version kept about a solve, and leaves the solve as it was', async () => {
-    const { simulator, store, library, reviews } = setUp();
+    const { simulator, store, library } = setUp();
     await simulator.fill(6);
     const before = await store.everything();
     const [solve] = library.current.value;
-    await store.set(`review-${solve.id}`, { version: 3, time: 1, finished: true, takeaway: { text: 'From before' }, findings: null, centre: null });
+    await store.set(`review-${solve.id}`, { version: 3, time: 1, finished: true, takeaway: { text: 'From before' }, findings: null, centre: { up: 'D', front: 'L' } });
     await store.set(`steps-${solve.at.slice(0, 7)}`, { version: 3, steps: Object.fromEntries(library.current.value.map(({ id }) => [id, [[1, 2], null]])) });
-    const review = await reviews.of(solve);
+    const asked: unknown[][] = [];
+    const spy = ((name, ...args) => { asked.push(args); return ask(name, ...args); }) as typeof ask;
+    const review = await new Reviews({ ask: spy, library, store, tiltStart: () => 0 }).of(solve);
     expect(review!.steps).not.toEqual([]);
     expect(review!.takeaway?.text).not.toBe('From before');
+    // Only the solves before it could tell how the cube was centred, so that's still believed.
+    expect(asked.at(-1)![3]).toEqual({ up: 'D', front: 'L' });
     const progress = new Progress(library, store, ask);
     await until(() => progress.loaded.value);
     const { steps } = progress.reviewed.value.at(-1)!;

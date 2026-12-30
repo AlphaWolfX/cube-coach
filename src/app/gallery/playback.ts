@@ -3,7 +3,7 @@ import { type SolveSteps, onFrame } from '../../ui';
 import { type PretendSolve, pretendSolve, repeatable } from '../pretend';
 import { parseTurn } from '../../cube/state';
 import { LiveSteps } from '../../review';
-import { FIRST_PACE, timesOf } from '../steps';
+import { FIRST_PACE, STEP_ORDER, timesOf } from '../steps';
 
 export type Story = 'usual' | 'ahead' | 'behind' | 'skip' | 'dnf';
 const SECONDS: Record<Story, number> = { usual: 50, ahead: 43, behind: 59, skip: 44, dnf: 52 };
@@ -87,5 +87,5 @@ export class Playback {
 
 /** One moment of a solve, standing still. */
 export const stepsAt = ({ status, ends, at }: Moment): SolveSteps => ({
-  status, steps: timesOf(ends.map((end, i) => ({ time: end - (ends[i - 1] ?? 0) })), FIRST_PACE), elapsed: () => at,
+  status, steps: timesOf(ends.map((end, i) => ({ kind: STEP_ORDER[i], time: end - (ends[i - 1] ?? 0) })), FIRST_PACE), elapsed: () => at,
 });
