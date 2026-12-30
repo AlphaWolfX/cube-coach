@@ -371,6 +371,21 @@ describe('an algorithm with a coach', () => {
     expect(practice.last.value).toMatchObject({ ok: true, helped: true });
   });
 
+  it('says the same thought with and without the turns', async () => {
+    const { coached, hands } = await begin(tasks({ item: 'pll:Jb', mode: 'learn' }, { item: 'pll:Jb', mode: 'test', again: true }));
+    await hands.setUp();
+    const patterns = coached.alg.value!.patterns;
+    await hands.followHints();
+    await vi.advanceTimersByTimeAsync(2_500);
+    await hands.setUp();
+    await hands.turn(cube(patterns[0].join(' ')));
+    await vi.advanceTimersByTimeAsync(2_100);
+    const { look, text } = coached.hint.value!;
+    expect(look).toBe('Sexy move.');
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect([coached.alg.value!.patterns, coached.idea.value]).toMatchObject([patterns, { look, text }]);
+  });
+
   it('takes the thought away once its pattern is done', async () => {
     const { coached, hands } = await alone();
     await hands.turn(cube("R U R' U' R' F"));

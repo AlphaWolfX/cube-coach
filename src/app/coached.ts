@@ -168,28 +168,30 @@ export class Coached implements CubeListener {
       // A finished one stays in view for a moment.
       return latest = latest && ['done', 'preparing'].includes(practice.phase.value) ? { walk: latest.walk, done: countIn(latest.walk) } : null;
     });
-    const bites = computed(() => { const it = walk.value ?? this.shown.value?.walk; return it ? bitesFor(this.step, it) : []; });
-    const biteAt = ({ done }: At) => bites.value.find(({ to }) => to > done) ?? bites.value.at(-1) ?? null;
-    this.bite = computed(() => this.at.value && biteAt(this.at.value));
+    const latestWalk = computed(() => walk.value ?? this.shown.value?.walk);
+    const bites = computed(() => (latestWalk.value ? bitesFor(this.step, latestWalk.value) : []));
     const patterns = computed(() => {
-      const { value: shown } = this.shown;
-      return shown && bites.value.map(({ from, to }) => turnsIn(shown.walk).slice(from, to).map(({ text }) => text));
+      const texts = latestWalk.value ? turnsIn(latestWalk.value).map(({ text }) => text) : [];
+      return bites.value.map(({ from, to }) => texts.slice(from, to));
     });
+    const biteAt = ({ done }: At) => bites.value.find(({ to }) => to > done) ?? bites.value.at(-1) ?? null;
+    const thoughtAt = (at: At) => this.thoughtAt(at, patterns.value[bites.value.indexOf(biteAt(at)!)]?.join(' '));
+    this.bite = computed(() => this.at.value && biteAt(this.at.value));
     this.alg = computed(() => {
-      const [{ value: shown }, { value: all }] = [this.shown, patterns];
-      return shown && all && { patterns: all, done: shown.done - (bites.value[0]?.from ?? 0), step: this.wants.value === 'help' || practice.task.value?.mode === 'learn' };
+      const { value: shown } = this.shown;
+      return shown && { patterns: patterns.value, done: shown.done - (bites.value[0]?.from ?? 0), step: this.wants.value === 'help' || practice.task.value?.mode === 'learn' };
     });
     this.idea = computed(() => {
       const { value: shown } = this.shown;
       if (!shown) return null;
       const { recap, before } = shown.walk;
-      const said = this.thoughtAt(shown, patterns.value![bites.value.indexOf(biteAt(shown)!)]?.join(' '));
+      const said = thoughtAt(shown);
       // Before the first turn, a hint is about all of it.
       return this.wants.value === 'hint' && recap && shown.done <= before.length ? { ...said, look: '', text: recap } : said;
     });
     this.hint = computed(() => {
       if (this.giving.value === 'nothing' || practice.hint.value.length) return null;
-      return this.giving.value === 'first' ? this.first.value : this.at.value && this.thoughtAt(this.at.value);
+      return this.giving.value === 'first' ? this.first.value : this.at.value && thoughtAt(this.at.value);
     });
 
     effect(() => {
