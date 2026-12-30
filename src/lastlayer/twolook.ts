@@ -23,11 +23,16 @@ export interface Look {
 /** The case each edge shape is done with. The dot does the line's algorithm and then the L's. */
 const EDGE_CASES: Record<EdgeShape, CaseId> = { line: LINE_MOVE, L: L_MOVE, dot: DOT_MOVE };
 const moveFor = (id: EdgeShape) => caseOf(EDGE_CASES[id]).algs[0];
-const EDGE_MOVES: Record<EdgeShape, { name: string; alg: Alg; see: string }> = {
-  line: { name: 'Line', alg: moveFor('line'), see: 'Line, left to right.' },
-  L: { name: 'L', alg: moveFor('L'), see: 'L, front and right.' },
-  dot: { name: 'Dot', alg: moveFor('dot'), see: 'Dot.' },
+interface EdgeLook { name: string; alg: Alg; see: string; /** For whoever has to turn the top first. */ lineUp: string }
+const EDGE_MOVES: Record<EdgeShape, EdgeLook> = {
+  line: { name: 'Line', alg: moveFor('line'), see: 'Line, left to right.', lineUp: 'Line: turn it left to right.' },
+  L: { name: 'L', alg: moveFor('L'), see: 'L, front and right.', lineUp: 'L: turn it to the front and right.' },
+  dot: { name: 'Dot', alg: moveFor('dot'), see: 'Dot. Any side.', lineUp: '' },
 };
+/** What the first of two looks goes by. */
+export const edgeLook = (id: EdgeShape): EdgeLook => EDGE_MOVES[id];
+/** The edges that this case's algorithm is learned for, if it's one of those three. */
+export const edgesFor = (id: CaseId): EdgeShape | null => (Object.keys(EDGE_CASES) as EdgeShape[]).find((shape) => EDGE_CASES[shape] === id) ?? null;
 
 /** The case whose algorithm a look uses. */
 export const lookCase = (id: EdgeShape | CaseId): CaseId => EDGE_CASES[id as EdgeShape] ?? id;

@@ -1,7 +1,8 @@
-import { type Hold, SOLVING_HOLD, readAlg } from '../cube/hold';
-import { applyTurns, isSolved } from '../cube/state';
+import { type Hold, OPPOSITE, SOLVING_HOLD, cubeFace, readAlg } from '../cube/hold';
+import { type Face, applyTurns, isSolved } from '../cube/state';
 import {
-  type Case, type Choice, type Written, HANDLES, TWO_LOOK_OLL, TWO_LOOK_PLL, afterTop, algorithms, caseOf, describe, lookCase, mentions, moving, nameOfWay, readChunks, readyState, recipe, recognise, suggestion, tellAlgorithm, telling, twoLook,
+  type Case, type CaseId, type Choice, type EdgeShape, type Quarters, type Written, HANDLES, TWO_LOOK_OLL, afterTop, algorithms, caseOf, casesIn, deciding, describe, edgeLook, edgesFor, edgesOriented, lineUp, lookCase,
+  nameOfWay, readChunks, readyState, recognise, suggestion, twoLook,
 } from '../lastlayer';
 import { type Attempt, type ItemId, type ShownWay, type UsualWay, kindOf, usualWay } from '../training';
 import type { Highlight } from '../view3d';
@@ -10,76 +11,156 @@ import { type Hint, type Idea, LAST_LAYER, type Plan, type Walk, endOf, written 
 
 const TOPS = ['', 'U', 'U2', "U'"];
 const isTop = (text: string) => TOPS.includes(text);
-const topOf = ({ chunks: [{ text }] }: Pick<Written, 'chunks'>) => Math.max(0, TOPS.indexOf(text));
+const topOf = ({ chunks: [{ text }] }: Pick<Written, 'chunks'>) => Math.max(0, TOPS.indexOf(text)) as Quarters;
 
-/** What to see, and then the algorithm in the pieces it's learned in. A top turn it begins with comes first, unless it's `seenFirst`. */
-function algorithmWalk(alg: Written, start: string, hold: Hold, see: Hint, why: string, { after = 0, seenFirst = false } = {}): Walk {
-  const lit: Highlight = { pieces: moving(alg, hold) };
+/** The cases someone knows, as far as words can lean on them. */
+export type Knows = (id: CaseId) => boolean;
+const TWO_LOOKS: ReadonlySet<CaseId> = new Set(TWO_LOOK_OLL);
+/** Nobody gets to an algorithm for a whole case before these. */
+const knowsTwoLooks: Knows = (id) => TWO_LOOKS.has(id);
+
+const YELLOW: Highlight = { colour: 'D' };
+/** Which edges are yellow, for the first of two looks. */
+const EDGES: Highlight = { pieces: LAST_LAYER.filter((piece) => piece.length < 3), colour: 'D' };
+
+/** What decides the case on this cube, in colour. All the yellow, a little darker, says where the rest is. */
+export function decidingLight(state: string, hold: Hold): Highlight {
+  const stickers = deciding(state, hold);
+  return stickers.length ? { pieces: [], colour: 'D', quiet: LAST_LAYER, stickers } : YELLOW;
+}
+
+/** What to watch while it's turned: the last layer, and the one pair that leaves and comes back. */
+function watched(it: Case, key: string, hold: Hold): Highlight {
+  const follow = key === it.algs[0].text ? HANDLES[it.id].follow : undefined;
+  const sides = follow && [cubeFace(hold, follow === 'front-right' ? 'F' : 'B'), cubeFace(hold, 'R')];
+  const pair = sides ? [sides.join(''), `${OPPOSITE[hold.up]}${sides.join('')}`] : [];
+  if (it.step === 'pll') return { pieces: [...LAST_LAYER, ...pair] };
+  return pair.length ? { ...YELLOW, stickers: pair.flatMap((piece) => [...piece].map((side) => ({ piece, side: side as Face }))) } : YELLOW;
+}
+
+/** What an algorithm is like, and one thing to think for each of its pieces. */
+export interface Thoughts { /** Empty if there's nothing to say, or if it leans on a case they don't know. */ idea: string; parts: readonly string[] }
+export function thoughtsOf(it: Case, { key, chunks }: Pick<Choice, 'key' | 'chunks'>, knows: Knows = knowsTwoLooks): Thoughts {
+  if (key !== it.algs[0].text) return { idea: '', parts: (isTop(chunks[0].text) ? chunks.slice(1) : chunks).map(({ name }) => (name ? `${name[0].toUpperCase()}${name.slice(1)}.` : '')) };
+  const { idea, parts } = HANDLES[it.id];
+  return { idea: casesIn(idea).every(knows) ? idea : '', parts: parts.map(([, thought]) => thought) };
+}
+
+interface Telling {
+  /** What there is to see, once the top is right. */
+  see: Hint;
+  /** Said with the turn of the top that comes first, if there's one. */
+  top: string;
+  parts: readonly string[];
+  /** In colour while it's turned. */
+  lit: Highlight;
+  /** Quarter turns of the top at the end. */
+  after?: number;
+  /** They see it before the top is turned. */
+  seenFirst?: boolean;
+}
+
+/** What to line up, what to see then, and the algorithm in the pieces it's learned in. */
+function algorithmWalk({ chunks }: Pick<Written, 'chunks'>, start: string, hold: Hold, { see, top: line, parts, lit, after = 0, seenFirst }: Telling): Walk {
   let now = hold;
   const read = (text: string) => {
     const turns = readAlg(text, now);
     now = turns.at(-1)?.hold ?? now;
     return turns;
   };
-  const [first, ...rest] = alg.chunks.map(({ text }) => text);
-  const top = isTop(first) ? [{ ...see, text: seenFirst ? '' : TOP_FIRST, about: [], turns: read(first) }] : [];
+  const texts = chunks.map(({ text }) => text);
+  const top = isTop(texts[0]) ? [{ text: line, lit: seenFirst ? lit : see.lit, about: see.about, turns: read(texts.shift()!) }] : [];
   const seen = [{ ...see, turns: [] }];
-  const parts = [...(top.length ? rest : [first, ...rest]), ...(after ? [TOPS[after]] : [])];
   return {
     start, hold, before: [],
-    ideas: [...(seenFirst ? [...seen, ...top] : [...top, ...seen]), ...parts.map((text, i) => ({ text: i ? '' : why, turns: read(text), lit, about: [] }))],
+    ideas: [...(seenFirst ? [...seen, ...top] : [...top, ...seen]), ...[...texts, ...(after ? [TOPS[after]] : [])].map((text, i) => ({ text: parts[i] ?? '', turns: read(text), lit, about: [] }))],
   };
 }
-const TOP_FIRST = 'Turn the top first.';
 
-/** What a case is called, if it's called anything, and what to look for. That's only true from where the first algorithm is done. */
-function seeing(it: Case, state: string, isReady = true): Hint {
-  const isPll = it.step === 'pll';
-  const about = isPll ? telling(state) : LAST_LAYER;
-  const name = it.name === it.id && !isPll ? '' : `${it.name}.`;
-  return { text: `${name} ${isReady ? it.look : ''}`.trim(), lit: isPll ? { pieces: about } : { colour: 'D' }, about };
+/** What a case is called, unless that's what it looks like, and what to look for. `said`: what they have just been told to line up needn't be said again. */
+function seeing(it: Case, state: string, hold: Hold, isReady = true, said = ''): Hint {
+  const lit = decidingLight(state, hold);
+  const parts = it.look.split(/(?<=\.) /);
+  const isNews = (part: string, i: number) => (it.step === 'oll' ? i > 0 : part.split(' ')[0] !== said.split(' ')[0]);
+  const news = said ? parts.filter(isNews) : parts;
+  const look = isReady ? (news.length ? news : parts).join(' ') : '';
+  const name = it.name === it.shape ? '' : `${it.name}.`;
+  return { text: `${name} ${look}`.trim(), lit, about: it.step === 'pll' ? lit.stickers!.map(({ piece }) => piece) : LAST_LAYER };
 }
-const BASICS: ReadonlySet<string> = new Set([...TWO_LOOK_OLL, ...TWO_LOOK_PLL]);
-/**
- * Why it works, if this is the algorithm that was written about, or else what it's made of. Where nobody has looked at
- * the case yet, `isMet` is false, and a comparison with another one they may not know says nothing.
- */
-function whyOf(it: Case, { key, chunks }: Pick<Choice, 'key' | 'chunks'>, isMet = true): string {
-  if (it.idea && key === it.algs[0].text && (isMet || mentions(it).every((id) => BASICS.has(id)))) return it.idea;
-  return chunks.some(({ name }) => name) ? `${recipe({ chunks: isTop(chunks[0].text) ? chunks.slice(1) : chunks })}.` : '';
+
+/** For each piece of an algorithm what to say. The first one goes with what it's like as a whole. */
+const saidWith = ({ idea, parts: [first, ...rest] }: Thoughts) => [idea || first, ...rest];
+
+/** Just as said for the first of two looks: only the edges count. */
+function seeingEdges(shape: EdgeShape, isLinedUp = false): Hint {
+  const { name, see } = edgeLook(shape);
+  return { text: isLinedUp ? `${name}.` : see, lit: EDGES, about: [] };
+}
+
+/** From this cube, whichever side it's begun from. `edges`: it's only for those. */
+function walkFor(it: Case, alg: Choice, start: string, hold: Hold, { knows, edges = null }: { knows?: Knows; edges?: EdgeShape | null } = {}): Walk {
+  const top = topOf(alg);
+  // The look is written for the first algorithm. Another one may begin from another side.
+  const reading = recognise(start, hold);
+  const isReady = 'case' in reading && reading.ways[0].before === top;
+  const line = edges ? edgeLook(edges).lineUp : lineUp(it, start, top, hold);
+  return algorithmWalk(alg, start, hold, {
+    see: edges ? seeingEdges(edges, top > 0) : seeing(it, start, hold, isReady, line), top: line,
+    parts: saidWith(thoughtsOf(it, alg, knows)), lit: watched(it, alg.key, hold), after: alg.after,
+  });
 }
 
 /** One look at the last layer: what there is to see, and how it goes. */
 export interface Look { item: ItemId; walk: Walk }
 
 /** The case on this cube, with the algorithm they use for it. Null unless there's one left to do. */
-export function wholeLook(state: string, held: Hold, preferred: Preferred): Look | null {
+export function wholeLook(state: string, held: Hold, preferred: Preferred, knows?: Knows): Look | null {
   const reading = recognise(state, held);
   if (!('case' in reading)) return null;
-  const { case: it, hold, ways: [{ before }] } = reading;
+  const { case: it, hold } = reading;
   const item = itemOf(it.step, it.id);
   const [alg] = algorithms(it, preferred[item], state, hold);
-  return { item, walk: algorithmWalk(alg, state, hold, seeing(it, state, topOf(alg) === before), whyOf(it, alg, false), alg) };
+  return { item, walk: walkFor(it, alg, state, hold, { knows }) };
+}
+
+/** The first of two looks: the edges of an OLL, or the corners of a PLL. Null if one is enough. */
+function firstLook(state: string, held: Hold): Look | null {
+  const reading = recognise(state, held);
+  const [first] = twoLook(state, held);
+  if (!first || !('case' in reading)) return null;
+  const { hold } = reading;
+  const it = caseOf(lookCase(first.id));
+  const edges = edgesFor(it.id);
+  if (!edges && it === reading.case) return null;
+  const own = algorithms(it)[0];
+  const alg = { ...own, ...afterTop(own, first.before), after: 0 as const };
+  if (edges) return { item: itemOf(it.step, it.id), walk: walkFor(it, alg, state, hold, { edges }) };
+  return {
+    item: itemOf(it.step, it.id),
+    walk: algorithmWalk(alg, state, hold, {
+      see: { text: first.hint.see, lit: { pieces: LAST_LAYER }, about: [] }, top: lineUp(it, state, first.before, hold), parts: saidWith(thoughtsOf(it, alg)), lit: watched(it, alg.key, hold),
+    }),
+  };
 }
 
 /** The same in two looks, where one isn't known yet: the case for each, and how it goes. */
-export function lookByLook(state: string, held: Hold, preferred: Preferred): Look[] {
-  const whole = wholeLook(state, held, preferred);
-  const [first, second] = twoLook(state, held);
-  if (!whole || !second) return whole ? [whole] : [];
-  const step = kindOf(whole.item) as 'oll' | 'pll';
-  const lit: Highlight = step === 'oll' ? { colour: 'D' } : { pieces: LAST_LAYER };
-  const walk = algorithmWalk(afterTop(first.alg, first.before), state, whole.walk.hold, { text: first.hint.see, lit, about: [] }, `${recipe(first.alg)}.`);
-  const { state: next, hold } = endOf(walk);
-  return [{ item: itemOf(step, lookCase(first.id)), walk }, ...lookByLook(next, hold, preferred).filter(({ item }) => kindOf(item) === step)];
+export function lookByLook(state: string, held: Hold, preferred: Preferred, knows?: Knows): Look[] {
+  const whole = wholeLook(state, held, preferred, knows);
+  const first = twoLook(state, held).length > 1 && firstLook(state, held);
+  if (!whole || !first) return whole ? [whole] : [];
+  const { state: next, hold } = endOf(first.walk);
+  return [first, ...lookByLook(next, hold, preferred, knows).filter(({ item }) => kindOf(item) === kindOf(first.item))];
 }
 
 /** A case as it's met, with the algorithm they use for it. */
-export function caseWalk(item: ItemId, preferred?: string): Walk {
+export function caseWalk(item: ItemId, preferred?: string, knows?: Knows): Walk {
   const it = caseOf(caseIn(item));
   const start = readyState(it);
   const [alg] = algorithms(it, preferred);
-  return algorithmWalk(alg, start, SOLVING_HOLD, seeing(it, start), whyOf(it, alg), { after: alg.after, seenFirst: true });
+  const edges = edgesFor(it.id);
+  return algorithmWalk(alg, start, SOLVING_HOLD, {
+    see: edges ? seeingEdges(edges) : seeing(it, start, SOLVING_HOLD), top: '', parts: saidWith(thoughtsOf(it, alg, knows)), lit: watched(it, alg.key, SOLVING_HOLD), after: alg.after, seenFirst: true,
+  });
 }
 
 /** The algorithm someone uses for a last-layer case, and how. `goes` are those at this case, oldest first. */
@@ -125,54 +206,31 @@ export function choicesFor(item: ItemId, preferred: string | undefined, goes: re
 }
 
 /** The algorithm that's being shown in a drill, whichever side it's done from. */
-export function drilled(item: ItemId, { alg: index, top, front, from }: ShownWay, preferred: Preferred): Walk {
+export function drilled(item: ItemId, { alg: index, top, front, from }: ShownWay, preferred: Preferred, knows?: Knows): Walk {
   const it = caseOf(caseIn(item));
   const alg = algorithms(it, preferred[item])[index];
-  return algorithmWalk(afterTop(alg, top), from, { up: 'D', front }, seeing(it, from, !topOf(alg)), whyOf(it, alg));
+  return walkFor(it, { ...alg, ...afterTop(alg, top) }, from, { up: SOLVING_HOLD.up, front }, { knows, edges: edgesOriented(from) ? null : edgesFor(it.id) });
 }
 
-/** The same for the cube in their hands, in patterns small enough to remember: what to see and why it works first, and then what each pattern and each turn does. */
-export function drillLesson(item: ItemId, way: ShownWay, preferred: Preferred): Walk {
-  const walk = drilled(item, way, preferred);
-  const { chunks } = afterTop(algorithms(caseOf(caseIn(item)), preferred[item])[way.alg], way.top);
-  const [seen] = walk.ideas.filter(({ turns }) => !turns.length);
-  const [top, parts] = [walk.ideas.slice(0, walk.ideas.indexOf(seen)), walk.ideas.slice(walk.ideas.indexOf(seen) + 1)];
-  const told = tellAlgorithm({ chunks: chunks.slice(top.length) });
-  const [{ lit }] = parts;
-  let at = 0;
-  const turns = parts.flatMap((part) => part.turns);
+/** The same for the cube in their hands: lining up the top, and then the pieces that a hand makes in one go, each with one thing to think. */
+export function handLesson(item: ItemId, way: ShownWay, preferred: Preferred, knows?: Knows): Walk {
+  const walk = drilled(item, way, preferred, knows);
+  const at = walk.ideas.findIndex(({ turns }) => !turns.length);
+  const [tops, seen, pieces] = [walk.ideas.slice(0, at), walk.ideas[at], walk.ideas.slice(at + 1)];
+  const { idea } = thoughtsOf(caseOf(caseIn(item)), algorithms(caseOf(caseIn(item)), preferred[item])[way.alg], knows);
   return {
     ...walk,
     ideas: [
-      ...top.map((idea) => ({ ...idea, look: '' })),
-      ...told.flatMap(({ pattern, goal, turns: does }, i) => does.map((does, k): Idea => {
-        const made = { turns: [turns[at++]], joins: k > 0 };
-        return i || k ? { look: pattern, text: (!k && goal) || does, lit, about: [], ...made } : { ...seen, look: seen.text, text: parts[0].text || goal || does, ...made };
-      })),
+      ...tops.map((top): Idea => ({ ...top, look: seen.text, text: top.text || seen.text })),
+      ...pieces.map((piece): Idea => {
+        const text = piece.text || idea || seen.text;
+        return { ...piece, lit: seen.lit, look: text === idea ? seen.text : idea || seen.text, text };
+      }),
     ],
   };
 }
-
-/** The same in the pieces a hand makes in one go, each with one thing to think. Only for the algorithms somebody wrote that for. */
-export function handLesson(item: ItemId, way: ShownWay, preferred: Preferred): Walk {
-  const it = caseOf(caseIn(item));
-  const alg = algorithms(it, preferred[item])[way.alg];
-  if (alg.key !== it.algs[0].text) return drillLesson(item, way, preferred);
-  const { top, idea, parts } = HANDLES[it.id];
-  // R2 may be the end of one piece and the beginning of the next.
-  const written = afterTop({ ...alg, chunks: parts.map(([text]) => ({ text, name: null })) }, way.top);
-  const see = seeing(it, way.from);
-  const walk = algorithmWalk(written, way.from, { up: 'D', front: way.front }, see, '');
-  const pieces = walk.ideas.filter(({ turns }) => turns.length);
-  // The top may have to be turned first.
-  const first = pieces.length - parts.length;
-  return {
-    ...walk,
-    ideas: pieces.map((piece, i): Idea => ({
-      ...piece, lit: see.lit, look: i < first ? top : idea, text: i < first ? [top, idea].filter(Boolean).join(' ') : parts[i - first][1] || idea,
-    })),
-  };
-}
+/** What it was called while it still said what every single turn does. */
+export const drillLesson = handLesson;
 
 /** Only the top still has to be turned. Null if that isn't so. */
 export function lastTurn(state: string, hold: Hold): Walk | null {
@@ -182,16 +240,14 @@ export function lastTurn(state: string, hold: Hold): Walk | null {
 }
 
 /** What to keep in colour while a case is practised, from the cube it starts with. Null is everything: a last layer has to be known as it is. */
-export function lastLayerLight(_item: ItemId, _start: string): Highlight | null {
-  return null;
+export function lastLayerLight(item: ItemId, _start: string): Highlight | null {
+  return kindOf(item) === 'oll' && edgesFor(caseIn(item)) ? EDGES : null;
 }
 
-/** The case on this cube, and what to say about it before its turns. */
-export function lastLayerPlan(state: string, hold: Hold, preferred: Preferred): Plan | null {
-  const whole = wholeLook(state, hold, preferred);
-  if (!whole) return null;
-  const { ideas } = whole.walk;
-  // The top and what there is to see, in one go.
-  const seen = ideas.slice(0, ideas.findIndex(({ turns }) => !turns.length) + 1);
-  return { walk: whole.walk, hints: [{ ...seen.at(-1)!, text: seen.map(({ text }) => text).join(' ') }] };
+/** The case on this cube, and what to say about it before its turns. `item`: what's practised, if that's only the first of two looks. */
+export function lastLayerPlan(state: string, hold: Hold, preferred: Preferred, item?: ItemId): Plan | null {
+  const isFirst = item && lastLayerLight(item, state) && !edgesOriented(state);
+  const look = isFirst ? firstLook(state, hold) : wholeLook(state, hold, preferred);
+  if (!look) return null;
+  return { walk: look.walk, hints: [look.walk.ideas[0]] };
 }

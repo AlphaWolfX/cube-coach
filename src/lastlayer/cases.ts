@@ -1,4 +1,5 @@
 import { type Alg, type Written, readChunks, turnsOf } from './algs';
+import { HANDLES } from './handles';
 import { FRONTS } from './top';
 import { signature } from './turns';
 
@@ -9,7 +10,7 @@ export type CaseId = OllId | PllId;
 
 export interface Case {
   id: CaseId;
-  /** What to call it: its usual name if it has one, such as Sune, otherwise the same as `id`. */
+  /** What to call it: its usual name if it has one, such as Sune, otherwise its shape. */
   name: string;
   step: 'oll' | 'pll';
   /** What the yellow stickers look like, or what kind of PLL it is. */
@@ -19,371 +20,330 @@ export interface Case {
   outOf: 216 | 72;
   /** What to look for, held ready for the first algorithm. */
   look: string;
-  /** Why the first algorithm works, or how it follows from one already known. Left out when there's nothing useful to say. */
-  idea?: string;
+  /**
+   * The stickers that decide it, held the same way. For a PLL each side with its stickers from the left: "L13 F12".
+   * For an OLL with all four edges the corners, by the place they're at. Left out where the whole top decides.
+   */
+  tells?: string;
+  /** What the first algorithm is like, in one breath. */
+  idea: string;
   /** For a right-hander, the one to learn first. */
   algs: readonly Alg[];
 }
 
-interface Row extends Omit<Case, 'name' | 'step' | 'outOf' | 'algs'> { name?: string; algs: string[] }
+interface Row extends Omit<Case, 'name' | 'step' | 'outOf' | 'idea' | 'algs'> { name?: string; algs: string[] }
 
 /*
- * Words used in `look`.
- * OLL: a yellow corner, a square, an L and so on are what the top shows. Headlights and bars are on a side: two
- * yellow corners without the edge, or three yellows. Any other count of yellows names its side: "no yellow on
- * the left side". "Faces you" is where a corner's yellow sticker points.
+ * `look` only says what the usual view shows: the top, the front and the right side. Two short parts at most.
+ * OLL: first the shape on top and where its corner or square is. Where only corners are named, all four edges are
+ * yellow. Then the yellows on the front, or on the right side where that says more: "one on the left", "two on the
+ * right", "middle only", blank, a bar (three), or headlights (two without the middle).
  * PLL: headlights are two corners that match without the edge, a block is a corner that matches the edge
  * beside it, and a bar is all three.
  * [ ] marks the chunks of an algorithm.
  */
 
 const OLL_ROWS: Row[] = [
-  { id: 'OLL 1', shape: 'Dot', chance: 2, look: 'Dot, bars on the left and right.',
-    idea: 'Ends like OLL 17.',
+  { id: 'OLL 1', shape: 'Dot', chance: 2, look: 'Dot. Front: middle only, bar on the right.',
     algs: [
       "[R U2 R'] [R' F R F'] U2 [R' F R F']",
       "R U' R2 D' r U' r' D R2 U R'",
     ] },
-  { id: 'OLL 2', shape: 'Dot', chance: 4, look: 'Dot, no yellow corners, one bar, on the left.',
-    idea: 'The line move, then the L move.',
+  { id: 'OLL 2', shape: 'Dot', chance: 4, look: 'Dot. Front: two on the right.',
     algs: [
       "F R U R' U' F' f R U R' U' f'",
       "F [R U R' U'] S [R U R' U'] f'",
       "r U r' U2 R U2 R' U2 r U' r'",
     ] },
-  { id: 'OLL 3', shape: 'Dot', chance: 4, look: 'Dot, one yellow corner, front-right. The front-left one faces left.',
-    idea: "The L move, U', then the line move.",
+  { id: 'OLL 3', shape: 'Dot', chance: 4, look: 'Dot, one corner front-right. Front: middle only.',
     algs: [
       "f [R U R' U'] f' U' F [R U R' U'] F'",
       "r' R2 U R' U r U2 r' U M'",
     ] },
-  { id: 'OLL 4', shape: 'Dot', chance: 4, look: 'Dot, one yellow corner, back-right. The front-left one faces you.',
-    idea: 'The L move, U, then the line move.',
+  { id: 'OLL 4', shape: 'Dot', chance: 4, look: 'Dot, one corner back-right. Front: two on the left.',
     algs: [
       "f [R U R' U'] f' U F [R U R' U'] F'",
       "M U' r U2 r' U' R U' R' M'",
     ] },
-  { id: 'OLL 5', shape: 'Square', chance: 4, look: 'Square front-right, no yellow on the front side.',
-    idea: 'OLL 8 backwards.',
+  { id: 'OLL 5', shape: 'Square', chance: 4, look: 'Square front-right. Front blank.',
     algs: [
       "r' U2 R U R' U r",
       "R' F2 L F L' F R",
     ] },
-  { id: 'OLL 6', shape: 'Square', chance: 4, look: 'Square back-right. The front-left corner faces you.',
-    idea: 'Antisune with r at both ends, so edges flip too.',
+  { id: 'OLL 6', name: 'Fat Antisune', shape: 'Square', chance: 4, look: 'Square back-right. Front: two on the left.',
     algs: [
       "r U2 R' U' R U' r'",
       "L F2 R' F' R F' L'",
     ] },
-  { id: 'OLL 7', shape: 'Small lightning', chance: 4, look: 'Small lightning, back edge to front-left corner, no yellow on the left side.',
-    idea: 'Sune with r at both ends, so edges flip too.',
+  { id: 'OLL 7', name: 'Fat Sune', shape: 'Small lightning', chance: 4, look: 'Small lightning, corner front-left. Front: two on the right.',
     algs: [
       "r U R' U R U2 r'",
       "F R' F' R U2 R U2 R'",
     ] },
-  { id: 'OLL 8', shape: 'Small lightning', chance: 4, look: 'Small lightning, front edge to back-left corner, no yellow on the left side.',
-    idea: 'OLL 7 with every turn the other way.',
+  { id: 'OLL 8', shape: 'Small lightning', chance: 4, look: 'Small lightning, corner back-left. Front: one on the left.',
     algs: [
       "r' U' R U' R' U2 r",
       "R U2 R' U2 R' F R F'",
     ] },
-  { id: 'OLL 9', shape: 'Small fish', chance: 4, look: 'Small fish, yellow corner front-right. The front-left one faces you.',
+  { id: 'OLL 9', shape: 'Small fish', chance: 4, look: 'Small fish, corner front-right. Front: two on the left.',
     algs: [
       "[R U R' U'] [R' F R] [R U R' U'] F'",
       "R U2 R' U' S' R U' R' S",
     ] },
-  { id: 'OLL 10', shape: 'Small fish', chance: 4, look: 'Small fish, yellow corner back-right. The front-right one faces you.',
-    idea: 'Sune with a sledgehammer in the middle.',
+  { id: 'OLL 10', shape: 'Small fish', chance: 4, look: 'Small fish, corner back-right. Front: one on the right.',
     algs: [
       "[R U R' U] [R' F R F'] [R U2 R']",
       "F U F' R' F R U' R' F' R",
     ] },
-  { id: 'OLL 11', shape: 'Small lightning', chance: 4, look: 'Small lightning, right edge to front-left corner, yellow on every side.',
-    idea: 'Middle out, Sune, U, middle back.',
+  { id: 'OLL 11', shape: 'Small lightning', chance: 4, look: 'Small lightning, corner front-left. Front: one on the right.',
     algs: [
       "M [R U R' U R U2 R'] U M'",
       "r U R' U R' F R F' R U2 r'",
     ] },
-  { id: 'OLL 12', shape: 'Small lightning', chance: 4, look: 'Small lightning, right edge to back-left corner, yellow on every side.',
-    idea: 'OLL 11 with every turn the other way.',
+  { id: 'OLL 12', shape: 'Small lightning', chance: 4, look: 'Small lightning, corner back-left. Front: two on the left.',
     algs: [
       "M' [R' U' R U' R' U2 R] U' M",
       "F R U R' U' F' U F R U R' U' F'",
     ] },
-  { id: 'OLL 13', shape: 'Line and corner', chance: 4, look: 'Line left to right plus the front-left corner, no yellow on the left side.',
-    idea: 'OLL 9 backwards.',
+  { id: 'OLL 13', shape: 'Line and corner', chance: 4, look: 'Line, corner front-left. Front: two on the right.',
     algs: [
       "F [U R U' R'] [R' F' R] [U R U' R']",
       "F U R U2 R' U' R U R' F'",
       "r U' r' U' r U r' F' U F",
     ] },
-  { id: 'OLL 14', shape: 'Line and corner', chance: 4, look: 'Line left to right plus the front-right corner, no yellow on the right side.',
-    idea: "R' F R takes the front-left pair out, F U' F' puts it back.",
+  { id: 'OLL 14', shape: 'Line and corner', chance: 4, look: 'Line, corner front-right. Front: two on the left.',
     algs: [
       "[R' F R] U [R' F' R] [F U' F']",
       "R' F R U R' F' R y' R U' R'",
     ] },
-  { id: 'OLL 15', shape: 'Line and corner', chance: 4, look: 'Line left to right plus the front-right corner, yellow on every side.',
-    idea: 'OLL 16 with every turn the other way.',
+  { id: 'OLL 15', shape: 'Line and corner', chance: 4, look: 'Line, corner front-right. Front: middle only.',
     algs: [
       "[r' U' r] [R' U' R] U [r' U r]",
       "l' U' l L' U' L U l' U l",
       "R' F' R L' U' L U R' F R",
     ] },
-  { id: 'OLL 16', shape: 'Line and corner', chance: 4, look: 'Line left to right plus the back-right corner, yellow on every side.',
+  { id: 'OLL 16', shape: 'Line and corner', chance: 4, look: 'Line, corner back-right. Front: two on the left.',
     algs: [
       "[r U r'] [R U R' U'] [r U' r']",
       "L F L' R U R' U' L F' L'",
     ] },
-  { id: 'OLL 17', shape: 'Dot', chance: 4, look: 'Dot, yellow corners front-right and back-left, one yellow on the front side.',
+  { id: 'OLL 17', shape: 'Dot', chance: 4, look: 'Dot, corners front-right and back-left. Front: middle only.',
     algs: [
       "[R U R' U] [R' F R F'] U2 [R' F R F']",
       "F R' F' R2 r' U R U' R' U' M'",
     ] },
-  { id: 'OLL 18', shape: 'Dot', chance: 4, look: 'Dot, two yellow corners at the back, bar in front.',
-    idea: 'OLL 7, then OLL 8.',
+  { id: 'OLL 18', shape: 'Dot', chance: 4, look: 'Dot, two corners at the back. Front: bar.',
     algs: [
       "[r U R' U R U2 r'] [r' U' R U' R' U2 r]",
       "R U2 R2 F R F' U2 M' U R U' r'",
     ] },
-  { id: 'OLL 19', shape: 'Dot', chance: 4, look: 'Dot, two yellow corners at the back, no bar.',
-    idea: "M U, then OLL 33 with M' in the middle.",
+  { id: 'OLL 19', shape: 'Dot', chance: 4, look: 'Dot, two corners at the back. Front: middle only.',
     algs: [
       "M U [R U R' U'] M' [R' F R F']",
       "r' U2 R U R' U r2 U2 R' U' R U' r'",
       "S' R U R' S U' R' F R F'",
     ] },
-  { id: 'OLL 20', shape: 'Dot', chance: 1, look: 'Dot, four yellow corners.',
-    idea: "OLL 28 with M2 in the middle, then U' M'.",
+  { id: 'OLL 20', shape: 'Dot', chance: 1, look: 'Dot, all four corners.',
     algs: [
       "[r U R' U'] M2 [U R U' R'] U' M'",
       "M U R U R' U' M2 U R U' r'",
     ] },
-  { id: 'OLL 21', name: 'H corners', shape: 'Cross', chance: 2, look: 'Cross, headlights on the left and right.',
-    idea: "Sune with R U' R' U added in the middle.",
+  { id: 'OLL 21', name: 'H corners', shape: 'Cross', chance: 2, look: 'No corners. Front blank, headlights on the right.', tells: 'front-right back-right',
     algs: [
       "[R U R' U] [R U' R' U] [R U2 R']",
       "R U2 R' U' R U R' U' R U' R'",
       "F R U R' U' R U R' U' R U R' U' F'",
     ] },
-  { id: 'OLL 22', name: 'Pi', shape: 'Cross', chance: 4, look: 'Cross, no yellow corners, headlights on the left only.',
-    idea: 'Reads the same from both ends.',
+  { id: 'OLL 22', name: 'Pi', shape: 'Cross', chance: 4, look: 'No corners. Front: one on the right.', tells: 'front-right',
     algs: [
       "R U2 R2 U' R2 U' R2 U2 R",
       "f R U R' U' f' F R U R' U' F'",
     ] },
-  { id: 'OLL 23', name: 'Headlights', shape: 'Cross', chance: 4, look: 'Cross, two yellow corners at the back, headlights in front.',
-    idea: "R D R' takes a corner out, U2 brings another over, R D' R' undoes it.",
+  { id: 'OLL 23', name: 'Headlights', shape: 'Cross', chance: 4, look: 'Two corners at the back. Headlights in front.', tells: 'front-left front-right',
     algs: [
       "[R2 D R'] U2 [R D' R'] U2 R'",
       "R2 D' R U2 R' D R U2 R",
     ] },
-  { id: 'OLL 24', name: 'T corners', shape: 'Cross', chance: 4, look: 'Cross, two yellow corners on the right, no yellow on the left side.',
+  { id: 'OLL 24', name: 'T corners', shape: 'Cross', chance: 4, look: 'Two corners on the right. Front: one on the left.', tells: 'front-right back-right front-left',
     algs: [
       "[r U R' U'] [r' F R F']",
       "x' R U R' D R U' R' D' x",
     ] },
-  { id: 'OLL 25', name: 'Bowtie', shape: 'Cross', chance: 4, look: 'Cross, yellow corners front-left and back-right. The front-right one faces you.',
-    idea: 'T corners with the last turn moved to the front.',
+  { id: 'OLL 25', name: 'Bowtie', shape: 'Cross', chance: 4, look: 'Two corners, across. Front: one on the right.', tells: 'front-left back-right front-right',
     algs: [
       "F' [r U R' U'] [r' F R]",
       "F R' F' r U R U' r'",
       "x' R U' R' D R U R' D' x",
     ] },
-  { id: 'OLL 26', name: 'Antisune', shape: 'Cross', chance: 4, look: 'Cross, one yellow corner, back-right. The front-left one faces you.',
-    idea: 'Sune backwards.',
+  { id: 'OLL 26', name: 'Antisune', shape: 'Cross', chance: 4, look: 'One corner, back-right. Front: one on the left.', tells: 'back-right front-left',
     algs: [
       "R U2 R' U' R U' R'",
       "R' U' R U' R' U2 R",
       "L' U' L U' L' U2 L",
     ] },
-  { id: 'OLL 27', name: 'Sune', shape: 'Cross', chance: 4, look: 'Cross, one yellow corner, front-left. The front-right one faces you.',
-    idea: 'The front-right pair comes out, goes round the top and drops back in.',
+  { id: 'OLL 27', name: 'Sune', shape: 'Cross', chance: 4, look: 'One corner, front-left. Front: one on the right.', tells: 'front-left front-right',
     algs: [
       "R U R' U R U2 R'",
       "R' U2 R U R' U R",
       "L' U2 L U L' U L",
     ] },
-  { id: 'OLL 28', shape: 'Two edges', chance: 4, look: 'All yellow but the front and right edges.',
-    idea: 'A sexy move that takes the middle along. Middle back, then undo the sexy move.',
+  { id: 'OLL 28', shape: 'Two edges', chance: 4, look: 'All but the front and right edges.',
     algs: [
       "[r U R' U'] M [U R U' R']",
       "R' F R S R' F' R S'",
       "M' U' M U2 M' U' M",
     ] },
-  { id: 'OLL 29', shape: 'Awkward', chance: 4, look: 'L, back and left, two yellow corners on the right, no headlights.',
-    idea: "Only the front-right pair comes out. The last R U R' drops it back in.",
+  { id: 'OLL 29', shape: 'L and corners', chance: 4, look: 'L back and left, corners on the right. Front: two on the left.',
     algs: [
       "[R U R' U'] [R U' R'] [F' U' F] [R U R']",
       "r2 D' r U r' D r2 U' r' U' r",
       "S' R U R' U' R' F R F' U S",
     ] },
-  { id: 'OLL 30', shape: 'Awkward', chance: 4, look: 'L, back and left, two yellow corners in front, no headlights.',
+  { id: 'OLL 30', shape: 'L and corners', chance: 4, look: 'L back and left, corners in front. Right side: two.',
     algs: [
       "F R' F R2 [U' R' U' R] U R' F2",
       "r' D' r U' r' D r2 U' r' U r U r'",
       "F U R U2 R' U' R U2 R' U' F'",
     ] },
-  { id: 'OLL 31', shape: 'P', chance: 4, look: 'P, square back-right, two yellows on the front side.',
+  { id: 'OLL 31', shape: 'P', chance: 4, look: 'P, square back-right. Front: two on the left.',
     algs: [
       "R' U' F [U R U' R'] F' R",
       "S' L' U' L U L F' L' f",
     ] },
-  { id: 'OLL 32', shape: 'P', chance: 4, look: 'P, square front-right, one yellow on the front side.',
-    idea: 'OLL 33 with S added at the start and undone at the end.',
+  { id: 'OLL 32', shape: 'P', chance: 4, look: 'P, square front-right. Front: one on the left.',
     algs: [
       "S [R U R' U'] [R' F R f']",
       "L U F' U' L' U L F L'",
       "R U B' U' R' U R B R'",
     ] },
-  { id: 'OLL 33', shape: 'T', chance: 4, look: 'T, stem on the left, no headlights.',
-    idea: 'The second half of the Y perm. The front-right pair comes out and goes back another way.',
+  { id: 'OLL 33', shape: 'T', chance: 4, look: 'T, stem left. Front: two on the left.',
     algs: [
       "[R U R' U'] [R' F R F']",
       "F R U' R' U R U R' F'",
     ] },
-  { id: 'OLL 34', shape: 'C', chance: 4, look: 'C, open at the front, no bar.',
+  { id: 'OLL 34', shape: 'C', chance: 4, look: 'C, open in front. Right side: one, at the back.',
     algs: [
       "[R U R'] [R' U' R'] F [R U R U'] F'",
       "f R f' U' r' U' R U M'",
       "R U R' U' B' R' F R F' B",
     ] },
-  { id: 'OLL 35', shape: 'Fish', chance: 4, look: 'Fish, square front-right, yellow on every side.',
+  { id: 'OLL 35', shape: 'Fish', chance: 4, look: 'Fish, square front-right. Front: one on the left.',
     algs: [
       "[R U2 R'] [R' F R F'] [R U2 R']",
       "L' U2 L2 F' L' F L' U2 L",
     ] },
-  { id: 'OLL 36', shape: 'W', chance: 4, look: 'W, back-left to front-right, no yellow on the right side.',
-    idea: 'OLL 38 with the left hand.',
+  { id: 'OLL 36', shape: 'W', chance: 4, look: 'W, back-left to front-right. Front: middle only.',
     algs: [
       "[L' U' L U'] [L' U L U] [L F' L' F]",
       "R' F' U' F2 U R U' R' F' R",
       "R U R' F' R U R' U' R' F R U' R' F R F'",
     ] },
-  { id: 'OLL 37', shape: 'Fish', chance: 4, look: 'Fish, two yellows each on the front and right sides.',
-    idea: 'The first half of the Y perm.',
+  { id: 'OLL 37', shape: 'Fish', chance: 4, look: 'Fish, square back-left. Front: two on the left.',
     algs: [
       "F [R U' R' U'] [R U R'] F'",
       "F R' F' R U R U' R'",
     ] },
-  { id: 'OLL 38', shape: 'W', chance: 4, look: 'W, back-right to front-left, no yellow on the left side.',
+  { id: 'OLL 38', shape: 'W', chance: 4, look: 'W, back-right to front-left. Front: middle only.',
     algs: [
       "[R U R' U] [R U' R' U'] [R' F R F']",
       "F R U' R' S U' R U R' f'",
     ] },
-  { id: 'OLL 39', shape: 'Big lightning', chance: 4, look: 'Big lightning, front-left to back-right, no yellow on the left side.',
-    idea: 'OLL 40 with the left hand.',
+  { id: 'OLL 39', shape: 'Big lightning', chance: 4, look: 'Big lightning, front-left to back-right. Front: middle only.',
     algs: [
       "[L F' L'] [U' L U] [F U' L']",
       "R U R' F' U' F U R U2 R'",
       "f' r U r' U' r' F r S",
     ] },
-  { id: 'OLL 40', shape: 'Big lightning', chance: 4, look: 'Big lightning, back-left to front-right, no yellow on the right side.',
-    idea: "The line move between R' and U R.",
+  { id: 'OLL 40', shape: 'Big lightning', chance: 4, look: 'Big lightning, back-left to front-right. Front: middle only.',
     algs: [
       "R' F [R U R' U'] F' U R",
       "f R' F' R U R U' R' S'",
     ] },
-  { id: 'OLL 41', shape: 'Awkward', chance: 4, look: 'L, back and left, two yellow corners in front, headlights at the back.',
-    idea: 'Sune, then the line move.',
+  { id: 'OLL 41', shape: 'L and corners', chance: 4, look: 'L back and left, corners in front. Right side: middle only.',
     algs: [
       "[R U R' U R U2 R'] F [R U R' U'] F'",
       "R U' R' U2 R U y R U' R' U' F'",
     ] },
-  { id: 'OLL 42', shape: 'Awkward', chance: 4, look: 'L, front and left, two yellow corners at the back, headlights in front.',
-    idea: 'Back Sune, then the line move.',
+  { id: 'OLL 42', shape: 'L and corners', chance: 4, look: 'L front and left, corners at the back. Headlights in front.',
     algs: [
       "[R' U' R U' R' U2 R] F [R U R' U'] F'",
       "F S' R U R' U' F' U S",
     ] },
-  { id: 'OLL 43', shape: 'P', chance: 4, look: 'P, bar in front, no yellow on the left side.',
+  { id: 'OLL 43', shape: 'P', chance: 4, look: 'P, square back-left. Front: bar.',
     algs: [
       "R' U' [F' U F] R",
       "f' L' U' L U f",
       "F' U' L' U L F",
     ] },
-  { id: 'OLL 44', shape: 'P', chance: 4, look: 'P, bar on the left, no yellow on the front side.',
-    idea: 'The L move on its own.',
+  { id: 'OLL 44', shape: 'P', chance: 4, look: 'P, three along the right. Front blank.',
     algs: [
       "f [R U R' U'] f'",
       "F U R U' R' F'",
     ] },
-  { id: 'OLL 45', shape: 'T', chance: 4, look: 'T, headlights on the left.',
-    idea: 'The line move on its own.',
+  { id: 'OLL 45', shape: 'T', chance: 4, look: 'T, stem left. Front: middle only.',
     algs: [
       "F [R U R' U'] F'",
       "F' L' U' L U F",
       "R' F' U' F U R",
     ] },
-  { id: 'OLL 46', shape: 'C', chance: 4, look: 'C, bar on the right.',
+  { id: 'OLL 46', shape: 'C', chance: 4, look: 'C, open on the left. Front blank.',
     algs: [
       "R' U' [R' F R F'] U R",
       "L U L F' L' F U' L'",
     ] },
-  { id: 'OLL 47', shape: 'Small L', chance: 4, look: 'Small L, back and right, headlights on the right, no bar.',
-    idea: 'OLL 46 with two sledgehammers.',
+  { id: 'OLL 47', shape: 'Small L', chance: 4, look: 'Small L, back and right. Front: two on the left.',
     algs: [
       "R' U' [R' F R F'] [R' F R F'] U R",
       "F' L' U' L U L' U' L U F",
     ] },
-  { id: 'OLL 48', shape: 'Small L', chance: 4, look: 'Small L, back and left, headlights on the left, no bar.',
-    idea: 'The line move with two sexy moves.',
+  { id: 'OLL 48', shape: 'Small L', chance: 4, look: 'Small L, back and left. Front: two on the right.',
     algs: [
       "F [R U R' U'] [R U R' U'] F'",
       "f U R U' R' U R U' R' f'",
     ] },
-  { id: 'OLL 49', shape: 'Small L', chance: 4, look: 'Small L, back and right, bar on the left, no yellow on the right side.',
-    idea: 'OLL 50 with every turn the other way.',
+  { id: 'OLL 49', shape: 'Small L', chance: 4, look: 'Small L, back and right. Front: two on the right.',
     algs: [
       "r U' r2 U r2 U r2 U' r",
       "R B' R2 F R2 B R2 F' R",
     ] },
-  { id: 'OLL 50', shape: 'Small L', chance: 4, look: 'Small L, front and right, bar on the left, no yellow on the right side.',
-    idea: 'Reads the same from both ends.',
+  { id: 'OLL 50', shape: 'Small L', chance: 4, look: 'Small L, front and right. Front: one on the right.',
     algs: [
       "r' U r2 U' r2 U' r2 U r'",
       "R' F R2 B' R2 F' R2 B R'",
     ] },
-  { id: 'OLL 51', shape: 'Line', chance: 4, look: 'Line left to right, headlights on the left only.',
-    idea: 'The L move with two sexy moves.',
+  { id: 'OLL 51', shape: 'Line', chance: 4, look: 'Line left to right. Front: two on the right.',
     algs: [
       "f [R U R' U'] [R U R' U'] f'",
       "F U R U' R' U R U' R' F'",
     ] },
-  { id: 'OLL 52', shape: 'Line', chance: 4, look: 'Line front to back, one bar, on the left.',
-    idea: "R' brings the back-right pair up top. The last R drops it back in.",
+  { id: 'OLL 52', shape: 'Line', chance: 4, look: 'Line front to back. Front: one on the right.',
     algs: [
       "R' [F' U' F] U' [R U R'] U R",
       "R U R' U R U' B U' B' R'",
     ] },
-  { id: 'OLL 53', shape: 'Small L', chance: 4, look: 'Small L, front and right, bar on the left, headlights on the right.',
-    idea: 'OLL 54 with every turn the other way.',
+  { id: 'OLL 53', shape: 'Small L', chance: 4, look: 'Small L, front and right. Front blank, headlights on the right.',
     algs: [
       "[r' U' R U'] [R' U R U'] [R' U2 r]",
       "l' U' L U' L' U L U' L' U2 l",
       "r' U2 R U R' U' R U R' U r",
     ] },
-  { id: 'OLL 54', shape: 'Small L', chance: 4, look: 'Small L, back and right, bar on the left, headlights on the right.',
-    idea: 'H corners with r at both ends, so edges flip too.',
+  { id: 'OLL 54', shape: 'Small L', chance: 4, look: 'Small L, back and right. Front: middle only, headlights on the right.',
     algs: [
       "[r U R' U] [R U' R' U] [R U2 r']",
       "r U2 R' U' R U R' U' R U' r'",
     ] },
-  { id: 'OLL 55', shape: 'Line', chance: 2, look: 'Line front to back, bars on the left and right.',
-    idea: 'Both right pairs come out. The front-right one goes back first.',
+  { id: 'OLL 55', shape: 'Line', chance: 2, look: 'Line front to back. Front blank, bar on the right.',
     algs: [
       "[R U2 R'] [R' U' R U' R'] U2 [F R F']",
       "R' F R U R U' R2 F' R2 U' R' U R U R'",
     ] },
-  { id: 'OLL 56', shape: 'Line', chance: 2, look: 'Line left to right, headlights at both ends.',
-    idea: 'The line move, then T corners. Don’t stop between them.',
+  { id: 'OLL 56', shape: 'Line', chance: 2, look: 'Line left to right. Front: middle only, headlights on the right.',
     algs: [
       "F [R U R' U'] F' [r U R' U'] [r' F R F']",
       "r U r' U R U' R' U R U' R' r U' r'",
       "F R U R' U' R F' r U R' U' r'",
     ] },
-  { id: 'OLL 57', shape: 'Two edges', chance: 2, look: 'All yellow but the front and back edges.',
-    idea: 'Sexy move, middle out, undo the sexy move, middle back.',
+  { id: 'OLL 57', shape: 'Two edges', chance: 2, look: 'All but the front and back edges.',
     algs: [
       "[R U R' U'] M' [U R U' r']",
       "S R' F R S' R' F' R",
@@ -391,131 +351,116 @@ const OLL_ROWS: Row[] = [
 ];
 
 const PLL_ROWS: Row[] = [
-  { id: 'Aa', shape: 'Corners', chance: 4, look: 'Headlights at the back, two blocks meeting front-left.',
-    idea: 'Same trick as Headlights: one corner out, the next one over, the first one back.',
+  { id: 'Aa', shape: 'Corners', chance: 4, look: 'Two blocks meet front-left. Headlights at the back.', tells: 'L123 F123 B13',
     algs: [
       "x [R' U R'] D2 [R U' R'] D2 R2 x'",
       "R' F R' B2 R F' R' B2 R2",
       "x' R2 D2 R' U' R D2 R' U R' x",
     ] },
-  { id: 'Ab', shape: 'Corners', chance: 4, look: 'Headlights on the right, two blocks meeting front-left.',
-    idea: 'Same trick as Headlights: one corner out, the next one over, the first one back.',
+  { id: 'Ab', shape: 'Corners', chance: 4, look: 'Two blocks meet front-left. Headlights on the right.', tells: 'L123 F123 R13',
     algs: [
       "x R2 D2 [R U R'] D2 [R U' R] x'",
       "R2 B2 R F R' B2 R F' R",
       "x' R U' R D2 R' U R D2 R2 x",
     ] },
-  { id: 'E', shape: 'Across', chance: 2, look: 'No blocks or headlights. The front’s corner colors are on the left and right edges.',
-    idea: "The trick in Aa twice: with R U' R' first, then with R U R'.",
+  { id: 'E', shape: 'Across', chance: 2, look: 'Nothing matches. The front’s left sticker matches the left edge.', tells: 'F13 L2 R2',
     algs: [
       "x' [R U' R'] D [R U R'] D' [R U R'] D [R U' R'] D' x",
       "R' U' R' D' R U' R' D R U R' D' R U R' D R2",
     ] },
-  { id: 'F', shape: 'Bar', chance: 4, look: 'Bar on the left, nothing else matches.',
-    idea: "R' U' F' first, then the T perm, then undo the start.",
+  { id: 'F', shape: 'Bar', chance: 4, look: 'Bar on the left. Nothing else matches.', tells: 'L123',
     algs: [
       "R' U' F' [R U R' U'] [R' F R2 U' R' U'] [R U R'] U R",
       "R' U R U' R2 F' U' F U R F R' F' R2",
     ] },
-  { id: 'Ga', shape: 'G', chance: 4, look: 'Headlights on the left, one block in front, away from them.',
-    idea: 'Gc with every turn the other way.',
+  { id: 'Ga', shape: 'G', chance: 4, look: 'Headlights on the left. One block, in front, not touching.', tells: 'L13 F23',
     algs: [
       "[R2 U R' U] [R' U' R U'] R2 D U' [R' U R] D'",
       "R2 u R' U R' U' R u' R2 y' R' U R",
     ] },
-  { id: 'Gb', shape: 'G', chance: 4, look: 'Headlights on the left, one block on the right, at the far end.',
-    idea: 'Ga backwards.',
+  { id: 'Gb', shape: 'G', chance: 4, look: 'Headlights on the left. One block, on the right, far end.', tells: 'L13 R23',
     algs: [
       "[R' U' R] U D' [R2 U R' U] [R U' R U'] R2 D",
       "R' U' R y R2 u R' U R U' R u' R2",
     ] },
-  { id: 'Gc', shape: 'G', chance: 4, look: 'Headlights on the left, one block at the back, away from them.',
+  { id: 'Gc', shape: 'G', chance: 4, look: 'Headlights on the left. One block, at the back, not touching.', tells: 'L13 B12',
     algs: [
       "[R2 U' R U'] [R U R' U] R2 D' U [R U' R'] D",
       "R2 F2 R U2 R U2 R' F R U R' U' R' F R2",
       "R2 u' R U' R U R' u R2 y R U' R'",
     ] },
-  { id: 'Gd', shape: 'G', chance: 4, look: 'Headlights on the left, one block on the right, near you.',
-    idea: 'Gc backwards.',
+  { id: 'Gd', shape: 'G', chance: 4, look: 'Headlights on the left. One block, on the right, near you.', tells: 'L13 R12',
     algs: [
       "[R U R'] U' D [R2 U' R U'] [R' U R' U] R2 D'",
       "R U R' y' R2 u' R U' R' U R' u R2",
     ] },
-  { id: 'H', shape: 'Edges', chance: 1, look: 'Headlights on every side, opposite color between.',
-    idea: 'M2 takes two edges down, the top turns, M2 brings them back.',
+  { id: 'H', shape: 'Edges', chance: 1, look: 'Headlights all around, opposite color between.', tells: 'F123 R123 B123 L123',
     algs: [
       'M2 U M2 U2 M2 U M2',
       "M2 U' M2 U2 M2 U' M2",
     ] },
-  { id: 'Ja', shape: 'Bar', chance: 4, look: 'Bar on the left, block in front touching it.',
+  { id: 'Ja', shape: 'Bar', chance: 4, look: 'Bar on the left. The front block touches it.', tells: 'L123 F12',
     algs: [
       "x R2 [F R F' R] U2 [r' U r] U2 x'",
       "R' U L' U2 R U' R' U2 R L",
       "L' U' L F L' U' L U L F' L2 U L",
     ] },
-  { id: 'Jb', shape: 'Bar', chance: 4, look: 'Bar on the left, block in front away from it.',
-    idea: 'T perm with its last four turns moved to the front.',
+  { id: 'Jb', shape: 'Bar', chance: 4, look: 'Bar on the left. The front block doesn’t touch it.', tells: 'L123 F23',
     algs: [
       "[R U R' F'] [R U R' U'] [R' F R2 U' R']",
       "R U2 R' U' R U2 L' U R' U' L",
     ] },
-  { id: 'Na', shape: 'Across', chance: 1, look: 'A block on every side, at the right end.',
-    idea: "R U R' U first, then Jb and U', then undo the start.",
+  { id: 'Na', shape: 'Across', chance: 1, look: 'A block on every side, always at the right end.', tells: 'F23 R23 B23 L23',
     algs: [
       "[R U R' U] [R U R' F'] [R U R' U'] [R' F R2 U' R'] U2 [R U' R']",
       "F' R U R' U' R' F R2 F U' R' U' R U F' R'",
     ] },
-  { id: 'Nb', shape: 'Across', chance: 1, look: 'A block on every side, at the left end.',
+  { id: 'Nb', shape: 'Across', chance: 1, look: 'A block on every side, always at the left end.', tells: 'F12 R12 B12 L12',
     algs: [
       "[R' U R] U' [R' F' U' F] [R U R'] [F R' F' R] U' R",
       "r' D' F r U' r' F' D r2 U r' U' r' F r F'",
     ] },
-  { id: 'Ra', shape: 'One block', chance: 4, look: 'Headlights on the left, one block in front, touching them.',
+  { id: 'Ra', shape: 'One block', chance: 4, look: 'Headlights on the left. One block, touching in front.', tells: 'L13 F12',
     algs: [
       "[R U' R' U'] [R U R] D [R' U' R] D' [R' U2 R']",
       "R U R' F' R U2 R' U2 R' F R U R U2 R'",
     ] },
-  { id: 'Rb', shape: 'One block', chance: 4, look: 'Headlights in front, one block on the left, touching them.',
+  { id: 'Rb', shape: 'One block', chance: 4, look: 'Headlights in front. One block, touching on the left.', tells: 'F13 L23',
     algs: [
       "[R' U2 R] U2 R' F [R U R' U'] R' F' R2",
       "R2 F R U R U' R' F' R U2 R' U2 R",
     ] },
-  { id: 'T', shape: 'Two blocks', chance: 4, look: 'Headlights on the left, blocks touching them in front and at the back.',
-    idea: 'The sexy move takes the front-right pair out, the rest puts it back.',
+  { id: 'T', shape: 'Two blocks', chance: 4, look: 'Headlights on the left. A block touches each end.', tells: 'L13 F12 B23',
     algs: [
       "[R U R' U'] [R' F R2 U' R' U'] [R U R' F']",
       "R U R' U' R' F R2 U' R' U F' L' U L",
       "R2 U R2 U' R2 U' D R2 U' R2 U R2 D'",
     ] },
-  { id: 'Ua', shape: 'Edges', chance: 4, look: 'Bar at the back, headlights in front. The front edge belongs on the right.',
-    idea: "The front edge goes right, so U both times. If it goes left, U'.",
+  { id: 'Ua', shape: 'Edges', chance: 4, look: 'Bar at the back. The front edge matches the right side.', tells: 'F123 R123 B123 L123',
     algs: [
       "M2 U M U2 M' U M2",
       "R U' R U R U R U' R' U' R2",
       "R2 U' R' U' R U R U R U' R",
       "R U R' U R' U' R2 U' R' U R' U R",
     ] },
-  { id: 'Ub', shape: 'Edges', chance: 4, look: 'Bar at the back, headlights in front. The front edge belongs on the left.',
-    idea: "The front edge goes left, so U' both times. If it goes right, U.",
+  { id: 'Ub', shape: 'Edges', chance: 4, look: 'Bar at the back. The front edge matches the left side.', tells: 'F123 R123 B123 L123',
     algs: [
       "M2 U' M U2 M' U' M2",
       "R2 U R U R' U' R' U' R' U R'",
       "R' U R' U' R' U' R' U R U R2",
     ] },
-  { id: 'V', shape: 'Across', chance: 4, look: 'No headlights, two blocks meeting front-left.',
+  { id: 'V', shape: 'Across', chance: 4, look: 'Two blocks meet front-left. No headlights.', tells: 'L123 F123',
     algs: [
       "[R' U R' U'] y [R' F' R2] [U' R' U R'] F R F",
       "R' U R U' R' f' U' R U2 R' U' R U' R' f R",
       "R U' R U R' D R D' R U' D R2 U R2 D' R2",
     ] },
-  { id: 'Y', shape: 'Across', chance: 4, look: 'No headlights, blocks in front and on the right that don’t touch.',
-    idea: "Two halves. The first ends at F'.",
+  { id: 'Y', shape: 'Across', chance: 4, look: 'Two blocks that don’t meet, in front and on the right. No headlights.', tells: 'F12 R23',
     algs: [
       "F [R U' R' U'] [R U R'] F' [R U R' U'] [R' F R F']",
       "F R' F R2 U' R' U' R U R' F' R U R' U' F'",
     ] },
-  { id: 'Z', shape: 'Edges', chance: 2, look: 'Headlights on every side, front and right edges swapped.',
-    idea: "The front edge goes right, so U both times. If it goes left, U'.",
+  { id: 'Z', shape: 'Edges', chance: 2, look: 'Headlights all around, front and right edges swapped.', tells: 'F123 R123 B123 L123',
     algs: [
       "M2 U M2 U M' U2 M2 U2 M'",
       "M2 U' M2 U' M' U2 M2 U2 M'",
@@ -532,7 +477,7 @@ const markGrips = (list: Written[]): Alg[] => list.map((alg, n) => {
 });
 
 const build = (rows: Row[], step: Case['step'], outOf: Case['outOf']): Case[] =>
-  rows.map((row) => ({ ...row, name: row.name ?? row.id, step, outOf, algs: markGrips(row.algs.map(readChunks)) }));
+  rows.map((row) => ({ ...row, name: row.name ?? (step === 'pll' ? row.id : row.shape), idea: HANDLES[row.id].idea, step, outOf, algs: markGrips(row.algs.map(readChunks)) }));
 
 export const OLL: readonly Case[] = build(OLL_ROWS, 'oll', 216);
 export const PLL: readonly Case[] = build(PLL_ROWS, 'pll', 72);
@@ -559,13 +504,12 @@ export const TWO_LOOK_OLL: readonly CaseId[] = [
 ];
 export const TWO_LOOK_PLL: readonly CaseId[] = ['T', 'Ua', 'Ub', 'Y', 'Z', 'H'];
 
-/** What an `idea` calls the cases it leans on. A single letter would be mistaken for a turn, so those say "perm". */
-const CALLED = new Map<string, CaseId>([
-  ...CASES.filter((c) => c.id.length > 1).map((c): [string, CaseId] => [c.name, c.id]),
-  ['T perm', 'T'], ['Y perm', 'Y'], ['line move', LINE_MOVE], ['L move', L_MOVE],
-]);
-const CALL = new RegExp(`(?<![Bb]ack )\\b(?:${[...CALLED.keys()].join('|')})(?![\\w'-])`, 'g');
-
-/** The cases a case's `idea` mentions, so their pictures can go with it. */
+/** What an idea calls the cases it leans on. */
+const CALLED: Readonly<Record<string, CaseId>> = {
+  'T perm': 'T', 'Jb perm': 'Jb', Sune: 'OLL 27', Antisune: 'OLL 26', 'H corners': 'OLL 21', 'T corners': 'OLL 24', 'line’s moves': LINE_MOVE,
+};
+/** The cases that someone has to know to make something of these words. */
+export const casesIn = (text: string): CaseId[] => Object.entries(CALLED).flatMap(([name, id]) => (text.includes(name) ? [id] : []));
+/** The same for what's said about a whole algorithm. */
 export const mentions = perCase((c): readonly CaseId[] =>
-  [...new Set([...(c.idea ?? '').matchAll(CALL)].map(([name]) => CALLED.get(name)!))].filter((id) => id !== c.id));
+  [...new Set([c.idea, ...HANDLES[c.id].parts.map(([, idea]) => idea)].flatMap(casesIn))].filter((id) => id !== c.id));

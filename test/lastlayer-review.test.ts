@@ -85,8 +85,8 @@ describe('reviewing a last layer', () => {
     expect(review.pll).toMatchObject({ case: 'Jb', turns: 27, best: { turns: 14 }, used: null });
     expect(review.oll!.looks.map((look) => look.id)).toEqual(['line', 'OLL 24']);
     expect(review.pll!.looks.map((look) => [look.id, look.turns])).toEqual([['T', 15], ['Ua', 12]]);
-    expect(reviewLine(review, { known: everyKnown })).toBe('Jb: bar on the left, block in front away from it. 14 turns, not 27.');
-    expect(reviewLine(review, { next: 'Jb' })).toBe('That was Jb, your next one: bar on the left, block in front away from it.');
+    expect(reviewLine(review, { known: everyKnown })).toBe('Jb: bar on the left. The front block doesn’t touch it. 14 turns, not 27.');
+    expect(reviewLine(review, { next: 'Jb' })).toBe('That was Jb, your next one: bar on the left. The front block doesn’t touch it.');
     expect(reviewLine(review)).toBeNull();
   });
 
@@ -96,9 +96,9 @@ describe('reviewing a last layer', () => {
       const { state } = drill(id, { before: 0, after: 0 });
       return reviewLine(reviewLastLayer({ start: state, turns, times: turns.map((_, i) => 3000 + i * 100), since: 0 })!, { known: everyKnown });
     };
-    expect(slowly('OLL 27')).toBe('Sune took 3.0 s to spot: cross, one yellow corner, front-left. The front-right one faces you.');
-    expect(slowly('Na')).toBe('Na took 3.0 s to spot: a block on every side, at the right end.');
-    expect(slowly('OLL 41')).toBe('OLL 41 took 3.0 s to spot: L, back and left, two yellow corners in front, headlights at the back.');
+    expect(slowly('OLL 27')).toBe('Sune took 3.0 s to spot: one corner, front-left. Front: one on the right.');
+    expect(slowly('Na')).toBe('Na took 3.0 s to spot: a block on every side, always at the right end.');
+    expect(slowly('OLL 41')).toBe('L and corners took 3.0 s to spot: L back and left, corners in front. Right side: middle only.');
   });
 
   it('counts slices once, whichever way the cube reports them, and forgives a slip', () => {
@@ -135,7 +135,7 @@ describe('reviewing a last layer', () => {
     const times = turns.map((_, i) => (i < 2 ? 500 + i * 300 : 3100 + i * 100));
     const review = reviewLastLayer({ start: state, turns, times, since: 0 })!;
     expect(review.pll!.looks[0].looking).toBe(3300);
-    expect(reviewLine(review)).toBe('T took 3.3 s to spot: headlights on the left, blocks touching them in front and at the back.');
+    expect(reviewLine(review)).toBe('T took 3.3 s to spot: headlights on the left. A block touches each end.');
     expect(reviewLine(review, { slow: 5000 })).toBeNull();
     expect(reviewLastLayer({ start: state, turns, times })!.pll!.looks[0].looking).toBeNull();
   });

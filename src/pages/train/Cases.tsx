@@ -2,9 +2,9 @@ import './Cases.css';
 import { caseIn, exampleOf } from '../../app/coaches';
 import { useApp, useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
-import { pairPieces } from '../../app/walks';
+import { decidingLight, pairPieces } from '../../app/walks';
 import { SOLVING_HOLD } from '../../cube/hold';
-import { type EdgeShape, caseOf, edgeShape, edgesOriented, readyState, telling } from '../../lastlayer';
+import { type EdgeShape, caseOf, edgeShape, edgesOriented, readyState } from '../../lastlayer';
 import { type ItemId, isMastered, kindOf } from '../../training';
 import { Button, Icon } from '../../ui';
 import type { Still } from '../../view3d';
@@ -73,6 +73,6 @@ export const pictureOf = (id: ItemId, step = kindOf(id)): Still => {
   return {
     state, hold: SOLVING_HOLD,
     ...(step === 'oll' ? { look: { turn: 16, height: 62 }, size: 96, highlight: { colour: 'D' }, plate: true }
-      : { look: { turn: -35, height: 42 }, size: 112, highlight: { pieces: telling(state) } }),
+      : { look: { turn: -35, height: 42 }, size: 112, highlight: decidingLight(state, SOLVING_HOLD) }),
   };
 };
