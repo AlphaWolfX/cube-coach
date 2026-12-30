@@ -1,0 +1,53 @@
+import './steps.css';
+import { useRef } from 'preact/hooks';
+import { type Live, read } from './reactive';
+import { type SolveSteps, type Track, currentStep } from './steps';
+import { StepTrack, describe } from './StepTrack';
+
+/** Room for the ring: the screen less 8 on each side, at 393 wide. */
+const SIZE = 377;
+const THICKNESS = 5;
+const RADIUS = (SIZE - THICKNESS) / 2;
+const TRACK: Track = { size: 2 * Math.PI * RADIUS, thickness: THICKNESS, gap: 10, pairGap: 5, closed: true };
+
+const at = (point: number) => {
+  const angle = point / RADIUS;
+  return `${(SIZE / 2 + RADIUS * Math.sin(angle)).toFixed(2)} ${(SIZE / 2 - RADIUS * Math.cos(angle)).toFixed(2)}`;
+};
+const arc = (from: number, to: number) => (to - from < 0.05 ? `M${at(from)}h.01`
+  : `M${at(from)}A${RADIUS} ${RADIUS} 0 ${to - from > Math.PI * RADIUS ? 1 : 0} 1 ${at(to)}`);
+const turned = (point: number) => `rotate(${((point / RADIUS) * 180) / Math.PI} ${SIZE / 2} ${SIZE / 2})`;
+
+export interface StepRingProps {
+  data: Live<SolveSteps>;
+  /** Tapping a section. Without it the ring only shows. */
+  onStep?: (index: number) => void;
+  /** Fades it away, for when the cube isn't being timed. */
+  hidden?: boolean;
+}
+
+/**
+ * The steps of a solve as a thin ring, starting at the top. A whole circle is the solver's usual time, so
+ * finishing sooner leaves it open. While solving it has two small marks: a dot at the end of what's filled,
+ * and a tick where the usual pace would be.
+ */
+export function StepRing({ data, onStep, hidden }: StepRingProps) {
+  const end = useRef<SVGGElement>(null);
+  const pace = useRef<SVGGElement>(null);
+  const value = read(data);
+  const now = value.status === 'solving' ? value.steps[currentStep(value)]?.kind : undefined;
+  return (
+    <>
+      <svg class="step-ring" data-hidden={hidden || undefined} viewBox={`0 0 ${SIZE} ${SIZE}`} role={onStep ? 'group' : 'img'} aria-label={describe(value)}>
+        <StepTrack data={data} track={TRACK} path={arc} onStep={onStep} onMarks={(filled, usual) => {
+          end.current!.setAttribute('transform', turned(filled));
+          pace.current!.setAttribute('transform', turned(usual));
+        }} />
+      </svg>
+      <svg class="step-ring step-ring-marks" data-hidden={!now || undefined} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true">
+        <g ref={end} data-step={now}><circle class="step-end" cx={SIZE / 2} cy={THICKNESS / 2} r="4.5" /></g>
+        <g ref={pace}><rect class="step-pace" x={SIZE / 2 - 1.5} y={THICKNESS / 2 - 7.5} width="3" height="15" rx="1.5" /></g>
+      </svg>
+    </>
+  );
+}

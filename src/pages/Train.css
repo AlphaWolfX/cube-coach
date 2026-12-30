@@ -1,0 +1,6 @@
+.train { display: flex; flex: 1; flex-direction: column; justify-content: space-evenly; min-height: 0; padding-top: var(--12); }
+.train button { display: flex; align-items: center; width: 100%; gap: var(--6); text-align: left; }
+.train button:active { opacity: .5; }
+/* The pictures shrink on a short screen, so all four and the button always fit. */
+.train img { width: min(108px, 14dvh); height: min(108px, 14dvh); }
+.train .second { margin-left: auto; }

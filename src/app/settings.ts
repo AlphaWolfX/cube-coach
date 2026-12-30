@@ -1,0 +1,43 @@
+import { type Signal, signal } from '@preact/signals';
+import type { Store } from '../storage/store';
+
+/** Choices that are kept on this device. Setting a signal's value saves it. */
+export class Settings {
+  private readonly known = new Map<string, Signal<unknown>>();
+  private readonly loading: Promise<void>[] = [];
+
+  /** The 15-second countdown before a solve. */
+  readonly inspection: Signal<boolean>;
+  /** How the steps of a solve are shown: around the cube, or under it. */
+  readonly steps: Signal<'ring' | 'bar'>;
+
+  constructor(private readonly store: Store) {
+    this.inspection = this.of('inspection', false);
+    this.steps = this.of<'ring' | 'bar'>('steps', 'ring');
+  }
+
+  /**
+   * The saved value of anything, or `usual` until it's loaded or set. Asking again gives
+   * the same signal. `check` can repair a value saved by an older version.
+   */
+  of<T>(key: string, usual: T, check: (saved: unknown) => T = (saved) => saved as T): Signal<T> {
+    const known = this.known.get(key) as Signal<T> | undefined;
+    if (known) return known;
+    const value = signal(usual);
+    this.known.set(key, value as Signal<unknown>);
+    let kept = usual;
+    value.subscribe((next) => {
+      if (next === kept) return;
+      kept = next;
+      this.store.set(key, next).catch(console.error);
+    });
+    this.loading.push(this.store.setting(key).then((saved) => {
+      // Something chosen before this arrived is newer.
+      if (saved !== undefined && kept === usual) value.value = kept = check(saved);
+    }).catch(console.error));
+    return value;
+  }
+
+  /** Resolves when everything asked for so far has its saved value. */
+  async loaded(): Promise<void> { await Promise.all(this.loading); }
+}

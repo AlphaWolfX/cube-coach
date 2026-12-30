@@ -1,0 +1,15 @@
+.tab-bar {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 10;
+  display: flex;
+  justify-content: space-around;
+  height: calc(var(--tabs) + env(safe-area-inset-bottom));
+  padding: 0 var(--4) env(safe-area-inset-bottom);
+  background: var(--base);
+  transition: opacity var(--fade), visibility 0s;
+}
+.tab-bar[data-hidden] { opacity: 0; visibility: hidden; transition-delay: 0s, .2s; }
+.tab-bar button { display: grid; flex: 1; max-width: 120px; place-items: center; color: var(--text-2); }
+.tab-bar [aria-current] { color: var(--text); }
+.tab-bar button:active { opacity: .5; }

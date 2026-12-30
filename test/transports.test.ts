@@ -3,7 +3,7 @@ import { addressFromAdvert, normaliseAddress } from '../src/bluetooth/transport'
 import { fromManufacturerData, openWebCube } from '../src/bluetooth/web';
 
 const ble = vi.hoisted(() => ({
-  initialize: vi.fn(async () => {}), requestLEScan: vi.fn(), stopLEScan: vi.fn(async () => {}),
+  initialize: vi.fn(async () => {}), isEnabled: vi.fn(async () => true), requestLEScan: vi.fn(), stopLEScan: vi.fn(async () => {}),
   connect: vi.fn(async () => {}), disconnect: vi.fn(async () => {}), getServices: vi.fn(),
   startNotifications: vi.fn(async () => {}), write: vi.fn(async () => {}), writeWithoutResponse: vi.fn(async () => {}),
 }));
@@ -31,6 +31,14 @@ describe('cube address', () => {
   it('accepts the ways people type it and rejects the rest', () => {
     expect(normaliseAddress(' ab-12-34-56-78-9a ')).toBe('AB:12:34:56:78:9A');
     expect(normaliseAddress('AB12345678')).toBeNull();
+  });
+});
+
+describe('the iPhone app', () => {
+  it('says when Bluetooth is off, instead of searching for nothing', async () => {
+    ble.isEnabled.mockResolvedValueOnce(false);
+    await expect(openNativeCube(noQuestion)).rejects.toThrow('Turn on Bluetooth');
+    expect(ble.requestLEScan).not.toHaveBeenCalled();
   });
 });
 

@@ -1,0 +1,19 @@
+import type { Library } from '../app/library';
+import type { Solve } from '../solve/solve';
+import { toast } from '../ui';
+
+export const FAILED = 'That didn’t work. Try again.';
+
+/** Deletes a solve and offers to undo that. Rejects if it's still there, after saying so. */
+export async function remove(library: Library, { id }: Solve): Promise<void> {
+  await library.remove(id).catch(failed);
+  toast('Deleted', () => void bringBack(library, id));
+}
+
+export const bringBack = (library: Library, id: string): Promise<void> => library.bringBack(id).catch(failed).catch(() => {});
+
+function failed(error: unknown): never {
+  console.error(error);
+  toast(FAILED);
+  throw error;
+}

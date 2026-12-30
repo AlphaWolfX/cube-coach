@@ -6,7 +6,7 @@ export {
 } from './charts';
 export { type Dated, hasDate } from './days';
 export { type Import, ImportError, type ImportSession, readCsTimer } from './cstimer';
-export { formatDay, formatDifference, formatResult, formatSeconds, formatTime } from './format';
+export { formatDay, formatDifference, formatSeconds, formatTime } from './format';
 export { type Remark, afterSolve, towardsTarget, whatChanged } from './remarks';
 export {
   type Cache, type Reviewed, STEP_NAMES, type Step, type StepName, type StepSummary, Summaries, type Summarise, addsUp, timeOf,

@@ -4,8 +4,8 @@ import { SOLVED, applyTurn, applyTurns, invertTurns, parseTurns } from '../src/c
 import { pathBetween } from '../src/scramble/generate';
 import { turnTimes } from '../src/solve/clock';
 import { SolveFlow } from '../src/solve/flow';
-import { type Recording, type Solve, countTurns } from '../src/solve/solve';
-import { average, best, formatResult, formatTime } from '../src/solve/stats';
+import { type Recording, type Solve, type SolveEntry, countTurns } from '../src/solve/solve';
+import { average, best, formatTime } from '../src/solve/stats';
 import { TiltLog } from '../src/solve/tilt';
 
 const solveOf = (time: number, penalty: Solve['penalty'] = ''): Solve => ({
@@ -47,8 +47,6 @@ describe('averages', () => {
   it('counts +2 and shows times as in competitions', () => {
     expect(best([solveOf(9_500, '+2'), solveOf(11_000)])).toBe(11_000);
     expect([12_349, 62_340, 0, Infinity, null].map(formatTime)).toEqual(['12.34', '1:02.34', '0.00', 'DNF', '–']);
-    expect(formatResult(solveOf(9_500, '+2'))).toBe('11.50+');
-    expect(formatResult(solveOf(9_500, 'DNF'))).toBe('DNF (9.50)');
   });
 
   it('counts half turns once and ignores turns that cancel', () => {
@@ -70,6 +68,7 @@ describe('a solve', () => {
   let state = SOLVED;
   let inspection = false;
   let saved: { solve: Solve; recording: Recording }[] = [];
+  let kept: (SolveEntry | null)[] = [];
   let flow: SolveFlow;
 
   const settle = () => vi.advanceTimersByTimeAsync(1);
@@ -85,10 +84,11 @@ describe('a solve', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers();
-    [state, inspection, saved] = [SOLVED, false, []];
+    [state, inspection, saved, kept] = [SOLVED, false, [], []];
     flow = new SolveFlow({
       scrambler: { scramble: async () => SCRAMBLE, path: async (from, to) => pathBetween(from, to) },
       save: (solve, recording) => saved.push({ solve, recording }),
+      keep: (entry) => kept.push(entry),
       changed: () => {}, inspection: () => inspection,
     });
     flow.cubeState(state, 'GAN');
@@ -144,19 +144,83 @@ describe('a solve', () => {
     expect(flow.phase).toBe('no-cube');
   }, 30_000);
 
-  it('applies inspection penalties only when inspection is on', async () => {
+  /** Holds the cube turned this far about the side that faces up. */
+  const tilt = (degrees: number) => {
+    const half = (degrees * Math.PI) / 360;
+    flow.cubeTilt({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) });
+  };
+
+  it('counts down from when the cube is picked up', async () => {
     inspection = true;
     await turn(SCRAMBLE);
+    tilt(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    tilt(20);
+    expect(flow.inspectionLeft).toBe(15_000);
+    tilt(40);
     await vi.advanceTimersByTimeAsync(15_500);
-    expect(flow.inspectionLeft).toBeLessThan(0);
+    expect(flow.inspectionLeft).toBe(-500);
     await turn(invertTurns(SCRAMBLE));
     expect(saved[0].solve.penalty).toBe('+2');
+  });
+
+  it('waits again when nobody starts', async () => {
+    inspection = true;
+    await turn(SCRAMBLE);
+    tilt(0);
+    tilt(90);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(flow.inspectionLeft).toBe(15_000);
+    tilt(90);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(flow.inspectionLeft).toBe(15_000);
+    tilt(0);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(flow.inspectionLeft).toBe(10_000);
+    await turn(invertTurns(SCRAMBLE));
+    expect(saved[0].solve.penalty).toBe('');
+  });
+
+  it('has no penalties without inspection', async () => {
+    await turn(SCRAMBLE);
+    tilt(0);
+    tilt(90);
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(flow.inspectionLeft).toBeNull();
+    await turn(invertTurns(SCRAMBLE));
+    expect(saved[0].solve.penalty).toBe('');
+  });
+
+  it('writes a running solve down as it goes, under the name it’s saved with', async () => {
+    await turn(SCRAMBLE);
+    await turn(invertTurns(SCRAMBLE), 400);
+    expect(kept[0]!.solve).toMatchObject({ penalty: 'DNF', turns: 1, scramble: SCRAMBLE });
+    // Eight turns in 2.8 seconds: not at every one of them.
+    expect(kept.length).toBeGreaterThan(2);
+    expect(kept.length).toBeLessThan(5);
+    expect(new Set([...kept.map((entry) => entry!.solve.id), saved[0].solve.id]).size).toBe(1);
+  });
+
+  it('forgets what turned out not to be a solve', async () => {
+    await turn(SCRAMBLE);
+    const target = state;
+    await turn("U U'");
+    expect(kept.at(-1)).toBeNull();
+    await turn('U R');
+    flow.discard();
+    expect(kept.at(-1)).toBeNull();
+    await settle();
+    expect(flow.phase).toBe('scrambling');
+    expect(applyTurns(state, flow.guide.todo.map(({ face, quarters }) => face + ['', '2', "'"][quarters - 1]).join(' '))).toBe(target);
+    expect(saved).toEqual([]);
   });
 
   it('marks a solve that can’t be replayed', async () => {
     await turn(SCRAMBLE);
     await turn('U');
+    await vi.advanceTimersByTimeAsync(30_000);
     flow.cubeState(SOLVED, 'GAN');
-    expect(saved[0].solve).toMatchObject({ penalty: '', complete: false });
+    // Nobody saw the last turn, so the time is until it was seen to be solved.
+    expect(saved[0].solve).toMatchObject({ penalty: '', complete: false, time: 30_000 });
   });
 });

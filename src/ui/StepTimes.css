@@ -1,0 +1,5 @@
+.step-times { display: flex; justify-content: center; }
+.step-times button { display: grid; justify-items: center; align-content: center; width: 82px; min-height: var(--touch); cursor: default; }
+.step-times button:not(:disabled) { cursor: pointer; }
+.step-times button:not(:disabled):active { opacity: .5; }
+.step-times .small { font-weight: 600; color: var(--tone); }

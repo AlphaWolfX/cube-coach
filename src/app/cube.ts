@@ -1,0 +1,21 @@
+import { CubeView, REACH } from '../view3d';
+import { type DrawnCube, Picture } from './picture';
+
+/** Three sides about equally, so that every layer shows. */
+const LOOK = { turn: 40, height: 32 };
+
+function draw(host: HTMLElement): DrawnCube {
+  // Pages lie over the cube, so a finger never reaches it.
+  const view = new CubeView(host, { drag: false });
+  view.setLook(LOOK, true);
+  return {
+    show: (state) => view.show(state),
+    turn: (turn) => view.turn(turn),
+    hold: (orientation) => view.hold(orientation),
+    next: (turn, wrong) => view.showNext(turn, { wrong }),
+    rest: (resting) => view.rest(resting),
+  };
+}
+
+/** The app's one cube, looking the same on every page, moving or still. */
+export const createPicture = (): Picture => new Picture(draw, REACH);

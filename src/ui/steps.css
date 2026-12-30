@@ -1,0 +1,44 @@
+.steps { fill: none; stroke-linecap: round; }
+[data-step='cross'] { --tone: var(--cross); }
+:is([data-step='pair'], [data-step='f2l']) { --tone: var(--f2l); }
+[data-step='oll'] { --tone: var(--oll); }
+[data-step='pll'] { --tone: var(--pll); }
+
+.steps path:not(.step-hit) { stroke: var(--tone); transition: opacity var(--fade); }
+.step-room { opacity: var(--unfilled); }
+.step-pale { opacity: .4; }
+[data-state='todo'] :is(.step-fill, .step-pale) { opacity: 0; }
+/* A filled line covers its own room, except where thinking is shown pale. */
+[data-state='done'] .step-room { opacity: 0; }
+.steps > g { transition: opacity var(--fade); }
+.steps > [data-dim] { opacity: .45; }
+.step-hit { stroke: transparent; stroke-width: 44px; stroke-linecap: butt; pointer-events: stroke; cursor: pointer; }
+.step-hit:focus-visible { stroke: rgb(255 255 255 / .6); stroke-width: 13px; outline: none; }
+
+/* Clear of whatever is behind them, be it the track or a sticker. */
+.step-end, .step-pace { stroke: var(--base); stroke-width: 2.5px; paint-order: stroke; }
+.step-end { fill: var(--tone); transition: fill var(--fade); }
+.step-pace { fill: var(--text); }
+
+.step-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.step-ring-marks { z-index: 1; }
+
+:is(.step-ring, .step-bar) { transition: opacity .35s ease-out, visibility 0s; }
+:is(.step-ring, .step-bar)[data-hidden] { opacity: 0; visibility: hidden; transition-delay: 0s, .35s; }
+
+.step-bar { position: relative; width: 100%; height: 44px; margin: -19px 0; }
+.step-bar svg { overflow: visible; }
+.step-bar-live { touch-action: none; cursor: pointer; }
+.step-head {
+  position: absolute;
+  top: 11px;
+  left: -2px;
+  width: 4px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 2.5px var(--base);
+  pointer-events: none;
+}
+.step-head::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: inherit; transition: transform var(--quick); }
+[data-scrubbing] .step-head::after { transform: scaleY(1.35); }
