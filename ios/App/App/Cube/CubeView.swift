@@ -74,11 +74,9 @@ final class CubeView: UIView {
     func move(into slot: UIScrollView) {
         // The box itself must not swallow a finger that scrolls the page.
         slot.isUserInteractionEnabled = false
-        if superview !== slot {
-            slot.addSubview(self)
-            autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        }
-        frame = CGRect(origin: .zero, size: slot.bounds.size)
+        if superview !== slot { slot.addSubview(self) }
+        let place = CGRect(origin: .zero, size: slot.bounds.size)
+        if frame != place { frame = place }
     }
 
     override func layoutSubviews() {

@@ -3,7 +3,7 @@ import simd
 
 /// The lights, the plastic and the camera. Lengths are in pieces. x right, y up, z towards the camera (level).
 struct CubeStudio {
-    struct Panel { var at: SIMD3<Float>; var size: SIMD2<Float>; var watts: Float; var isReflected: Bool; var points: Int }
+    struct Panel { var at: SIMD3<Float>; var size: SIMD2<Float>; var watts: Float; var isReflected: Bool; /** One of `steps`. */ var points: Int }
     /// A soft glow that only reflections see: never a panel with an edge.
     struct Patch { var towards: SIMD3<Float>; var strength: Float; var tightness: Float }
 
@@ -14,14 +14,14 @@ struct CubeStudio {
     var yaw: Float = -40
 
     var panels = [
-        Panel(at: [-5, 11, 7], size: [7, 5], watts: 1500, isReflected: false, points: 24),
-        Panel(at: [6, 5, 9], size: [6, 6], watts: 420, isReflected: false, points: 12),
-        Panel(at: [10, 4, -1], size: [1.4, 9], watts: 420, isReflected: true, points: 8),
-        Panel(at: [-10, 4, -2], size: [1.4, 9], watts: 420, isReflected: true, points: 8),
+        Panel(at: [-5, 11, 7], size: [7, 5], watts: 1500, isReflected: false, points: 21),
+        Panel(at: [6, 5, 9], size: [6, 6], watts: 420, isReflected: false, points: 8),
+        Panel(at: [10, 4, -1], size: [1.4, 9], watts: 420, isReflected: true, points: 5),
+        Panel(at: [-10, 4, -2], size: [1.4, 9], watts: 420, isReflected: true, points: 5),
     ]
     /// Even light from everywhere, and how many directions stand for it.
     var sky: Float = 0.16
-    var skyPoints = 32
+    var skyPoints = 18
 
     var patches = [
         Patch(towards: [-0.35, 0.75, -1], strength: 0.16, tightness: 4),
@@ -69,6 +69,9 @@ struct LightRow { var map: simd_float4x4; var at, facing, strip: SIMD4<Float> }
 struct PieceRow { var place: simd_float4x4; var x, y, z, look: SIMD4<Float> }
 
 extension CubeStudio {
+    /// For each number of points a panel can have: a Fibonacci number, with the one before it.
+    private static let steps = [3: 2, 5: 3, 8: 5, 13: 8, 21: 13, 34: 21]
+
     /// The far corners of the cube reach 2.6 from its middle.
     private static let reach: Float = 2.62
 
@@ -105,9 +108,9 @@ extension CubeStudio {
             let radiance = panel.watts / (.pi * panel.size.x * panel.size.y)
             let each = radiance * panel.size.x * panel.size.y / Float(panel.points)
             for i in 0..<panel.points {
-                // Points spread so evenly that no two shadow edges fall in the same place.
+                // A Fibonacci lattice: no two points share a line, so no two shadow edges fall in the same place.
                 let along = (Float(i) + 0.5) / Float(panel.points) * 2 - 1
-                var across = (Float(i) * 0.6180339887 + 0.5).truncatingRemainder(dividingBy: 1) * 2 - 1
+                var across = (Float(i * Self.steps[panel.points]! % panel.points) + 0.5) / Float(panel.points) * 2 - 1
                 if panel.isReflected { across *= 0.5 }
                 let at = panel.at + u * (across * panel.size.x / 2) + v * (along * panel.size.y / 2)
                 let d = length(at), r = Self.reach
@@ -195,7 +198,8 @@ extension CubeStudio {
         let up = elevation * .pi / 180
         let eye = SIMD3<Float>(0, sin(up), cos(up)) * distance
         let view = Self.lens(2 * distance / field, near: distance - 3, far: distance + 3) * Self.view(from: eye)
-        var rows = [view.columns.0, view.columns.1, view.columns.2, view.columns.3, SIMD4(eye, 0)]
+        let back = view.inverse
+        var rows = [view.columns.0, view.columns.1, view.columns.2, view.columns.3, back.columns.0, back.columns.1, back.columns.2, back.columns.3, SIMD4(eye, 0)]
         for layer in layers(pose).layers {
             rows += [SIMD4(layer.columns.0, 0), SIMD4(layer.columns.1, 0), SIMD4(layer.columns.2, 0)]
         }

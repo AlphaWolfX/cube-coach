@@ -4,7 +4,9 @@
 // reflections see. Each frame:
 //   1. shadowVertex   depth maps from many points spread over the panels and the sky around the cube
 //   2. gather*        light on every piece, stored coarsely, then bounced between the pieces
-//   3. cubeFragment   every pixel adds up all those points of light, the bounced light and one traced reflection
+//   3. frontFragment  which piece each pixel shows
+//      cubeFragment   every pixel, once, adds up all those points of light, the bounced light and one traced reflection
+//      edgeFragment   the same colours again with four samples a pixel, for smooth edges
 //   4. finishFragment tone mapping
 // Lengths are in pieces: one piece is 1 wide. Studio axes: x right, y up, z towards the camera.
 #include <metal_stdlib>
@@ -27,6 +29,7 @@ struct Piece {
 
 struct Studio {
   float4x4 view;    // studio to screen
+  float4x4 back;    // and the other way
   float4 eye;
   float4 slab[9];   // three rotations, three columns each: layers -1, 0 and 1 along the axis
   float4 axis;      // turning axis in the cube's own axes; w: 1 while something is turned
@@ -525,8 +528,6 @@ kernel void gatherBounce(uint2 at [[thread_position_in_grid]], constant Studio &
 
 struct CubeOut {
   float4 at [[position]];
-  // Taken inside the triangle even when a pixel is only partly covered, so outlines don't pick up stray colours.
-  float3 p [[centroid_perspective]], q [[centroid_perspective]];
   uint piece [[flat]];
 };
 
@@ -535,11 +536,13 @@ vertex CubeOut cubeVertex(uint id [[vertex_id]], uint instance [[instance_id]], 
   CubeOut o;
   o.piece = list[instance];
   constant Piece &piece = pieces[o.piece];
-  o.q = unpack(mesh[id]) * (piece.look.x > 2.5f ? 2.0f : 1.0f);
-  o.p = (piece.place * float4(o.q, 1)).xyz;
-  o.at = s.view * float4(o.p, 1);
+  float3 q = unpack(mesh[id]) * (piece.look.x > 2.5f ? 2.0f : 1.0f);
+  o.at = s.view * (piece.place * float4(q, 1));
   return o;
 }
+
+/// The piece in front, counted from 1.
+fragment uint frontFragment(CubeOut in [[stage_in]]) { return in.piece + 1; }
 
 /// Light that comes through the frosted plastic of a hidden wall. It has passed the coloured shell on its way in,
 /// so a wall takes on a little of each sticker beside it.
@@ -630,15 +633,69 @@ static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *
   return strength * coat * shine + (1 - coat) * (strength * (lit.gloss + base * glow) + (1 - base) * body);
 }
 
-fragment float4 cubeFragment(CubeOut in [[stage_in]], constant Studio &s [[buffer(5)]], constant Piece *pieces [[buffer(1)]],
+/// Where the line of sight through a pixel meets the flat that touches the surface at `p`.
+static float3 besides(constant Studio &s, float2 at, float2 size, float depth, float3 p, float3 n) {
+  float4 e = s.back * float4(at.x / size.x * 2 - 1, 1 - at.y / size.y * 2, depth, 1);
+  float3 d = e.xyz / e.w - s.eye.xyz;
+  // Seen almost from the side, the flat runs off too far to say anything about the surface.
+  float down = min(dot(d, n), -0.06f * length(d));
+  return s.eye.xyz + d * (min(dot(p - s.eye.xyz, n), 0.0f) / down);
+}
+
+struct ScreenOut {
+  float4 at [[position]];
+  float2 uv;
+};
+
+/// One triangle over the whole picture.
+vertex ScreenOut screenVertex(uint id [[vertex_id]]) {
+  ScreenOut o;
+  o.uv = float2(id == 1 ? 2 : 0, id == 2 ? 2 : 0);
+  o.at = float4(o.uv.x * 2 - 1, 1 - o.uv.y * 2, 0, 1);
+  return o;
+}
+
+fragment float4 cubeFragment(ScreenOut in [[stage_in]], constant Studio &s [[buffer(5)]], constant Piece *pieces [[buffer(1)]],
                              constant Light *lights [[buffer(2)]], depth2d<float> maps [[texture(0)]],
                              texture2d<float> direct [[texture(1)]], texture2d<float> bounced [[texture(2)]],
-                             texture2d<float> mark [[texture(3)]]) {
-  float3 qn = slope(int(pieces[in.piece].look.x), in.q);
-  float3 n = (pieces[in.piece].place * float4(qn, 0)).xyz;
-  float w = max(length(dfdx(in.q)), length(dfdy(in.q)));
-  float ink = mark.sample(sharp, float2(in.q.x, -in.q.y) + 0.5f).x;
-  return float4(shade(s, pieces, lights, maps, direct, bounced, in.piece, in.p, n, in.q, qn, dfdx(n), dfdy(n), w, ink), 1);
+                             texture2d<float> mark [[texture(3)]], texture2d<uint> front [[texture(4)]], depth2d<float> depths [[texture(5)]]) {
+  uint2 at = uint2(in.at.xy);
+  uint shown = front.read(at).x;
+  if (shown == 0) return float4(0);
+  constant Piece &piece = pieces[shown - 1];
+  int kind = int(piece.look.x);
+  float2 size = float2(float(front.get_width()), float(front.get_height()));
+  float depth = depths.read(at);
+  float4 e = s.back * float4(in.at.x / size.x * 2 - 1, 1 - in.at.y / size.y * 2, depth, 1);
+  float3 p = e.xyz / e.w, q = inside(piece, p), qn = slope(kind, q), n = (piece.place * float4(qn, 0)).xyz;
+  // The surface one pixel to the side and one below, for how fast it curves.
+  float3 qx = inside(piece, besides(s, in.at.xy + float2(1, 0), size, depth, p, n)), qy = inside(piece, besides(s, in.at.xy + float2(0, 1), size, depth, p, n));
+  float3 nx = (piece.place * float4(slope(kind, qx) - qn, 0)).xyz, ny = (piece.place * float4(slope(kind, qy) - qn, 0)).xyz;
+  qx -= q;
+  qy -= q;
+  float w = max(length(qx), length(qy));
+  float ink = piece.look.z > 0 ? mark.sample(sharp, float2(q.x, -q.y) + 0.5f, gradient2d(float2(qx.x, -qx.y), float2(qy.x, -qy.y))).x : 0;
+  return float4(shade(s, pieces, lights, maps, direct, bounced, shown - 1, p, n, q, qn, nx, ny, w, ink), 1);
+}
+
+/// Smooth edges: each sample takes the colour of its own piece from this pixel, or else from the nearest one that shows it.
+fragment float4 edgeFragment(CubeOut in [[stage_in]], constant Studio &s [[buffer(5)]], constant Piece *pieces [[buffer(1)]],
+                             texture2d<float> direct [[texture(1)]], texture2d<float> bounced [[texture(2)]],
+                             texture2d<float> shaded [[texture(3)]], texture2d<uint> front [[texture(4)]]) {
+  uint2 at = uint2(in.at.xy), last = uint2(front.get_width() - 1, front.get_height() - 1);
+  uint mine = in.piece + 1;
+  if (front.read(at).x == mine) return shaded.read(at);
+  const int2 around[8] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1), int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1) };
+  for (int i = 0; i < 8; i++) {
+    uint2 there = uint2(clamp(int2(at) + around[i], int2(0), int2(last)));
+    if (front.read(there).x == mine) return shaded.read(there);
+  }
+  // A sliver that no pixel shows whole: its light as it's stored.
+  constant Piece &piece = pieces[in.piece];
+  float4 e = s.back * float4(in.at.x / float(last.x + 1) * 2 - 1, 1 - in.at.y / float(last.y + 1) * 2, in.at.z, 1);
+  float3 q = inside(piece, e.xyz / e.w);
+  Plastic m = plastic(s, piece, q, slope(int(piece.look.x), q), 0.005, 0);
+  return float4(m.colour * (0.92f / M_PI_F) * (stored(direct, in.piece, q) + stored(bounced, in.piece, q)), 1);
 }
 
 // MARK: 4. Finish
@@ -662,18 +719,6 @@ static float3 encode(float3 c) {
                 c.z <= 0.0031308f ? c.z * 12.92f : 1.055f * pow(c.z, 1 / 2.4f) - 0.055f);
 }
 
-struct FinishOut {
-  float4 at [[position]];
-  float2 uv;
-};
-
-vertex FinishOut finishVertex(uint id [[vertex_id]]) {
-  FinishOut o;
-  o.uv = float2(id == 1 ? 2 : 0, id == 2 ? 2 : 0);
-  o.at = float4(o.uv.x * 2 - 1, 1 - o.uv.y * 2, 0, 1);
-  return o;
-}
-
 /// Linear light to what the screen shows, see-through around the cube.
 static float4 finish(constant Studio &s, texture2d<float> picture, float2 uv, float2 pixel) {
   // A lens never draws an edge harder than this.
@@ -690,6 +735,6 @@ static float4 finish(constant Studio &s, texture2d<float> picture, float2 uv, fl
   return float4(clamp(encode(light) + even / 255, 0.0f, 1.0f) * c.w, c.w);
 }
 
-fragment float4 finishFragment(FinishOut in [[stage_in]], constant Studio &s [[buffer(5)]], texture2d<float> picture [[texture(0)]]) {
+fragment float4 finishFragment(ScreenOut in [[stage_in]], constant Studio &s [[buffer(5)]], texture2d<float> picture [[texture(0)]]) {
   return finish(s, picture, in.uv, in.at.xy);
 }

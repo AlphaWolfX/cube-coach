@@ -7,7 +7,8 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const say = (...what: unknown[]) => console.log('cube-check', ...what.map((w) => (typeof w === 'string' ? w : JSON.stringify(w))));
 
 /** Tells page.py that a scene is ready, and leaves time for its picture. */
-async function scene(name: string, settle = 700, stay = 2600): Promise<void> {
+async function scene(name: string, settle = 700, stay = 6000): Promise<void> {
+  $('header').textContent = name;
   await wait(settle);
   const place = (selector: string) => {
     const { x, y, width } = $(selector).getBoundingClientRect();

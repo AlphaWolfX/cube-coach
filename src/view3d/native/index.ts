@@ -27,8 +27,8 @@ export interface Stats {
 }
 
 interface CubePlugin {
-  /** Puts a cube into the box whose contents stick out this far. Fails if there's no such box. */
-  place(box: { id: number; across: number; down: number }): Promise<void>;
+  /** Puts a cube into the box of this size whose contents stick out this far. Fails if there's no such box. */
+  place(box: { id: number; across: number; down: number; width: number; height: number }): Promise<void>;
   send(steps: { id: number; steps: Step[] }): Promise<void>;
   remove(cube: { id: number }): Promise<void>;
   stats(cube: { id: number }): Promise<Stats>;
@@ -83,7 +83,7 @@ export async function create(canvas: HTMLCanvasElement): Promise<Cube> {
   if (!CSS.supports('anchor-name', '--cube')) throw new Error('The native cube needs iOS 26 or later');
   const id = ++made;
   const box = boxOver(canvas, id);
-  const place = () => plugin.place({ id, across: across(id), down: DOWN });
+  const place = () => plugin.place({ id, across: across(id), down: DOWN, width: box.offsetWidth, height: box.offsetHeight });
 
   let steps: Step[] = [];
   const send = (step: Step) => {
@@ -94,7 +94,7 @@ export async function create(canvas: HTMLCanvasElement): Promise<Cube> {
       steps = [];
     });
   };
-  // A page that's hidden and shown again gets a new box from iOS.
+  // A page that's hidden and shown again gets a new box from iOS. A new size has to be passed on.
   const seen = new ResizeObserver(() => { if (box.offsetWidth > 0) place().catch(console.error); });
   const dispose = () => {
     seen.disconnect();

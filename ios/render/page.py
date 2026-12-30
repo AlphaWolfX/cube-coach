@@ -6,7 +6,7 @@ app, out = sys.argv[1:]
 simctl = ['xcrun', 'simctl']
 run = subprocess.Popen([*simctl, 'launch', '--console-pty', '--terminate-running-process', 'booted', app],
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
-limit = threading.Timer(150, run.kill)
+limit = threading.Timer(240, run.kill)
 limit.start()
 film, ended = None, 'never finished'
 log = open(f'{out}/page.txt', 'w')

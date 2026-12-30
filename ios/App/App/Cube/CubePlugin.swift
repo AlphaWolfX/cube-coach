@@ -30,7 +30,10 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private struct Box { let across, down: CGFloat }
+    private struct Box {
+        let across, down: CGFloat
+        let size: CGSize
+    }
 
     // Getting the graphics chip ready takes a moment, so it starts with the app and nothing waits for it on the main thread.
     private let starting = DispatchQueue(label: "cube.start", qos: .userInitiated)
@@ -80,7 +83,8 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
     /// Puts a cube into its box on the page: the one whose contents stick out this far.
     @objc func place(_ call: CAPPluginCall) {
         withView(call) { [self] id, _ in
-            boxes[id] = Box(across: call.getDouble("across") ?? 0, down: call.getDouble("down") ?? 0)
+            func number(_ key: String) -> CGFloat { CGFloat(call.getDouble(key) ?? 0) }
+            boxes[id] = Box(across: number("across"), down: number("down"), size: CGSize(width: number("width"), height: number("height")))
             look(for: id, until: Date() + 2) { found in
                 if found { return call.resolve() }
                 #if DEBUG
@@ -106,13 +110,15 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
             done?(false)
             return
         }
-        if let slot = CubeView.slot(in: page, across: box.across, down: box.down) {
-            view.move(into: slot)
+        let slot = CubeView.slot(in: page, across: box.across, down: box.down)
+        if let slot { view.move(into: slot) }
+        // A new size, too, reaches iOS a moment after the page has it.
+        if let size = slot?.bounds.size, abs(size.width - box.size.width) < 1, abs(size.height - box.size.height) < 1 {
             done?(true)
         } else if Date() < end {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in self?.look(for: id, until: end, done) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { [weak self] in self?.look(for: id, until: end, done) }
         } else {
-            done?(false)
+            done?(slot != nil)
         }
     }
 
