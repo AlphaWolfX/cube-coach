@@ -126,7 +126,7 @@ export class Practice implements CubeListener {
   /** Every go so far. `goes` says when there's one more. */
   get attempts(): readonly Attempt[] { return this.drill.attempts; }
 
-  /** The turns out of view, for whoever is learning an algorithm and wants to try it from memory. */
+  /** The turns out of view, for whoever wants to try it from memory. */
   hide(): void { this.drill.hide(); }
 
   /** The last one again, from the same start. */

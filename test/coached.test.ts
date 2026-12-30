@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CROSS_PIECES, countOf, pairPieces, planFor, turnsIn } from '../src/app/walks';
-import { spokenTurn } from '../src/app/bites';
+import { spokenText, spokenTurn } from '../src/app/bites';
 import type { Coached } from '../src/app/coached';
 import { caseIn } from '../src/app/coaches';
 import { SOLVING_HOLD, algTurns, heldText } from '../src/cube/hold';
@@ -593,6 +593,28 @@ describe('hint and help', () => {
     await coached.giveHint();
     expect([coached.hint.value!.text, coached.canHint.value, coached.alg.value]).toEqual([expect.stringContaining(HANDLES.T.parts[0][1]), false, null]);
     await hands.turn('D');
+  });
+
+  it('tell what every turn of a cross does, aloud as well, and can be put away', async () => {
+    const { coached, practice, hands, cues } = await crosses('cross:5');
+    const talk = vi.spyOn(cues, 'talk');
+    await hands.setUp();
+    coached.help(true);
+    await vi.advanceTimersByTimeAsync(10);
+    expect([coached.byIdea.value, coached.alg.value!.step]).toEqual([true, false]);
+    for (let i = 0; i < 3; i++) {
+      expect(talk.mock.calls.at(-1)![0]).toBe(spokenText(coached.idea.value!.text));
+      await hands.turn(practice.hint.value[0].text);
+    }
+    talk.mockClear();
+    coached.hide();
+    expect([coached.alg.value, coached.idea.value, coached.wants.value]).toEqual([null, null, 'nothing']);
+    await hands.turn('D');
+    expect(talk.mock.calls.filter(([words]) => words)).toEqual([]);
+    // They can ask again.
+    coached.help();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(coached.alg.value).not.toBeNull();
   });
 
   it('go together: the turns stay when they ask for a hint, too', async () => {
