@@ -88,8 +88,13 @@
     const speech = (name, options) => Promise.race([window.Capacitor?.nativePromise?.('Speech', name, options), wait(12_000).then(() => 'no answer')]).catch((error) => String(error.message ?? error));
     const plain = (answer) => JSON.stringify(answer ?? 'none').replace(/\W+/g, ' ').trim();
     await note(`Voice ${plain(await speech('voices', {}))}`);
-    await note(`Speech ${plain(await speech('say', { words: 'U B perm.' }))}`);
+    // Worked out before it's played, as every line should be, and the way it goes if that gives nothing. Each says which one it was.
+    await note(`Speech ${plain(await speech('say', { words: 'U B perm. M two, U.' }))}`);
+    await note(`Speech by iOS itself ${plain(await speech('say', { words: 'M two, U two.', direct: true }))}`);
     await backTo(/^Solve$/);
+    // Last, because the question about the microphone lies on top of everything from then on, and nobody answers it here.
+    await note(`Listening ${plain(await speech('listen', { id: 1, language: 'en-US' }))}`);
+    await speech('deafen', {});
     if (failed) throw new Error(failed);
     await note('Finished');
   } catch (error) {

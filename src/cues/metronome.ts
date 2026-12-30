@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { renderBeat } from './beat';
 import { safely } from './safely';
 
@@ -19,7 +20,8 @@ export class Metronome {
   /** Turns audio on. Browsers only allow the first time inside a real tap. */
   wake(): void {
     // Audio that's on uses battery even in silence, so once it's allowed, it only comes on for a beat.
-    if (this.isAllowed && !this.beat) return;
+    // The installed app may always, and one that's only open already makes the phone play in tiny pieces, which can crackle.
+    if ((this.isAllowed || Capacitor.isNativePlatform()) && !this.beat) return;
     const context = this.open();
     if (!context || (this.on && context.state === 'running')) return;
     this.turnOn(context).then(() => { if (!this.beat) this.stop(); }).catch(() => {});
