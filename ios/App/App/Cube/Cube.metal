@@ -370,19 +370,25 @@ static float patches(constant Studio &s, float3 d, float spread) {
   return sum;
 }
 
-/// How much of a pixel's reflection a strip fills. It can't sparkle on tight curves, because the pixel's own spread counts.
+/// How much of a pixel's reflection a strip fills, and where along it (-1 to 1) the pixel looks. `rx` and `ry` are how much
+/// the reflection turns from this pixel to the next, so a strip can't sparkle on tight curves.
 static float inStrip(constant Studio &s, int i, float3 p, float3 r, float3 rx, float3 ry, float blur, thread float &along) {
-  float3 c = s.strip[i * 4].xyz - p, u = s.strip[i * 4 + 1].xyz, v = s.strip[i * 4 + 2].xyz;
-  float dist = length(c), hu = length(u), hv = length(v);
-  float3 mid = c / dist, du = u / hu, dv = v / hv;
-  // Angles from the strip's middle, along its width and its length.
-  float au = dot(r, du) - dot(mid, du), av = dot(r, dv) - dot(mid, dv);
-  float wu = length(float3(dot(rx, du), dot(ry, du), blur)), wv = length(float3(dot(rx, dv), dot(ry, dv), blur));
-  float eu = hu / dist, ev = hv / sqrt(dist * dist + hv * hv);
-  along = clamp(av / ev, -1.0f, 1.0f);
-  float fu = saturate((eu - au) / wu + 0.5f) + saturate((eu + au) / wu + 0.5f) - 1;
-  float fv = saturate((ev - av) / wv + 0.5f) + saturate((ev + av) / wv + 0.5f) - 1;
-  return max(fu, 0.0f) * max(fv, 0.0f) * saturate(dot(r, mid) * 4) * float(dot(c, s.strip[i * 4 + 3].xyz) < 0);
+  float3 c = s.strip[i * 4].xyz - p, u = s.strip[i * 4 + 1].xyz, v = s.strip[i * 4 + 2].xyz, f = s.strip[i * 4 + 3].xyz;
+  float towards = -dot(r, f), hu = length(u), hv = length(v);
+  along = 0;
+  if (towards < 0.02f) return 0;
+  // Where the reflection meets the strip's plane, and how far that point moves from pixel to pixel.
+  float far = -dot(c, f) / towards;
+  float3 at = r * far - c, x = far * (rx + r * (dot(rx, f) / towards)), y = far * (ry + r * (dot(ry, f) / towards));
+  float3 du = u / hu, dv = v / hv;
+  float au = dot(at, du), av = dot(at, dv);
+  blur *= far;
+  float wu = length(float3(dot(x, du), dot(y, du), blur * length(float2(1, dot(r, du) / towards))));
+  float wv = length(float3(dot(x, dv), dot(y, dv), blur * length(float2(1, dot(r, dv) / towards))));
+  along = clamp(av / hv, -1.0f, 1.0f);
+  float fu = saturate((hu - au) / wu + 0.5f) + saturate((hu + au) / wu + 0.5f) - 1;
+  float fv = saturate((hv - av) / wv + 0.5f) + saturate((hv + av) / wv + 0.5f) - 1;
+  return max(fu, 0.0f) * max(fv, 0.0f);
 }
 
 // MARK: 1. Depth maps
@@ -558,9 +564,11 @@ static float3 through(constant Piece &piece, texture2d<float> direct, uint index
   return sum / M_PI_F;
 }
 
+/// The light that leaves `p` towards the camera. `nx` and `ny` are how much the normal turns across this pixel and `bend` how
+/// far its average is from `n`, for where a flat side starts to curve. `w` is the size of the pixel on the piece.
 static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *lights, depth2d<float> maps,
                     texture2d<float> direct, texture2d<float> bounced,
-                    uint index, float3 p, float3 n, float3 q, float3 qn, float3 nx, float3 ny, float w, float mark) {
+                    uint index, float3 p, float3 n, float3 q, float3 qn, float3 nx, float3 ny, float3 bend, float w, float mark) {
   constant Piece &piece = pieces[index];
   float black = piece.look.y;
   float3 v = normalize(s.eye.xyz - p);
@@ -570,7 +578,8 @@ static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *
   float3 r = 2 * dot(n, v) * n - v;
   float3 rx = 2 * (dot(nx, v) * n + dot(n, v) * nx), ry = 2 * (dot(ny, v) * n + dot(n, v) * ny);
   float a, b;
-  float2 cover = float2(inStrip(s, 0, p, r, rx, ry, 0.012, a), inStrip(s, 1, p, r, rx, ry, 0.012, b));
+  float3 even = normalize(r + 2 * (dot(bend, v) * n + dot(n, v) * bend));
+  float2 cover = float2(inStrip(s, 0, p, even, rx, ry, 0.012, a), inStrip(s, 1, p, even, rx, ry, 0.012, b));
 
   // The four dimples in a centre piece.
   float4 dent = float4(0);
@@ -668,14 +677,21 @@ fragment float4 cubeFragment(ScreenOut in [[stage_in]], constant Studio &s [[buf
   float depth = depths.read(at);
   float4 e = s.back * float4(in.at.x / size.x * 2 - 1, 1 - in.at.y / size.y * 2, depth, 1);
   float3 p = e.xyz / e.w, q = inside(piece, p), qn = slope(kind, q), n = (piece.place * float4(qn, 0)).xyz;
-  // The surface one pixel to the side and one below, for how fast it curves.
+  // The surface one pixel to the side and one below, for how fast it curves, and where it does also on the other two sides.
   float3 qx = inside(piece, besides(s, in.at.xy + float2(1, 0), size, depth, p, n)), qy = inside(piece, besides(s, in.at.xy + float2(0, 1), size, depth, p, n));
-  float3 nx = (piece.place * float4(slope(kind, qx) - qn, 0)).xyz, ny = (piece.place * float4(slope(kind, qy) - qn, 0)).xyz;
+  float3 nx = slope(kind, qx) - qn, ny = slope(kind, qy) - qn, bend = float3(0);
+  if (dot(nx, nx) + dot(ny, ny) > 1e-4f) {
+    float3 mx = slope(kind, 2 * q - qx) - qn, my = slope(kind, 2 * q - qy) - qn;
+    bend = (nx + mx + ny + my) / 4;
+    nx = (nx - mx) / 2;
+    ny = (ny - my) / 2;
+  }
+  float3x3 turned = float3x3(piece.place[0].xyz, piece.place[1].xyz, piece.place[2].xyz);
   qx -= q;
   qy -= q;
   float w = max(length(qx), length(qy));
   float ink = piece.look.z > 0 ? mark.sample(sharp, float2(q.x, -q.y) + 0.5f, gradient2d(float2(qx.x, -qx.y), float2(qy.x, -qy.y))).x : 0;
-  return float4(shade(s, pieces, lights, maps, direct, bounced, shown - 1, p, n, q, qn, nx, ny, w, ink), 1);
+  return float4(shade(s, pieces, lights, maps, direct, bounced, shown - 1, p, n, q, qn, turned * nx, turned * ny, turned * bend, w, ink), 1);
 }
 
 /// Smooth edges: each sample takes the colour of its own piece from this pixel, or else from the nearest one that shows it.
