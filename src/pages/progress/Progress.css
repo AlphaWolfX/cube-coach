@@ -2,12 +2,14 @@
 /* The chevron hangs, or the words wouldn't be in the middle. */
 .progress-size { display: flex; align-items: center; justify-content: center; }
 .progress-size svg { margin-right: -14px; }
-.progress-few { height: var(--12); }
+.progress-few { padding: var(--12) 0 var(--6); }
 .progress-problem { margin: auto 0; text-wrap: balance; }
 .progress-line { margin-top: calc(-1 * var(--2)); padding: 0 var(--4); text-wrap: balance; }
 /* Its room is kept while the steps are still being worked out. */
 .progress-steps { transition: opacity var(--fade); }
 .progress-steps[data-coming] { visibility: hidden; opacity: 0; }
+/* Close to the steps, as one more of them. */
+.progress-top > .list { margin-block: calc(-1 * var(--4)); }
 /* The chart arrives a moment later. Nothing below it moves. */
 .progress-chart { min-height: 220px; }
 .progress-chart > .trend { animation: progress-in var(--fade); }

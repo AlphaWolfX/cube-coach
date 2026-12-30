@@ -39,7 +39,7 @@ function Cases({ step }: { step: 'oll' | 'pll' }) {
 }
 
 /** Close to how the cube is looked at, a little more from above. Most PLLs show best on the left. */
-const pictureOf = (id: ItemId, step: 'oll' | 'pll'): Still => {
+export const pictureOf = (id: ItemId, step: 'oll' | 'pll'): Still => {
   const state = readyState(caseOf(caseIn(id)));
   return {
     state, hold: SOLVING_HOLD,

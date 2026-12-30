@@ -87,7 +87,7 @@ There are two kinds of screen for all teaching, in `src/pages/coach`, and both l
 - **F2L**: one pair in colour, the cases that cost the most time first. "Look ahead" hides a piece of the next pair while the one before it is solved, and asks where it went. "Steady" is all four pairs to a beat slow enough to never stop.
 - **Afterwards**, for both: "4 turns. You used 8." A cross forgives a turn that's taken straight back. If it was good, one turn over included, the first turn of the next one shows at once. Otherwise the cube plays your way, says in one sentence what cost the most, and then plays the better way idea by idea. Tapping either half plays it again, tapping a turn stops there. "Try it again" starts from the same place.
 - **OLL, PLL**: every case as a small cube, the most useful first. A known case is bright with a tick, also if only the solves show that it's known, a new one dim, and one that's being learned has a short line under it. The button teaches the next case until two are known or begun; from then on it practises those, mixed, for as long as you like.
-- **Case page**: the cube shows only what the case is known by, with one line that says it. The algorithm is in chunks: play it all, or tap one. While it plays, the pieces it moves are in colour, with one line on why it works or what it's made of. Where the top has to be turned before it, that's said and done first. Under ⋯ are the other algorithms, theirs marked, and the one chosen there is taught everywhere. If one is clearly easier than theirs it's at the top, with the reason, until they choose it or keep theirs. "I know it" is believed until a go shows otherwise.
+- **Case page**: the cube shows only what the case is known by, with one line that says it. The algorithm is in chunks: play it all, or tap one. While it plays, the pieces it moves are in colour, with one line on why it works or what it's made of. Where the top has to be turned before it, that's said and done first. Under ⋯ are the other algorithms, theirs marked, and the one chosen there is taught everywhere. If one is clearly easier than theirs it's at the top, with the reason, until they choose it or keep theirs. "I know it" is believed until a go shows otherwise. Below the turns are how often it was done in solves, the average, seeing and turning, and how often it went wrong; practice doesn't count into these, and only stands in for seeing and turning until the first solve with it.
 - **Practising a case**: shown twice, once with help at hand, then from memory until it's gone right three times in a row (the three dots). Seeing it and turning it are timed apart. During the setup turns nothing says which case is coming, unless it's the one being learned.
 
 ## Progress
@@ -99,11 +99,25 @@ From the top, each only when there's enough to say it honestly:
 - "Last 50" or "All", from 100 solves. The steps, their sheets and the chart all go by it.
 - What cross, F2L, OLL and PLL take on average: seconds looking, seconds turning and both together, over a bar of the two in the step's colour, looking pale and turning solid. All bars are on one scale. It goes by solves whose turns are known, without DNFs, and a skipped step counts as nothing, so the four add up.
 - Tapping a step opens its sheet: the average, looking, turning, turns and turns a second; the four pairs, for F2L; looking and turning over time in at most 16 columns, which read out when touched; what to get it to for the next goal, and whether by looking less or turning faster if one clearly has more in it (from 20 solves); and "Practise".
+- "Algorithms", with how many of the 78 are known. It opens every PLL or OLL as a small cube, in groups with the worst first: mess up, slow, learning, known, good, never done in one look. Below each are how often it was done in solves and the average; tapping one opens its case page.
 - Every solve as a dot, a line through them, a band where 8 in 10 lie, and a ring for each record. The goal is a dotted line that says how many weeks it's away, but only when the last six weeks show it. Tapping that changes the goal; touching the chart reads a solve.
 - If the solves are only on this phone, or the backup hasn't worked for a day: one line that opens the backup.
 - Every solve. Tapping one opens its review. Swipe to delete, with undo. Only the rows near the screen exist, so 10,000 are as quick as ten.
 
-Fewer than five solves have no average, so then it's only the list. With none: the cube, "Do your first solve", and quietly "Import earlier ones".
+**How a case stands** (`src/training/record.ts`) comes from every solve whose turns are known, and changes as soon as one is done:
+
+| Group | When |
+| --- | --- |
+| Mess up | It went wrong at least twice, and one time in three, of the last eight |
+| Slow | Done three times or more, and the average is over 1.3 times what they usually take for as many turns in that step |
+| Learning | Practiced, and not known yet |
+| Known | Done in one look once or twice, or known from practice or because they say so |
+| Good | Done three times or more, and none of the above |
+| Never done | Not in one look |
+
+Once in a solve is enough to know a case, for good. An OLL done edges first counts for the two cases it's made of and says nothing about its own. A PLL done in two counts as going wrong only once it's known. The average is over the latest twelve, without the fastest and the slowest from five on.
+
+Fewer than five solves have no average, so then it's only the algorithms and the list. With none: the cube, "Do your first solve", and quietly "Import earlier ones".
 
 What takes more than a moment is worked out by `overview` in the worker.
 
