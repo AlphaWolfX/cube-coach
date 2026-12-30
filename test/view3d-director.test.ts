@@ -249,6 +249,29 @@ describe('where pieces go', () => {
     }
   });
 
+  it('shows a whole case as a picture first: an arrow for each piece on top, one with two heads where two trade places, and only then the turn', () => {
+    const goals = [{ piece: 'DF', place: 'DR' }, { piece: 'DR', place: 'DF' }, { piece: 'DB', place: 'DL' }];
+    const director = new Director({ hold: SOLVING_HOLD });
+    director.show(SOLVED);
+    director.highlight({ pieces: ['D'], goals, asPicture: true }, 0);
+    director.showNext(parseTurn('R'), 0);
+    const { arrow, paths } = director.picture(2_000);
+    expect([arrow, paths.map(({ colour }) => colour), director.wakeIn]).toEqual([null, ['F', 'R', 'B'], expect.any(Number)]);
+    // All of them lie on the yellow side.
+    for (const { from, to } of paths) expect([from[1], to[1]]).toEqual([-1.5, -1.5]);
+    // Each half of a trade begins well on its way. The others go from sticker to sticker.
+    const length = ({ from, to }: typeof paths[number]) => Math.hypot(...from.map((v, k) => v - to[k]));
+    expect(length(paths[0])).toBeLessThan(1.1);
+    expect(length(paths[2])).toBeCloseTo(Math.SQRT2);
+    const later = director.picture(6_000);
+    expect([later.arrow !== null, director.picture(6_500).paths]).toEqual([true, []]);
+    // After a turn nothing of it comes back.
+    director.turn(parseTurn('R'), 7_000);
+    director.showNext(parseTurn('F'), 7_000);
+    director.picture(8_000);
+    expect([director.picture(9_000).arrow !== null, director.picture(9_000).paths]).toEqual([true, []]);
+  });
+
   it('goes along with a white turn if it’s a place on white, and stays over its center if not', () => {
     for (const [rides, after] of [['U', 'U:U L:B'], ['F', 'U:U F:B']] as const) {
       const director = started(SOLVED, [{ piece: 'UB', place: 'UF', rides }]);

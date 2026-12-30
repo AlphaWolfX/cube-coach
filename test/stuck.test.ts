@@ -71,8 +71,8 @@ function inTheEnd(id: CaseId, options?: Someone, after = '') {
 
 /** What was read out, turn by turn. */
 const readOut = (said: readonly string[]) => said.join(' ').replace(/sexy move/gi, "R, U, R prime, U prime").replaceAll('.', ',').split(', ').map((one) => one.replace(',', '')).filter(Boolean);
-/** Without the name that comes first. */
-const afterName = ([first = '', ...rest]: readonly string[]) => [first.replace(/^[^.]*\. /, ''), ...rest];
+/** Only the turns: the name and what a pattern is about come before those. */
+const afterName = (said: readonly string[]) => said.map((line) => line.split(/\. /).at(-1)!);
 /** The way it teaches a case, from where that begins. */
 const lesson = (id: CaseId): Walk => handLesson(itemOf(caseOf(id).step, id), { alg: 0, top: 0, front: SOLVING_HOLD.front, done: 0, from: readyState(caseOf(id)) }, {});
 
@@ -148,7 +148,7 @@ describe('being stuck on a PLL', () => {
     const { stuck, said, cube, wait, obey, turn } = inTheEnd('T', undefined, " D'");
     stuck.help(true);
     turn(formatTurns(algTurns(caseOf('T').algs[0].text, SOLVING_HOLD)));
-    expect([isSolved(cube.state), stuck.name.value, said.at(-1)]).toEqual([false, 'T perm', 'U prime.']);
+    expect([isSolved(cube.state), stuck.name.value, said.at(-1)]).toEqual([false, 'T perm', 'Only the top is left. U prime.']);
     obey();
     expect([isSolved(cube.state), stuck.name.value, stuck.alg.value]).toEqual([true, '', null]);
   });
@@ -242,7 +242,28 @@ describe('being stuck on a PLL', () => {
     const { stuck, said, wait, obey } = inTheEnd('H');
     stuck.help(true);
     obey();
-    expect(afterName(said)).toEqual(['M two, U.', 'M two, U two.', 'M two, U.', 'M two.']);
+    // What each is about comes first, in a few words.
+    expect(said).toEqual(['H perm. Middle twice, every time. M two, U.', 'Twice. M two, U two.', 'Once. M two, U.', 'Ends as it began. M two.']);
+  });
+
+  it('shows where the pieces of a PLL go until the first turn, and what each pattern is about', async () => {
+    const { stuck, turn, obey } = inTheEnd('Ua');
+    stuck.help();
+    const { goals, asPicture, pieces } = stuck.lit.value!;
+    expect([asPicture, goals!.map(({ piece }) => piece).sort(), pieces!.length]).toEqual([true, expect.arrayContaining(['DF']), 4]);
+    const about = [stuck.hint.value];
+    turn('R');
+    expect(stuck.lit.value).toBeNull();
+    for (let i = 0; stuck.next.value && i < 60; i++) {
+      if (stuck.hint.value !== about.at(-1) && !stuck.next.value.wrong) about.push(stuck.hint.value);
+      turn(formatTurn(parseTurn(stuck.next.value.text)));
+    }
+    expect(about).toEqual([HANDLES.Ua.idea, ...HANDLES.Ua.parts.slice(1).map(([, thought]) => thought)]);
+    obey();
+    // An OLL keeps only its yellow.
+    const other = inTheEnd('OLL 27', { stands: { [itemOf('oll', 'OLL 27')]: 'learning' } });
+    other.stuck.help();
+    expect([other.stuck.lit.value!.colour, other.stuck.lit.value!.goals, other.stuck.hint.value]).toEqual(['D', undefined, HANDLES['OLL 27'].idea]);
   });
 
   it('writes it for how they hold it by then', async () => {

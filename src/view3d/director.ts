@@ -37,6 +37,8 @@ export interface Highlight {
   stickers?: readonly { piece: string; side: Face }[];
   /** Where pieces go. */
   goals?: readonly Goal[];
+  /** The ways of all of them come first, on top, as in the usual picture of a case. Only then there's an arrow for the turn. */
+  asPicture?: boolean;
   /** What happens to the rest. Ghosts let you see pieces behind them. */
   others?: 'black' | 'ghost';
 }
@@ -62,6 +64,10 @@ const PATH_MS = 520;
 /** The second one comes after the first. */
 const PATH_NEXT_MS = 300;
 const PATH_OUT_MS = 120;
+/** With a whole case they come faster, and stay long enough to be seen as one picture. */
+const PICTURE_NEXT_MS = 170;
+const PICTURE_MS = 2_400;
+const TRADE_FROM = 0.3;
 /** It stays on the same stickers unless others show clearly better. */
 const PATH_STAY = 0.3;
 
@@ -77,6 +83,7 @@ const progress = ({ start, ms }: { start: number; ms: number }, now: number) => 
 const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 const ZERO: Look = { turn: 0, height: 0 };
 
+const isSame = (a: Vec, b: Vec) => a.every((v, k) => v === b[k]);
 const placesOf = (goals: readonly Goal[]) => goals.map(({ piece, place, comesTo = '' }) => `${piece} ${place} ${comesTo}`).join();
 
 interface Lights { stickers: Float32Array; focus: number; solid: number; /** How much of the places is there. */ goals: number }
@@ -120,6 +127,7 @@ export class Director {
   /** Where they are by now: a white turn takes some of them along. They stay while they fade away. */
   private goals: readonly Goal[] = [];
   private hasGoals = false;
+  private isPicture = false;
   private paths: { sticker: number; path: Path }[] = [];
   private pathsFrom = 0;
   private pathsGone: number | null = null;
@@ -145,6 +153,7 @@ export class Director {
   turn(turn: Turn, now: number, ms?: number): boolean {
     this.motion.turn(turn, now, ms);
     this.next = null;
+    this.isPicture = false;
     this.goals = this.goals.map((goal) => (goal.rides === turn.face ? { ...goal, place: placeAfter(goal.place, turn) } : goal));
     this.pathsFrom = now + PATH_WAIT_MS;
     return true;
@@ -180,6 +189,7 @@ export class Director {
     if (goals.length) this.goals = goals;
     if (isElsewhere || !this.hasGoals) this.pathsFrom = now + PATH_WAIT_MS;
     this.hasGoals = goals.length > 0;
+    this.isPicture = this.hasGoals && !!highlight?.asPicture;
     this.lightsGlide = { from: this.lights, to: lightsFor(highlight), start: now, ms: LIGHT_MS, ease: glide };
     return true;
   }
@@ -293,9 +303,13 @@ export class Director {
     let toCamera = multiply(lookTurn(look), orientation);
     let turning = this.motion.turning(now);
     let arrow: Picture['arrow'] = null;
+    const seenAt = this.isPicture ? this.pathsFrom + PATH_MS + PICTURE_NEXT_MS * (this.goals.length - 1) + PICTURE_MS : 0;
+    const isFirst = now < seenAt;
+    if (isFirst && this.next) wake(seenAt - now);
     // The arrow waits for the last turn to finish: until then its layer may not even be whole.
-    if (this.next && !this.motion.busy) {
-      const { turn, wrong, since } = this.next;
+    if (this.next && !this.motion.busy && !isFirst) {
+      const { turn, wrong } = this.next;
+      const since = Math.max(this.next.since, seenAt);
       const band = this.band = arrowBand(turn, toCamera, this.band);
       const axis = axisOf(turn.face);
       const end = band.axis[axis] > 0 ? 1 : 0;
@@ -317,7 +331,7 @@ export class Director {
       };
     }
     const isStill = !this.motion.busy && !turning.angles.some(Boolean);
-    const paths = this.pathsAt(now, isStill && !this.next && this.hasGoals, toCamera, wake);
+    const paths = this.pathsAt(now, isStill && (!this.next || isFirst) && this.hasGoals, toCamera, wake);
     this.wakeAt = wakeAt;
     return {
       toCamera,
@@ -383,21 +397,25 @@ export class Director {
     this.pathsGone = null;
     const since = now - this.pathsFrom;
     if (since < 0) { wake(-since); return []; }
-    if (since < PATH_MS + PATH_NEXT_MS * (this.goals.length - 1)) wake(0);
+    const apart = this.isPicture ? PICTURE_NEXT_MS : PATH_NEXT_MS;
+    if (since < PATH_MS + apart * (this.goals.length - 1)) wake(0);
     const middle = ({ sticker: { normal }, at }: Placed) => at.map((v, k) => v + Math.round(normal[k]) / 2) as unknown as Vec;
     let isRoundHalf = false;
     this.paths = this.goals.flatMap(({ piece, place, comesTo }, i) => {
-      const grown = glide(Math.min(1, Math.max(0, since - i * PATH_NEXT_MS) / PATH_MS));
+      const grown = glide(Math.min(1, Math.max(0, since - i * apart) / PATH_MS));
       if (!grown) return [];
       const starts = comesTo ? this.stickersAt(place) : this.stickersOf(piece);
       const ends = this.stickersAt(comesTo ?? place);
       const colour = piece[1] as Face;
       const before = this.paths.find(({ path }) => path.colour === colour);
       const score = (k: number) => [starts, ends].reduce((sum, { [k]: { sticker, at } }) => sum + Math.max(0, facing(sticker, at, toCamera)), before?.sticker === k ? PATH_STAY : 0);
-      const sticker = [...piece].reduce((best, _, k) => (score(k) >= score(best) ? k : best), 0);
-      const [from, to] = [middle(starts[sticker]), middle(ends[sticker])];
+      const sticker = this.isPicture ? 0 : [...piece].reduce((best, _, k) => (score(k) >= score(best) ? k : best), 0);
+      const [start, to] = [middle(starts[sticker]), middle(ends[sticker])];
+      // Where two trade places, it's one arrow with two heads: each has its end of it, and in the middle one fades into the other.
+      const isTrade = this.isPicture && this.goals.some((other) => isSame(middle(this.stickersOf(other.piece)[0]), to) && isSame(middle(this.stickersAt(other.place)[0]), start));
+      const from = isTrade ? start.map((v, k) => mix(v, to[k], TRADE_FROM)) as unknown as Vec : start;
       // It's there already.
-      if (from.every((v, k) => v === to[k])) return [];
+      if (isSame(from, to)) return [];
       // With half a turn of one layer, two ways would lie on top of each other.
       const isHalf = from.some((v, k) => Math.abs(v) === 1 && v === to[k]) && from.some((v, k) => Math.abs(v) === 1.5 && v === -to[k]);
       if (isHalf && isRoundHalf) return [];
