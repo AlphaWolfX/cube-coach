@@ -6,9 +6,9 @@ import {
   type Case, type LookTaken, PLL, type Suggestion, caseOf, f2lSolved, handTurns, lookCase, matchAlg, nameOf, nameOfWay, nameWay, readChunks, recognise,
   reviewLastLayer, suggestion, trackName,
 } from '../lastlayer';
-import { type Mistake, type Review, type Span, type StepReview, mistakeWords, pairSlot } from '../review';
-import { type Search, longestSearch } from '../review/takeaway';
-import { helpWords, seconds } from '../review/words';
+import { type Mistake, type Review, type Span, type StepReview, type Takeaway, type Topic, mistakeWords, pairSlot } from '../review';
+import { type Search, searchToShow } from '../review/takeaway';
+import { apart, helpWords, ollLookWords, seconds } from '../review/words';
 import type { ItemId } from '../training';
 import type { Highlight } from '../view3d';
 import type { AheadStart } from './ahead';
@@ -115,7 +115,8 @@ const litFor = ({ kind, slot }: StepReview): Highlight | null =>
  * `preferred` the algorithms they'd rather use.
  */
 export function lessonsOf(review: Review, knows: readonly ItemId[], preferred: Preferred): Lesson[] {
-  const search = longestSearch(review);
+  const search = searchToShow(review);
+  const { takeaway } = review;
   return review.steps.map((step, i): Lesson => {
     const quiet: Lesson = { yours: null, best: null, fine: false, stand: { turns: step.from, hold: step.hold, lit: litFor(step) }, saves: 0, better: null };
     if (step.mistake) return { ...quiet, ...mistake(review, step, step.mistake, preferred) };
@@ -125,8 +126,58 @@ export function lessonsOf(review: Review, knows: readonly ItemId[], preferred: P
       : lastLayer(review, step, knows, preferred);
     // They did what they were told, so there's nothing to judge.
     if (helped && found.yours) return { ...quiet, yours: { ...found.yours, marks: undefined }, ...(step.done && step.kind !== 'cross' && step.kind !== 'pair' && practiceNow(step, preferred)) };
-    return { ...quiet, ...found };
+    const lesson = { ...quiet, ...found };
+    return takeaway?.step === i && step.done ? { ...lesson, ...asSaid(review, takeaway, lesson, preferred) } : lesson;
   });
+}
+
+/** What was said right after the solve is said here too, in the same words and at the same moment, unless this step shows it anyway. */
+function asSaid(review: Review, { topic, text, at, saving }: Takeaway, lesson: Lesson, preferred: Preferred): Partial<Lesson> | null {
+  const step = review.steps[review.takeaway!.step];
+  const { fact, line } = apart(text);
+  const isSaid = lesson.fact === fact || lesson.line === fact;
+  if (isSaid || SHOWN_ANYWAY.has(topic) && lesson.line) return null;
+  const said = { fine: false, saves: Math.max(lesson.saves, saving), better: lesson.better ?? againFor(step, topic, preferred) };
+  // What they looked at is what there is to see.
+  if (topic === 'oll-look' || topic === 'pll-look') return { ...said, fact, line: topic === 'pll-look' && lesson.line || line };
+  const turns = Math.max(step.from, review.times.filter((time) => time <= at).length);
+  const next = review.moves.find(({ from }) => from >= turns);
+  const isStop = STOPS.has(topic) && turns > step.from;
+  return {
+    ...said, ...(line ? { fact, line } : { fact: undefined, line: fact }),
+    ...(isStop && {
+      stand: { turns, hold: held(review, turns, step.hold), lit: litFor(step), ...(next?.turns.length === 1 && { next: next.turns[0] }) },
+      ...(!line && lesson.yours && { yours: onlyAt(lesson.yours, turns) }),
+    }),
+  };
+}
+const STOPS: ReadonlySet<Topic> = new Set(['cross-stops', 'inside-pairs', 'oll-stops', 'pll-stops', 'pll-line-up', 'oll-second-look']);
+/** Both ways, one below the other, say more than the sentence. */
+const SHOWN_ANYWAY: ReadonlySet<Topic> = new Set(['cross-turns', 'long-pair', 'rotations', 'oll-extra', 'pll-extra', 'pll-two-looks', 'mistake']);
+
+/** The pattern with this turn in it is bright, the others are pale. */
+function onlyAt({ groups, at, ...yours }: Yours, turns: number): Yours {
+  let from = 0;
+  const marks = groups.flatMap(({ length }) => {
+    const isIt = at[from] <= turns && turns < (at[from + length] ?? Infinity);
+    from += length;
+    return Array.from({ length }, (): Mark | undefined => (isIt ? undefined : { mark: 'wasted' }));
+  });
+  return { ...yours, groups, at, marks: marks.every(Boolean) ? undefined : marks };
+}
+
+/** The same step once more, where nothing about its turns was wrong. */
+function againFor(step: StepReview, topic: Topic, preferred: Preferred): Better | null {
+  const { kind, state, slot } = step;
+  if (kind === 'cross') {
+    const way = crossWay(step);
+    return way && { ...way, practice: { ...way.practice, blind: topic === 'cross-stops' } };
+  }
+  if (kind === 'oll' || kind === 'pll') return lastLayerWay({ state, hold: heldReady(step) }, step.looks.length < 2, preferred)?.better ?? null;
+  if (kind !== 'pair' || !slot) return null;
+  const hold = upright(step.hold);
+  const [way] = waysToSolve(state, pairSlot(slot), hold);
+  return { redo: REDO_PAIR, headline: [`${plural(way.count, 'turn')}.`, ''], walks: [pairWalk(way, state, hold)], practice: aPair(state, pairSlot(slot)) };
 }
 
 /** A walk through turns that nobody explained. */
@@ -265,7 +316,6 @@ function pair(review: Review, step: StepReview, search: Search | null): Partial<
   const rows = { yours: shared ? besideBest(made, bites, shared.turns) : plain, best: walk && bestOf('f2l', walk) };
   if (search) return { ...rows, ...soonerFor(review, search, slot, redo) };
 
-
   const saves = (cost?.ms ?? 0) + (way && cost?.kind !== 'turns' ? (turns - way.count) * pace : 0);
   if (cost && cost.kind !== 'turns' && cost.kind !== 'rotation') {
     // Where it happened, and what there was to see there.
@@ -359,9 +409,11 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], p
   // An algorithm that's on the list is as good as another, unless it took more than it needs.
   const enough = (isOne && looks[0].alg?.moves) || best;
   if ((whole && !isOne) || turns > enough + EXTRA_TURNS) {
+    // They knew the right one, and did it from a side where it doesn't do it all.
+    const isTurned = whole && !isOne && looks[0].id === reading.id;
     // What came after the first look, or was turned too much.
     const saves = isOne ? (turns - best) * each : looks.slice(1).reduce((sum, { looking, turning }) => sum + (looking ?? 0) + (turning ?? 0), 0);
-    return { ...shown, best: bestOf(kind, walk), saves, better };
+    return { ...shown, ...(isTurned && { fact: `One ${called(reading)} was enough, held right.` }), best: bestOf(kind, walk), saves, better };
   }
   if (isOne) {
     if (step.thinking > LONG_LOOK_MS) return { ...shown, fact: `You looked for ${seconds(step.thinking)}.`, saves: step.thinking - FAIR_LOOK_MS, better };
@@ -371,17 +423,11 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], p
     const longest = waits.indexOf(Math.max(...waits));
     if (waits[longest] > LATE_LOOK_MS) {
       const late = looks[longest];
-      return { yours, ...SEE_SOONER[longest](seconds(waits[longest])), saves: waits[longest] - FAIR_LOOK_MS, better: waits[longest] > LONG_LOOK_MS ? better : null, stand: { ...stand, turns: step.from + late.from, hold: step.hold } };
+      return { yours, ...ollLookWords(longest, waits[longest]), saves: waits[longest] - FAIR_LOOK_MS, better: waits[longest] > LONG_LOOK_MS ? better : null, stand: { ...stand, turns: step.from + late.from, hold: step.hold } };
     }
   }
   return { yours, fine: true, stand: { ...stand, hold: step.hold } };
 }
-
-/** What there is to see before each look of a 2-look OLL, while the turns before it are still going on. */
-const SEE_SOONER = [
-  (time: string) => ({ fact: `You looked for ${time}.`, line: 'Watch yellow as the last pair goes in.' }),
-  (time: string) => ({ fact: `The corners took ${time} to see.`, line: 'Watch them while you finish the edges.' }),
-];
 
 /** Said aloud, these begin with a vowel: an F perm, an Na perm. */
 const AN = /^[AEFHNR]/;

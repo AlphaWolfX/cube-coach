@@ -218,7 +218,7 @@ export class Film {
       const [stand, best, playing] = [this.stand.value, this.best.value, this.playing.value];
       const lit = stand ? stand.lit : this.lit.value;
       picture.highlight(lit);
-      picture.next(stand ? stand.next ?? null : best !== null && !playing ? plainTurn(turnsIn(this.walk!)[best]) : null);
+      if (best === null) picture.next(stand?.next ?? null);
       // While it plays, it's seen the way they saw it.
       picture.lookAt(playing ? null : lit?.pieces?.filter((piece) => piece.length > 1) ?? null, playing ? undefined : lit?.colour);
     });
@@ -228,7 +228,8 @@ export class Film {
     const stopTurns = effect(() => {
       const [best, stand, { replay, moment }] = [this.best.value, this.stand.value, this.shown.value];
       if (best !== null) {
-        this.showBest(picture, best, shown);
+        if (best !== shown) this.showBest(picture, best, shown);
+        picture.next(this.playing.value ? null : plainTurn(turnsIn(this.walk!)[best]));
         [shown, before] = [best, ''];
         return;
       }
