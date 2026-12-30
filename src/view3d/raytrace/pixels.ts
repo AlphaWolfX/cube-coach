@@ -89,7 +89,7 @@ float surface(int kind, vec3 q, bool pitted, out vec3 g) {
  */
 const REFLECTION = /* glsl */ `
 uniform sampler2D uShine;
-const float BLUR = 2.5;
+const float BLUR = 3.4;
 
 // How much of a pixel, w wide and centred on x, lies within -1..1.
 vec2 within(vec2 x, vec2 w) { return clamp((min(x + 0.5 * w, 1.0) - max(x - 0.5 * w, -1.0)) / w, 0.0, 1.0); }
@@ -369,5 +369,7 @@ void main() {
   colour = mat3(0.8225, 0.0332, 0.0171, 0.1774, 0.9669, 0.0724, 0.0, 0.0, 0.9108) * colour;
 #endif
   colour = mix(colour * 12.92, 1.055 * pow(max(colour, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, colour));
+  // Half a step of fixed grain, so slow gradients don't show bands.
+  colour += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   oColour = vec4(colour, 1);
 }`;
