@@ -18,6 +18,18 @@
   #still { width: 300px; height: 300px; }
   #sheet { position: fixed; inset: auto 0 0; height: 560px; background: #22262d; border-radius: 28px 28px 0 0; z-index: 3; padding: 20px; transform: translateY(110%); transition: transform .4s; }
   #sheet.up { transform: none; }
+  /* The new interface: opaque pages, and above them one cube that glides between their places, with its ring. */
+  #app { position: fixed; inset: 0; z-index: 10; overflow: hidden; background: #000; }
+  #app[hidden] { display: none; }
+  .page { position: absolute; inset: 0; background: #0b0c0e; padding-top: 520px; text-align: center; }
+  #b { background: #101319; }
+  .layer { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+  .rig { position: absolute; top: 0; left: 0; width: 360px; height: 360px; will-change: transform; }
+  .ring, .host { position: absolute; inset: 0; }
+  .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .ring .marks { z-index: 1; }
+  .host { inset: 4%; transform: translate(0, 1%); outline: 1px solid #ff00ff; }
+  .host canvas { display: block; width: 100%; height: 100%; }
 </style>
 <header>Header</header>
 <main>
@@ -33,5 +45,18 @@
   </div>
 </main>
 <div id="sheet">A sheet over the cube</div>
+<div id="app" hidden>
+  <div class="page" id="a">Page one<br>Its text<br>More of its text</div>
+  <div class="page" id="b">Page two<br>Other text</div>
+  <div class="layer">
+    <div class="rig">
+      <div class="ring">
+        <svg viewBox="0 0 360 360"><circle cx="180" cy="180" r="150" fill="none" stroke="#4aa3ff" stroke-width="8"/></svg>
+        <svg viewBox="0 0 360 360" class="marks"><circle cx="286" cy="74" r="12" fill="#fff"/><path d="M50 255A150 150 0 0 0 310 255" fill="none" stroke="#ffd34a" stroke-width="8"/></svg>
+      </div>
+      <div class="host"><canvas id="three"></canvas></div>
+    </div>
+  </div>
+</div>
 <script type="module" src="./main.ts"></script>
 </html>

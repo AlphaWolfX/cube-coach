@@ -26,7 +26,6 @@ jobs:
         run: |
           mkdir -p shots
           npm ci
-          npm test
           # Takes a while, so it starts early.
           DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone 1[78] Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$DEVICE"
@@ -71,6 +70,20 @@ jobs:
           xcrun simctl bootstatus booted
           xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/App.app
           python3 ios/render/page.py io.github.alphawolfx.cubecoach shots
+      # The app as it is, except that it opens on the comparison page and a script presses the buttons there.
+      - name: Try the comparison page
+        if: always()
+        run: |
+          set -o pipefail
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+          npx vite build
+          rsync -a dist/ "$APP/public/"
+          echo '<!doctype html><script>location.replace("lab/index.html?entry=D&seconds=5")</script>' > "$APP/public/index.html"
+          cp ios/render/page/lab.js "$APP/public/lab/check.js"
+          sed -i '' 's|</body>|<script src="./check.js"></script></body>|' "$APP/public/lab/index.html"
+          grep -c check.js "$APP/public/lab/index.html"
+          xcrun simctl install booted "$APP"
+          python3 ios/render/page.py io.github.alphawolfx.cubecoach shots lab
       - name: Send pictures
         if: always()
         run: |

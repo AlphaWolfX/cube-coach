@@ -7,7 +7,7 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const say = (...what: unknown[]) => console.log('cube-check', ...what.map((w) => (typeof w === 'string' ? w : JSON.stringify(w))));
 
 /** Tells page.py that a scene is ready, and leaves time for its picture. */
-async function scene(name: string, settle = 700, stay = 6000): Promise<void> {
+async function scene(name: string, settle = 600, stay = 4000): Promise<void> {
   $('header').textContent = name;
   await wait(settle);
   const place = (selector: string) => {
@@ -61,7 +61,6 @@ async function run(): Promise<void> {
   cube.stats();
   await wait(100);
   say('result', 'while turning:', cube.stats());
-  await scene('turned');
 
   cube.setTurn('U', 0.4);
   $<HTMLImageElement>('#still').src = await still({ state: scrambled, size: 300, turn: { face: 'U', progress: 0.4 } });
@@ -103,7 +102,7 @@ async function run(): Promise<void> {
   // For the film: does the cube stay inside its frame while the page moves?
   $('#one').classList.add('framed');
   await wait(500);
-  say('film');
+  say('film', 'page');
   await wait(1500);
   start = performance.now();
   for (let i = 0; i < 3; i++) {
@@ -121,6 +120,87 @@ async function run(): Promise<void> {
   say('cut');
   cube.dispose();
   await scene('removed');
+  await interfaceScenes();
+}
+
+interface Place { x: number; y: number; size: number }
+const PLACES: Record<'a' | 'b', Place> = { a: { x: 201, y: 290, size: 360 }, b: { x: 130, y: 200, size: 200 } };
+
+/** The cube as the new interface moves it: by script, above opaque pages, with a ring partly behind it and partly in front. */
+async function interfaceScenes(): Promise<void> {
+  const [app, a, b, layer, rig] = ['#app', '#a', '#b', '.layer', '.rig'].map((one) => $<HTMLElement>(one));
+  app.hidden = false;
+  const put = ({ x, y, size }: Place, shift = 0) => {
+    rig.style.transform = `translate(${x + shift * 402}px, ${y}px) translate(-50%, -50%) scale(${size / 360})`;
+  };
+  const between = (p: number): Place => ({
+    x: PLACES.a.x + (PLACES.b.x - PLACES.a.x) * p, y: PLACES.a.y + (PLACES.b.y - PLACES.a.y) * p, size: PLACES.a.size + (PLACES.b.size - PLACES.a.size) * p,
+  });
+  /** Page two slides over page one, and the cube glides to its place there. */
+  const glide = (p: number) => {
+    a.style.cssText = `transform: translateX(${-30 * p}%)`;
+    b.style.cssText = `transform: translateX(${100 - 100 * p}%)`;
+    layer.style.clipPath = '';
+    rig.style.opacity = '';
+    put(between(p));
+  };
+  /** Page two has no cube, and covers the one that belongs to page one. */
+  const cover = (p: number) => {
+    glide(p);
+    put(PLACES.a, -0.3 * p);
+    layer.style.clipPath = p ? `inset(0 ${p * 100}% 0 0)` : '';
+  };
+  /** Pages fade into each other, and the cube fades out and in on the way. */
+  const fade = (p: number) => {
+    a.style.cssText = '';
+    b.style.cssText = `opacity: ${p}`;
+    layer.style.clipPath = '';
+    put(p < 0.5 ? PLACES.a : PLACES.b);
+    rig.style.opacity = String(Math.abs(1 - 2 * p));
+  };
+  const play = (how: (p: number) => void, from: number, to: number, ms = 700) => new Promise<void>((done) => {
+    const begin = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, now - begin) / ms);
+      how(from + (to - from) * t * t * (3 - 2 * t));
+      if (t < 1) requestAnimationFrame(step); else done();
+    };
+    requestAnimationFrame(step);
+  });
+
+  glide(0);
+  const cube = await create($<HTMLCanvasElement>('#three'));
+  cube.show(scrambled);
+  await scene('ring');
+  glide(0.5);
+  await scene('gliding');
+  cover(0.4);
+  await scene('covered');
+  fade(0.25);
+  await scene('fading');
+  fade(0);
+  rig.style.visibility = 'hidden';
+  await scene('hidden');
+  rig.style.visibility = '';
+  await scene('visible-again');
+
+  say('film', 'glide');
+  await wait(1500);
+  for (const how of [glide, cover, fade]) {
+    for (const [from, to] of [[0, 1], [1, 0]]) {
+      cube.turn({ face: 'R', quarters: 1 });
+      await play(how, from, to);
+      await wait(250);
+    }
+  }
+  // Hidden for a while, as on a page without a cube, and back.
+  rig.style.visibility = 'hidden';
+  await wait(1500);
+  rig.style.visibility = '';
+  await wait(1000);
+  say('cut');
+  cube.dispose();
+  await wait(1500);
 }
 
 run().then(() => say('finished'), (error: unknown) => say('failed', String(error)));
