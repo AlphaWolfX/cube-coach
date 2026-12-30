@@ -146,9 +146,50 @@ let careful = try renderer.picture(scrambled, size: 900, in: work, skipClear: fa
 let skipped = difference(first, careful)
 check("leaving out needless depth lookups can't be seen (at most \(skipped.most)/255 in \(skipped.count) values)", skipped.most <= 2)
 
-/// Milliseconds on this Mac's graphics chip for the size the phone draws.
-func time(_ what: String, _ change: (inout CubePose, Int) -> Void) throws {
-    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1206, height: 1206, mipmapped: false)
+/// How fast this Mac's graphics chip is, so that its times say something about the phone's:
+/// billions of sums a second, and billions of depth comparisons of four texels.
+func measureChip() throws {
+    let library = try device.makeLibrary(source: """
+    #include <metal_stdlib>
+    using namespace metal;
+    kernel void sums(device float4 *out [[buffer(0)]], uint i [[thread_position_in_grid]]) {
+      float4 a = float4(i) * 1e-9f, b = a + 0.1f, c = a + 0.2f, d = a + 0.3f;
+      for (int n = 0; n < 256; n++) { a = fma(a, 0.9f, b); b = fma(b, 0.8f, c); c = fma(c, 0.7f, d); d = fma(d, -0.6f, a); }
+      if (a.x + b.y + c.z + d.w == 12345) out[0] = a;
+    }
+    kernel void lookups(device float *out [[buffer(0)]], depth2d<float> map [[texture(0)]], uint i [[thread_position_in_grid]]) {
+      constexpr sampler s(filter::linear, compare_func::less_equal);
+      float2 p = float2(i % 1024, i / 1024) / 1024;
+      float sum = 0;
+      for (int n = 0; n < 64; n++) { sum += map.sample_compare(s, p, 0.5f, level(0)); p = fract(p + float2(0.0107f, 0.0041f)); }
+      if (sum == 12345) out[0] = sum;
+    }
+    """, options: nil)
+    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth16Unorm, width: 2560, height: 2304, mipmapped: false)
+    d.usage = [.shaderRead, .renderTarget]
+    d.storageMode = .private
+    let map = device.makeTexture(descriptor: d)!, out = device.makeBuffer(length: 16)!, queue = device.makeCommandQueue()!
+    for (name, each) in [("sums", 256.0 * 32), ("lookups", 64)] {
+        let pipeline = try device.makeComputePipelineState(function: library.makeFunction(name: name)!)
+        var best = Double.infinity
+        for _ in 0..<8 {
+            let commands = queue.makeCommandBuffer()!, e = commands.makeComputeCommandEncoder()!
+            e.setComputePipelineState(pipeline)
+            e.setBuffer(out, offset: 0, index: 0)
+            e.setTexture(map, index: 0)
+            e.dispatchThreads(MTLSize(width: 4 << 20, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1))
+            e.endEncoding()
+            commands.commit()
+            commands.waitUntilCompleted()
+            best = min(best, commands.gpuEndTime - commands.gpuStartTime)
+        }
+        print(String(format: "chip %@: %.1f billion a second", name, Double(4 << 20) * each / best / 1e9))
+    }
+}
+
+/// Milliseconds on this Mac's graphics chip.
+func time(_ what: String, size: Int = 1206, _ change: (inout CubePose, Int) -> Void) throws {
+    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: size, height: size, mipmapped: false)
     d.usage = .renderTarget
     d.storageMode = .private
     let target = device.makeTexture(descriptor: d)!
@@ -167,6 +208,10 @@ func time(_ what: String, _ change: (inout CubePose, Int) -> Void) throws {
     let sorted = lock.withLock { all.sorted() }
     print(String(format: "time %@: %.2f ms a frame on the graphics chip (slowest %.2f), %.2f ms from start to finish", what, sorted[sorted.count / 2], sorted.last!, wall))
 }
+try measureChip()
+try time("tilting, 16 pixels wide", size: 16) { p, i in p.held = simd_quatf(angle: Float(i) * 0.02, axis: [0, 1, 0]) * scrambled.held }
+try time("turning, 16 pixels wide", size: 16) { p, i in p.high = Float(i) * 0.025 }
+try time("tilting, half the size", size: 603) { p, i in p.held = simd_quatf(angle: Float(i) * 0.02, axis: [0, 1, 0]) * scrambled.held }
 try time("tilting") { p, i in p.held = simd_quatf(angle: Float(i) * 0.02, axis: [0, 1, 0]) * scrambled.held }
 try time("turning") { p, i in p.high = Float(i) * 0.025 }
 exit(failures == 0 ? 0 : 1)

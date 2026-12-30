@@ -171,14 +171,12 @@ struct CubeMotion {
                 if hasStarted { swing = (pose.held, now) }
             case let .turn(face, quarters):
                 let by = Double(quarters) * .pi / 2
-                if let other = sweeps.first(where: { CubePose.layer($0.face).axis != CubePose.layer(face).axis }) {
+                if let other = sweeps.first, CubePose.layer(other.face).axis != CubePose.layer(face).axis {
                     // Another axis has to line up first, quickly.
-                    if other.start + other.time > now + Self.hurry {
-                        for i in sweeps.indices {
-                            sweeps[i].from = sweeps[i].angle(now)
-                            sweeps[i].start = now
-                            sweeps[i].time = Self.hurry
-                        }
+                    for i in sweeps.indices where sweeps[i].start + sweeps[i].time > now + Self.hurry {
+                        sweeps[i].from = sweeps[i].angle(now)
+                        sweeps[i].start = now
+                        sweeps[i].time = Self.hurry
                     }
                     return
                 }

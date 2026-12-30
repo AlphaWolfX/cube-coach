@@ -29,7 +29,19 @@ async function run(): Promise<void> {
     $('#list').append(img);
   }
   let start = performance.now();
-  const cube = await create($<HTMLCanvasElement>('#one canvas'));
+  const cube = await create($<HTMLCanvasElement>('#one canvas')).catch(async (error: unknown) => {
+    // Tried again with other kinds of boxes beside it, to learn what iOS makes of them.
+    say('result', 'not placed after', Math.round(performance.now() - start), 'ms', String(error));
+    for (const [i, css] of ['', 'scrollbar-width: none', 'pointer-events: none', 'background: #123'].entries()) {
+      const box = document.createElement('div');
+      box.style.cssText = `position: absolute; top: ${i * 40}px; left: 0; width: 30px; height: 30px; overflow: scroll; ${css}`;
+      box.innerHTML = `<div style="width: ${1000 + i * 100}px; height: 1000px"></div>`;
+      $('#one').append(box);
+    }
+    await scene('not-placed');
+    start = performance.now();
+    return create($<HTMLCanvasElement>('#one canvas'));
+  });
   say('result', 'placed after', Math.round(performance.now() - start), 'ms');
   cube.setHold({ up: 'U', front: 'F' });
   cube.show(scrambled);

@@ -82,10 +82,23 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
         withView(call) { [self] id, _ in
             boxes[id] = Box(across: call.getDouble("across") ?? 0, down: call.getDouble("down") ?? 0)
             look(for: id, until: Date() + 2) { found in
-                if found { call.resolve() } else { call.reject(Problem.noPlace.localizedDescription) }
+                if found { return call.resolve() }
+                #if DEBUG
+                if let page = webView { Self.list(page) }
+                #endif
+                call.reject(Problem.noPlace.localizedDescription)
             }
         }
     }
+
+    #if DEBUG
+    /// What the page consists of, for finding out why a cube has no place.
+    private static func list(_ view: UIView, _ depth: Int = 0) {
+        let contents = (view as? UIScrollView).map { " contents \($0.contentSize)" } ?? ""
+        print("cube-page", String(repeating: " ", count: depth), type(of: view), view.frame, contents)
+        for child in view.subviews { list(child, depth + 1) }
+    }
+    #endif
 
     /// WebKit makes the box a moment after the page does, and may make it again later.
     private func look(for id: Int, until end: Date, _ done: ((Bool) -> Void)? = nil) {

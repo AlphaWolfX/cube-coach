@@ -105,6 +105,8 @@ export async function create(canvas: HTMLCanvasElement): Promise<Cube> {
 
   // A box on a hidden page has no size yet; it's placed when it gets one.
   if (box.offsetWidth > 0) {
+    // iOS only makes the box when the page is next drawn.
+    for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
     await place().catch((error: unknown) => {
       dispose();
       throw error;

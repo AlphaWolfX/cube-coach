@@ -25,6 +25,8 @@ for line in run.stdout:
         film.wait()
     elif words[0] in ('finished', 'failed'):
         ended = words[0]
+        if ended == 'failed':
+            subprocess.run([*simctl, 'io', 'booted', 'screenshot', f'{out}/page-failed.png'], capture_output=True)
         break
 limit.cancel()
 log.close()
