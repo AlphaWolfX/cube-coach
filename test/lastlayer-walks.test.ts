@@ -144,5 +144,7 @@ describe('what to keep in colour', () => {
     expect(ideas[1].lit).toEqual({ colour: 'D', stickers: [{ piece: 'FL', side: 'F' }, { piece: 'FL', side: 'L' }, { piece: 'UFL', side: 'U' }, { piece: 'UFL', side: 'F' }, { piece: 'UFL', side: 'L' }] });
     expect(caseWalk('oll:37').ideas[1].lit).toEqual({ colour: 'D' });
     expect(caseWalk('pll:Y').ideas[1].lit.pieces).toEqual(expect.arrayContaining(['DF', 'FL', 'UFL']));
+    // The same while it's led on the cube.
+    for (const id of ['OLL 27', 'Y'] as const) expect(handLesson(itemOf(caseOf(id).step, id), way(id, readyState(caseOf(id))), {}).ideas.at(-1)!.lit).toEqual(caseWalk(itemOf(caseOf(id).step, id)).ideas.at(-1)!.lit);
   });
 });

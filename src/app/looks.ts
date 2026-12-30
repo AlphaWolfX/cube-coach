@@ -106,7 +106,7 @@ function walkFor(it: Case, alg: Choice, start: string, hold: Hold, { knows, edge
   const line = edges ? edgeLook(edges).lineUp : lineUp(it, start, top, hold);
   return algorithmWalk(alg, start, hold, {
     see: edges ? seeingEdges(edges, top > 0) : seeing(it, start, hold, isReady, line), top: line,
-    parts: saidWith(thoughtsOf(it, alg, knows)), lit: watched(it, alg.key, hold), after: alg.after,
+    parts: saidWith(thoughtsOf(it, alg, knows)), lit: edges ? EDGES : watched(it, alg.key, hold), after: alg.after,
   });
 }
 
@@ -267,7 +267,7 @@ export function handLesson(item: ItemId, way: ShownWay, preferred: Preferred, kn
       ...tops.map((top): Idea => ({ ...top, look: seen.text, text: top.text || seen.text })),
       ...pieces.map((piece): Idea => {
         const text = piece.text || idea || seen.text;
-        return { ...piece, lit: seen.lit, look: text === idea ? seen.text : idea || seen.text, text };
+        return { ...piece, look: text === idea ? seen.text : idea || seen.text, text };
       }),
     ],
   };
