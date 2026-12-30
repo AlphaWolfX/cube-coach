@@ -1,7 +1,7 @@
 import { type CrossEdge, type Route, crossHints, planCross, reviewCross } from '../cross';
 import { type AlgStep, type Hold, SOLVING_HOLD, heldText, readAlg } from '../cube/hold';
 import { type Turn, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
-import { SLOTS, type Slot, type Way, reviewPair, waysToSolve } from '../f2l';
+import { EXTRA_TURNS, SLOTS, type Slot, type Way, reviewPair, waysToSolve } from '../f2l';
 import { type Case, type Choice, type Written, afterTop, algorithms, caseOf, lookCase, moving, readyState, recipe, recognise, telling, twoLook } from '../lastlayer';
 import { type Attempt, type ItemId, type Made, type ShownWay, kindOf, ownWay } from '../training';
 import type { Highlight } from '../view3d';
@@ -193,7 +193,8 @@ export function pairStory({ start, turns: made, times }: Made, hold: Hold): Stor
   const { slot, turns: used, costs: [cost] } = review;
   const [best] = waysToSolve(start, slot, hold);
   const way = review.better ?? (used > best.count ? best : null);
-  const story = { best: Math.min(best.count, used), used, left: 0, fine: !cost, better: way && pairWalk(way, start, hold) };
+  // Quick hands make up for detours in a solve, but a practice go is about the turns.
+  const story = { best: Math.min(best.count, used), used, left: 0, fine: !cost && used < best.count + EXTRA_TURNS, better: way && pairWalk(way, start, hold) };
   if (!cost) return { ...story, yours: null };
 
   const { steps, at } = asMade(made, hold);

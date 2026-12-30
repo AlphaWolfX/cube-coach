@@ -69,7 +69,7 @@ const UNEVEN = 1.5;
 /** Turning the whole cube takes about this long before it shows, and it hides the pieces until it's done. */
 const ROTATION = 400;
 /** A turn or two more than the best way isn't worth mentioning. */
-const EXTRA_TURNS = 3;
+export const EXTRA_TURNS = 3;
 const SMALLEST_LOOP = 3;
 /** Below this in total, the pair was fine. */
 const WORTH_SAYING = 1000;

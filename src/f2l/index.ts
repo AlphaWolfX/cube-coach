@@ -12,6 +12,6 @@ export type { Idea } from './explain';
 export { type Rotation, type Step, type Way, waysToSolve } from './ways';
 export { type Choice, type FirstChoice, type Reason, chooseNext, rankPairs } from './choose';
 export { type NextLook, type NextPiece, whereNext } from './lookahead';
-export { type Cost, type CostKind, type PairAttempt, type PairReview, reviewPair } from './review';
+export { type Cost, type CostKind, EXTRA_TURNS, type PairAttempt, type PairReview, reviewPair } from './review';
 export { ELSEWHERE, type Level, type PairCase, caseOf, pairCases } from './cases';
 export { type OnePair, type PairPractice, type PairWish, practiceAll, practicePair } from './practice';

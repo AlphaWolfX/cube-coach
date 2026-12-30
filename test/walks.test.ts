@@ -118,6 +118,16 @@ describe('a pair to play', () => {
     expect(long).toBeGreaterThan(5);
   });
 
+  it('shows the better way after a detour, however quick it was', () => {
+    for (let i = 0; i < 12; i++) {
+      const { start, slot } = pair();
+      const turns = `D D' D D' ${cubeTurns(pairPlan(start, slot, SOLVING_HOLD)!.walk)}`;
+      const times = turns.split(' ').map((_, n) => 200 * n);
+      const story = pairStory({ start, turns, times }, SOLVING_HOLD)!;
+      expect([story.used >= story.best + 3, story.fine, !!story.better]).toEqual([true, false, true]);
+    }
+  });
+
   it('shows where they stopped', () => {
     const { start, slot } = pair();
     const { walk } = pairPlan(start, slot, SOLVING_HOLD)!;
