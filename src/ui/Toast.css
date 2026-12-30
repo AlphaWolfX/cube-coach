@@ -1,6 +1,6 @@
 .toasts {
   position: fixed;
-  inset: auto 0 calc(var(--bottom) + var(--toast-lift, 0px) + var(--2));
+  inset: auto 0 calc(var(--bottom) + var(--toast-lift, 0px) + var(--3));
   z-index: 30;
   display: flex;
   justify-content: center;

@@ -43,7 +43,7 @@ export function SettingsPage() {
           <CueRow name="Sounds" icon="sound" cue="sound" example="drill-right" />
           {Capacitor.isNativePlatform() && <CueRow name="Vibration" icon="vibration" cue="touch" example="solved" />}
           <CueRow name="Voice" icon="voice" cue="voice" example="explain" words="Your coach sounds like this." />
-          <Row before={<Icon name="again" />} chevron onPress={() => router.go('settings/gestures')} after={cues.value.control ? 'On' : 'Off'}>Gestures</Row>
+          <Row before={<Icon name="hand" />} detail="Use the cube instead of the screen" chevron onPress={() => router.go('settings/gestures')} after={cues.value.control ? 'On' : 'Off'}>Gestures</Row>
         </List>
         <List>
           <Row before={<Icon name="cube" />} chevron onPress={() => setSheet('cube')} after={link.status.value === 'on' ? link.name.value : 'Not connected'}>Cube</Row>

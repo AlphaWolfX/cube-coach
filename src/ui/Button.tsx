@@ -6,8 +6,8 @@ import { classes } from './reactive';
 export interface ButtonProps {
   children: ComponentChildren;
   onPress: () => void;
-  /** `primary` is the one white button a screen may have. `quiet` is only text. */
-  kind?: 'primary' | 'quiet';
+  /** `primary` is the one white button a screen may have, `beside` a small dark one next to it. `quiet` is only text. */
+  kind?: 'primary' | 'beside' | 'quiet';
   /** Text in red, for deleting. */
   danger?: boolean;
   disabled?: boolean;

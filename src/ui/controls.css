@@ -12,11 +12,13 @@
   transition: transform var(--quick), opacity var(--fade), background-color var(--fade);
 }
 .button-primary { color: var(--base); background: var(--text); }
+.button-beside { flex: none; width: auto; background: var(--sheet); }
 .button-quiet { display: inline-flex; width: auto; min-height: var(--touch); color: var(--text-2); }
 .button-quiet.red { color: var(--red); }
 /* Pressing shows at once; only letting go is animated. */
 .button:active { transform: scale(.97); transition-duration: 0s; }
 .button-primary:active { background: #d2d2d6; }
+.button-beside:active { background: var(--raised); }
 .button-quiet:active { opacity: .5; }
 .button:disabled { opacity: .35; }
 .button[aria-busy] { opacity: 1; }
@@ -75,7 +77,9 @@
   background: var(--fill);
   touch-action: pan-y;
 }
-.segmented button { position: relative; padding: 0 var(--1); white-space: nowrap; font-size: var(--size-body); color: var(--text-2); border-radius: 999px; transition: color var(--fade); }
+.segmented button { position: relative; min-width: var(--touch); padding: 0 var(--1); white-space: nowrap; font-size: var(--size-body); color: var(--text-2); border-radius: 999px; transition: color var(--fade); }
+/* As easy to hit as the whole control is high. */
+.segmented button::before { content: ''; position: absolute; inset: -3px 0; }
 .segmented [data-shown] { color: var(--text); font-weight: 600; }
 .segmented-thumb {
   position: absolute;
