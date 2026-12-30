@@ -14,6 +14,8 @@
 @container pages (max-height: 800px) {
   .solve-line.solve-stuck, .solve-line.solve-hint { align-content: center; min-height: 46px; margin-top: 0; }
   .solve-line.solve-stuck:not([data-wrong]):has(+ .solve-hint:not(:empty)), .solve-line.solve-hint:empty { display: none; }
+  /* Beside the turns of a case, its name stays. */
+  .app:not([data-tabs]) .solve-line.solve-stuck:not([data-wrong]):has(+ .solve-hint.second:not(:empty) + .solve-alg) { display: grid; min-height: 23px; }
 }
 /* Before the first turn the tabs are still there, and there may be help already: the same goes for that. */
 .app[data-tabs] .solve-line.solve-stuck, .app[data-tabs] .solve-line.solve-hint { align-content: center; min-height: 46px; margin-top: 0; }

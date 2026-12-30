@@ -1,7 +1,7 @@
-import { type CrossEdge, type Route, type TurnHint, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
+import { type CrossEdge, type Route, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
 import { type AlgStep, COLOUR, type Hold, readAlg } from '../cube/hold';
-import { type Face, type Turn, afterWhite, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
-import { EXTRA_TURNS, SLOTS, type Slot, type Step, type Way, chooseNext, crossDone, pairName, pairSolved, recapOf, reviewPair, waysToSolve } from '../f2l';
+import { type Face, type Turn, applyTurn, applyTurns, formatTurns, parseTurns, placeAfter } from '../cube/state';
+import { EXTRA_TURNS, SLOTS, type Slot, type Step, type Way, chooseNext, crossDone, pairGoals, pairName, pairSolved, recapOf, reviewPair, waysToSolve } from '../f2l';
 import { type ItemId, LOOK_FIRST, type Made, kindOf } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, wanted } from './coaches';
@@ -47,7 +47,7 @@ const about = (edges: readonly string[]) => edges.map((edge) => `U${edge}`);
 const crossLight = (edges: readonly string[]): Highlight =>
   (edges.length ? { pieces: [...CENTRES, ...about(edges)], quiet: CROSS_PIECES } : { pieces: CROSS_PIECES });
 /** Not only which edges, but also where they go. */
-const withGoals = (lit: Highlight, { goals }: TurnHint): Highlight => (goals.length ? { ...lit, goals } : lit);
+const withGoals = (lit: Highlight, goals: NonNullable<Highlight['goals']>): Highlight => (goals.length ? { ...lit, goals } : lit);
 const crossIdea = (text: string, edges: readonly CrossEdge[], turns: readonly AlgStep[]): Idea => ({ text, turns, lit: crossLight(edges), about: about(edges) });
 
 /** `before` are turns that were already made from `start`. */
@@ -75,7 +75,7 @@ export function crossPlan(state: string, hold: Hold): Plan | null {
   const walk = crossWalk(route, hold, state);
   const [first] = walk.ideas;
   const [told] = turnHints(state, route);
-  return { walk, hints: [crossIdea(text!, edges, []), told.idea === first.text ? { ...first, lit: withGoals(first.lit, told) } : first] };
+  return { walk, hints: [crossIdea(text!, edges, []), told.idea === first.text ? { ...first, lit: withGoals(first.lit, told.goals) } : first] };
 }
 
 /** The same for the cube in their hands: a hint and an idea for every turn, so that both change with each one they make. Turns that bring in an edge together are written together. */
@@ -87,7 +87,7 @@ function crossLesson(state: string, hold: Hold): Plan | null {
   const placing = route.jobs.map(({ places }) => !!places);
   const ideas = written(hold, formatTurns(route.turns)).map((turn, i): Idea => (
     // Lining the centers up at the end belongs to the last edge.
-    { ...crossIdea(told[i].idea, told[i].edges, [turn]), lit: withGoals(crossLight(told[i].edges), told[i]), look: told[i].look, joins: i > 0 && (!placing[i - 1] || !placing.slice(i).some((places) => places)) }));
+    { ...crossIdea(told[i].idea, told[i].edges, [turn]), lit: withGoals(crossLight(told[i].edges), told[i].goals), look: told[i].look, joins: i > 0 && (!placing[i - 1] || !placing.slice(i).some((places) => places)) }));
   return { ...plan, walk: { ...plan.walk, ideas } };
 }
 
@@ -131,7 +131,7 @@ export function crossStory({ start, turns: made }: Made, hold: Hold): Story {
 export function pairWalk(way: Way, start: string, held: Hold): Walk {
   return wayWalk(way, start, held, ({ say, turns }) => [pairIdea(way.slot, say, written(way.hold, turns))]);
 }
-function wayWalk({ slot, rotation, steps }: Way, start: string, held: Hold, ideasOf: (step: Step) => Idea[]): Walk {
+function wayWalk({ slot, rotation, steps }: Way, start: string, held: Hold, ideasOf: (step: Step, at: number) => Idea[]): Walk {
   return {
     start, hold: held, before: [], recap: recapOf(steps.map(({ key }) => key)),
     ideas: [...(rotation ? [{ ...pairIdea(slot, rotation.say, readAlg(rotation.text, held)), look: '' }] : []), ...steps.flatMap(ideasOf)],
@@ -147,12 +147,15 @@ export function pairPlan(state: string, slot: Slot, hold: Hold): Plan | null {
   return { walk, hints: [walk.ideas[0]] };
 }
 
-/** The same for the cube in their hands: for every turn what's wrong, and what it does with the two pieces. */
+/** The same for the cube in their hands: for every turn what's wrong, what it does with the two pieces, and where those go. */
 function pairLesson(state: string, slot: Slot, hold: Hold): Plan | null {
   const [way] = waysToSolve(state, slot, hold);
   if (!way) return null;
-  const walk = wayWalk(way, state, hold, ({ lines, turns }) => written(way.hold, turns).map((turn, i): Idea => (
-    { ...pairIdea(slot, lines[i].text, [turn]), look: lines[i].look, joins: i > 0 })));
+  const goals = pairGoals(slot, state, way.steps);
+  const walk = wayWalk(way, state, hold, ({ lines, turns }, at) => written(way.hold, turns).map((turn, i): Idea => {
+    const idea = pairIdea(slot, lines[i].text, [turn]);
+    return { ...idea, lit: withGoals(idea.lit, goals[at][i]), look: lines[i].look, joins: i > 0 };
+  }));
   return { walk, hints: [walk.ideas[0]] };
 }
 
@@ -186,11 +189,12 @@ export function nextUp(state: string, hold: Hold, hadCross: boolean): NextUp | n
   if (!pair) return cross ? { step: 'cross', name: 'White cross', walk: cross } : null;
   return { step: 'f2l', name: named(`${pairName(choice.slot)} pair`), walk: { ...pair.walk, start: state, ideas: [...cross?.ideas ?? [], ...pair.walk.ideas] } };
 }
-/** What to show of an idea of the cross. White may have made half of its turn already, and what it brings somewhere has come along. After a wrong turn it says nothing about where. */
-export function litNow({ lit }: Pick<Idea, 'lit'>, { isOff, ahead: [due] }: { isOff: boolean; ahead: readonly Turn[] }): Highlight {
+/** What to show of an idea that's told turn by turn. Half of its turn may be made already, and that has taken some of the places along. After a wrong turn it says nothing about where. */
+export function litNow({ lit, turns: [step] }: Pick<Idea, 'lit' | 'turns'>, { isOff, ahead: [due] }: { isOff: boolean; ahead: readonly Turn[] }): Highlight {
   if (isOff) return { ...lit, goals: undefined };
-  if (due?.face !== 'U' || !lit.goals?.some(({ comesTo }) => comesTo)) return lit;
-  return { ...lit, goals: lit.goals.map((goal) => (goal.comesTo ? { ...goal, place: afterWhite(goal.comesTo, 4 - due.quarters) } : goal)) };
+  const made = due && step?.turns.length === 1 && step.turns[0].face === due.face ? (4 + step.turns[0].quarters - due.quarters) % 4 : 0;
+  if (!made || !lit.goals?.some(({ rides }) => rides === due.face)) return lit;
+  return { ...lit, goals: lit.goals.map((goal) => (goal.rides === due.face ? { ...goal, place: placeAfter(goal.place, { face: due.face, quarters: made }) } : goal)) };
 }
 /** Which edge it's mostly about. With all of them, it's the cross. */
 export const edgeName = ({ about }: Idea): string => (about.length > 3 || !about.length ? 'White cross' : named(`${COLOUR[about[0][1] as Face]} edge`));

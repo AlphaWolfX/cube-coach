@@ -201,7 +201,7 @@ describe('choosing a route', () => {
           if (goals.length > 1) count.two++;
           // There's always one, unless the whole cross only has to be lined up.
           if (!goals.length) expect(idea).toMatch(/^All four are in/);
-          if (/(drops|goes) in/.test(idea)) expect(goals[0].rides).toBe(true);
+          if (/(drops|goes) in/.test(idea)) expect(goals[0].rides).toBe('U');
           for (const { piece, place, rides, comesTo } of goals) {
             const edge = piece[1] as CrossEdge;
             expect(edges).toContain(edge);

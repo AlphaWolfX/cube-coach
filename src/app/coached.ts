@@ -5,11 +5,11 @@ import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, parseTurn, pars
 import { DOT_MOVE, LINE_MOVE } from '../lastlayer';
 import { type Attempt, type ItemId, isLastLayer, kindOf } from '../training';
 import type { Highlight } from '../view3d';
-import { type Bite, bitesFor, hintIn, spokenText, spokenTurn, spokenTurns } from './bites';
+import { type Bite, bitesFor, hintIn, spokenBite, spokenText, spokenTurn } from './bites';
 import { type Preferred, itemOf } from './coaches';
 import type { CubeLink, CubeListener } from './link';
 import { Practice, type PracticeOptions } from './practice';
-import { type Hint, type Idea, LAST_LAYER, type Plan, type NextOnCube, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, nextOnCube, quartersIn, stateAfter, turnsIn } from './walks';
+import { type Hint, type Idea, LAST_LAYER, type Plan, type NextOnCube, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, nextOnCube, pictureOf, quartersIn, stateAfter, turnsIn } from './walks';
 
 export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   link: Pick<CubeLink, 'hold' | 'asked'>;
@@ -108,8 +108,8 @@ export class Coached implements CubeListener {
   });
   /** What they asked for. Help is for whoever is led, too. */
   readonly wants = signal<'nothing' | 'hint' | 'help'>('nothing');
-  /** In a cross they see the thought for every turn, and all of the turns. */
-  readonly byIdea = computed(() => { const { value: task } = this.practice.task; return !!task && kindOf(task.item) === 'cross'; });
+  /** In a cross and in a pair they see the thought for every turn, and all of the turns. */
+  readonly byIdea = computed(() => { const { value: task } = this.practice.task; return !!task && ['cross', 'f2l'].includes(kindOf(task.item)); });
   /** There's more to say than what's in view. */
   readonly canHint = computed(() => this.canAsk.value && !this.practice.isShown.value && this.giving.value !== 'thought');
   /** One thought, while no turns are in view. It comes by itself a while after the last turn, or when they ask, and goes on with every turn that follows it. */
@@ -160,8 +160,9 @@ export class Coached implements CubeListener {
 
   /** They asked out loud, so it answers out loud. */
   private isAloud = false;
-  /** What was said last, and how often. */
+  /** What was said last, and how often, and what was said about a pattern. */
   private said = '';
+  private explained = '';
   private times = 0;
   private repeat: ReturnType<typeof setTimeout> | undefined;
 
@@ -226,7 +227,9 @@ export class Coached implements CubeListener {
     this.idea = computed(() => {
       const { value: shown } = this.shown;
       if (!shown) return null;
-      return thoughtAt(shown);
+      const said = thoughtAt(shown);
+      // Before the first turn there's time to see where it all goes.
+      return this.step === 'pll' && practice.phase.value === 'ready' ? { ...said, lit: pictureOf(shown.walk) } : said;
     });
     this.hint = computed(() => {
       if (this.giving.value === 'nothing' || practice.hint.value.length) return null;
@@ -487,13 +490,13 @@ export class Coached implements CubeListener {
   /** Whoever taps is answered without a sound, and may still say it instead. */
   private answer(isAloud: boolean): void {
     const { cues } = this.options;
-    [this.isAloud, this.said] = [isAloud, ''];
+    [this.isAloud, this.said, this.explained] = [isAloud, '', ''];
     if (isAloud) return;
     clearTimeout(this.repeat);
     cues?.talk('');
   }
 
-  /** The pattern that's due, or in a cross what the next turn does, as soon as the one before it is done, and then it waits. */
+  /** The pattern that's due, or in a cross and in a pair what the next turn does, as soon as the one before it is done, and then it waits. */
   private say(): void {
     clearTimeout(this.repeat);
     const { practice, options: { cues, link } } = this;
@@ -511,9 +514,14 @@ export class Coached implements CubeListener {
       const steps = turnsIn(walk);
       return steps.slice(Math.max(bite!.from, surelyDone(steps, done)), bite!.to).map(({ text }) => text);
     };
+    /** What it's about comes before its turns, but the same thing never twice in a row. */
+    const news = () => {
+      const text = this.idea.peek()?.text ?? '';
+      return text === this.explained ? '' : this.explained = text;
+    };
     const tell = () => {
       // Another line may have to end first, and they may have gone on by then.
-      cues.talk(() => (this.said !== what ? '' : back ? `Back. ${spokenTurn(back)}.` : idea ? spokenText(idea) : `${spokenTurns(left())}.`));
+      cues.talk(() => (this.said !== what ? '' : back ? `Back. ${spokenTurn(back)}.` : idea ? spokenText(idea) : spokenBite(news(), left())));
       if (++this.times < MOST_TIMES) again();
     };
     const again = () => { this.repeat = setTimeout(() => (cues.isTalking ? again() : tell()), AGAIN_MS); };

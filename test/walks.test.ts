@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type Walk, countIn, countOf, crossPlan, crossStory, endOf, litFor, pairPlan, pairStory, planFor, turnsIn,
+  type Walk, countIn, countOf, crossPlan, crossStory, endOf, handLesson, litFor, pairPlan, pairStory, pictureOf, planFor, turnsIn,
 } from '../src/app/walks';
 import { coachFor, itemOf } from '../src/app/coaches';
 import { planCross } from '../src/cross';
 import { SOLVING_HOLD, readAlg } from '../src/cube/hold';
-import { FACES, SOLVED, applyTurns, formatTurn, formatTurns, parseTurns } from '../src/cube/state';
+import { FACES, SOLVED, applyTurns, formatTurn, formatTurns, parseTurns, placeAfter, placeOf } from '../src/cube/state';
 import { type Slot, SLOTS, caseOf as pairCaseOf, crossDone, pairSolved, practicePair } from '../src/f2l';
 import { CASES, caseOf, f2lSolved, oriented, readyState } from '../src/lastlayer';
 import { FRONTS } from '../src/lastlayer/top';
@@ -141,7 +141,7 @@ describe('a pair to play', () => {
     for (let i = 0; i < 40; i++) {
       const { start, slot } = pair();
       const { recap } = pairPlan(start, slot, SOLVING_HOLD)!.walk;
-      expect(recap).toMatch(/^[A-Z].*easy insert\.$/);
+      expect(recap).toMatch(/^[A-Z].*put them in\.$/);
       const { walk, hints: [hint] } = planFor(`f2l:${pairCaseOf(start, slot)}` as 'f2l:elsewhere', start, start, SOLVING_HOLD, {})!;
       expect(walk.recap).toBe(recap);
       expect(hint).toEqual(walk.ideas[0]);
@@ -200,4 +200,25 @@ it('keeps in colour only what’s practised, if that isn’t the whole cube', as
   expect(litFor(pair, state)?.pieces).toEqual([...slot, slot, `U${slot}`]);
   expect(litFor('cross:4', SOLVED)?.pieces).toHaveLength(9);
   expect(litFor('pll:T', readyState(caseOf('T')))).toBeNull();
+});
+
+describe('the picture of a PLL', () => {
+  it('shows every piece that moves and where, for each of them, however the top is turned', () => {
+    const plls = CASES.filter(({ step }) => step === 'pll');
+    const [EDGES, CORNERS] = [['DF', 'DR', 'DB', 'DL'], ['DFR', 'DRB', 'DBL', 'DLF']];
+    /** As in the usual pictures: how many edges and corners have an arrow. */
+    const count: Record<string, string> = {};
+    for (const it of plls) for (const top of [0, 1, 2, 3] as const) {
+      const start = applyTurns(readyState(it), ['', 'D', 'D2', "D'"][top]);
+      const walk = handLesson(itemOf('pll', it.id), { alg: 0, top: ((4 - top) % 4) as 0 | 1 | 2 | 3, front: SOLVING_HOLD.front, done: 0, from: start }, {});
+      const { goals = [], pieces = [] } = pictureOf(walk);
+      const now = `${goals.filter(({ piece }) => piece.length === 2).length} ${goals.filter(({ piece }) => piece.length === 3).length}`;
+      expect([it.id, count[it.id] ??= now]).toEqual([it.id, now]);
+      expect(pieces).toEqual(['D', ...goals.map(({ piece }) => piece)]);
+      // With every piece where its arrow ends, all that's left is turning the top.
+      const there = Object.fromEntries([...EDGES, ...CORNERS].map((piece) => [piece, goals.find((goal) => goal.piece === piece)?.place ?? placeOf(start, piece)]));
+      expect([0, 1, 2, 3].some((quarters) => Object.entries(there).every(([piece, place]) => placeAfter(place, { face: 'D', quarters }) === piece)), it.id).toBe(true);
+    }
+    expect(count).toMatchObject({ Ua: '3 0', Ub: '3 0', H: '4 0', Z: '4 0', Aa: '0 3', Ab: '0 3', E: '0 4', T: '2 2', Y: '2 2', F: '2 2', V: '2 2', Na: '2 2', Ja: '2 2', Ra: '2 2', Ga: '3 3', Gd: '3 3' });
+  });
 });

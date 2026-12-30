@@ -249,8 +249,31 @@ describe('where pieces go', () => {
     }
   });
 
+  it('shows a whole case as a picture first: an arrow for each piece on top, one with two heads where two trade places, and only then the turn', () => {
+    const goals = [{ piece: 'DF', place: 'DR' }, { piece: 'DR', place: 'DF' }, { piece: 'DB', place: 'DL' }];
+    const director = new Director({ hold: SOLVING_HOLD });
+    director.show(SOLVED);
+    director.highlight({ pieces: ['D'], goals, asPicture: true }, 0);
+    director.showNext(parseTurn('R'), 0);
+    const { arrow, paths } = director.picture(2_000);
+    expect([arrow, paths.map(({ colour }) => colour), director.wakeIn]).toEqual([null, ['F', 'R', 'B'], expect.any(Number)]);
+    // All of them lie on the yellow side.
+    for (const { from, to } of paths) expect([from[1], to[1]]).toEqual([-1.5, -1.5]);
+    // Each half of a trade begins well on its way. The others go from sticker to sticker.
+    const length = ({ from, to }: typeof paths[number]) => Math.hypot(...from.map((v, k) => v - to[k]));
+    expect(length(paths[0])).toBeLessThan(1.1);
+    expect(length(paths[2])).toBeCloseTo(Math.SQRT2);
+    const later = director.picture(6_000);
+    expect([later.arrow !== null, director.picture(6_500).paths]).toEqual([true, []]);
+    // After a turn nothing of it comes back.
+    director.turn(parseTurn('R'), 7_000);
+    director.showNext(parseTurn('F'), 7_000);
+    director.picture(8_000);
+    expect([director.picture(9_000).arrow !== null, director.picture(9_000).paths]).toEqual([true, []]);
+  });
+
   it('goes along with a white turn if it’s a place on white, and stays over its center if not', () => {
-    for (const [rides, after] of [[true, 'U:U L:B'], [false, 'U:U F:B']] as const) {
+    for (const [rides, after] of [['U', 'U:U L:B'], ['F', 'U:U F:B']] as const) {
       const director = started(SOLVED, [{ piece: 'UB', place: 'UF', rides }]);
       director.turn(parseTurn('U'), 1_000);
       expect(shown(director.picture(3_000))).toBe(after);
@@ -264,7 +287,7 @@ describe('where pieces go', () => {
   });
 
   it('fades in, goes back to where it’s told, and fades away', () => {
-    const goals = [{ piece: 'UB', place: 'UF', rides: true }];
+    const goals = [{ piece: 'UB', place: 'UF', rides: 'U' as const }];
     const director = started(SOLVED, goals);
     expect(director.picture(60).ghosts[0].strength).toBeLessThan(1);
     director.turn(parseTurn('U'), 1_000);
@@ -311,7 +334,7 @@ describe('where pieces go', () => {
   });
 
   it('shows the way of a place that white brings to a piece', () => {
-    const director = started(applyTurns(SOLVED, 'R'), [{ ...UR, place: 'UL', rides: true, comesTo: 'UF' }]);
+    const director = started(applyTurns(SOLVED, 'R'), [{ ...UR, place: 'UL', rides: 'U', comesTo: 'UF' }]);
     const [{ from, to }] = director.picture(2_000).paths;
     expect([from, to].map((point) => FACES.find((face) => NORMALS[face].some((v, k) => v && point[k] === v * 1.5)))).toEqual(['L', 'F']);
     // Turned the wrong way, it has further to go. Then it's there.

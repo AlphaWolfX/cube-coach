@@ -9,7 +9,7 @@ import { Stuck } from '../src/app/stuck';
 import { type Walk, handLesson, nextUp, turnsIn } from '../src/app/walks';
 import type { Word } from '../src/cues';
 import { type Hold, SOLVING_HOLD, algTurns, rotateHold } from '../src/cube/hold';
-import { SOLVED, afterWhite, applyTurn, applyTurns, formatTurn, formatTurns, invertTurns, isSolved, parseTurn, parseTurns } from '../src/cube/state';
+import { SOLVED, applyTurn, applyTurns, formatTurn, formatTurns, invertTurns, isSolved, parseTurn, parseTurns, placeAfter, placeOf } from '../src/cube/state';
 import { crossDone, pairName, practiceAll, waysToSolve } from '../src/f2l';
 import { type CaseId, CASES, HANDLES, caseOf, f2lSolved, oriented, readChunks, readyState } from '../src/lastlayer';
 import type { CaseRecord, ItemId, Standing } from '../src/training';
@@ -71,8 +71,8 @@ function inTheEnd(id: CaseId, options?: Someone, after = '') {
 
 /** What was read out, turn by turn. */
 const readOut = (said: readonly string[]) => said.join(' ').replace(/sexy move/gi, "R, U, R prime, U prime").replaceAll('.', ',').split(', ').map((one) => one.replace(',', '')).filter(Boolean);
-/** Without the name that comes first. */
-const afterName = ([first = '', ...rest]: readonly string[]) => [first.replace(/^[^.]*\. /, ''), ...rest];
+/** Only the turns: the name and what a pattern is about come before those. */
+const afterName = (said: readonly string[]) => said.map((line) => line.split(/\. /).at(-1)!);
 /** The way it teaches a case, from where that begins. */
 const lesson = (id: CaseId): Walk => handLesson(itemOf(caseOf(id).step, id), { alg: 0, top: 0, front: SOLVING_HOLD.front, done: 0, from: readyState(caseOf(id)) }, {});
 
@@ -148,7 +148,7 @@ describe('being stuck on a PLL', () => {
     const { stuck, said, cube, wait, obey, turn } = inTheEnd('T', undefined, " D'");
     stuck.help(true);
     turn(formatTurns(algTurns(caseOf('T').algs[0].text, SOLVING_HOLD)));
-    expect([isSolved(cube.state), stuck.name.value, said.at(-1)]).toEqual([false, 'T perm', 'U prime.']);
+    expect([isSolved(cube.state), stuck.name.value, said.at(-1)]).toEqual([false, 'T perm', 'Only the top is left. U prime.']);
     obey();
     expect([isSolved(cube.state), stuck.name.value, stuck.alg.value]).toEqual([true, '', null]);
   });
@@ -242,7 +242,28 @@ describe('being stuck on a PLL', () => {
     const { stuck, said, wait, obey } = inTheEnd('H');
     stuck.help(true);
     obey();
-    expect(afterName(said)).toEqual(['M two, U.', 'M two, U two.', 'M two, U.', 'M two.']);
+    // What each is about comes first, in a few words.
+    expect(said).toEqual(['H perm. Middle twice, every time. M two, U.', 'Twice. M two, U two.', 'Once. M two, U.', 'Ends as it began. M two.']);
+  });
+
+  it('shows where the pieces of a PLL go until the first turn, and what each pattern is about', async () => {
+    const { stuck, turn, obey } = inTheEnd('Ua');
+    stuck.help();
+    const { goals, asPicture, pieces } = stuck.lit.value!;
+    expect([asPicture, goals!.map(({ piece }) => piece).sort(), pieces!.length]).toEqual([true, expect.arrayContaining(['DF']), 4]);
+    const about = [stuck.hint.value];
+    turn('R');
+    expect(stuck.lit.value).toBeNull();
+    for (let i = 0; stuck.next.value && i < 60; i++) {
+      if (stuck.hint.value !== about.at(-1) && !stuck.next.value.wrong) about.push(stuck.hint.value);
+      turn(formatTurn(parseTurn(stuck.next.value.text)));
+    }
+    expect(about).toEqual([HANDLES.Ua.idea, ...HANDLES.Ua.parts.slice(1).map(([, thought]) => thought)]);
+    obey();
+    // An OLL keeps only its yellow.
+    const other = inTheEnd('OLL 27', { stands: { [itemOf('oll', 'OLL 27')]: 'learning' } });
+    other.stuck.help();
+    expect([other.stuck.lit.value!.colour, other.stuck.lit.value!.goals, other.stuck.hint.value]).toEqual(['D', undefined, HANDLES['OLL 27'].idea]);
   });
 
   it('writes it for how they hold it by then', async () => {
@@ -458,9 +479,9 @@ describe('being stuck before the last layer', () => {
         // White still has this far to go before the cross fits.
         const left = quarters.slice(at).reduce((sum, { face, quarters: by }) => sum + (face === 'U' ? by : 0), 0);
         for (const { piece, place, comesTo } of goals.filter((goal) => goal.comesTo)) {
-          expect([seed, at, afterWhite(place, left)]).toEqual([seed, at, piece]);
+          expect([seed, at, placeAfter(place, { face: 'U', quarters: left })]).toEqual([seed, at, piece]);
           const due = quarters.slice(at).filter((other) => other.i === i).reduce((sum, { quarters: by }) => sum + by, 0);
-          expect(afterWhite(place, due)).toBe(comesTo);
+          expect(placeAfter(place, { face: 'U', quarters: due })).toBe(comesTo);
           waits++;
           if (half === 2) halves++;
         }
@@ -484,6 +505,44 @@ describe('being stuck before the last layer', () => {
     }
     expect(waits).toBeGreaterThan(20);
     expect(halves).toBeGreaterThan(3);
+  });
+
+  it('leads through a pair turn by turn: what happens now, out loud as well, and where the two pieces go', async () => {
+    const count = { rode: 0, corner: 0, edge: 0 };
+    for (let seed = 0; seed < 20; seed++) {
+      const { stuck, cube, turn, wait, said } = someone();
+      // With a side that's turned halfway around while it's open, too.
+      const turned = ["D2 F' D' F D R' D2 R D L' D L D2 R D2 R2 D2 R", "D2 L' D' L D' R' D2 R2 D' R' D L D2 L2 D2 L"][seed];
+      const { state } = turned ? { state: applyTurns(SOLVED, turned) } : practiceAll(SOLVED, SOLVING_HOLD, seed % 2 === 0, () => ((seed * 7) % 20) / 20);
+      cube.state = state;
+      stuck.startFrom(state);
+      stuck.help(true);
+      await wait(10);
+      const name = stuck.name.value;
+      expect([name, stuck.byIdea.value]).toEqual([expect.stringMatching(/ pair$/), true]);
+      expect(said[0]).toBe(`${name.replace('-', ' ')}. ${spokenText(stuck.hint.value)}`);
+      const left = open(state).length;
+      for (let i = 0; i < 40 && stuck.name.value; i++) {
+        const [hint, goals = [], next, done] = [stuck.hint.value, stuck.lit.value?.goals, parseTurn(stuck.next.value!.text), stuck.alg.value!.done];
+        expect(hint).not.toBe('');
+        for (const { piece, place } of goals) {
+          count[piece.length === 3 ? 'corner' : 'edge']++;
+          expect(placeOf(cube.state, piece)).not.toBe(place);
+        }
+        const [quarter, isHalf] = [{ ...next, quarters: next.quarters === 2 ? 1 as const : next.quarters }, next.quarters === 2];
+        turn(formatTurn(quarter));
+        await wait(10);
+        if (!isHalf) continue;
+        // Halfway it says the same, and what's marked has come along.
+        expect([stuck.hint.value, stuck.alg.value!.done]).toEqual([hint, done]);
+        const now = goals.map((goal) => (goal.rides === quarter.face ? { ...goal, place: placeAfter(goal.place, quarter) } : goal));
+        expect(stuck.lit.value?.goals ?? []).toEqual(now);
+        if (goals.some(({ rides }) => rides === quarter.face)) count.rode++;
+      }
+      expect(open(cube.state)).toHaveLength(left - 1);
+      expect(said.some((line) => /\bprime\b|\btwo\b/.test(line))).toBe(false);
+    }
+    expect([count.rode > 0, count.corner > 50, count.edge > 50]).toEqual([true, true, true]);
   });
 
   it('goes on from wherever they are: with a side open, and after turns of their own', async () => {

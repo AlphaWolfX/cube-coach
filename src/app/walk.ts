@@ -30,7 +30,7 @@ export interface Walk {
   /** Turns from `start` that were made before the first idea. */
   before: readonly AlgStep[];
   ideas: readonly Idea[];
-  /** All of it in one breath: "Hide the corner, bring the edge to it, easy insert." */
+  /** All of it in one breath: "Hide the corner, bring the edge to it, put them in." */
   recap?: string;
 }
 

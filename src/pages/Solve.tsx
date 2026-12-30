@@ -76,7 +76,7 @@ export function SolvePage() {
   if (canAsk && isCoached && settings.coaching.value === 'every') {
     // It helps already.
   } else if (canAsk) {
-    // In the cross, all there is to see is in view by then.
+    // In the cross and in a pair, all there is to see is in view by then.
     action = helping && stuck.byIdea.value ? <Button kind="quiet" onPress={() => stuck.hide()}>Hide</Button> : (
       <>
         <Button kind="quiet" onPress={() => void stuck.giveHint()}>Hint</Button>
@@ -174,7 +174,7 @@ function WayOut() {
   const held = useHeld();
   const [next, alg, hint, byIdea] = [stuck.next.value, stuck.alg.value, stuck.hint.value, stuck.byIdea.value];
   // In the cross, the idea says which edge it's about.
-  const name = byIdea && hint ? '' : stuck.name.value;
+  const name = byIdea && hint && !stuck.name.value.endsWith('pair') ? '' : stuck.name.value;
   return (
     <>
       <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : name}</p>

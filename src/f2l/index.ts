@@ -10,6 +10,7 @@ export { type Slot, SLOTS, crossDone, pairName } from './pieces';
 export { type PairRead, type PairStatus, type PieceRead, pairSolved, readPairs, upright } from './read';
 export type { Idea } from './explain';
 export type { TurnLine } from './tell';
+export { type PairGoal, pairGoals } from './goals';
 export { recapOf } from './words';
 export { type Rotation, type Step, type Way, waysToSolve } from './ways';
 export { type Choice, type FirstChoice, type Reason, chooseNext, rankPairs } from './choose';

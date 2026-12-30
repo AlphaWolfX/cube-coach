@@ -1,5 +1,5 @@
 import { type Hold, OPPOSITE, SOLVING_HOLD, cubeFace, readAlg } from '../cube/hold';
-import { type Face, applyTurns, isSolved } from '../cube/state';
+import { type Face, applyTurns, isSolved, placeAfter, placeOf } from '../cube/state';
 import {
   type Case, type CaseId, type Choice, type EdgeShape, type Quarters, type Written, HANDLES, TWO_LOOK_OLL, afterTop, algorithms, caseOf, casesIn, deciding, describe, edgeLook, edgesFor, edgesOriented, lineUp, lookCase,
   nameOfWay, readChunks, readyState, recognise, suggestion, twoLook,
@@ -7,7 +7,7 @@ import {
 import { type Attempt, type ItemId, type ShownWay, type UsualWay, kindOf, usualWay } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, bracketIn, caseIn, chunksOf, itemOf } from './coaches';
-import { type Hint, type Idea, LAST_LAYER, type Plan, type Walk, endOf, written } from './walk';
+import { type Hint, type Idea, LAST_LAYER, type Plan, type Walk, endOf, stateAfter, written } from './walk';
 
 const TOPS = ['', 'U', 'U2', "U'"];
 const isTop = (text: string) => TOPS.includes(text);
@@ -271,6 +271,29 @@ export function handLesson(item: ItemId, way: ShownWay, preferred: Preferred, kn
       }),
     ],
   };
+}
+/**
+ * Where a PLL takes the pieces, as in the usual picture of it: those that move, and where each of them goes. Lining up
+ * the top first or last isn't part of it. `only`: the others don't matter yet.
+ */
+export function pictureOf({ start, ideas }: Walk, only: readonly string[] = LAST_LAYER): Highlight {
+  const isLining = ({ turns }: Idea) => turns.length > 0 && turns.every((step) => step.turns.length > 0 && step.turns.every(({ face }) => face === 'D'));
+  const told = ideas.filter(({ turns }) => turns.length);
+  const top = isLining(told[0]) ? told[0].turns.flatMap(({ turns }) => turns).reduce((sum, { quarters }) => sum + quarters, 0) : 0;
+  const steps = told.slice(top ? 1 : 0, told.length > 1 && isLining(told.at(-1)!) ? -1 : undefined).flatMap(({ turns }) => turns);
+  const lined = stateAfter(start, top ? told[0].turns : []);
+  const end = stateAfter(lined, steps);
+  const pieces = only.filter((piece) => piece.length > 1);
+  const moved = ([0, 1, 2, 3] as const).map((quarters) => pieces.flatMap((piece) => {
+    const place = placeAfter(placeOf(end, piece), { face: 'D', quarters });
+    // It's drawn on the cube as it is, so before the top is lined up.
+    return place === placeOf(lined, piece) ? [] : [{ piece, place: placeAfter(place, { face: 'D', quarters: 4 - (top % 4) }) }];
+  }));
+  // The fewest arrows, and then as many for edges as for corners: that's how the G perms are drawn.
+  const isEdge = ({ piece }: { piece: string }) => piece.length < 3;
+  const effort = (all: typeof moved[number]) => all.length * 10 + Math.abs(all.length - 2 * all.filter(isEdge).length);
+  const goals = moved.reduce((best, one) => (effort(one) < effort(best) ? one : best));
+  return { pieces: ['D', ...goals.map(({ piece }) => piece)], quiet: LAST_LAYER, goals, asPicture: true };
 }
 /** What it was called while it still said what every single turn does. */
 export const drillLesson = handLesson;

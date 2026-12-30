@@ -107,6 +107,14 @@ export function spokenTurn(text: AlgStep['text']): string {
   return `${isWide ? 'wide ' : ''}${letter.toUpperCase()}${half ? ' two' : prime ? ' prime' : ''}`;
 }
 
+/** What a pattern is about and then its turns. Only the first thing about it, or it's too long to wait for, and nothing if that only names the turns. */
+export function spokenBite(idea: string, texts: readonly string[]): string {
+  const turns = `${spokenTurns(texts)}.`;
+  const [first] = spokenText(idea).split(/(?<=\.) /);
+  const plain = (words: string) => words.toLowerCase().replaceAll(/[,.]/g, '');
+  return !first || plain(first).includes(plain(turns)) ? turns : `${first} ${turns}`;
+}
+
 /** A sentence for the ear: turns as they're said, and nothing that's only for the eye. */
 export const spokenText = (text: string): string =>
   text.replaceAll(/[()]/g, '').replaceAll(/\b([A-Z])([a-d]) perm/g, (_, one: string, two: string) => `${one} ${two.toUpperCase()} perm`).replaceAll(/(\p{L})-(?=\p{L})/gu, '$1 ').replaceAll(/\b[URFDLBMrlfb]w?(?:2['′]?|['′])(?![\p{L}])/gu, spokenTurn);

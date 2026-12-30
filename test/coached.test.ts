@@ -508,7 +508,7 @@ it('shows a pair the way it goes in, also after turns of their own', async () =>
   expect(practice.stays.value).toBe(true);
 });
 
-it('leads through a pair by what each turn is for: hide one, bring the other over, easy insert', async () => {
+it('leads through a pair by what each turn is for: hide one, bring the other over, put them in', async () => {
   const { coached, practice, hands } = await begin(() => ({ item: 'f2l:top-front/right-r', mode: 'test' }));
   await hands.setUp();
   await practice.show(true);
@@ -517,10 +517,10 @@ it('leads through a pair by what each turn is for: hide one, bring the other ove
     said.push(coached.idea.value!);
     await hands.turn(practice.hint.value[0].text);
   }
-  expect(said.at(-1)).toMatchObject({ look: 'Easy insert.', text: 'The pair drops in.' });
+  expect(said.at(-1)).toMatchObject({ look: 'They’re a pair: put them in.', text: expect.stringMatching(/^Close \w+: the pair drops in\.$/) });
   said.forEach(({ look, text }, i) => {
     if (!i && !look) return expect(text).toMatch(/^Turn the cube: /);
-    expect(look).toMatch(/^(Free them up|Pair them up|Easy insert|White’s up|They don’t match|They’re apart|(The corner’s|The edge is) stuck in a slot)\.$/);
+    expect(look).toMatch(/^(Free them up|Pair them up|They’re a pair: put them in|The edge is (red|green|orange|blue) on top|White’s up|They don’t match|They’re apart|(The corner’s|The edge is) stuck in a slot)\.$/);
     expect(text).not.toBe(said[i - 1]?.text);
   });
 });
@@ -587,8 +587,8 @@ describe('hint and help', () => {
           expect(all !== undefined).toBe(word === 'help');
           seen.push(views);
           expect(heard.length > 0, `${word} ${isSaid ? 'said' : 'tapped'}`).toBe(isSaid);
-          // Help is the pattern alone, and it waits for that one.
-          if (isSaid) expect(heard[0]).toMatch(word === 'help' ? /^((U( two| prime)?|sexy move)(, )?)+\.$/ : /[a-z]{4}/);
+          // Help is what the pattern is about in a few words, and then its turns. It waits for that one.
+          if (isSaid) expect(heard[0]).toMatch(word === 'help' ? /^([^.]*\. )?((U( two| prime)?|sexy move)(, )?)+\.$/ : /[a-z]{4}/);
         }
         expect(seen[0]).toEqual(seen[1]);
       }
@@ -652,7 +652,7 @@ describe('hint and help', () => {
     await hands.setUp();
     coached.help(true);
     await vi.advanceTimersByTimeAsync(20);
-    expect([due(coached), heard.at(-1)]).toEqual(['x', expect.stringMatching(/^roll it away, R two/)]);
+    expect([due(coached), heard.at(-1)]).toEqual(['x', expect.stringMatching(/^[^.]+\. roll it away, R two/)]);
     await hands.turn(formatTurns(coached.practice.ahead.slice(0, 1)));
     expect(due(coached)).toBe('F');
   });
@@ -665,7 +665,8 @@ describe('hint and help', () => {
     await vi.advanceTimersByTimeAsync(20);
     expect(heard).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(heard).toEqual(Array(3).fill(heard[0]));
+    // What it's about isn't said again.
+    expect(heard).toEqual([heard[0], ...Array(2).fill(heard[0].split('. ').at(-1))]);
     const wrong = practice.hint.value[0].text[0] === 'R' ? 'F' : 'R';
     await hands.turn(wrong);
     await vi.advanceTimersByTimeAsync(600);
