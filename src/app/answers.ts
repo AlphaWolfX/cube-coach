@@ -8,6 +8,7 @@ import { reviewSolve, summarise } from '../review';
 import type { ItemId } from '../training';
 import { catalogue, coachFor, quizCubes } from './coaches';
 import { lessonsOf } from './lessons';
+import { crossPlan, crossStory, pairPlan, pairStory } from './walks';
 
 /**
  * Everything that can take more than a moment, answered by a worker: `await app.ask('planCross', state)`.
@@ -28,6 +29,8 @@ export const answers = {
   lastLayerDrill: (id: CaseId, options?: Omit<DrillOptions, 'random'>) => drill(id, options),
 
   reviewSolve, summarise, lessonsOf,
+
+  crossPlan, crossStory, pairPlan, pairStory,
 
   catalogue, quizCubes,
   solutions: (item: ItemId, state: string) => coachFor(item).solutions(item, state),

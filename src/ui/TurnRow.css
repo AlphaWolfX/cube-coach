@@ -10,6 +10,8 @@
   cursor: default;
   transition: color var(--fade), box-shadow var(--fade);
 }
+.turn-row[data-one] { flex-wrap: nowrap; }
+.turn-row[data-one] button { flex: 1; min-width: var(--touch); max-width: 72px; padding: 0; }
 /* An algorithm needs more in a row than a route does: seven. */
 .turn-row[data-long] { gap: 8px 5px; }
 .turn-row[data-long] button { min-width: var(--touch); height: var(--touch); padding: 0 7px; border-radius: 22px; }

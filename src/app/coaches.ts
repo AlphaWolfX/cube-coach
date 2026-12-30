@@ -29,13 +29,15 @@ const lastLayer = algCoach({
   angle: (item) => caseOf(caseIn(item)).look,
 });
 
-const open = (state: string): Slot[] => SLOTS.filter((slot) => !pairSolved(state, slot));
+export const open = (state: string): Slot[] => SLOTS.filter((slot) => !pairSolved(state, slot));
 /** The unsolved pairs that lie as asked, or all of them if none does. */
-const wanted = (item: ItemId, state: string): Slot[] => {
+export const wanted = (item: ItemId, state: string): Slot[] => {
   const slots = open(state);
   const same = slots.filter((slot) => pairCaseOf(state, slot) === item.slice(4));
   return same.length ? same : slots;
 };
+/** From a scrambled cube the cross comes first. Empty once it's done. */
+const toCross = (state: string): string => (crossDone(state) ? '' : planCross(state).route.text);
 const pairs: DirectCoach = {
   goal(item, start) {
     const kept = SLOTS.filter((slot) => pairSolved(start, slot));
@@ -45,8 +47,9 @@ const pairs: DirectCoach = {
   solutions: (item, state) => (crossDone(state)
     ? wanted(item, state).flatMap((slot) => waysToSolve(state, slot, SOLVING_HOLD)).map(({ turns }) => heldText(SOLVING_HOLD, turns)) : []),
   setups: (item, state) => {
-    const { setup } = practicePair(state, SOLVING_HOLD, { case: item.slice(4) }, Math.random);
-    return setup ? [setup.turns] : [];
+    const cross = toCross(state);
+    const { setup } = practicePair(applyTurns(state, cross), SOLVING_HOLD, { case: item.slice(4) }, Math.random);
+    return [`${cross} ${setup!.turns}`.trim()];
   },
   start: (item) => practicePair(SOLVED, SOLVING_HOLD, { case: item.slice(4) }, Math.random).state,
 };
@@ -66,8 +69,11 @@ const allPairs: DirectCoach = {
   goal: () => (state) => crossDone(state) && !open(state).length,
   solutions: () => [],
   setups: (_, state) => {
-    const { setup } = practiceAll(state, SOLVING_HOLD, true, Math.random);
-    return setup ? [setup.turns] : [];
+    const cross = toCross(state);
+    const after = applyTurns(state, cross);
+    // A scrambled cube has its pairs mixed already.
+    if (cross && open(after).length === SLOTS.length) return [cross];
+    return [`${cross} ${practiceAll(after, SOLVING_HOLD, true, Math.random).setup!.turns}`.trim()];
   },
   start: () => practiceAll(SOLVED, SOLVING_HOLD, true, Math.random).state,
 };

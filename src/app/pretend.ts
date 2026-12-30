@@ -1,9 +1,11 @@
 import { signal } from '@preact/signals';
 import type { SimulatedCube } from '../bluetooth/simulated';
+import { planCross } from '../cross';
 import { type AskAddress, CubeError, type CubeTransport, normaliseAddress } from '../bluetooth/transport';
 import { SOLVING_HOLD, algTurns } from '../cube/hold';
 import type { RawQuaternion } from '../cube/orientation';
 import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
+import { chooseNext, crossDone } from '../f2l';
 import type { Scrambler } from '../scramble/scrambler';
 import { type SolveEntry, countTurns } from '../solve/solve';
 
@@ -201,6 +203,23 @@ export class Simulator {
       this.cube.turn(formatTurn(turn));
       since = performance.now();
     }
+  }
+
+  /** Does the cross or the next pair, whichever comes now, the best way or with a detour first. */
+  async step(detour = false, gap = 400): Promise<void> {
+    const turn = async (turns: string) => {
+      for (const one of parseTurns(turns)) {
+        this.cube.turn(formatTurn(one));
+        await wait(gap);
+      }
+    };
+    const { state } = this.cube;
+    if (crossDone(state)) return turn(`${detour ? "D D' D D' " : ''}${chooseNext(state, SOLVING_HOLD)?.way.turns ?? ''}`);
+    const away = (from: string) => planCross(from).best;
+    for (let i = 0; detour && i < 2; i++) {
+      await turn(['R', 'F', 'L', 'B', 'D'].find((side) => away(applyTurns(this.cube.state, side)) > away(this.cube.state)) ?? '');
+    }
+    await turn(planCross(this.cube.state).route.text);
   }
 
   /** Solves the cube as a person would, in this many seconds. With `until` it stops there. */

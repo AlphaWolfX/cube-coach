@@ -62,6 +62,18 @@ describe('setting things up', () => {
     expect(open(start).map((slot) => caseOf(start, slot))).toEqual(['in/in-flipped']);
   });
 
+  it('sets up pairs from a scrambled cube by doing the cross first', () => {
+    const from = applyTurns(SOLVED, "R U2 F' L D B2 R' U F2 D' L2 B U' R2 F D2 L' B' U R");
+    for (const item of ['f2l:top-front/right-r', LOOK_PAIRS] as const) {
+      const [turns] = coachFor(item).setups(item, from);
+      const start = applyTurns(from, turns);
+      expect([crossDone(start), coachFor(item).goal(item, start)(start)]).toEqual([true, false]);
+      expect(turns.split(' ').length).toBeLessThan(18);
+      if (item !== LOOK_PAIRS) expect(open(start).map((slot) => caseOf(start, slot))).toContain('top-front/right-r');
+      else expect(open(start)).toHaveLength(4);
+    }
+  });
+
   it('ends the easy cross with the first pair, not before', () => {
     const coach = coachFor(LOOK_FIRST);
     for (let i = 0; i < 5; i++) {

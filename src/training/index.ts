@@ -11,19 +11,19 @@ export type {
 } from './types';
 export { isLastLayer, kindOf } from './types';
 export { type AlgCases, algCoach } from './coach';
-export { type DrillOptions, type DrillPhase, Drill } from './drill';
+export { type DrillOptions, type DrillPhase, Drill, type Made } from './drill';
 export { type Skill, type SkillState, fromSolves, isClean, isSolid, skillOf, skillsOf } from './skill';
 export { type Part, type PracticeSet, PracticeLog } from './log';
 export { type SessionInput, type SessionPart, SESSION_MINUTES, newItem, planSession } from './session';
 export { LOOK_FIRST, LOOK_PAIRS, LOOK_QUIZ } from './weak';
-export { type BlockFacts, blindCrosses, newCase, reviews, tasksFor, toTheBeat } from './blocks';
+export { type BlockFacts, type WeakFacts, blindCrosses, newCase, reviews, tasksFor, toTheBeat, weakCases } from './blocks';
 export { type Spot, type WeakSpot, SHARES, itemTarget, nextTarget, weakSpots } from './targets';
 export { type Aim, type Pace, learning, learningText, loadAims, pace, paceText, saveAim, wayTo } from './goals';
 export { type Run, Race, gapText, rival, runOf } from './race';
-export { firstTempo, missedBeats, nextTempo, tempoNow } from './lookahead';
+export { firstTempo, missedBeats, nextTempo, tempoNow, wasTooFast } from './lookahead';
 export {
-  type Piece, type Question, type QuizOptions, type QuizSource, Quiz, ask, pieceText, placeText, questionText, turnsAhead, whereIs,
+  type Piece, type Question, type QuizOptions, type QuizSource, Quiz, ask, pieceText, placeText, questionText, turnsAhead, whereIs, movedTo, pieceName,
 } from './quiz';
-export { blindItem, blindLevel, wasPlanned } from './blind';
+export { CROSS_LEVELS, type CrossLevel, blindItem, blindLevel, crossLevel, wasPlanned } from './blind';
 export { dayOf, practiceDays, practiceDaysText } from './days';
 export { ownWay } from './say';
