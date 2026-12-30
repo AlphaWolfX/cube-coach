@@ -95,7 +95,7 @@ void main() {
     vec2 corner;
     vec3 light = texture(uLight, mapAt(slot, at, float(N), corner) / (SHEET * float(N))).rgb;
     if (uAgain) light += texture(uBefore, mapAt(slot, at, float(M), corner) / (SHEET * float(M))).rgb;
-    sum += albedo(slot, at, uInside[slot].rgb) * light;
+    sum += albedo(slot, at) * light;
   }
   vec3 all = (sum + open * uAir.x) / float(RAYS);
   if (uAgain) {

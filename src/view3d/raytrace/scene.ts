@@ -261,7 +261,7 @@ export class SceneData {
     block.set('plastic', 3, [spread(core.roughness), reflectance(1.45), 0]);
     const { cells, line, shade } = studio.honeycomb;
     block.set('air', 0, [light.ambient, inner.reflectedAs, studio.flaws?.glow ?? 0, studio.flaws?.waves ?? 0]);
-    block.set('cells', 0, [cells, line, shade]);
+    block.set('cells', 0, [cells, line, shade], studio.flaws?.emboss ?? 0);
     block.set('core', 0, linear(core.colour));
     block.set('rim', 0, linear(black.edge));
     block.set('mark', 0, linear(studio.mark));

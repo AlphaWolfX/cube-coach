@@ -230,30 +230,42 @@ float shade(vec3 o, vec3 d, int self, float wide) {
   return left;
 }
 
+float middle(vec3 q) { return max(min(q.x, q.y), min(max(q.x, q.y), q.z)); }
+
 // Which side's colour a point shows, and whether it's coloured shell (1) or the plastic behind it (0).
 float shell(int kind, vec3 q, float blur, out int side) {
-  float top, depth = 0.30;
+  float top, depth = 0.30;   // centres
   if (kind == 3) {
     side = q.z > max(q.x, q.y) ? 2 : q.x > q.y ? 0 : 1;
     top = max(q.x, max(q.y, q.z));
-    float mid = q.x + q.y + q.z - top - min(q.x, min(q.y, q.z));
-    depth = mid < -0.36 ? 0.28 : 0.05;
+    // Deeper towards the inner tips, following the width of the opening beside them.
+    depth = min(0.28, 0.05 + ${f(TONGUE.radius)} * pow(clamp((${f(TONGUE.radius - HALF)} - middle(q)) / ${f(TONGUE.radius)}, 0.0, 1.0), ${f(TONGUE.power)}));
   } else if (kind == 2) {
     side = q.z > q.x ? 2 : 0;
     top = max(q.x, q.z);
-    if (abs(q.y) > 0.482) depth = 0.05;
+    depth = abs(q.y) > 0.482 ? 0.05 : 0.42;
   } else {
     side = 2;
     top = q.z;
   }
-  return clamp((top - H + depth) / blur + 0.5, 0.0, 1.0);
+  // The shell's share of what lies within half a blur of here, going no further out than the piece itself.
+  float here = H - top, from = max(here - 0.5 * blur, 0.0), to = max(here, 0.0) + 0.5 * blur;
+  return clamp((depth - from) / (to - from), 0.0, 1.0);
 }
 
-vec3 albedo(int slot, vec3 q, vec3 inside) {
+// The frosted plastic behind the shell. Near a corner's inner tips it takes on the colour of the shell above it.
+vec3 insideOf(int slot, vec3 q, vec3 colour) {
+  if (uPieceX[slot].w < 2.5) return uInside[slot].rgb;
+  float deep = H - max(q.x, max(q.y, q.z));
+  return mix(uInside[slot].rgb, colour, 0.85 * smoothstep(0.14, 0.34, -middle(q)) * (1.0 - smoothstep(0.35, 0.75, deep)));
+}
+
+vec3 albedo(int slot, vec3 q) {
   if (slot == 13) return uCore.rgb;
   int side;
   float on = shell(int(uPieceX[slot].w), q, 0.02, side);
-  return mix(inside, uSide[slot * 3 + side].rgb, on);
+  vec3 colour = uSide[slot * 3 + side].rgb;
+  return mix(insideOf(slot, q, colour), colour, on);
 }
 
 // Where a point of a piece is kept in a map whose squares are "size" texels wide, and the start of its square.

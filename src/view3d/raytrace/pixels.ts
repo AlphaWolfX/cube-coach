@@ -89,7 +89,7 @@ float surface(int kind, vec3 q, bool pitted, out vec3 g) {
  */
 const REFLECTION = /* glsl */ `
 uniform sampler2D uShine;
-const float BLUR = 3.4;
+const float BLUR = 3.4, STRIP = 0.12;
 
 // How much of a pixel, w wide and centred on x, lies within -1..1.
 vec2 within(vec2 x, vec2 w) { return clamp((min(x + 0.5 * w, 1.0) - max(x - 0.5 * w, -1.0)) / w, 0.0, 1.0); }
@@ -146,7 +146,7 @@ vec2 filled(vec3 o, vec3 d, int self, vec2 wide, out int slot, out vec3 at) {
     if (l == own) continue;
     float gap = approachLayer(l, o, d, wide.x, t);
     if (gap >= wide.x) continue;
-    left *= clamp(0.5 + 0.5 * gap / wide, 0.0, 1.0);
+    left *= smoothstep(-wide, wide, vec2(gap));
     if (gap < nearest) {
       nearest = gap;
       vec3 q = layerIn(l, o + d * t), cell = clamp(floor(q + 0.5), uLow[l].xyz, uHigh[l].xyz);
@@ -169,7 +169,7 @@ vec2 filled(vec3 o, vec3 d, int self, vec2 wide, out int slot, out vec3 at) {
     if (s == 13) continue;
     vec3 q = pieceIn(s, p - cell), w = pieceIn(s, v);
     float gap = approachPiece(int(uPieceX[s].w), q, w, wide.x, t);
-    left *= clamp(0.5 + 0.5 * gap / wide, 0.0, 1.0);
+    left *= smoothstep(-wide, wide, vec2(gap));
     if (gap < min(nearest, wide.x)) { nearest = gap; slot = s; at = q + w * t; }
   }
   return 1.0 - left;
@@ -206,8 +206,8 @@ void reflection(vec3 world, vec3 n, vec3 nx, vec3 ny, vec3 away, int slot, vec4 
     if (hit < 0) { hit = near; where = at; }
     if (hit >= 0) {
       vec3 light = lightOn(hit, where) * 0.93;
-      coat = albedo(hit, where, vec3(uAir.y)) * light * cube.y;
-      soft = blurredAlbedo(hit, where, 0.02 + 2.0 * wide.x * min(t, 1.0)) * light * cube.x;
+      coat = blurredAlbedo(hit, where, max(0.006, wide.y * min(t, 1.0))) * light * cube.y;
+      soft = blurredAlbedo(hit, where, 0.02 + 1.2 * wide.x * min(t, 1.0)) * light * cube.x;
     }
   }
   vec2 open = 1.0 - cube;
@@ -231,7 +231,14 @@ void reflection(vec3 world, vec3 n, vec3 nx, vec3 ny, vec3 away, int slot, vec4 
   }
   for (int i = 0; i < 4; i++) {
     if (uPanelU[i].w < 0.5) continue;
-    blurred += uPanelAt[i].w * panels[i] * softStrip(i, world, n, away, row);
+    float share = panels[i], light = uPanelAt[i].w * softStrip(i, world, n, away, row);
+    if (light > 0.004 && share > 0.0 && share < 1.0) {
+      // Partly hidden: what counts is the part of the strip nearest the reflection.
+      vec3 low = uPanelAt[i].xyz - uPanelV[i].xyz - world, along = 2.0 * uPanelV[i].xyz;
+      float k = dot(d, along), most = clamp((dot(d, low) * k - dot(low, along)) / (dot(along, along) - k * k), 0.0, 1.0);
+      share = 1.0 - filled(o, normalize(low + most * along), slot, vec2(STRIP), near, at).x;
+    }
+    blurred += light * share;
   }
   coat += sharp * open.y;
   soft += blurred;
@@ -276,13 +283,14 @@ vec3 tone(vec3 c) {
   return mix(vec3(now), c * (now / peak), 1.0 / (0.15 * (peak - now) + 1.0));
 }
 
-// 1 on the lines of the honeycomb on a corner's flat inner sides.
-float honeycomb(vec3 q, vec3 facing_, float pixel) {
-  if (max(facing_.x, max(facing_.y, facing_.z)) < 0.9) return 0.0;
-  vec2 p = (facing_.x > 0.9 ? q.yz : facing_.y > 0.9 ? q.zx : q.xy) * uCells.x, r = vec2(1, 1.7320508);
-  vec2 a = mod(p, r) - 0.5 * r, b = mod(p - 0.5 * r, r) - 0.5 * r, c = abs(dot(a, a) < dot(b, b) ? a : b);
-  float edge = 0.5 - max(c.x, dot(c, vec2(0.5, 0.8660254))), wide = max(uCells.y, pixel * uCells.x * 1.5);
-  return (1.0 - smoothstep(0.0, wide, edge)) * uCells.y / wide;
+// The honeycomb on a corner's flat inner sides: 1 on its lines in w, and which way they slope in xyz.
+vec4 honeycomb(vec3 q, vec3 facing_, float pixel) {
+  if (max(facing_.x, max(facing_.y, facing_.z)) < 0.9) return vec4(0);
+  vec2 p = (facing_.x > 0.9 ? q.yz : facing_.y > 0.9 ? q.zx : q.xy) * uCells.x, r = vec2(1, 1.7320508), slant = vec2(0.5, 0.8660254);
+  vec2 a = mod(p, r) - 0.5 * r, b = mod(p - 0.5 * r, r) - 0.5 * r, c = dot(a, a) < dot(b, b) ? a : b, d = abs(c);
+  float edge = 0.5 - max(d.x, dot(d, slant)), wide = max(uCells.y, pixel * uCells.x * 1.5), ridge = 3.0 * wide;
+  d = sign(c) * (d.x > dot(d, slant) ? vec2(1, 0) : slant) * (1.0 - smoothstep(0.0, ridge, edge)) * uCells.y / wide;
+  return vec4(facing_.x > 0.9 ? vec3(0, d) : facing_.y > 0.9 ? vec3(d.y, 0, d.x) : vec3(d, 0), (1.0 - smoothstep(0.0, wide, edge)) * uCells.y / wide);
 }
 
 void main() {
@@ -330,13 +338,18 @@ void main() {
   if (slot != 13) {
     int side;
     float on = shell(kind, q, min(uEye.w / nv, 0.03), side);
+    vec3 colour = shellColour(slot, q, min(1.5 * uEye.w / nv, 0.04));
     black = uSide[slot * 3].w;
     inside = 1.0 - on;
     // Black pieces are a touch lighter where they curve, so their shape reads.
     float bend = clamp((0.985 - max(abs(g.x), max(abs(g.y), abs(g.z)))) / 0.185, 0.0, 1.0);
-    vec3 frosted = uInside[slot].rgb;
-    if (kind == 3 && on < 1.0) frosted *= mix(1.0, uCells.z, honeycomb(q, abs(g), uEye.w / nv) * (1.0 - black));
-    base = mix(frosted, mix(shellColour(slot, q, min(1.5 * uEye.w / nv, 0.04)), uRim.rgb, bend * black), on);
+    vec3 frosted = insideOf(slot, q, colour);
+    if (kind == 3 && on < 1.0) {
+      vec4 comb = honeycomb(q, abs(g), uEye.w / nv) * inside * (1.0 - black);
+      frosted *= mix(1.0, uCells.z, comb.w);
+      n = normalize(n - uCells.w * layerOut(layer, pieceOut(slot, comb.xyz)));
+    }
+    base = mix(frosted, mix(colour, uRim.rgb, bend * black), on);
     if (uPieceZ[slot].w > 0.5 && q.z > 0.45) {
       vec2 flip = vec2(1, -1);
       base = mix(base, uMark.rgb, textureGrad(uMarkMap, 0.5 + q.xy * flip, dFdx(vWhere.xy) * flip, dFdy(vWhere.xy) * flip).r);
@@ -363,13 +376,15 @@ void main() {
   }
   for (int i = 0; i < 4; i++) matt += seen[i] * uPanelAt[i].w * facing(flux[i], n);
 
-  // The frosted inside glows a little with light that came in through the coloured sides.
-  if (slot != 13 && inside > 0.0 && uAir.z > 0.0) {
+  // Light that came in through the coloured sides spreads through the frosted plastic to its hidden walls,
+  // but not where the four pieces around a centre meet: that opening falls to dark.
+  float wall = inside * (kind == 2 ? step(0.482, abs(q.y)) : 1.0 - smoothstep(0.14, 0.34, -middle(q)));
+  if (uAir.z > 0.0 && kind > 1 && wall > 0.0 && black < 0.5) {
     for (int i = 0; i < 3; i++) {
-      if (kind < 3 - (i == 0 ? 1 : i == 1 ? 0 : 2)) continue;
-      vec3 outer = clamp(q, -0.44, 0.44);
+      if (kind == 2 && i == 1) continue;
+      vec3 outer = clamp(q, -0.4, 0.4);
       outer[i] = H;
-      matt += inside * uAir.z * exp2(-3.5 * (H - q[i])) * uSide[slot * 3 + i].rgb * lightOn(slot, outer);
+      matt += wall * uAir.z * exp2(-2.0 * (H - q[i])) * mix(vec3(1), uSide[slot * 3 + i].rgb, 0.3) * lightOn(slot, outer);
     }
   }
 
