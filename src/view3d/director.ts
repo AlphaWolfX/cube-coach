@@ -5,14 +5,14 @@
  * Commands return whether anything changed, so the view can stay asleep when nothing did.
  */
 import type { Hold } from '../cube/hold';
-import type { Face, Turn } from '../cube/state';
+import { type Face, NORMALS, type Turn } from '../cube/state';
 import {
   type Band, type Look, USUAL_LOOK, arrowBand, clearerSide, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers, readable,
 } from './look';
 import { Motion, axisOf, axisVector, glide, settle } from './motion';
 import type { Picture } from './painter';
-import { PIECES, pieceIndex, posesOf, stickersOf } from './pieces';
-import { type Quat, STILL, around, multiply } from './quat';
+import { PIECES, type Sticker, pieceIndex, posesOf, stickersOf } from './pieces';
+import { type Quat, STILL, around, dot, multiply } from './quat';
 
 /** Which stickers keep their colour. */
 export interface Highlight {
@@ -57,21 +57,30 @@ const progress = ({ start, ms }: { start: number; ms: number }, now: number) => 
 const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 const ZERO: Look = { turn: 0, height: 0 };
 
-interface Lights { stickers: Float32Array; focus: number; solid: number }
+interface Lights { stickers: Float32Array; focus: number; solid: number; /** How much of the outline is there. */ outline: number }
 
 /** From 0 for black to 1 for each sticker, three to a piece in the order of its own directions. */
 function lightsFor(highlight: Highlight | null): Lights {
   const stickers = new Float32Array(PIECES.length * 3).fill(1);
-  const { pieces, colour, quiet, others } = highlight ?? {};
-  if (!pieces && !colour) return { stickers, focus: 0, solid: 1 };
+  const { pieces, colour, quiet, stickers: single = [], gap, others } = highlight ?? {};
+  const outline = gap ? 1 : 0;
+  if (!pieces && !colour) return { stickers, focus: 0, solid: 1, outline };
   const wanted = pieces && new Set(pieces.map(pieceIndex));
   const lesser = new Set(quiet?.map(pieceIndex));
   PIECES.forEach(({ sides }, i) => {
     const light = !wanted || wanted.has(i) ? 1 : lesser.has(i) ? QUIET : 0;
     sides.forEach((side, axis) => { stickers[i * 3 + axis] = side && (!colour || side === colour) ? light : 0; });
   });
-  return { stickers, focus: 1, solid: others === 'ghost' ? GHOST : 1 };
+  for (const { piece, side } of single) {
+    const i = pieceIndex(piece);
+    stickers[i * 3 + PIECES[i].sides.indexOf(side)] = 1;
+  }
+  return { stickers, focus: 1, solid: others === 'ghost' ? GHOST : 1, outline };
 }
+
+/** Where a turn of the white side takes a place on it. */
+const ROUND = 'FLBR';
+const afterWhite = (place: string, quarters: number) => place.replace(/[FLBR]/g, (side) => ROUND[(ROUND.indexOf(side) + quarters) % 4]);
 
 export class Director {
   private readonly motion = new Motion();
@@ -87,6 +96,11 @@ export class Director {
   private lights = lightsFor(null);
   private lightsGlide: Glide<Lights> | null = null;
   private highlighted = 'null';
+  /** What tells a case, if it isn't all in one colour. It's looked at from where that shows. */
+  private telling: NonNullable<Highlight['stickers']> = [];
+  private hasStickers = false;
+  /** A white turn takes the place that's meant along. */
+  private gap: Highlight['gap'];
 
   private next: { turn: Turn; wrong: boolean; since: number } | null = null;
   private band: Band | null = null;
@@ -109,6 +123,7 @@ export class Director {
   turn(turn: Turn, now: number, ms?: number): boolean {
     this.motion.turn(turn, now, ms);
     this.next = null;
+    if (this.gap && turn.face === 'U') this.gap = { ...this.gap, place: afterWhite(this.gap.place, turn.quarters) };
     return true;
   }
 
@@ -132,8 +147,14 @@ export class Director {
 
   highlight(highlight: Highlight | null, now: number): boolean {
     const key = JSON.stringify(highlight);
-    if (key === this.highlighted) return false;
+    const { gap, stickers = [], colour } = highlight ?? {};
+    const isElsewhere = !!gap && (gap.place !== this.gap?.place || gap.colour !== this.gap.colour);
+    if (key === this.highlighted && !isElsewhere) return false;
     this.highlighted = key;
+    this.hasStickers = stickers.length > 0;
+    this.telling = stickers.filter(({ side }) => side !== colour);
+    if (gap) this.gap = gap;
+    if (isElsewhere) this.lights = { ...this.lights, outline: 0 };
     this.lightsGlide = { from: this.lights, to: lightsFor(highlight), start: now, ms: LIGHT_MS, ease: glide };
     return true;
   }
@@ -152,9 +173,18 @@ export class Director {
     return changed;
   }
 
-  /** Looks from the left or the right, whichever shows more of these pieces. Says whether all of them can be seen. */
+  /**
+   * Looks from the left or the right, whichever shows more of these pieces. Says whether all of them can be seen.
+   * Single stickers in colour come first: they're all there is to see, and yellow ones show from where it's always looked at.
+   */
   bringIntoView(pieces: readonly string[], now: number, colour?: Face): boolean {
-    const placed = this.placed(pieces, colour);
+    if (this.hasStickers) {
+      const hold = holdTurn(this.heldAs);
+      const own = this.telling.map(({ piece, side }) => `${pieceIndex(piece)}${side}`);
+      this.setLook(clearerSide(this.placed((sticker) => own.includes(`${sticker.piece}${sticker.colour}`)), hold, this.lookGlide?.to ?? this.look), now);
+      return true;
+    }
+    const placed = this.placedPieces(pieces, colour);
     const hold = holdTurn(this.heldAs);
     const look = clearerSide(placed, hold, this.lookGlide?.to ?? this.look);
     this.setLook(look, now);
@@ -166,7 +196,7 @@ export class Director {
   peek(pieces: readonly string[] | null, now: number, back: () => void): boolean {
     this.endPeek(now);
     const from = this.lookGlide?.to ?? this.look;
-    const to = pieces ? peekLook(this.placed(pieces), this.motion.goal, from) : fromBehind(from);
+    const to = pieces ? peekLook(this.placedPieces(pieces), this.motion.goal, from) : fromBehind(from);
     const ms = this.calm ? 0 : PEEK_MS;
     this.moveAside({ turn: to.turn - from.turn, height: to.height - from.height }, now, ms, glide);
     this.peeking = { until: now + ms + PEEK_STAY_MS, back };
@@ -219,6 +249,7 @@ export class Director {
         stickers: p === 1 ? b.stickers : a.stickers.map((v, i) => mix(v, b.stickers[i], p)),
         focus: mix(a.focus, b.focus, p),
         solid: mix(a.solid, b.solid, p),
+        outline: mix(a.outline, b.outline, p),
       };
     });
 
@@ -261,6 +292,7 @@ export class Director {
       focus: this.lights.focus,
       solid: this.lights.solid,
       arrow,
+      outline: this.outline(),
     };
   }
 
@@ -273,11 +305,25 @@ export class Director {
     return { lean: NUDGE * Math.sin((into / NUDGE_MS) * Math.PI) ** 2, wait: 0 };
   }
 
-  /** The stickers of these pieces, where they'll be once every turn has finished. */
-  private placed(pieces: readonly string[], colour?: Face) {
-    const wanted = new Set(pieces.map(pieceIndex));
+  /** Stickers, where they'll be once every turn has finished. */
+  private placed(wanted: (sticker: Sticker) => boolean) {
     const poses = posesOf(this.motion.state);
-    return placedStickers(stickersOf(poses), poses, (sticker) => wanted.has(sticker.piece) && (!colour || sticker.colour === colour));
+    return placedStickers(stickersOf(poses), poses, wanted);
+  }
+  private placedPieces(pieces: readonly string[], colour?: Face) {
+    const wanted = new Set(pieces.map(pieceIndex));
+    return this.placed((sticker) => wanted.has(sticker.piece) && (!colour || sticker.colour === colour));
+  }
+
+  /** The side sticker of whatever is, or is on its way, where something belongs. */
+  private outline(): Picture['outline'] {
+    const { gap, lights: { outline: strength } } = this;
+    if (!gap || !strength) return null;
+    const home = PIECES[pieceIndex(gap.place)].home;
+    const sides = [...gap.place].filter((one) => ROUND.includes(one));
+    const side = NORMALS[(sides.includes(gap.colour) ? gap.colour : sides[0]) as Face];
+    const [{ sticker }] = this.placed(() => true).filter(({ sticker: { normal }, at }) => dot(side, normal) > 0.9 && at.every((v, k) => v === home[k]));
+    return { piece: sticker.piece, axis: sticker.axis, colour: gap.colour, strength };
   }
 
   private moveAside(to: Look, now: number, ms: number, ease: (p: number) => number): void {

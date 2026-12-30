@@ -11,6 +11,8 @@ import { PLASTIC } from './studio';
 const BLACK = '#1b1c1f';
 const INSIDE = '#8f9194';
 const HALF = 0.47;
+/** The outline of an empty place lies inside its side. */
+const LINE = 0.33;
 
 const add = (a: Vec, b: Vec, by = 1): Vec => [a[0] + b[0] * by, a[1] + b[1] * by, a[2] + b[2] * by];
 const AXES: readonly Vec[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -21,16 +23,19 @@ function onPaper([x, y, z]: Vec): string {
   return `${(x * scale).toFixed(1)} ${(-y * scale).toFixed(1)}`;
 }
 
-function side(toCamera: Quat, at: Vec, out: Vec, up: Vec, colour: string): { depth: number; path: string } | null {
+function side(toCamera: Quat, at: Vec, out: Vec, up: Vec, colour: string, line = ''): { depth: number; path: string } | null {
   const n = rotate(toCamera, out);
   const middle = rotate(toCamera, add(at, out, 0.5));
   if (dot(n, add([0, 0, DISTANCE], middle, -1)) <= 0) return null;
   const u = rotate(toCamera, up);
   const v = cross(n, u);
-  const corner = (a: number, b: number) => onPaper(add(add(middle, u, a * HALF), v, b * HALF));
+  const square = (half: number) => {
+    const corner = (a: number, b: number) => onPaper(add(add(middle, u, a * half), v, b * half));
+    return `M${corner(-1, -1)}L${corner(1, -1)}L${corner(1, 1)}L${corner(-1, 1)}Z`;
+  };
   return {
     depth: middle[2],
-    path: `<path d="M${corner(-1, -1)}L${corner(1, -1)}L${corner(1, 1)}L${corner(-1, 1)}Z" fill="${colour}" stroke="${colour}"/>`,
+    path: `<path d="${square(HALF)}" fill="${colour}" stroke="${colour}"/>${line && `<path d="${square(LINE)}" fill="none" stroke="${line}" stroke-width="2"/>`}`,
   };
 }
 
@@ -44,7 +49,7 @@ function arrow(toCamera: Quat, { axis, from, to, half }: Band, colour: string): 
     `<path d="${line}" fill="none" stroke="${c}" stroke-width="${i ? 3.5 : 6}" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
 }
 
-export function flatDrawing({ toCamera, pieces, turning, lit, focus, arrow: next }: Picture): string {
+export function flatDrawing({ toCamera, pieces, turning, lit, focus, arrow: next, outline }: Picture): string {
   const sides = PIECES.flatMap((piece, i) => {
     const { at, turned } = turnedPose(pieces[i], turning);
     const whole = multiply(turned, piece.placed);
@@ -52,7 +57,8 @@ export function flatDrawing({ toCamera, pieces, turning, lit, focus, arrow: next
       const colour = sign > 0 ? piece.sides[axis] : null;
       const out = rotate(whole, [own[0] * sign, own[1] * sign, own[2] * sign]);
       const fill = colour ? (lit[i * 3 + axis] > 0.5 ? PLASTIC[colour] : lit[i * 3 + axis] < -0.5 ? GRAY : BLACK) : focus > 0.5 ? BLACK : INSIDE;
-      return side(toCamera, at, out, rotate(whole, AXES[(axis + 1) % 3]), fill) ?? [];
+      const line = sign > 0 && outline?.piece === i && outline.axis === axis ? PLASTIC[outline.colour] : '';
+      return side(toCamera, at, out, rotate(whole, AXES[(axis + 1) % 3]), fill, line) ?? [];
     }));
   });
   sides.sort((a, b) => a.depth - b.depth);

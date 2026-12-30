@@ -20,6 +20,7 @@ attribute vec4 iTurned;
 attribute vec3 iColours;
 attribute vec3 iLit;
 attribute vec4 iGaps;
+attribute vec3 iOutline;
 attribute vec3 iInfo;
 uniform vec4 uView;
 uniform float uSolid;
@@ -34,6 +35,7 @@ centroid varying float vLight;
 centroid varying float vFreed;
 flat varying vec3 vColours;
 varying vec3 vLit;
+flat varying vec3 vOutline;
 flat varying vec2 vInfo;
 flat varying vec4 vTurned;
 flat varying float vOpening;
@@ -56,6 +58,7 @@ void main() {
   vOpening = max(max(iGaps.x, iGaps.y), max(iGaps.z, iGaps.w));
   vColours = iColours;
   vLit = iLit;
+  vOutline = iOutline;
   vInfo = iInfo.xy;
   vTurned = iTurned;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(turn(uView, vCube), 1.0);
@@ -74,6 +77,7 @@ uniform int uKind;
 uniform float uFocus;
 uniform float uSolid;
 uniform sampler2D uLogo;
+uniform vec3 uOutline;
 
 centroid varying vec3 vPiece;
 centroid varying vec3 vPieceNormal;
@@ -84,6 +88,7 @@ centroid varying float vLight;
 centroid varying float vFreed;
 flat varying vec3 vColours;
 varying vec3 vLit;
+flat varying vec3 vOutline;
 flat varying vec2 vInfo;
 flat varying vec4 vTurned;
 flat varying float vOpening;
@@ -107,6 +112,13 @@ float above(float v, float soft) { return clamp(v / max(fwidth(v), 1e-5 + soft) 
 vec3 hue(int side) { vec3 c = PLASTIC[side]; return c / max(max(c.r, c.g), c.b); }
 /* Bright light fades towards white film by film, as in a photo, so that an orange side in the light turns yellower and never pink. */
 vec3 film(vec3 c) { return min(c, 0.8) + 0.2 * (1.0 - exp(-5.0 * max(c - 0.8, 0.0))); }
+
+/* The line around an empty place, for a point on a side that reaches from -HALF to HALF. */
+float lineAt(vec2 q) {
+  vec2 d = abs(q) - 0.22;
+  float away = abs(length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.11);
+  return 1.0 - above(away - 0.026, 0.0);
+}
 
 /* A layer of the cube as a box: how much of the light it takes away from a point beside it. */
 const vec3 SLAB = vec3(${(HALF + 1).toFixed(4)}, ${(HALF + 1).toFixed(4)}, ${HALF.toFixed(4)});
@@ -320,13 +332,20 @@ void main() {
   float walls = 0.3 * curved * (1.0 - smoothstep(0.15, 0.45, facing));
   vec3 result = body * (1.0 - shine) + shine * sheen * (studio(at, mirror, rough, curved) + walls);
 
+  // Drawn on whatever is there, as bright from every side.
+  float line = 0.0;
+  if (max(max(vOutline.x, vOutline.y), vOutline.z) > 0.0) {
+    line = dot(vOutline, vec3(lineAt(p.yz), lineAt(p.xz), lineAt(p.xy)) * step(HALF - 0.06, p));
+    result = mix(result, uOutline, line);
+  }
+
   gl_FragColor = vec4(film(result), 1.0);
   #include <colorspace_fragment>
   // Hides steps in dark gradients.
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   if (vSolid < 0.99) {
     // A ghost is a clear shape with visible rims.
-    float alpha = vSolid + (1.0 - vSolid) * 0.35 * curved * shell;
+    float alpha = max(line, vSolid + (1.0 - vSolid) * 0.35 * curved * shell);
     gl_FragColor = vec4((gl_FragColor.rgb + 0.2 * curved * shell) * alpha, alpha);
   }
 }

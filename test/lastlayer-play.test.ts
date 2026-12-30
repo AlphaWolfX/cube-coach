@@ -71,9 +71,10 @@ describe('what decides a case', () => {
   };
 
   it('is every bar, block and pair of headlights of a PLL', () => {
-    // A J has two more blocks behind, but the one in front says which it is.
+    // A J has two more blocks behind, and a U the same headlights on the other side, but it's what the words name that says which it is.
     expect([lit('Ja'), lit('Jb')]).toEqual([['F1', 'F2', 'L1', 'L2', 'L3'], ['F2', 'F3', 'L1', 'L2', 'L3']]);
-    for (const { id } of PLL.filter((c) => !['Ja', 'Jb'].includes(c.id))) {
+    expect([lit('Ua'), lit('Ub')].map((stickers) => [...new Set(stickers.map(([side]) => side))].join(''))).toEqual(['BFR', 'BFL']);
+    for (const { id } of PLL.filter((c) => !/^[JU]/.test(c.id))) {
       const state = readyState(caseOf(id));
       const matching = ALL.flatMap((side) => {
         const [a, b, c] = SIDES[side].map((place) => state[place]);
@@ -82,10 +83,10 @@ describe('what decides a case', () => {
       expect(lit(id), id).toEqual(expect.arrayContaining(matching));
       // The rest are the edges between headlights, the far ends beside two blocks that meet, and what's special about an E.
       const more = new Set(lit(id).filter((sticker) => !matching.includes(sticker)));
-      expect([id, more.size]).toEqual([id, { Ua: 3, Ub: 3, H: 4, Z: 4, Aa: 2, Ab: 2, V: 2, E: 4 }[id as string] ?? 0]);
+      expect([id, more.size]).toEqual([id, { H: 4, Z: 4, Aa: 2, Ab: 2, V: 2, E: 2 }[id as string] ?? 0]);
     }
     expect(lit('T')).toEqual(['B2', 'B3', 'F1', 'F2', 'L1', 'L3']);
-    expect(lit('E')).toEqual(['F1', 'F3', 'L2', 'R2']);
+    expect(lit('E')).toEqual(['F1', 'L2']);
   });
 
   it('stays with its pieces when the top is turned', () => {

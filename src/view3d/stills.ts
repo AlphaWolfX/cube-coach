@@ -56,6 +56,8 @@ export function pictureOf({ state, hold, look, highlight, plate, next }: Still):
   const director = new Director({ hold, look, calm: true });
   director.show(state);
   director.highlight(highlight ?? null, -1_000);
+  // Seen from the same side as on the big cube.
+  if (highlight?.stickers) director.bringIntoView([], -1_000);
   if (next) director.showNext(next, 0);
   const picture = director.picture(0);
   if (!plate) return picture;

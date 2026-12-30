@@ -363,7 +363,7 @@ const PLL_ROWS: Row[] = [
       "R2 B2 R F R' B2 R F' R",
       "x' R U' R D2 R' U R D2 R2 x",
     ] },
-  { id: 'E', shape: 'Across', chance: 2, look: 'Nothing matches. The front’s left sticker matches the left edge.', tells: 'F13 L2 R2',
+  { id: 'E', shape: 'Across', chance: 2, look: 'Nothing matches. The front’s left sticker matches the left edge.', tells: 'F1 L2',
     algs: [
       "x' [R U' R'] D [R U R'] D' [R U R'] D [R U' R'] D' x",
       "R' U' R' D' R U' R' D R U R' D' R U R' D R2",
@@ -436,14 +436,14 @@ const PLL_ROWS: Row[] = [
       "R U R' U' R' F R2 U' R' U F' L' U L",
       "R2 U R2 U' R2 U' D R2 U' R2 U R2 D'",
     ] },
-  { id: 'Ua', shape: 'Edges', chance: 4, look: 'Bar at the back. The front edge matches the right side.', tells: 'F123 R123 B123 L123',
+  { id: 'Ua', shape: 'Edges', chance: 4, look: 'Bar at the back. The front edge matches the right side.', tells: 'F123 R123 B123',
     algs: [
       "M2 U M U2 M' U M2",
       "R U' R U R U R U' R' U' R2",
       "R2 U' R' U' R U R U R U' R",
       "R U R' U R' U' R2 U' R' U R' U R",
     ] },
-  { id: 'Ub', shape: 'Edges', chance: 4, look: 'Bar at the back. The front edge matches the left side.', tells: 'F123 R123 B123 L123',
+  { id: 'Ub', shape: 'Edges', chance: 4, look: 'Bar at the back. The front edge matches the left side.', tells: 'L123 F123 B123',
     algs: [
       "M2 U' M U2 M' U' M2",
       "R2 U R U R' U' R' U' R' U R'",
