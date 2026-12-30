@@ -55,6 +55,22 @@ describe('how the cube was held', () => {
     }
   });
 
+  it('reads a solve that begins with white up as well as one with yellow up from the start', () => {
+    const random = seeded(31);
+    const start = applyTurns(SOLVED, randomScramble(random));
+    const { solve, recording } = perform(start, solution(start, random), random, { gyro: {} });
+    const named = (tilt: number[]) => reviewSolve(solve, { ...recording, tilt })!.holds;
+    const now = named(recording.tilt);
+    // Until the app asked for yellow up, the cube came from the scramble with white up, and was turned over before the first turn.
+    const whiteUp = [-900, -600].flatMap((at) => [at, 0, 0, 0, 1_000]);
+    const [first] = recording.times;
+    const before = named([...whiteUp, ...recording.tilt.flatMap((_, i, all) => (i % 5 || all[i] < first - 300 ? [] : all.slice(i, i + 5)))]);
+    expect([now.sure, before.sure]).toEqual([true, true]);
+    expect([now.centre, before.centre]).toEqual([{ up: 'U', front: 'F' }, { up: 'U', front: 'F' }]);
+    expect(before.moves.map(({ text }) => text)).toEqual(now.moves.map(({ text }) => text));
+    expect(now.moves[0].before.up).toBe('D');
+  });
+
   it('names every turn as it was meant, wide turns and slices included', () => {
     const solves = readBack(6, () => ({}));
     for (const { wrong, review, rotations, truth } of solves) {
