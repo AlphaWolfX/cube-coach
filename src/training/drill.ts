@@ -1,4 +1,5 @@
 import type { CubeMove } from '../bluetooth/session';
+import { SOLVING_HOLD, readAlg } from '../cube/hold';
 import { type Turn, SOLVED, formatTurns, parseTurn, parseTurns } from '../cube/state';
 import { ScrambleGuide } from '../scramble/guide';
 import type { Scrambler } from '../scramble/scrambler';
@@ -11,7 +12,7 @@ import { TOP, after, everyLine, works } from './lines';
 import { missedBeats } from './lookahead';
 import { type Route, add, back, join, routeOf, turnCount, turnsOf } from './route';
 import { remark } from './say';
-import { type Attempt, type Coach, type Goal, type ItemId, type NextTask, type Task, isLastLayer } from './types';
+import { type Attempt, type Coach, type Goal, type ItemId, type NextTask, type Task, isLastLayer, kindOf } from './types';
 
 /**
  * setup: follow `guide` to the next start. ready: the next turn starts the go. turning: it's running.
@@ -19,14 +20,8 @@ import { type Attempt, type Coach, type Goal, type ItemId, type NextTask, type T
  */
 export type DrillPhase = 'no-cube' | 'preparing' | 'setup' | 'ready' | 'turning' | 'done' | 'finished';
 
-/** In `help` mode, turns appear after this long without one. Seeing a new case and recalling it takes a few seconds. */
-export const HELP_MS = 5_000;
-/** In a test, this long without a turn means the solver doesn't know. */
-export const STUCK_MS = 10_000;
 /** Planned turns come without long stops, so in a blind cross this is the end of the plan. */
 const BLIND_MS = 3_000;
-/** After a wrong turn in the last layer there's nothing to work out, so it soon says how to take it back. */
-const WRONG_MS = 2_000;
 /** With more wrong turns than this, taking them back one by one leads nowhere. After this long the go is over. */
 const ASTRAY = 4;
 const LOST_MS = 5_000;
@@ -81,6 +76,9 @@ export class Drill {
   problem = '';
   readonly attempts: Attempt[] = [];
 
+  /** The way there is the algorithm itself: done twice, it brings the cube back. So that's once more to learn it. */
+  isTwice = false;
+
   /** The cube the current go starts from, once it's known how to get there. */
   target = SOLVED;
 
@@ -106,9 +104,9 @@ export class Drill {
   private turns: Done[] = [];
   private readyAt = 0;
   private lastAt = 0;
-  /** What's being shown: the turns from here, or only how to take back a wrong one. */
-  showing: 'nothing' | 'back' | 'turns' = 'nothing';
-  /** Something was, or they were told what comes next. */
+  /** The turns from here are in view. Once they are, they stay. */
+  isShown = false;
+  /** They were, or they were told what comes next. */
   private helped = false;
   /** The turns since the first one that fits no way, and what was left to do before it. */
   private off: { turns: Turn[]; rest: readonly Turn[] } | null = null;
@@ -133,16 +131,16 @@ export class Drill {
   private get undoing(): Turn[] { return this.off ? turnsOf(back(routeOf(this.off.turns))) : []; }
 
   /** Those of them to show now. */
-  get hint(): Turn[] { return this.showing === 'turns' ? this.ahead : this.showing === 'back' && this.isRunning ? this.undoing : []; }
+  get hint(): Turn[] { return this.isShown ? this.ahead : []; }
 
   /** The way those turns belong to, whether they're shown or not. */
   get way(): ShownWay | null { return this.isRunning ? this.follower!.way : null; }
 
-  /** The last turns fit no way. In the last layer that means they're wrong. */
-  get isOff(): boolean { return this.isRunning && this.follower!.isOff; }
+  /** How many of the last turns fit no way. In the last layer that means they're wrong. */
+  get astray(): number { return this.isRunning && this.off ? turnCount(routeOf(this.off.turns)) : 0; }
 
   /** The hint starts by taking back a wrong turn. */
-  get wrong(): boolean { return this.hint.length > 0 && this.isOff; }
+  get wrong(): boolean { return this.hint.length > 0 && this.astray > 0; }
 
   /** The set-up will be the same turns once more, because they finish the last one. */
   get repeats(): boolean { return this.repeat !== null; }
@@ -211,7 +209,6 @@ export class Drill {
       follower.follow(turn);
       if (follower.isOff) (this.off ??= { turns: [], rest }).turns.push(turn);
       else this.off = null;
-      if (this.showing === 'back' && !this.off) this.showing = 'nothing';
       if (this.goal(state)) this.finish(true);
     }
     this.options.changed();
@@ -251,7 +248,7 @@ export class Drill {
 
   /** A cross or a pair can go on from anywhere: from now on it's about the way from here, if the coach has one. */
   goOnFromHere(): void {
-    if (!this.isOff || isLastLayer(this.task!.item) || !this.follower!.lookFrom(this.state)) return;
+    if (!this.astray || isLastLayer(this.task!.item) || !this.follower!.lookFrom(this.state)) return;
     this.off = null;
     this.options.changed();
   }
@@ -266,21 +263,15 @@ export class Drill {
 
   private upcoming(): { at: number; act: () => void } | null {
     if (this.phase === 'done') return this.options.stays?.() ? null : { at: this.lastAt + this.settleMs, act: () => this.advance() };
-    if (!this.isRunning || this.showing !== 'nothing') return null;
+    if (!this.isRunning || this.isShown) return null;
     const { mode, item } = this.task!;
-    const lastLayer = isLastLayer(item);
-    const at = (wait: number) => this.lastAt + wait;
-    const fail = () => this.finish(false);
-    const helpOrFail = () => { if (!this.help()) fail(); };
-    // Planning a blind cross has no limit here, and showing turns would spoil it.
-    if (mode === 'blind') return this.phase === 'ready' ? null : { at: at(BLIND_MS), act: fail };
-    // A cross or a pair can be worked out, however long it takes. There's a button for the turns.
-    if (!lastLayer && (!this.follower!.knowsAWay || mode === 'test')) return null;
-    if (lastLayer && this.off) {
-      if (this.options.coach(item).over?.(this.state)) return { at: at(OVER_MS), act: fail };
-      return turnCount(routeOf(this.off.turns)) > ASTRAY ? { at: at(LOST_MS), act: fail } : { at: at(WRONG_MS), act: () => { [this.showing, this.helped] = ['back', true]; } };
-    }
-    return { at: at(mode === 'help' ? HELP_MS : STUCK_MS), act: helpOrFail };
+    const failAfter = (wait: number) => ({ at: this.lastAt + wait, act: () => this.finish(false) });
+    // Planning a blind cross has no limit here.
+    if (mode === 'blind') return this.phase === 'ready' ? null : failAfter(BLIND_MS);
+    // Everyone can take as long as they like. The turns only come if they ask for them.
+    if (!isLastLayer(item) || !this.off) return null;
+    if (this.options.coach(item).over?.(this.state)) return failAfter(OVER_MS);
+    return this.astray > ASTRAY ? failAfter(LOST_MS) : null;
   }
 
   private get settleMs(): number {
@@ -314,15 +305,18 @@ export class Drill {
     try {
       let from: string;
       let way: Route;
+      let twice: Route | null;
       do {
         from = this.state;
         if (this.repeat?.from !== from) this.repeat = null;
-        way = this.repeat?.way ?? await this.wayTo(task, from);
+        twice = this.repeat ? null : this.twiceFrom(task, from);
+        way = this.repeat?.way ?? twice ?? await this.wayTo(task, from);
         if (ask === this.asked) await this.options.coach(task.item).prepare?.(task.item, after(from, way));
         if (ask !== this.asked) return;
         // Turned in the meantime: these turns no longer start from here.
       } while (from !== this.state);
       this.target = after(from, way);
+      this.isTwice = twice !== null;
       this.guide = new ScrambleGuide(formatTurns(turnsOf(way)));
       this.phase = 'setup';
       if (this.guide.done) this.arrive();
@@ -332,6 +326,18 @@ export class Drill {
       this.problem = 'Couldn’t set this one up. Try the next one.';
     }
     this.options.changed();
+  }
+
+  /** From a finished cube, the algorithm they're learning, if one more leaves it finished again. Some need the top turned in between. */
+  private twiceFrom({ item, mode, start }: Task, from: string): Route | null {
+    const coach = this.options.coach(item);
+    if (kindOf(item) !== 'pll' || mode !== 'learn' || start || !coach.goal(item, from)(from)) return null;
+    const [taught] = coach.solutions(item, from);
+    // Nobody can do it twice without a stop if the whole cube lies another way after the first time.
+    if (!taught || readAlg(taught, SOLVING_HOLD).at(-1)!.hold.front !== SOLVING_HOLD.front) return null;
+    const [line] = everyLine([taught]);
+    const ways = ([0, 1, 2, 3] as const).map((quarters) => (quarters ? add(line.route, { face: TOP, quarters }) : line.route));
+    return ways.find((way) => works(line, after(from, way), coach.goal(item, after(from, way)))) ?? null;
   }
 
   private async wayTo(task: Task, from: string): Promise<Route> {
@@ -389,7 +395,7 @@ export class Drill {
     this.goal = coach.goal(item, this.start);
     this.follower = new Follower(item, coach, this.start, this.goal);
     this.turns = [];
-    this.showing = mode === 'learn' ? 'turns' : 'nothing';
+    this.isShown = mode === 'learn';
     this.helped = mode === 'learn';
     this.off = null;
     this.isLed = false;
@@ -401,10 +407,10 @@ export class Drill {
     const { mode, item } = this.task!;
     if (follower.isOff) {
       if (follower.lookFrom(this.state)) this.off = null;
-      else if (mode !== 'help' && isLastLayer(item) && turnCount(routeOf(this.off!.turns)) > ASTRAY) return false;
+      else if (mode !== 'help' && isLastLayer(item) && this.astray > ASTRAY) return false;
     }
     if (!follower.knowsAWay) return false;
-    [this.showing, this.helped] = ['turns', true];
+    this.isShown = this.helped = true;
     return true;
   }
 

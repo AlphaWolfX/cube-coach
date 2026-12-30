@@ -296,52 +296,49 @@ describe('a go', () => {
     expect(seeMs).toBe(1_300);
   });
 
-  it('leaves time to recall a case before it helps, and then the turns stay', async () => {
-    const bench = await ready('pll:T', 'help');
-    await bench.wait(4_800);
-    expect(bench.drill.hint).toEqual([]);
-    await bench.do('R');
-    await bench.wait(4_900);
-    expect(bench.drill.hint).toEqual([]);
-    await bench.wait(200);
-    expect(bench.drill.hint[0]).toEqual({ face: 'D', quarters: 1 });
-    await bench.do("U R' U' R'");
-    expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))).toBe("F R2 U' R' U' R U R' F'");
-    await bench.followHints();
-    expect(bench.saved[0]).toMatchObject({ ok: true, helped: true });
-  });
-
-  it('stays silent in a test until 10 seconds without a turn', async () => {
-    const bench = await ready('pll:T');
-    await bench.wait(9_900);
-    expect(bench.drill.hint).toEqual([]);
-    await bench.wait(200);
-    expect(bench.drill.hint.length).toBeGreaterThan(0);
-    await bench.followHints();
-    expect(bench.saved[0]).toMatchObject({ ok: true, helped: true });
+  it('never shows a turn by itself, however long they take, and keeps them in view once they ask', async () => {
+    for (const mode of ['help', 'test'] as const) {
+      const bench = await ready('pll:T', mode);
+      await bench.wait(50_000);
+      await bench.do('R');
+      await bench.wait(50_000);
+      expect([bench.drill.hint, bench.drill.phase]).toEqual([[], 'turning']);
+      bench.drill.show();
+      expect(bench.drill.hint[0]).toEqual({ face: 'D', quarters: 1 });
+      await bench.do("U R' U' R'");
+      await bench.wait(50_000);
+      expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))).toBe("F R2 U' R' U' R U R' F'");
+      await bench.followHints();
+      expect(bench.saved[0]).toMatchObject({ ok: true, helped: true });
+    }
   });
 
   it('doesn’t hold it against anyone that the cube was put down', async () => {
     const bench = await ready('pll:T');
     await bench.wait(90_000);
+    bench.drill.show();
     await bench.followHints();
     expect(bench.saved[0]).toMatchObject({ ok: true, mode: 'learn', firstMs: null, seeMs: null });
   });
 
-  it('says how to take back a wrong turn, and then the go continues', async () => {
-    const bench = await ready('pll:T');
-    await bench.do("R U R' U' R' F'");
-    await bench.wait(1_900);
-    expect(bench.drill.showing).toBe('nothing');
-    await bench.wait(200);
-    expect([bench.drill.showing, bench.drill.wrong, heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))]).toEqual(['back', true, 'F']);
-    // Another one on top: both are taken back, the last one first.
-    await bench.do('U');
-    expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))).toBe("U' F");
-    await bench.do("U' F");
-    expect([bench.drill.showing, bench.drill.phase]).toEqual(['nothing', 'turning']);
-    await bench.do("F R2 U' R' U' R U R' F'");
-    expect(bench.saved[0]).toMatchObject({ ok: true, helped: true, slips: 1 });
+  it('lets them take back a wrong turn themselves, and shows how if they ask', async () => {
+    for (const asks of [false, true]) {
+      const bench = await ready('pll:T');
+      await bench.do("R U R' U' R' F'");
+      await bench.wait(20_000);
+      expect([bench.drill.hint, bench.drill.astray, bench.drill.phase]).toEqual([[], 1, 'turning']);
+      if (asks) {
+        bench.drill.show();
+        expect([bench.drill.wrong, heldText(SOLVING_HOLD, formatTurns(bench.drill.hint))]).toEqual([true, "F F R2 U' R' U' R U R' F'"]);
+      }
+      // Another one on top: both are taken back, the last one first.
+      await bench.do('U');
+      expect([bench.drill.astray, heldText(SOLVING_HOLD, formatTurns(bench.drill.ahead.slice(0, 2)))]).toEqual([2, "U' F"]);
+      await bench.do("U' F");
+      expect([bench.drill.astray, bench.drill.wrong, bench.drill.phase]).toEqual([0, false, 'turning']);
+      await bench.do("F R2 U' R' U' R U R' F'");
+      expect(bench.saved[0]).toMatchObject({ ok: true, helped: asks, slips: 1 });
+    }
   });
 
   it('gives up on a broken case, and leads back by undoing it', async () => {

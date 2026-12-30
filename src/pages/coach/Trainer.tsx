@@ -1,15 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Aim } from '../../app/aim';
-import { bitesFor } from '../../app/bites';
-import type { Coached, Summary } from '../../app/coached';
+import { type Coached, type Summary, patternsOf } from '../../app/coached';
 import { caseIn, open } from '../../app/coaches';
 import { useApp } from '../../app/context';
 import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../../app/hooks';
 import { Page } from '../../app/Pages';
 import { showPieces } from '../../app/player';
 import type { Practice } from '../../app/practice';
-import { type Story, countOf, turnsIn } from '../../app/walks';
+import { type Story, countOf } from '../../app/walks';
 import { plural } from '../../app/words';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { SLOTS } from '../../f2l';
@@ -123,11 +122,11 @@ const Ways = ({ again, onAlone, onLed }: { again?: boolean; onAlone: () => void;
 
 /** What they can also say, but without a sound. The same as in a solve. */
 function Helpers({ coached }: { coached: Coached }) {
-  const { value: wants } = coached.wants;
+  const isHelping = coached.wants.value === 'help';
   return (
     <>
-      <Button kind="quiet" disabled={wants !== 'nothing'} onPress={() => void coached.giveHint()}>Hint</Button>
-      <Button kind="quiet" onPress={() => (wants === 'help' ? coached.stopHelp() : coached.help())}>{wants === 'help' ? 'Whole alg' : 'Help'}</Button>
+      <Button kind="quiet" disabled={!coached.canHint.value} onPress={() => void coached.giveHint()}>Hint</Button>
+      <Button kind="quiet" onPress={() => (isHelping ? coached.stopHelp() : coached.help())}>{isHelping ? 'Whole alg' : 'Help'}</Button>
     </>
   );
 }
@@ -139,13 +138,12 @@ const lookOf = (item: ItemId) => (isLastLayer(item) ? caseOf(caseIn(item)).look 
 function Learned({ summary: { item, walk }, used, isAlone }: { summary: Summary; used?: number; isAlone: boolean }) {
   const turns = countOf(walk);
   const kind = kindOf(item);
-  const texts = turnsIn(walk).map(({ text }) => text);
   return (
     <>
       {isLastLayer(item) ? <Words headline={<Headline now={nameIn(item)} />}>{lookOf(item)}</Words>
         : <Words headline={<Headline now={`${plural(turns, 'turn')}.`} before={used && used > turns ? `You used ${used}.` : ''} />}>{walk.recap}</Words>}
       <div class="coach-keep">
-        {kind !== 'f2l' && kind !== 'look' && <Patterns groups={bitesFor(kind, walk).map(({ from, to }) => texts.slice(from, to))} size={28} />}
+        {kind !== 'f2l' && kind !== 'look' && <Patterns groups={patternsOf(kind, walk)} size={28} />}
         <p class="body second centre" role="status">{isAlone ? 'Now alone.' : ''}</p>
       </div>
     </>
@@ -162,12 +160,15 @@ function Setup({ coached, why, aims }: { coached: Coached; why?: string; aims?: 
   const hold = useHoldAsked(turns.length > 0);
   const aimAt = (item?: ItemId) => aims?.find((one) => one.item === item);
   const isDone = practice.phase.value === 'done';
+  const { value: twice } = coached.twice;
   return (
     <>
       {practice.problem.value ? <Words quiet>{practice.problem.value}</Words>
-        : last ? <Result coached={coached} last={last} aim={aimAt(last.item)} line={hold} />
-          : <Before coached={coached} why={why} aim={aimAt(task?.item)} line={hold} />}
-      {isDone && !isLastLayer(task!.item) && !task!.bpm ? <Made turns={coached.made.value} needed={coached.needed.value} /> : <TurnStrip turns={turns} />}
+        : twice && turns[0]?.wrong ? <Words wrong>{`Undo with ${turns[0].text}`}</Words>
+          : last ? <Result coached={coached} last={last} aim={aimAt(last.item)} line={hold} />
+            : <Before coached={coached} why={why} aim={aimAt(task?.item)} line={hold || (twice ? 'Twice brings it back.' : '')} />}
+      {isDone && !isLastLayer(task!.item) && !task!.bpm ? <Made turns={coached.made.value} needed={coached.needed.value} />
+        : twice ? <Alg {...twice} /> : <TurnStrip turns={turns} />}
       {turns.length > 0 && <p class="sr" role="status">{nextSpoken(turns)}</p>}
     </>
   );
@@ -222,10 +223,11 @@ function Running({ coached, tip, aims, isChoosing }: { coached: Coached; tip?: s
   const aim = aims?.find((one) => one.item === task.item && !practice.attempts.some(({ item }) => item === task.item));
   /** There to be read before the first turn: what a new case looks like, or what costs them so much. */
   const first = !isReady ? '' : task.mode === 'learn' || aim?.trouble === 'new' ? lookOf(task.item) : tip || (aim?.trouble === 'turns' && !isLast ? aim.why : brief);
+  const isWrong = next?.wrong || said?.wrong;
   const text = next?.wrong ? `Undo with ${held(next.text)}` : hold || (task.mode === 'learn' && first) || said?.text || first;
   return (
     <>
-      <Words look={next?.wrong || hold || text !== said?.text ? '' : said.look} wrong={next?.wrong}>{text}</Words>
+      <Words look={isWrong || hold || text !== said?.text ? '' : said.look} wrong={isWrong}>{text}</Words>
       {alg.value ? <Alg {...alg.value} /> : task.bpm ? <Beat bpm={task.bpm} />
         : isLast ? !isChoosing && <Clock practice={practice} isReady={isReady} /> : <Made turns={coached.made.value} needed={coached.needed.value} />}
       {next && <p class="sr" role="status">{nextSpoken([{ ...next, text: held(next.text) }])}</p>}

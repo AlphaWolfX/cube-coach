@@ -46,6 +46,8 @@ function coachIn({ ask, way, coach: own, preferred = {} }: PracticeOptions, item
   };
 }
 
+export const quartersIn = (turns: readonly Pick<Turn, 'quarters'>[]): number => turns.reduce((sum, { quarters }) => sum + (quarters === 2 ? 2 : 1), 0);
+
 /** Runs one go after another on the cube, and makes visible what's happening. The rules are in Drill. Give it to `useCube`. */
 export class Practice implements CubeListener {
   readonly hold = SOLVING_HOLD;
@@ -55,14 +57,16 @@ export class Practice implements CubeListener {
   readonly start = signal<string | null>(null);
   /** The way to it, in cube names. */
   readonly setup = signal<readonly StripTurn[]>([]);
+  /** The same, where it's the algorithm itself: all of it, and how many quarter turns are done. */
+  readonly twice = signal<{ turns: readonly Turn[]; done: number } | null>(null);
   /** Turns shown as help, in cube names. */
   readonly hint = signal<readonly StripTurn[]>([]);
-  /** What `hint` is: the turns from here, or only how to take back a wrong one. */
-  readonly showing = signal<Drill['showing']>('nothing');
+  /** They're in view, and stay until the go is over. */
+  readonly isShown = signal(false);
   /** Which of the coach's ways they're on, and how far along it they are, whether it's shown or not. */
   readonly way = signal<ShownWay | null>(null);
-  /** Their last turns fit no way. */
-  readonly isOff = signal(false);
+  /** How many of their last turns fit no way. */
+  readonly astray = signal(0);
   /** The turn to show on the cube, for `useNextTurn`. */
   readonly next = computed<StripTurn | undefined>(() => this.hint.value[0] ?? this.setup.value[0]);
   /** The cube on screen should be hidden: it's a blind one. */
@@ -140,7 +144,7 @@ export class Practice implements CubeListener {
   async goOnFromHere(): Promise<boolean> {
     await this.prepare();
     this.drill.goOnFromHere();
-    return !this.drill.isOff;
+    return !this.drill.astray;
   }
   /** Sets the next one up again, from wherever the cube is now. */
   reroute(): void { this.drill.reroute(); }
@@ -180,11 +184,15 @@ export class Practice implements CubeListener {
       this.task.value = drill.task;
       if (['setup', 'ready'].includes(drill.phase)) this.start.value = drill.target;
       this.setup.value = drill.phase === 'setup' ? stripOf(drill.guide, this.setup.peek()) : [];
+      const { steps: turns, todo, wrong: isAstray } = drill.guide;
+      if (drill.phase !== 'setup' || !drill.isTwice) this.twice.value = null;
+      // A wrong turn leaves it where it was.
+      else if (!isAstray || !this.twice.peek()) this.twice.value = { turns, done: quartersIn(turns) - quartersIn(todo) };
       const { hint, wrong } = drill;
       const before = this.hint.peek();
       this.hint.value = hint.map((turn, i) => halfOf({ id: `hint ${hint.length - i}`, text: formatTurn(turn), wrong: wrong && i === 0 }, before));
-      this.showing.value = hint.length ? drill.showing : 'nothing';
-      this.isOff.value = drill.isOff;
+      this.isShown.value = hint.length > 0;
+      this.astray.value = drill.astray;
       // The same as long as it says the same, for whoever shows it.
       if (JSON.stringify(drill.way) !== JSON.stringify(this.way.peek())) this.way.value = drill.way;
       this.hidden.value = drill.hidden;

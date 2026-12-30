@@ -1,14 +1,14 @@
 import { type ReadonlySignal, batch, computed, effect, signal, untracked } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
-import { type Hold, SOLVING_HOLD, heldText } from '../cube/hold';
-import { SOLVED, type Turn, applyTurns, formatTurns, parseTurn, parseTurns } from '../cube/state';
+import { type AlgStep, type Hold, SOLVING_HOLD, heldText } from '../cube/hold';
+import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, parseTurn, parseTurns } from '../cube/state';
 import { DOT_MOVE, LINE_MOVE } from '../lastlayer';
 import { type Attempt, type ItemId, isLastLayer, kindOf } from '../training';
 import type { Highlight } from '../view3d';
 import { type Bite, bitesFor, hintIn, spokenText, spokenTurn, spokenTurns } from './bites';
 import { type Preferred, itemOf } from './coaches';
 import type { CubeLink, CubeListener } from './link';
-import { Practice, type PracticeOptions } from './practice';
+import { Practice, type PracticeOptions, quartersIn } from './practice';
 import { type Hint, type Idea, LAST_LAYER, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, turnsIn } from './walks';
 
 export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
@@ -18,8 +18,8 @@ export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   lit?: Highlight | null;
 }
 
-/** What the coach says about the next turn: the one thought and, quietly above it, what it's part of. */
-export type Said = Hint & Pick<Idea, 'look'>;
+/** What the coach says about the next turn: the one thought and, quietly above it, what it's part of. Or that they went wrong. */
+export type Said = Hint & Pick<Idea, 'look'> & { wrong?: boolean };
 
 /** After turns that were shown: all of them once more, from where it began, to remember. */
 export interface Summary {
@@ -58,11 +58,26 @@ interface At { walk: Walk; done: number }
 /** All of its turns, in patterns. They stay in view until they're done. `step`: they take one pattern at a time. */
 export interface Alg { patterns: readonly (readonly string[])[]; done: number; step: boolean }
 
+/** The turns of a walk, in the patterns they're taught in. */
+export function patternsOf(step: Parameters<typeof bitesFor>[0], walk: Walk): string[][] {
+  const texts = turnsIn(walk).map(({ text }) => text);
+  return bitesFor(step, walk).map(({ from, to }) => texts.slice(from, to));
+}
+
+/** Without the turns of the whole cube that come next: the cube doesn't report those. */
+const surelyDone = (steps: readonly AlgStep[], done: number): number => steps.slice(0, done).findLastIndex(({ turns }) => turns.length) + 1;
+/** Those are due until they hold it that way, or go on. */
+function seenDone(steps: readonly AlgStep[], done: number, hold: Hold | null): number {
+  let seen = surelyDone(steps, done);
+  while (seen < done && hold?.front === steps[seen].hold.front && hold.up === steps[seen].hold.up) seen++;
+  return seen;
+}
+
 /**
- * Practice with a coach beside it: a thought once they stop, the turns if they want them, and a look back afterwards.
- * "Hint" and "Help" are the same two helpers as in a solve. Both show the turns: a hint says the idea behind them, and
- * help goes through them a pattern at a time. Whoever says so hears it as well, whoever taps only sees it. Give it to
- * `useCube`.
+ * Practice with a coach beside it: one thought once they stop, the turns if they ask, and a look back afterwards. By
+ * itself it never shows a turn or makes a sound. "Hint" and "Help" are the same two helpers as in a solve: a hint is
+ * the thought alone, and help is the turns, a pattern at a time, which stay until they're done. Whoever says so hears
+ * it as well, whoever taps only sees it. Give it to `useCube`.
  */
 export class Coached implements CubeListener {
   readonly hold = SOLVING_HOLD;
@@ -92,11 +107,15 @@ export class Coached implements CubeListener {
   });
   /** What they asked for. Help is for whoever is led, too. */
   readonly wants = signal<'nothing' | 'hint' | 'help'>('nothing');
-  /** One thought, while no turns are in view. It comes by itself a while after the last turn, and goes on with every turn that follows it. */
+  /** There's more to say than what's in view. */
+  readonly canHint = computed(() => this.canAsk.value && !this.practice.isShown.value && this.giving.value !== 'thought');
+  /** One thought, while no turns are in view. It comes by itself a while after the last turn, or when they ask, and goes on with every turn that follows it. */
   readonly hint: ReadonlySignal<Said | null>;
   /** The way that's in view, and how many of its turns are done. */
   readonly shown: ReadonlySignal<At | null>;
   readonly alg: ReadonlySignal<Alg | null>;
+  /** The set-up, where that's the algorithm itself. */
+  readonly twice: ReadonlySignal<Alg | null>;
   /** The thought for what's due of it. */
   readonly idea: ReadonlySignal<Said | null>;
   /** The turn to show on the cube, and how many milliseconds it can wait, for `useNextTurn`. */
@@ -112,7 +131,7 @@ export class Coached implements CubeListener {
   private readonly turned = signal<readonly Turn[]>([]);
   /** In the last layer, lining up the top is still looking. */
   private readonly begun = signal(false);
-  /** The hint that came by itself: `first` is what to see, or a whole pair in one breath, and `thought` is for what's due. */
+  /** The hint that's in view: `first` is what to see, or a whole pair in one breath, and `thought` is for what's due. */
   private readonly giving = signal<'nothing' | 'first' | 'thought'>('nothing');
   private readonly first = signal<Said | null>(null);
   /** Turns were in view during this go. */
@@ -164,34 +183,40 @@ export class Coached implements CubeListener {
     this.at = computed(() => walk.value && { walk: walk.value, done: isBefore.value ? 0 : doneOf(turnsIn(walk.value), practice.way.value!.done) });
     let latest: At | null = null;
     this.shown = computed(() => {
-      if (practice.showing.value === 'turns' && this.at.value) return latest = this.at.value;
+      if (practice.isShown.value && this.at.value) return latest = this.at.value;
       // A finished one stays in view for a moment.
       return latest = latest && ['done', 'preparing'].includes(practice.phase.value) ? { walk: latest.walk, done: countIn(latest.walk) } : null;
     });
     const latestWalk = computed(() => walk.value ?? this.shown.value?.walk);
     const bites = computed(() => (latestWalk.value ? bitesFor(this.step, latestWalk.value) : []));
-    const patterns = computed(() => {
-      const texts = latestWalk.value ? turnsIn(latestWalk.value).map(({ text }) => text) : [];
-      return bites.value.map(({ from, to }) => texts.slice(from, to));
-    });
+    const patterns = computed(() => (latestWalk.value ? patternsOf(this.step, latestWalk.value) : []));
     const biteAt = ({ done }: At) => bites.value.find(({ to }) => to > done) ?? bites.value.at(-1) ?? null;
     const thoughtAt = (at: At) => this.thoughtAt(at, patterns.value[bites.value.indexOf(biteAt(at)!)]?.join(' '));
     this.bite = computed(() => this.at.value && biteAt(this.at.value));
     this.alg = computed(() => {
       const { value: shown } = this.shown;
-      return shown && { patterns: patterns.value, done: shown.done - (bites.value[0]?.from ?? 0), step: this.wants.value === 'help' || practice.task.value?.mode === 'learn' };
+      return shown && { patterns: patterns.value, done: seenDone(turnsIn(shown.walk), shown.done, link.hold.value) - (bites.value[0]?.from ?? 0), step: this.wants.value === 'help' || practice.task.value?.mode === 'learn' };
+    });
+    this.twice = computed(() => {
+      const [{ value: twice }, { value: from }] = [practice.twice, practice.start];
+      if (!twice || !from) return null;
+      const first = handLesson(practice.task.peek()!.item, { alg: 0, top: 0, front: SOLVING_HOLD.front, done: 0, from }, preferred);
+      const steps = turnsIn(first);
+      // The top may have to be turned before the second time.
+      const isMore = quartersIn(twice.turns) > quartersIn(steps.flatMap(({ turns }) => turns));
+      const more = isMore ? [[heldText(SOLVING_HOLD, formatTurn(twice.turns.at(-1)!))]] : [];
+      return { patterns: [...patternsOf('pll', first), ...more], done: seenDone(steps, doneOf(steps, twice.done), link.hold.value), step: true };
     });
     this.idea = computed(() => {
       const { value: shown } = this.shown;
       if (!shown) return null;
-      const { recap, before } = shown.walk;
-      const said = thoughtAt(shown);
-      // Before the first turn, a hint is about all of it.
-      return this.wants.value === 'hint' && recap && shown.done <= before.length ? { ...said, look: '', text: recap } : said;
+      return thoughtAt(shown);
     });
     this.hint = computed(() => {
       if (this.giving.value === 'nothing' || practice.hint.value.length) return null;
-      return this.giving.value === 'first' ? this.first.value : this.at.value && thoughtAt(this.at.value);
+      if (this.giving.value === 'first') return this.first.value;
+      const [said, { value: count }] = [this.at.value && thoughtAt(this.at.value), practice.astray];
+      return said && count ? { ...said, look: '', text: count === 1 ? 'The last turn was wrong.' : `The last ${count} turns were wrong.`, wrong: true } : said;
     });
 
     effect(() => {
@@ -206,7 +231,7 @@ export class Coached implements CubeListener {
       }));
     });
     effect(() => { if (practice.phase.value === 'ready' && practice.choice.value === 'led') untracked(() => { this.wants.value = 'help'; void practice.show(true); }); });
-    effect(() => { if (practice.showing.value === 'turns') this.wereShown = true; });
+    effect(() => { if (practice.isShown.value) this.wereShown = true; });
     effect(() => {
       const isQuiet = !practice.hint.value.length && this.giving.value === 'nothing' && !practice.asks.value;
       const [phase, { value: task }] = [practice.phase.value, practice.task];
@@ -243,7 +268,7 @@ export class Coached implements CubeListener {
     });
   }
 
-  /** They want to know the idea, with the turns beside it. */
+  /** They'd rather find it themselves: one thought, and no turns. The second time it says more than what to look for. */
   async giveHint(isAloud = false): Promise<void> {
     const { practice, wants } = this;
     if (!this.canAsk.peek()) return;
@@ -251,9 +276,12 @@ export class Coached implements CubeListener {
     if (wants.peek() !== 'help') {
       this.answer(isAloud);
       wants.value = 'hint';
-      await practice.show();
+      if (!practice.isShown.peek()) await this.tell(true);
     }
-    if (isAloud) this.speak(this.idea.peek()?.text ?? '');
+    if (!isAloud) return;
+    const said = this.idea.peek() ?? this.hint.peek();
+    if (said) this.speak(said.text);
+    else this.listen();
   }
 
   /** They want to be taken through the turns, a pattern at a time. */
@@ -264,7 +292,7 @@ export class Coached implements CubeListener {
     const isLed = practice.asks.peek();
     wants.value = 'help';
     if (isLed) practice.choice.value = 'led';
-    else if (practice.showing.peek() === 'turns') this.say();
+    else if (practice.isShown.peek()) this.say();
     else void practice.show();
   }
 
@@ -339,14 +367,22 @@ export class Coached implements CubeListener {
   private goOn(bite: Bite | null): void {
     const { practice, giving } = this;
     if (!['ready', 'turning'].includes(practice.phase.peek())) return void (giving.value = 'nothing');
-    if (practice.isOff.peek()) return void (giving.value = 'nothing');
     const isLast = isLastLayer(practice.task.peek()!.item);
+    /** An algorithm goes on by itself unless they asked, because from here on they may know it again. */
+    const isWanted = !isLast || this.wants.peek() === 'hint';
+    // There may be another way on from here, so that takes another look.
+    if (practice.astray.peek() && !(isLast && isWanted)) return void (giving.value = 'nothing');
     const isPast = !!bite && (this.at.peek()?.done ?? 0) >= bite.to;
     // It's another look at the same case.
     if (isLast && !this.begun.peek() && giving.peek() === 'first') return void this.tell();
-    if (giving.peek() === 'first') giving.value = isLast ? 'nothing' : 'thought';
-    // From here on they may know it again.
-    else if (isLast && isPast) giving.value = 'nothing';
+    if (giving.peek() === 'first') this.think(isWanted);
+    else if (isLast && isPast && !isWanted) giving.value = 'nothing';
+  }
+
+  /** The thought for what's due. In an algorithm it says what comes next, so they didn't know it alone. */
+  private think(isWanted = true): void {
+    if (isWanted && isLastLayer(this.practice.task.peek()!.item)) this.practice.told();
+    this.giving.value = isWanted ? 'thought' : 'nothing';
   }
 
   /** How long they can stop before there's a hint. */
@@ -357,29 +393,32 @@ export class Coached implements CubeListener {
     return kind === 'cross' ? Math.max(PLANNING_MS.least, PLANNING_MS.turn * this.needed.peek()) : LOOKING_MS[kind];
   }
 
-  /** Says one thing about the cube as it is now, without being asked. */
-  private async tell(): Promise<void> {
+  /** Says one thing about the cube as it is now, whether they asked or not. */
+  private async tell(isAsked = false): Promise<void> {
     const { state, practice, plans } = this;
+    const isMore = isAsked && this.giving.peek() === 'first';
     const { item } = practice.task.peek()!;
     const isLast = isLastLayer(item);
     // A sentence is only true for its own turns, so a later one wouldn't do.
     const isLate = () => this.state !== state || !!practice.hint.peek().length || !['ready', 'turning'].includes(practice.phase.peek());
     const give = (first: Said) => batch(() => { [this.first.value, this.giving.value] = [first, 'first']; });
 
-    if (kindOf(item) === 'look' || (isLast && !this.begun.peek())) {
+    if (kindOf(item) === 'look' || (isLast && !isMore && !this.begun.peek())) {
       const plan = await this.planFor(item, state).catch(console.error);
       const said = plan?.hints.filter(({ text }) => text) ?? [];
       if (said.length && !isLate()) give({ ...said.at(-1)!, ...(said.length > 1 && { look: said[0].text }) });
       return;
     }
-    // Their own turns may lead there as well. If not, there's nothing to say before they ask.
-    if (practice.isOff.peek() && (isLast || !await practice.goOnFromHere() || isLate())) return;
+    if (practice.astray.peek()) {
+      // Their own turns may lead there as well. If not, that's only for whoever asks.
+      const isOnTheWay = !isLast && await practice.goOnFromHere();
+      if (isLate() || (!isOnTheWay && !isAsked)) return;
+    }
     const { value: at } = this.at;
     if (!at) return;
-    const recap = !this.turned.peek().length && plans.get(`${item} ${state}`)?.walk.recap;
+    const recap = !isMore && !this.turned.peek().length && plans.get(`${item} ${state}`)?.walk.recap;
     if (recap) return give({ ...this.thoughtAt(at), look: '', text: recap });
-    if (isLast) practice.told();
-    this.giving.value = 'thought';
+    this.think();
   }
 
   /** The thought for what's due. In the last layer it's the same for a whole pattern, which may have a name. */
@@ -432,8 +471,9 @@ export class Coached implements CubeListener {
     const what = back ? `back ${back}` : `${bite!.from}`;
     const isNew = what !== this.said;
     if (isNew) [this.said, this.times] = [what, 0];
+    const steps = shown ? turnsIn(shown.walk) : [];
     const tell = () => {
-      cues?.talk(back ? `Back. ${spokenTurn(back)}.` : `${spokenTurns(turnsIn(shown!.walk).slice(shown!.done, bite!.to).map(({ text }) => text))}.`);
+      cues?.talk(back ? `Back. ${spokenTurn(back)}.` : `${spokenTurns(steps.slice(Math.max(bite!.from, surelyDone(steps, shown!.done)), bite!.to).map(({ text }) => text))}.`);
       if (++this.times < MOST_TIMES) this.repeat = setTimeout(tell, AGAIN_MS);
     };
     if (isNew && !back) tell();

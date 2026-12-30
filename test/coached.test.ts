@@ -4,7 +4,7 @@ import { spokenTurn } from '../src/app/bites';
 import type { Coached } from '../src/app/coached';
 import { caseIn } from '../src/app/coaches';
 import { SOLVING_HOLD, algTurns, heldText } from '../src/cube/hold';
-import { applyTurns, formatTurns } from '../src/cube/state';
+import { SOLVED, applyTurns, formatTurns, isSolved } from '../src/cube/state';
 import { planCross } from '../src/cross';
 import { caseOf } from '../src/lastlayer';
 import { HANDLES } from '../src/lastlayer/handles';
@@ -50,7 +50,7 @@ async function begin(next: NextTask, wish: { offers?: boolean } = {}) {
 const waysOn = ({ state }: Hands): string[] =>
   turnsIn(planFor('cross:4', state, state, SOLVING_HOLD, {})!.walk).map(({ turns }) => formatTurns(turns));
 /** The turn that's due of those in view, as it's written. */
-const due = ({ alg: { value: alg } }: Coached) => alg!.patterns.flat()[alg!.done];
+const due = ({ alg: { value } }: Coached, alg = value!) => alg.patterns.flat()[alg.done];
 /** The turns of a pattern, in cube names. */
 const cube = (text: string) => formatTurns(algTurns(text, SOLVING_HOLD));
 const crosses = (item: ItemId, mode: Mode = 'test') => begin(() => ({ item, mode }));
@@ -284,8 +284,18 @@ describe('a cross with a coach', () => {
   });
 });
 
+const tasks = (...list: Task[]): NextTask => () => list.shift() ?? null;
+/** A case from the side it's taught from, with nothing in view. */
+const alone = async (item: ItemId = 'pll:T') => {
+  const it = await begin(tasks({ item, mode: 'learn' }, { item, mode: 'test', again: true }, { item, mode: 'test' }));
+  await it.hands.setUp();
+  await it.hands.followHints();
+  await vi.advanceTimersByTimeAsync(2_500);
+  await it.hands.setUp();
+  return it;
+};
+
 describe('an algorithm with a coach', () => {
-  const tasks = (...list: Task[]): NextTask => () => list.shift() ?? null;
 
   it('leads through a pattern at a time, with one thought that stays as long as it takes', async () => {
     const { coached, practice, hands } = await begin(tasks({ item: 'pll:T', mode: 'learn' }, { item: 'pll:T', mode: 'help' }));
@@ -311,6 +321,37 @@ describe('an algorithm with a coach', () => {
     expect([practice.phase.value, coached.summary.value?.item]).toEqual(['setup', 'pll:T']);
     await hands.turn(practice.setup.value[0].text);
     expect(coached.summary.value).toBeNull();
+  });
+
+  it('is its own set-up where twice brings the cube back, in the same patterns', async () => {
+    for (const id of ['E', 'F', 'H', 'Ja', 'Jb', 'Na', 'Nb', 'Ra', 'Rb', 'T', 'Y', 'Z', 'V', 'Aa', 'Ga', 'Ua']) {
+      const { coached, practice, hands } = await begin(tasks({ item: `pll:${id}`, mode: 'learn' }));
+      const { value: twice } = coached.twice;
+      // V turns the whole cube, and the others need more than two.
+      expect(twice !== null, id).toBe(!['V', 'Aa', 'Ga', 'Ua'].includes(id));
+      if (twice) {
+        expect(due(coached, twice)).toBe(twice.patterns[0][0]);
+        const [first] = practice.setup.value;
+        await hands.turn(first.text);
+        const half = first.text.endsWith('2') || /^[xMrl]/.test(twice.patterns[0][0]);
+        if (!half) expect(coached.twice.value!.done, id).toBe(1);
+      }
+      await hands.setUp();
+      expect(coached.twice.value).toBeNull();
+      const { patterns } = coached.alg.value!;
+      if (twice) expect(twice.patterns.slice(0, patterns.length), id).toEqual(patterns);
+      if (twice) expect(twice.patterns.length - patterns.length, id).toBe(['Jb', 'Ra', 'Rb'].includes(id) ? 1 : 0);
+      await hands.followHints();
+      expect(['', 'D', 'D2', "D'"].some((top) => isSolved(applyTurns(hands.state, top))), id).toBe(true);
+    }
+  });
+
+  it('keeps its place in the set-up after a wrong turn', async () => {
+    const { coached, practice, hands } = await begin(tasks({ item: 'pll:T', mode: 'learn' }));
+    await hands.turn(cube('R U F'));
+    expect([coached.twice.value!.done, practice.setup.value[0]]).toMatchObject([2, { text: cube("F'"), wrong: true }]);
+    await hands.turn(cube("F' R'"));
+    expect(coached.twice.value!.done).toBe(3);
   });
 
   it('names a pattern that has a name, where the thought doesn’t', async () => {
@@ -345,28 +386,22 @@ describe('an algorithm with a coach', () => {
     expect(practice.last.value).toMatchObject({ ok: true, helped: false });
   });
 
-  /** T from the side it's taught from, with nothing in view. */
-  const alone = async () => {
-    const it = await begin(tasks({ item: 'pll:T', mode: 'learn' }, { item: 'pll:T', mode: 'test', again: true }, { item: 'pll:T', mode: 'test' }));
-    await it.hands.setUp();
-    await it.hands.followHints();
-    await vi.advanceTimersByTimeAsync(2_500);
-    await it.hands.setUp();
-    return it;
-  };
-
-  it('gives whoever stops in the middle the thought, and later the turns, which stay', async () => {
+  it('gives whoever stops in the middle the thought, but never the turns', async () => {
     const { coached, practice, hands } = await alone();
-    const { parts } = HANDLES.T;
+    const { parts, idea } = HANDLES.T;
     await hands.turn(cube("R U R' U' R' F"));
     await vi.advanceTimersByTimeAsync(1_900);
     expect(coached.hint.value).toBeNull();
     await vi.advanceTimersByTimeAsync(200);
     expect([coached.hint.value!.text, coached.alg.value]).toEqual([parts[2][1], null]);
-    await vi.advanceTimersByTimeAsync(8_000);
-    expect(coached.alg.value).toEqual({ patterns: parts.map(([turns]) => turns.split(' ')), done: 6, step: false });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([coached.hint.value!.text, coached.alg.value, coached.next.value.turn]).toEqual([parts[2][1], null, undefined]);
+    // Then they ask for them, and they stay.
+    coached.help();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(coached.alg.value).toEqual({ patterns: parts.map(([turns]) => turns.split(' ')), done: 6, step: true });
     await hands.turn(cube("R2 U' R' U'"));
-    expect([coached.alg.value!.done, coached.idea.value!.text]).toEqual([10, parts[3][1] || HANDLES.T.idea]);
+    expect([coached.alg.value!.done, coached.idea.value!.text]).toEqual([10, parts[3][1] || idea]);
     await hands.turn(cube("R U R' F'"));
     expect(practice.last.value).toMatchObject({ ok: true, helped: true });
   });
@@ -382,7 +417,8 @@ describe('an algorithm with a coach', () => {
     await vi.advanceTimersByTimeAsync(2_100);
     const { look, text } = coached.hint.value!;
     expect(look).toBe('Sexy move.');
-    await vi.advanceTimersByTimeAsync(8_000);
+    coached.help();
+    await vi.advanceTimersByTimeAsync(10);
     expect([coached.alg.value!.patterns, coached.idea.value]).toMatchObject([patterns, { look, text }]);
   });
 
@@ -397,14 +433,25 @@ describe('an algorithm with a coach', () => {
     expect(coached.hint.value).toBeNull();
   });
 
-  it('says how to take back a wrong turn, and the go continues', async () => {
+  it('says nothing about a wrong turn before they ask', async () => {
     const { coached, practice, hands } = await alone();
     await hands.turn(cube("R U R' U' R' F'"));
-    await vi.advanceTimersByTimeAsync(2_100);
-    expect([practice.hint.value.map(({ text, wrong }) => [text, wrong]), coached.alg.value, coached.hint.value]).toEqual([[[cube('F'), true]], null, null]);
-    await hands.turn(cube('F'));
-    expect([practice.hint.value, practice.phase.value]).toEqual([[], 'turning']);
-    await hands.turn(cube("F R2 U' R' U' R U R' F'"));
+    await vi.advanceTimersByTimeAsync(30_000);
+    const nothing = [null, null, []];
+    const inView = () => [coached.alg.value, coached.hint.value, practice.hint.value];
+    expect(inView()).toEqual(nothing);
+    // A hint says so, without the turn that takes it back.
+    await coached.giveHint();
+    expect(coached.hint.value).toMatchObject({ text: 'The last turn was wrong.', wrong: true });
+    expect(practice.hint.value).toEqual([]);
+    await hands.turn(cube('U'));
+    expect(coached.hint.value!.text).toBe('The last 2 turns were wrong.');
+    // Help shows it.
+    coached.help();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(practice.hint.value[0]).toMatchObject({ text: cube("U'"), wrong: true });
+    expect(coached.alg.value).toMatchObject({ done: 5 });
+    await hands.followHints();
     expect(practice.last.value).toMatchObject({ ok: true, helped: true });
   });
 
@@ -516,15 +563,15 @@ describe('hint and help', () => {
           else if (word === 'hint') void coached.giveHint();
           else coached.help();
           await vi.advanceTimersByTimeAsync(20);
-          // Either way all of the turns are there, and stay.
-          expect(coached.alg.value).toMatchObject({ done: 0, step: word === 'help' });
-          const { patterns } = coached.alg.value!;
+          const all = coached.alg.value?.patterns;
           const views = [inView(coached)];
           for (const turn of coached.practice.ahead.slice(0, 5)) {
             await hands.turn(formatTurns([turn]));
-            expect(coached.alg.value!.patterns).toEqual(patterns);
+            // A hint is only the thought, and it goes on. The turns of help are all there, and stay.
+            expect([!!coached.hint.value, coached.alg.value?.patterns]).toEqual([word === 'hint', all]);
             views.push(inView(coached));
           }
+          expect(all !== undefined).toBe(word === 'help');
           seen.push(views);
           const heard = talk.mock.calls.map(([words]) => words).filter(Boolean);
           expect(heard.length > 0, `${word} ${isSaid ? 'said' : 'tapped'}`).toBe(isSaid);
@@ -537,18 +584,43 @@ describe('hint and help', () => {
     }
   });
 
-  it('go together: a hint keeps the turns in view, and help can be left again', async () => {
+  it('says more the second time, and then there’s nothing left to say', async () => {
+    const { coached, hands } = await alone('pll:T');
+    await coached.giveHint();
+    expect([coached.hint.value!.text, coached.canHint.value]).toEqual([expect.stringContaining(caseOf(caseIn('pll:T')).look), true]);
+    await coached.giveHint();
+    expect([coached.hint.value!.text, coached.canHint.value, coached.alg.value]).toEqual([expect.stringContaining(HANDLES.T.parts[0][1]), false, null]);
+    await hands.turn('D');
+  });
+
+  it('go together: the turns stay when they ask for a hint, too', async () => {
     const { coached, hands } = await begin(() => ({ item: 'pll:T', mode: 'test' }));
     await hands.setUp();
     await coached.giveHint();
-    const { patterns } = coached.alg.value!;
+    expect(coached.alg.value).toBeNull();
     coached.help();
+    await vi.advanceTimersByTimeAsync(10);
+    const { patterns } = coached.alg.value!;
+    expect(coached.alg.value).toEqual({ patterns, done: 0, step: true });
+    await coached.giveHint();
     expect(coached.alg.value).toEqual({ patterns, done: 0, step: true });
     coached.stopHelp();
+    await coached.giveHint();
     expect(coached.alg.value).toEqual({ patterns, done: 0, step: false });
     // Also after a wrong turn.
     await hands.turn('F');
     expect([coached.alg.value, coached.practice.hint.value[0].wrong]).toEqual([{ patterns, done: 0, step: false }, true]);
+  });
+
+  it('says and shows it when the whole cube has to be turned', async () => {
+    const { coached, hands, cues } = await begin(() => ({ item: 'pll:Ja', mode: 'test', start: applyTurns(SOLVED, formatTurns(algTurns("x R2 F R F' R U2 r' U r U2 x'", SOLVING_HOLD))) }));
+    const talk = vi.spyOn(cues, 'talk');
+    await hands.setUp();
+    coached.help(true);
+    await vi.advanceTimersByTimeAsync(20);
+    expect([due(coached), talk.mock.calls.at(-1)![0]]).toEqual(['x', expect.stringMatching(/^roll it away, R two/)]);
+    await hands.turn(formatTurns(coached.practice.ahead.slice(0, 1)));
+    expect(due(coached)).toBe('F');
   });
 
   it('says a wrong turn, and a pattern again after a while, but not for ever', async () => {

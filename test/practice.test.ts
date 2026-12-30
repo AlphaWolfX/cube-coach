@@ -50,7 +50,7 @@ describe('practice on the cube', () => {
     expect(practice.phase.value).toBe('finished');
   });
 
-  it('helps after a while, from wherever the cube is by then', async () => {
+  it('helps whoever asks, from wherever the cube is by then', async () => {
     const { training } = await setUp();
     const coached = training.practise({ next: list({ item: 'cross:3', mode: 'help' }) });
     const { practice } = coached;
@@ -59,14 +59,11 @@ describe('practice on the cube', () => {
     expect(practice.hint.value).toEqual([]);
     await hands.turn('R');
     await hands.turn('F');
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(practice.hint.value).toEqual([]);
-    await vi.advanceTimersByTimeAsync(5_100);
+    await practice.show();
     expect(practice.hint.value.length).toBeGreaterThan(0);
-    // One turn may be all it takes, so after it they have to wait again.
-    while (!practice.last.value) {
-      await hands.followHints();
-      await vi.advanceTimersByTimeAsync(1_000);
-    }
+    await hands.followHints();
     expect(practice.last.value).toMatchObject({ item: 'cross:3', ok: true, helped: true });
   });
 
