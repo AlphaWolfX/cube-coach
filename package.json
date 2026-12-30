@@ -11,9 +11,9 @@
     "sync:ios": "npm run build && cap sync ios"
   },
   "dependencies": {
-    "@capacitor-community/bluetooth-le": "^9.0.0",
-    "@capacitor/core": "9.2.1",
-    "@capacitor/ios": "9.2.1",
+    "@capacitor-community/bluetooth-le": "8.4.0",
+    "@capacitor/core": "8.7.2",
+    "@capacitor/ios": "8.7.2",
     "aes-js": "^3.1.2",
     "three": "^0.188.0"
   },
