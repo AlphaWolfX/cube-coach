@@ -132,9 +132,7 @@ export function createApp({ simulate = false } = {}): App {
     // The solves are there. If any of the rest fails, that shouldn't stop the others or hide them.
     const rest = [
       async () => {
-        if (!copies || library.solves.peek().length) return;
-        await copies.restore();
-        await library.reload();
+        if (await copies?.restoreOnce()) await library.reload();
       },
       () => library.recoverUnfinished(),
       () => copies?.run(),
@@ -154,6 +152,8 @@ export function createApp({ simulate = false } = {}): App {
       training.value = await Training.open({ ask, path: real.path, link, settings, progress, notes: store, cues, asAsked, saved });
     }).catch(console.error);
   });
+  // That may have brought other choices too.
+  effect(() => { if (library.reloads.value) settings.reload().catch(console.error); });
   // Asks the browser not to clear this app's data when space runs low.
   void navigator.storage?.persist?.().catch(() => {});
   void open();

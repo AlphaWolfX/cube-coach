@@ -70,9 +70,8 @@ export class OnlineBackup {
   restore(): Promise<boolean> {
     return this.work('restore', 'Restoring…', async () => {
       if (!this.auto) throw new BackupError(this.problem.peek() || OFF);
-      const restored = await this.auto.backup.restore((done, total) => { this.busy.value = `Restoring file ${done} of ${total}…`; });
-      await this.library.reload();
-      return report(restored);
+      const { backup } = this.auto;
+      return report(await this.bringBack(() => backup.restore((done, total) => { this.busy.value = `Restoring file ${done} of ${total}…`; })));
     });
   }
 
@@ -106,14 +105,21 @@ export class OnlineBackup {
     const target = await GitHubBackup.connect(key);
     const backup = new Backup(this.store, target);
     this.busy.value = 'Checking for earlier backups…';
-    const files = await backup.restore();
+    const files = await this.bringBack(() => backup.restore());
     // An empty backup needs everything, even what an earlier backup already had.
     if (files.files === 0) await this.store.queueAll(target.id);
     await backup.run();
     await this.store.set(KEY, key);
-    await this.library.reload();
     await this.turnOn(key);
     return files.changed ? `Connected. ${report(files)}` : 'Connected. Everything is backed up.';
+  }
+
+  /** Counts the solves on their own: practice and settings come back too, but nobody counts those. */
+  private async bringBack(restore: () => Promise<Restored>): Promise<Restored & { solves: number }> {
+    const before = new Map(this.library.solves.peek().map(({ id, updatedAt }) => [id, updatedAt]));
+    const restored = await restore();
+    await this.library.reload();
+    return { ...restored, solves: this.library.solves.peek().filter(({ id, updatedAt }) => before.get(id) !== updatedAt).length };
   }
 
   /** One thing at a time. True if it worked. */
@@ -139,7 +145,7 @@ export class OnlineBackup {
   }
 }
 
-const report = ({ changed, damaged }: Pick<Restored, 'changed' | 'damaged'>): string => [
-  changed ? `${plural(changed, 'solve')} added or updated.` : 'Nothing new. You already have every solve in it.',
+const report = ({ solves, changed, damaged }: Pick<Restored, 'changed' | 'damaged'> & { solves: number }): string => [
+  solves ? `${plural(solves, 'solve')} added or updated.` : changed ? 'Up to date.' : 'Nothing new. You already have every solve in it.',
   damaged && `${plural(damaged, 'line')} couldn’t be read.`,
 ].filter(Boolean).join(' ');

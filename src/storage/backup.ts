@@ -61,6 +61,18 @@ export class Backup {
     await save();
   }
 
+  /**
+   * For copies on this device: brings everything back if that never worked before, because the database is new
+   * or was cleared. It's tried until it works, also when there are solves again by then. True if it was needed.
+   */
+  async restoreOnce(): Promise<boolean> {
+    const key = `restored-${this.target.id}`;
+    if (await this.store.setting(key)) return false;
+    await this.restore();
+    await this.store.set(key, true);
+    return true;
+  }
+
   /** Brings back every solve in the backup, keeping whatever is newer here. */
   async restore(progress?: (done: number, total: number) => void): Promise<Restored> {
     const texts = await this.target.load(progress);

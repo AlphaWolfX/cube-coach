@@ -51,7 +51,10 @@ export class SolveFiles {
 
   export(): Promise<void> {
     return this.work('export', async () => {
-      const everything = await this.options.store.everything();
+      const { store, library } = this.options;
+      const { notStored } = library;
+      const everything = (await store.everything()).filter((entry) => !('solve' in entry && notStored.some(({ solve }) => solve.id === entry.solve.id)));
+      everything.push(...notStored);
       if (!everything.length) return 'There’s nothing to export yet.';
       return this.options.share(`cube-coach-${new Date().toISOString().slice(0, 10)}.jsonl`, toText(everything));
     });
