@@ -187,7 +187,7 @@ export function nextUp(state: string, hold: Hold, hadCross: boolean): NextUp | n
   return { step: 'f2l', name: named(`${pairName(choice.slot)} pair`), walk: { ...pair.walk, start: state, ideas: [...cross?.ideas ?? [], ...pair.walk.ideas] } };
 }
 /** What to show of an idea of the cross. White may have made half of its turn already, and what it brings somewhere has come along. After a wrong turn it says nothing about where. */
-export function litNow({ lit }: Idea, { isOff, ahead: [due] }: { isOff: boolean; ahead: readonly Turn[] }): Highlight {
+export function litNow({ lit }: Pick<Idea, 'lit'>, { isOff, ahead: [due] }: { isOff: boolean; ahead: readonly Turn[] }): Highlight {
   if (isOff) return { ...lit, goals: undefined };
   if (due?.face !== 'U' || !lit.goals?.some(({ comesTo }) => comesTo)) return lit;
   return { ...lit, goals: lit.goals.map((goal) => (goal.comesTo ? { ...goal, place: afterWhite(goal.comesTo, 4 - due.quarters) } : goal)) };
