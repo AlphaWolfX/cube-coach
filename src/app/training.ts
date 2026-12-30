@@ -3,8 +3,8 @@ import { DOT_MOVE, LINE_MOVE, L_MOVE, TWO_LOOK_OLL } from '../lastlayer';
 import type { Reviewed } from '../progress';
 import type { Solve } from '../solve/solve';
 import {
-  type Attempt, type CaseRecord, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, type SessionPart,
-  type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, isKnown, isLastLayer, planSession, recordsOf, skillOf, skillsOf, tasksFor,
+  type Attempt, type CaseRecord, type Focus, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, type SessionPart,
+  type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, isKnown, isLastLayer, planSession, recordsOf, skillOf, skillsOf, tasksFor,
 } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, itemOf } from './coaches';
@@ -14,6 +14,7 @@ import type { Practice, PracticeOptions } from './practice';
 import type { Progress } from './progress';
 import type { Settings } from './settings';
 import { FIRST_PACE } from './steps';
+import { type Aim, aimOf } from './aim';
 import { waysOf } from './walks';
 
 export interface TrainingOptions extends Pick<PracticeOptions, 'ask' | 'path' | 'cues' | 'asAsked'> {
@@ -39,6 +40,9 @@ export interface PracticeWish {
   /** Teach these algorithms this time, whatever is chosen: the one of a `Choice`, to try it. */
   preferred?: Preferred;
 }
+
+/** Practice on what costs the most. `aims` are in the order they come. */
+export interface Run { aims: readonly Aim[]; coached: Coached }
 
 /** Working out what to practise takes a moment, so it waits until nothing has changed for this long. */
 const QUIET_MS = 1_000;
@@ -180,8 +184,8 @@ export class Training {
     return [...this.log.attempts, ...this.fromSolves].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   }
 
-  /** The solve time to aim for next, in milliseconds. */
-  get goal(): number { return this.options.progress.goal.next.value; }
+  /** The solve time they want, in milliseconds. */
+  get goal(): number { return this.options.progress.goal.time.value; }
 
   /** Practice on the cube: hand it to `useCube`. */
   practise({ part = 'free', spot, preferred, ...wish }: PracticeWish): Coached {
@@ -190,6 +194,27 @@ export class Training {
     const coached = new Coached({ ...wish, ask, path, cues, asAsked, link, save, preferred: { ...this.shown.peek(), ...preferred }, earlier: (item) => this.goesAt(item) });
     this.latest.value = coached.practice;
     return coached;
+  }
+
+  /**
+   * The few cases of a step that cost the most against the target, one after the other, each with why and an easier way
+   * where there is one. Null if nothing's over the target, or nothing is known yet.
+   */
+  run(step: 'f2l' | 'oll' | 'pll'): Run | null {
+    const aims = forOneRun(this.focus(step)).map((focus) => aimOf(focus, this.catalogue.find(({ id }) => id === focus.item)!, this.preferred.peek()[focus.item], this.goesAt(focus.item)));
+    if (!aims.length) return null;
+    const preferred = Object.fromEntries(aims.flatMap(({ item, choice }) => (choice ? [[item, choice.alg]] : [])));
+    return { aims, coached: this.practise({ next: focusRun(aims), preferred }) };
+  }
+
+  /** Whether there's a solve to go by. */
+  get hasSolves(): boolean { return this.reports.length > 0; }
+
+  /** What a step costs against the target, case by case, the worst first. */
+  focus(step: 'f2l' | 'oll' | 'pll'): Focus[] {
+    return focusOn(step, {
+      catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, skills: this.skills.peek(), records: this.records.peek(), knows: new Set(this.said.peek()), goalMs: this.goal,
+    });
   }
 
   /** One case until it's gone right three times in a row. With `alg`, by another algorithm than the one that's taught. */

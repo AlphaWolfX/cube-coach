@@ -1,7 +1,8 @@
 import './Cases.css';
-import { caseIn } from '../../app/coaches';
+import { caseIn, exampleOf } from '../../app/coaches';
 import { useApp, useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
+import { pairPieces } from '../../app/walks';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { type EdgeShape, caseOf, edgeShape, edgesOriented, readyState, telling } from '../../lastlayer';
 import { type ItemId, isMastered, kindOf } from '../../training';
@@ -35,7 +36,7 @@ function Cases({ step }: { step: 'oll' | 'pll' }) {
   });
   const next = cases.find(({ stands }) => stands === 'learning') ?? cases.find(({ stands }) => stands === 'new');
   const open = (id: ItemId) => router.go(`train/case/${encodeURIComponent(id)}`);
-  const action = cases.filter(({ stands }) => stands !== 'new').length > 1 ? <Button onPress={() => router.go(`train/practise/${step}`)}>Practice</Button>
+  const action = training.focus(step).length || cases.filter(({ stands }) => stands !== 'new').length > 1 ? <Button onPress={() => router.go(`train/practise/${step}`)}>Practice</Button>
     : next && <Button onPress={() => open(next.id)}>{`Learn ${next.name}`}</Button>;
   const grid = (some: typeof cases) => (
     <div class="cases" data-step={step}>
@@ -62,8 +63,12 @@ function Cases({ step }: { step: 'oll' | 'pll' }) {
   );
 }
 
-/** PLLs are close to how the cube is looked at, and most show best on the left. An OLL is mostly its top. */
-export const pictureOf = (id: ItemId, step: 'oll' | 'pll'): Still => {
+/** PLLs are close to how the cube is looked at, and most show best on the left. An OLL is mostly its top, and a pair is its two pieces and where they go. */
+export const pictureOf = (id: ItemId, step = kindOf(id)): Still => {
+  if (step === 'f2l') {
+    const { state, slot } = exampleOf(id);
+    return { state, hold: SOLVING_HOLD, look: { turn: 30, height: 34 }, size: 112, highlight: { pieces: pairPieces(slot) } };
+  }
   const state = readyState(caseOf(caseIn(id)));
   return {
     state, hold: SOLVING_HOLD,

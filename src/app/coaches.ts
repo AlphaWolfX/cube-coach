@@ -121,6 +121,13 @@ export const quizCubes = (count: number): QuizPair[][] => Array.from({ length: c
 
 /** Of the 149 ways a pair can lie, all about as likely, how many are each case. Only two pieces in their own slot can't be turned with the top. */
 const waysToLie = (id: string) => (/^in.*\/in/.test(id) ? 1 : 4) / 149;
+/** One cube with this pair to do. Always the same one. */
+export const exampleOf = (item: ItemId): { state: string; slot: Slot } => practicePair(SOLVED, SOLVING_HOLD, { case: item.slice(4), slot: SLOTS[0] }, () => 0);
+/** Turns the easiest way takes there. */
+function leastTurns(item: ItemId): number {
+  const { state, slot } = exampleOf(item);
+  return waysToSolve(state, slot, SOLVING_HOLD, 1)[0].count;
+}
 /** One pair in four has a piece in another slot, which is none of the cases. */
 const PAIRS_WITH_A_CASE = 3;
 
@@ -148,7 +155,7 @@ export function catalogue(): CatalogueItem[] {
     };
   });
   const pairItems = pairCases().toSorted((a, b) => a.level - b.level || waysToLie(b.id) - waysToLie(a.id))
-    .map(({ id }): CatalogueItem => ({ id: itemOf('f2l', id), name: '', share: PAIRS_WITH_A_CASE * waysToLie(id), looks: 4 }));
+    .map(({ id }): CatalogueItem => ({ id: itemOf('f2l', id), name: '', share: PAIRS_WITH_A_CASE * waysToLie(id), looks: 4, turns: leastTurns(itemOf('f2l', id)) }));
   const first = lastLayerItems.filter(({ id }) => inTwoLooks.has(caseIn(id)));
   const rest = lastLayerItems.filter((item) => !first.includes(item));
   return [...first, ...rest.flatMap((item, i) => [item, ...pairItems.slice(i, i + 1)])];

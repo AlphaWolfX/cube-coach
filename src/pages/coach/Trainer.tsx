@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
+import type { Aim } from '../../app/aim';
 import type { Coached } from '../../app/coached';
 import { open } from '../../app/coaches';
 import { useApp } from '../../app/context';
@@ -11,7 +12,7 @@ import type { Story } from '../../app/walks';
 import { plural } from '../../app/words';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { SLOTS } from '../../f2l';
-import { type Attempt, howTo, isLastLayer, wasTooFast } from '../../training';
+import { type Attempt, type ItemId, howTo, isLastLayer, wasTooFast } from '../../training';
 import { Button, CubeStage, IconButton, NumberDisplay, TurnStrip, nextSpoken, turnSpoken, turnText } from '../../ui';
 import type { Highlight } from '../../view3d';
 import { tenths } from '../numbers';
@@ -31,6 +32,8 @@ export interface TrainerProps {
   always?: boolean;
   /** What it's for, said before the first one. */
   why?: string;
+  /** The cases this is about, with what to get each to: said before the first go at each, and after every one. */
+  aims?: readonly Aim[];
   /** The one thing to do differently, said each time it's their turn. */
   tip?: string;
   /** There's nothing left to do. */
@@ -38,7 +41,7 @@ export interface TrainerProps {
 }
 
 /** One go after another on the real cube, with a coach: set it up, look, do it, and see how it went. */
-export function Trainer({ coached, corner, choice, always, why, tip, onOver }: TrainerProps) {
+export function Trainer({ coached, corner, choice, always, why, aims, tip, onOver }: TrainerProps) {
   const { link, picture } = useApp();
   const { practice, shown, hint } = coached;
   const phase = practice.phase.value;
@@ -57,7 +60,8 @@ export function Trainer({ coached, corner, choice, always, why, tip, onOver }: T
       <Page back action={<ConnectButton />}>
         <CubeStage label="Your cube" />
         <div class="coach">
-          <Line quiet={!!link.problem.value}>{link.problem.value || why}</Line>
+          {aims && !practice.goes.value && !link.problem.value && <Before aim={aims[0]} />}
+          <Line quiet={!!link.problem.value}>{link.problem.value || why || (practice.goes.value ? '' : aims?.[0].why)}</Line>
           {always && <div class="coach-choice">{choice}</div>}
         </div>
       </Page>
@@ -77,7 +81,7 @@ export function Trainer({ coached, corner, choice, always, why, tip, onOver }: T
       <div class="coach">
         {isRunning ? <Running coached={coached} tip={tip} />
           : phase === 'done' && !story && shown.value ? <><Line /><WalkTurns walk={shown.value.walk} at={shown.value.done} /></>
-            : <Setup coached={coached} why={why} />}
+            : <Setup coached={coached} why={why} aims={aims} />}
       </div>
     </Page>
   );
@@ -86,17 +90,21 @@ export function Trainer({ coached, corner, choice, always, why, tip, onOver }: T
 const NextOne = ({ practice }: { practice: Practice }) => <IconButton icon="next" label="Next one" onPress={() => practice.skip()} />;
 
 /** How the last one went, and the way to the next. */
-function Setup({ coached, why = '' }: { coached: Coached; why?: string }) {
+function Setup({ coached, why = '', aims }: { coached: Coached; why?: string; aims?: readonly Aim[] }) {
   const { practice } = coached;
   const held = useHeld();
   const last = coached.last.value;
   const turns = practice.setup.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
   const hold = useHoldAsked(turns.length > 0);
-  const isResult = last && (coached.story.value || last.mode !== 'learn');
+  const aimAt = (item?: ItemId) => aims?.find((one) => one.item === item);
+  // On to another case: from here on it's about that one.
+  const aim = practice.phase.value === 'setup' ? aimAt(practice.task.value?.item) : undefined;
+  const next = aim && !practice.attempts.some(({ item }) => item === aim.item) ? aim : null;
+  const isResult = !next && last && (coached.story.value || last.mode !== 'learn');
   return (
     <>
-      {isResult && <Result coached={coached} last={last} />}
-      <Line>{practice.problem.value || (isResult ? practice.remark.value : '') || hold || (practice.goes.value ? '' : why)}</Line>
+      {next ? <Before aim={next} /> : isResult && <Result coached={coached} last={last} aim={aimAt(last.item)} />}
+      <Line>{practice.problem.value || (isResult ? practice.remark.value : '') || hold || (next ? next.why : practice.goes.value ? '' : why)}</Line>
       <TurnStrip turns={turns} />
       {turns.length > 0 && <p class="sr" role="status">{nextSpoken(turns)}</p>}
     </>
@@ -110,8 +118,13 @@ function useHoldAsked(matters: boolean, front = SOLVING_HOLD.front): string {
   return matters && !(hold?.up === SOLVING_HOLD.up && hold.front === front) ? 'Yellow up, green facing you' : '';
 }
 
-function Result({ coached, last }: { coached: Coached; last: Attempt }) {
+/** How long a case takes them, and how long it may, or how often it went wrong. */
+const Before = ({ aim: { trouble, figure, usualMs, targetMs } }: { aim: Aim }) => (trouble === 'wrong' ? <Headline now={`${figure!.value} of ${figure!.of} wrong.`} />
+  : <Headline now={`${tenths(usualMs)} s.`} before={`Target ${tenths(targetMs)}.`} />);
+
+function Result({ coached, last, aim }: { coached: Coached; last: Attempt; aim?: Aim }) {
   const story = coached.story.value;
+  if (aim && last.ok && last.seeMs !== null && (!story || story.fine)) return <Headline now={`${tenths(last.seeMs + last.turnMs)} s.`} before={`Target ${tenths(aim.targetMs)}.`} />;
   if (story) return <Counts coached={coached} story={story} />;
   if (last.bpm) {
     const { ok, missed = 0 } = last;

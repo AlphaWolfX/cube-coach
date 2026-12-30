@@ -115,6 +115,8 @@ export interface CatalogueItem {
   share: number;
   /** How many of these the step is made of: 2 for a 2-look OLL, 4 for a pair. */
   looks?: number;
+  /** Turns the way we teach takes, for a pair. */
+  turns?: number;
   twin?: ItemId;
 }
 
