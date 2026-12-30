@@ -43,7 +43,8 @@ export class Motion {
   held = toQuaternion(holdRotation(SOLVING_HOLD));
   private target = this.held;
   private playing: Playing[] = [];
-  private waiting: Turn[] = [];
+  /** With where a finger had left the layer, for the turn to carry on from. */
+  private waiting: (Turn & { from: number })[] = [];
   private posed: Layer | null = null;
 
   show(state: string): void {
@@ -54,7 +55,8 @@ export class Motion {
   }
 
   turn(turn: Turn): void {
-    this.waiting.push(turn);
+    this.waiting.push({ ...turn, from: this.posed?.face === turn.face ? this.posed.quarters : 0 });
+    this.posed = null;
   }
 
   setTurn(face: Face, progress: number): void {
@@ -93,15 +95,12 @@ export class Motion {
   /** Starts every waiting turn that can go now: the same layer again, or the opposite one. */
   private start(): void {
     while (this.waiting.length) {
-      const { face, quarters } = this.waiting[0];
+      const { face, quarters, from } = this.waiting[0];
       const by = quarters === 3 ? -1 : quarters;
       const same = this.playing.find((p) => p.face === face);
       if (same) Object.assign(same, { from: angle(same), to: same.to + by, done: 0 });
-      else if (this.playing.every((p) => OPPOSITE[p.face] === face)) {
-        // Carries on from where a finger left the layer.
-        this.playing.push({ face, from: this.posed?.face === face ? this.posed.quarters : 0, to: by, done: 0 });
-      } else return;
-      this.posed = null;
+      else if (this.playing.every((p) => OPPOSITE[p.face] === face)) this.playing.push({ face, from, to: by, done: 0 });
+      else return;
       this.waiting.shift();
     }
   }

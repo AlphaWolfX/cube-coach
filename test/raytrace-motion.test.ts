@@ -106,6 +106,16 @@ describe('how the traced cube moves', () => {
     expect(motion.turning).toEqual([]);
   });
 
+  it('goes to a half-turned layer that was asked for after a turn', () => {
+    const motion = new Motion();
+    motion.show(SOLVED);
+    motion.turn({ face: 'U', quarters: 3 });
+    motion.setTurn('U', 0.5);
+    for (let i = 0; i < 100 && motion.step(16); i++);
+    expect(motion.state).toBe(applyTurn(SOLVED, { face: 'U', quarters: 3 }));
+    expect(motion.turning).toEqual([{ face: 'U', quarters: 0.5 }]);
+  });
+
   it('forgets turns under way when it jumps to a state', () => {
     const motion = new Motion();
     motion.turn({ face: 'U', quarters: 2 });
