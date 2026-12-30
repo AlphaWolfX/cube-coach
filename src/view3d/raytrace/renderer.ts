@@ -8,13 +8,14 @@ import { TILES_ACROSS, TILES_DOWN } from './trace';
 /** Times bounced light is followed within each picture. */
 const RUNS = 2;
 const MARK_SIZE = 1024;
-const MARK = 'M500 260L698.6 374.7L645 405.6L500 321.9L410.6 373.5L504 427.4L527.8 413.7L462.3 375.8L502 352.9L619.2 420.5L500 489.3L301.4 374.7ZM289.1 396L487.7 510.7L487.7 740L436 710.2L436 648.3L342.7 594.4L342.7 656.3L289.1 625.3ZM342.7 486.6L436 540.5L436 584.1L342.7 530.2ZM512.3 510.7L554 486.6L657.3 546.2L657.3 427L710.9 396L710.9 625.3L683.1 641.4L565.9 578.3L565.9 709L512.3 740Z';
+const MARK = 'M500 230L730.7 359L668.4 393.8L500 299.6L396.1 357.7L504.6 418.3L532.3 402.9L456.2 360.3L502.3 334.5L638.5 410.6L500 488L269.3 359ZM255 383L485.7 512L485.7 770L425.7 736.5L425.7 666.8L317.3 606.2L317.3 675.8L255 641ZM317.3 484.9L425.7 545.6L425.7 594.6L317.3 534ZM514.3 512L562.7 484.9L682.7 552L682.7 417.9L745 383L745 641L712.7 659.1L576.6 588.1L576.6 735.1L514.3 770Z';
 
 /** Draws a scene: shadows, bounced light, then the picture. Knows nothing about time. */
 export class Renderer {
   private readonly direct: WebGLProgram;
   private readonly bounce: WebGLProgram;
   private readonly view: WebGLProgram;
+  private readonly finish: WebGLProgram;
   private readonly scene: WebGLBuffer;
   private readonly tiles: WebGLBuffer;
   private readonly shape: WebGLVertexArrayObject;
@@ -28,6 +29,8 @@ export class Renderer {
   private readonly bounced: [WebGLTexture, WebGLTexture];
   private readonly directTarget: WebGLFramebuffer;
   private readonly bounceTargets: [WebGLFramebuffer, WebGLFramebuffer];
+  /** Where the picture is drawn, with four samples for each pixel, and where they're averaged. */
+  private canvas: { width: number; height: number; colour: WebGLRenderbuffer; depth: WebGLRenderbuffer; from: WebGLFramebuffer; picture: WebGLTexture; to: WebGLFramebuffer } | null = null;
   private again: WebGLUniformLocation | null = null;
   private ready = false;
 
@@ -39,6 +42,7 @@ export class Renderer {
     this.direct = program(gl, map, source('direct', fineness, wide));
     this.bounce = program(gl, map, source('bounce', fineness, wide));
     this.view = program(gl, source('view', fineness, wide), source('pixel', fineness, wide));
+    this.finish = program(gl, source('cover', fineness, wide), source('finish', fineness, wide));
 
     const { texels, bounceTexels } = fineness;
     const fixed = { internal: gl.RGBA32F, format: gl.RGBA, type: gl.FLOAT };
@@ -104,6 +108,7 @@ export class Renderer {
       [this.bounce, { uPoints: 0, uNormals: 1, uLight: 2, uBefore: 3 }],
       [this.view, { uMesh: 0, uSeen: 1, uLight: 2, uBounce: 3, uMarkMap: 4, uShine: 5 }],
     ];
+    check(gl, this.finish);
     for (const [made, names] of samplers) {
       check(gl, made);
       gl.useProgram(made);
@@ -122,6 +127,39 @@ export class Renderer {
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, t);
     });
+  }
+
+  private canvasFor(width: number, height: number) {
+    const { gl } = this;
+    if (this.canvas?.width === width && this.canvas.height === height) return this.canvas;
+    this.dropCanvas();
+    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number);
+    const store = (format: number) => {
+      const made = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, made);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, width, height);
+      return made;
+    };
+    const colour = store(gl.SRGB8_ALPHA8);
+    const depth = store(gl.DEPTH_COMPONENT24);
+    const from = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, from);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, colour);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    const picture = texture(gl, { internal: gl.SRGB8_ALPHA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, width, height, smooth: true });
+    this.canvas = { width, height, colour, depth, from, picture, to: target(gl, [picture]) };
+    return this.canvas;
+  }
+
+  private dropCanvas(): void {
+    const { gl, canvas } = this;
+    if (!canvas) return;
+    gl.deleteFramebuffer(canvas.from);
+    gl.deleteFramebuffer(canvas.to);
+    gl.deleteRenderbuffer(canvas.colour);
+    gl.deleteRenderbuffer(canvas.depth);
+    gl.deleteTexture(canvas.picture);
+    this.canvas = null;
   }
 
   /** Every picture is worked out from the scene alone: nothing is kept from the one before. */
@@ -154,7 +192,8 @@ export class Renderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.lit);
     }
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const { from, to, picture } = this.canvasFor(width, height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, from);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -163,12 +202,26 @@ export class Renderer {
     gl.useProgram(this.view);
     this.bind(this.mesh, this.seen, this.light, this.bounced[1], this.mark, this.shine);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, MESH_STEPS * MESH_STEPS * 6, scene.seen);
+
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.useProgram(this.finish);
+    this.bind(picture);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
   }
 
   dispose(): void {
     const { gl } = this;
-    for (const p of [this.direct, this.bounce, this.view]) gl.deleteProgram(p);
+    this.dropCanvas();
+    for (const p of [this.direct, this.bounce, this.view, this.finish]) gl.deleteProgram(p);
     for (const b of [this.scene, this.tiles]) gl.deleteBuffer(b);
     for (const f of [this.directTarget, ...this.bounceTargets]) gl.deleteFramebuffer(f);
     for (const t of [...this.points, ...this.bouncePoints, this.mesh, this.mark, this.shine, this.seen, this.light, ...this.bounced]) {

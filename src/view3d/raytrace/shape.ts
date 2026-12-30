@@ -10,10 +10,10 @@
 export const HALF = 0.4945;
 export const ROUND = 0.05;
 export const CROWN = 0.014;
-export const TONGUE = { radius: 0.43, power: 2.4 };
+export const TONGUE = { radius: 0.39, power: 2.4 };
 export const CAP = {
   half: 0.4895, radius: 0.4, power: 2.25, top: 0.503, round: 0.06, dome: 0.045, bottom: 0.42,
-  dimple: 0.272, dimpleRadius: 0.058, dimpleRound: 0.012,
+  dimple: 0.31, dimpleRadius: 0.065, dimpleRound: 0.012,
 };
 export const CORE_RADIUS = 1.15;
 
@@ -131,10 +131,10 @@ export function pointGrid(size: number, spot = (_: number, i: number) => (2 * i)
 /**
  * The mesh only finds which pixels a piece covers; the shader then slides each one onto the
  * exact surface. So it needs few triangles, placed where an outline can bend: with these it's
- * never more than about a tenth of a pixel out. Few and large ones are also quicker to fill.
+ * never more than a quarter of a pixel out, and usually a twentieth. Few and large ones are also quicker to fill.
  */
-const FLAT = [0, 0, 0, 0.3, 0.6, 0.9, 0.925, 0.95, 0.975, 1];
-const OVAL = [0, 0.16, 0.31, 0.46, 0.6, 0.73, 0.84, 0.92, 0.96, 1];
+const FLAT = [0, 0, 0, 0, 0, 0.3, 0.6, 0.9, 0.925, 0.95, 0.975, 1];
+const OVAL = [0, 0.275, 0.355, 0.445, 0.53, 0.615, 0.7, 0.77, 0.84, 0.9, 0.95, 1];
 export const MESH_STEPS = 2 * (OVAL.length - 1);
 export const meshGrid = () => pointGrid(MESH_STEPS + 1, (kind, i) => {
   const k = i - MESH_STEPS / 2;

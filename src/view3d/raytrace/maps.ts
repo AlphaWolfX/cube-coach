@@ -95,9 +95,9 @@ void main() {
     vec2 corner;
     vec3 light = texture(uLight, mapAt(slot, at, float(N), corner) / (SHEET * float(N))).rgb;
     if (uAgain) light += texture(uBefore, mapAt(slot, at, float(M), corner) / (SHEET * float(M))).rgb;
-    sum += albedo(slot, at, insideOf(slot)) * light;
+    sum += albedo(slot, at) * light;
   }
-  vec3 all = (sum + open * uInside.w) / float(RAYS);
+  vec3 all = (sum + open * uAir.x) / float(RAYS);
   if (uAgain) {
     vec3 first = texelFetch(uBefore, ivec2(gl_FragCoord.xy), 0).rgb;
     all = first + (all - first) * 1.5;
