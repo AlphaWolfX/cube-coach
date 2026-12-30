@@ -8,6 +8,14 @@ const KIND = 'setting';
 interface Choice { key: string; value: unknown }
 interface Known { signal: Signal<unknown>; /** What's stored, or about to be. */ kept: unknown; check: (saved: unknown) => unknown }
 
+/** Whether there's a word about what comes next without being asked: never, just before it's time, or only after standing still for a while. */
+export interface Helper { on: boolean; when: 'next' | 'stuck' }
+const QUIET: Helper = { on: false, when: 'next' };
+const readHelper = (saved: unknown): Helper => {
+  const { on, when } = (typeof saved === 'object' && saved !== null ? saved : {}) as Partial<Helper>;
+  return { on: on === true, when: when === 'stuck' ? 'stuck' : 'next' };
+};
+
 /** Everything someone can choose. Setting a signal's value saves it. */
 export class Settings {
   private readonly known = new Map<string, Known>();
@@ -18,6 +26,8 @@ export class Settings {
   readonly inspection: Signal<boolean>;
   /** How long today's training takes. */
   readonly minutes: Signal<number>;
+  /** In a solve. */
+  readonly helper: Signal<Readonly<Helper>>;
   /** Sound, touch, voice and control by the cube. Change it inside the tap: that's what allows sound to start. */
   readonly cues: Signal<Readonly<CueSettings>>;
 
@@ -25,6 +35,7 @@ export class Settings {
     this.notes = this.read();
     this.inspection = this.of('inspection', false);
     this.minutes = this.of('sessionMinutes', SESSION_MINUTES);
+    this.helper = this.of<Readonly<Helper>>('helper', QUIET, readHelper);
     this.cues = this.of<Readonly<CueSettings>>('cues', CUE_SETTINGS, readCueSettings);
   }
 

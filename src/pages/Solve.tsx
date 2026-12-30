@@ -9,14 +9,13 @@ import { formatTime } from '../solve/stats';
 import {
   Button, CubeStage, Facts, NumberDisplay, PatternRow, Patterns, RingTimes, Sheet, StepRing, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
 } from '../ui';
+import { remove } from './changes';
 import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
 import { useReviewed } from './review/reviewed';
 import { ConnectButton } from './coach/parts';
 import { SolveSheet } from './SolveSheet';
 
-/** How long the way to give up stays, once asked for. */
-const STOP_MS = 4_000;
 /** The solved cube is only a solved cube for this long. Then it shows how the next scramble begins. */
 const NEXT_AFTER_MS = 3_000;
 /** The second half of a double turn usually follows at once, so the arrow for it can wait. */
@@ -28,7 +27,6 @@ export function SolvePage() {
   const router = useRouter();
   const held = useHeld();
   const [sheet, setSheet] = useState<'solve' | 'scramble' | null>(null);
-  const [stopping, setStopping] = useState(false);
   // Ready by the time anyone asks for the review.
   useReviewed(solving.finished.value?.id);
   useCube(solving);
@@ -42,14 +40,6 @@ export function SolvePage() {
   const screen = solving.screen.value;
   useImmersive(screen === 'solving');
 
-  useEffect(() => {
-    if (!stopping) return;
-    const timer = setInterval(() => {
-      // Whoever got to it without touching the screen may need longer.
-      if (!document.activeElement?.closest('.page-action')) setStopping(false);
-    }, STOP_MS);
-    return () => { clearInterval(timer); setStopping(false); };
-  }, [stopping, screen]);
   // A sheet belongs to the screen it was opened on.
   useEffect(() => setSheet(null), [screen]);
 
@@ -68,9 +58,14 @@ export function SolvePage() {
   /** Quietly there from the end of the scramble on. Nothing is said or shown until they ask. */
   const canAsk = screen === 'ready' || screen === 'solving';
 
+  /** It doesn't count, and waits among the deleted ones for a while, in case that was a slip. */
+  const cancel = () => {
+    const solve = solving.stop();
+    if (solve) void remove(library, solve, 'Canceled').catch(() => {});
+  };
+
   let action: ComponentChildren = null;
-  if (screen === 'solving' && stopping) action = <Button kind="quiet" onPress={() => solving.stop()}>Stop</Button>;
-  else if (canAsk) {
+  if (canAsk) {
     const helping = stuck.helping.value;
     action = (
       <>
@@ -88,15 +83,15 @@ export function SolvePage() {
   } else if (status !== 'unsupported') action = <ConnectButton />;
 
   return (
-    <Page tabs corner={screen !== 'solving' && <CubeSign />} action={action}>
+    <Page tabs corner={screen === 'solving' ? <Button kind="quiet" onPress={cancel}>Cancel</Button> : <CubeSign />} action={action}>
       <CubeStage label="Your cube" around={done ? (room) => <RingTimes data={steps} compare={compares} onStep={open} room={room} /> : null}
         ring={<StepRing data={steps} onStep={open} hidden={!timed} />} />
       <div class="solve">
         {timed && (
           <NumberDisplay key="time" running={!done} note={done && done.penalty === '+2' && '+2'}
             read={() => (done ? resultText(done) : screen === 'solving' ? tenths(solving.elapsed()) : countdown(solving.inspectionLeft(), settings.inspection.peek()))}
-            label={done ? `${resultSpoken(done)}. Change or delete` : screen === 'solving' ? 'Solving. Press for a way to stop' : undefined}
-            onPress={done ? () => setSheet('solve') : screen === 'solving' ? () => setStopping(true) : undefined} />
+            label={done ? `${resultSpoken(done)}. Change or delete` : screen === 'solving' ? 'Solving' : undefined}
+            onPress={done ? () => setSheet('solve') : undefined} />
         )}
         {done && <div class="solve-after"><Difference /></div>}
         {screen === 'scrambling' && (
@@ -105,7 +100,7 @@ export function SolvePage() {
             <TurnStrip turns={turns} onPress={() => setSheet('scramble')} />
           </>
         )}
-        {canAsk && stuck.name.value !== '' && <WayOut />}
+        {canAsk && (stuck.name.value ? <WayOut /> : stuck.coming.value && <p class="solve-line solve-stuck body centre" role="status">{stuck.coming.value}</p>)}
         {(done || !timed) && <Line key={done ? done.id : ''} onReview={() => review()} />}
       </div>
       <p class="sr" role="status">

@@ -1,16 +1,18 @@
-import { batch, effect, signal, untracked } from '@preact/signals';
+import { type ReadonlySignal, batch, effect, signal, untracked } from '@preact/signals';
 import type { Cues } from '../cues';
 import { type AlgStep, type Hold, SOLVING_HOLD, heldText } from '../cube/hold';
 import { type Turn, applyTurns, formatTurn, formatTurns, isSolved } from '../cube/state';
-import { crossDone } from '../f2l';
-import { edgesOriented, f2lSolved, lookCase, nameOf, recognise, twoLook } from '../lastlayer';
-import { Follower, type Goal, type ItemId, kindOf } from '../training';
+import { crossDone, pairName } from '../f2l';
+import { cornersPlaced, edgesOriented, f2lSolved, lookCase, nameOf, oriented, recognise, twoLook } from '../lastlayer';
+import { Follower, type Goal, type ItemId, isMastered, kindOf } from '../training';
 import type { StripTurn } from '../ui';
 import type { Highlight } from '../view3d';
 import type { AskCoach } from './answers';
 import { type Bite, bitesFor, hintIn, spokenText, spokenTurn, spokenTurns } from './bites';
 import { coachFor, itemOf, open } from './coaches';
+import { soonDone } from './coming';
 import type { CubeLink } from './link';
+import type { Helper } from './settings';
 import { halfOf } from './solving';
 import type { Training } from './training';
 import { type NextUp, type Walk, doneOf, endOf, handLesson, lastTurn, turnsIn } from './walks';
@@ -21,8 +23,16 @@ export interface StuckOptions {
   link: Pick<CubeLink, 'hold' | 'asked'>;
   /** What's known about them. Null while that isn't loaded. */
   training: () => Pick<Training, 'records' | 'taught'> | null;
+  /** Whether it may speak first. */
+  helper: ReadonlySignal<Helper>;
 }
 
+/** With the helper on for when they're stuck, without a turn for this long: in the cross, looking for a pair, looking at a case, in the middle of its algorithm, and at one they know well. */
+const STUCK_MS = { cross: 4_000, f2l: 6_000, seeing: 4_000, turning: 3_000, known: 7_000 };
+/** More pairs than there are. */
+const NONE = 5;
+/** An algorithm can pass through a case on its way. */
+const NAME_MS = 400;
 /** Whoever is being told what to turn, and turns nothing for this long, may not have heard it. But not for ever. */
 const AGAIN_MS = 7_000;
 const MOST_TIMES = 3;
@@ -53,13 +63,16 @@ interface Met {
 }
 
 interface LastCase { item: ItemId; name: string; spoken: string; goal: Goal; see?: Highlight }
-/** For the first of two looks: which edges are yellow. The corners don't matter yet. */
+/** For the first of two looks at a PLL, where the corners belong, and at an OLL, which edges are yellow. The others don't matter yet. */
+const CORNERS: Highlight = { pieces: ['D', 'DFR', 'DRB', 'DBL', 'DLF'] };
 const EDGES: Highlight = { colour: 'D', pieces: ['D', 'DF', 'DR', 'DB', 'DL'] };
 
 /**
  * Follows a whole solve without a word, and knows at any moment what comes next. Only whoever asks is told.
  * "Hint" gives the idea, and fades the cube to what it's about. "Help" gives the turns, one small pattern at a time,
  * and waits until each is done. They stay in view until the step is.
+ * With the helper on it speaks first: just before a step is done it says what to look for next, or it helps only after
+ * a while without a turn.
  * Whoever says it hears the answer as well. Whoever taps a button only sees it. With the voice off, nobody hears anything.
  */
 export class Stuck {
@@ -80,6 +93,9 @@ export class Stuck {
   /** They asked for something in this solve, or in the one that just ended. */
   readonly asked = signal(false);
 
+  /** With the helper on: what to look for next, before it's time for that. */
+  readonly coming = signal('');
+
   private readonly helped = new Set<Step>();
   /** The cube as it is. Empty outside a solve. */
   private state = '';
@@ -94,6 +110,14 @@ export class Stuck {
   private isAloud = false;
   /** They asked for the turns of this step. */
   private isShowing = false;
+  /** Nobody asked for them. */
+  private isOffered = false;
+  /** The case that was named last. */
+  private told = '';
+  /** How many pairs were left when it last said which one is next. Each time that's one less, it says so once. */
+  private toldLeft = NONE;
+  /** How many pairs were open the last time the cross was whole. */
+  private left = 4;
   /** What was called by its name last. */
   private called = '';
   /** What was said last: which part of the way, how often, and whether it's time to say it again. */
@@ -112,7 +136,8 @@ export class Stuck {
 
   /** The scramble is done, and they're looking at the cross. */
   ready(state: string): void {
-    [this.state, this.hadCross, this.asked.value] = [state, false, false];
+    [this.state, this.hadCross, this.asked.value, this.coming.value, this.left] = [state, false, false, '', 4];
+    [this.told, this.toldLeft] = ['', NONE];
     this.listen();
   }
 
@@ -129,13 +154,13 @@ export class Stuck {
     if (met && isEarly(met)) {
       if (met.isDone(state)) this.forget();
       // Someone who's only looking turns the top this way and that. What's in view has to be true from here.
-      else if (this.astray > ASTRAY.early || (this.astray && !this.isShowing && (met.step === 'cross' || crossDone(state)))) return void this.again();
+      else if (this.astray > ASTRAY.early || (this.astray && !this.isAsked && (met.step === 'cross' || crossDone(state)))) return void this.again();
     }
     this.lookAtTop(state);
     if (this.met && !isEarly(this.met)) {
-      if (this.isShowing && this.astray > ASTRAY.last) return void this.again();
+      if (this.isAsked && this.astray > ASTRAY.last) return void this.again();
       // Back among the pairs.
-      if (!this.isShowing && this.astray > OWN_WAY && crossDone(state) && !f2lSolved(state)) this.forget();
+      if (!this.isAsked && this.astray > (this.isOffered ? ASTRAY.last : OWN_WAY) && crossDone(state) && !f2lSolved(state)) this.forget();
     }
     this.update();
   }
@@ -193,7 +218,7 @@ export class Stuck {
 
   /** Whoever taps is answered without a sound, and may still say it instead. */
   private answer(isAloud: boolean): void {
-    [this.isAloud, this.asked.value] = [isAloud, true];
+    [this.isAloud, this.asked.value, this.isOffered] = [isAloud, true, false];
     if (isAloud) return this.options.cues.listen(null);
     this.options.cues.talk('');
     this.listen();
@@ -205,8 +230,11 @@ export class Stuck {
     this.forget();
     this.options.cues.listen(null);
     this.helped.clear();
-    this.hadCross = false;
+    [this.hadCross, this.coming.value, this.lit.value] = [false, '', null];
   }
+
+  /** They want the turns of this step. */
+  private get isAsked(): boolean { return this.isShowing && !this.isOffered; }
 
   private get front(): Hold['front'] {
     const hold = this.options.link.hold.peek();
@@ -248,15 +276,20 @@ export class Stuck {
     [this.met, this.begun, this.astray, this.said, this.times] = [met, false, 0, '', 0];
   }
 
-  /** An OLL that never went right in one look is done in two. A PLL is always named as it is, because that's how it's learned. */
+  /** One that never went right in one look is done in two. Training is where new ones are learned. */
   private caseOn(state: string): LastCase | null {
     const reading = recognise(state);
     if (!('case' in reading)) return null;
     const { step, case: { id, name, shape } } = reading;
     const item = itemOf(step, id);
-    if (step === 'pll') return { item, name: `${name} perm`, spoken: `${[...name.toUpperCase()].join(' ')} perm`, goal: coachFor(item).goal(item, state) };
     const [first, second] = twoLook(state);
-    if (second && this.recordOf(item)?.standing === 'never') {
+    const isTwo = second && this.recordOf(item)?.standing === 'never';
+    if (step === 'pll') {
+      const perm = (which: string) => ({ name: `${which} perm`, spoken: `${[...which.toUpperCase()].join(' ')} perm` });
+      if (isTwo) return { item: itemOf(step, first.id), ...perm(nameOf(first.id)), goal: (now) => f2lSolved(now) && oriented(now) && cornersPlaced(now), see: CORNERS };
+      return { item, ...perm(name), goal: coachFor(item).goal(item, state) };
+    }
+    if (isTwo) {
       // L alone is a turn.
       const shape = nameOf(first.id).replace(/^L$/, 'L shape');
       return { item: itemOf(step, lookCase(first.id)), name: shape, spoken: shape, goal: (now) => f2lSolved(now) && edgesOriented(now), see: EDGES };
@@ -267,6 +300,11 @@ export class Stuck {
   }
 
   private recordOf = (item: ItemId) => this.options.training()?.records.peek().get(item);
+  private isNewish(item: ItemId): boolean {
+    const record = this.recordOf(item);
+    return record !== undefined && record.standing !== 'good' && !isMastered(record);
+  }
+
   /** The cross and the pairs take a moment to work out, so that only happens for someone who asks. */
   private async lookFor(): Promise<void> {
     const { state, hadCross, options: { ask, link } } = this;
@@ -278,7 +316,7 @@ export class Stuck {
     if (this.state !== state || this.met) return;
     if (!next) return this.notNow();
     this.meet(this.early(next, state, hold));
-    if (this.isShowing) this.helped.add(next.step);
+    if (this.isAsked) this.helped.add(next.step);
     if (this.helping.peek() || this.name.peek()) {
       this.name.value = next.name;
       this.update();
@@ -343,14 +381,87 @@ export class Stuck {
       this.show();
       if (this.isAloud) this.say();
     } else if (this.name.peek()) this.show();
+    else if (this.options.helper.peek().on) {
+      if (this.options.helper.peek().when === 'stuck') this.waitUntilStuck();
+      else this.lookAhead();
+    }
+  }
+
+  private waitUntilStuck(): void {
+    const { met, state } = this;
+    if (!f2lSolved(state) && (!met || isEarly(met))) {
+      this.timer = setTimeout(async () => {
+        if (!this.met) await this.lookFor();
+        if (!this.name.peek()) this.offer();
+      }, STUCK_MS[this.hadCross ? 'f2l' : 'cross']);
+    } else if (met?.item && met.follower.knowsAWay && this.astray <= OWN_WAY) {
+      this.timer = setTimeout(() => this.offer(), STUCK_MS[!this.isNewish(met.item) ? 'known' : this.begun ? 'turning' : 'seeing']);
+    }
+  }
+
+  /** Says what comes next, and has the turns ready for whoever looks. */
+  private offer(): void {
+    const { met } = this;
+    if (!met) return;
+    [this.name.value, this.isShowing, this.isOffered] = [met.name, true, true];
+    if (!this.begun && met.see) this.lit.value = met.see();
+    this.show();
+    // Turns that were in view say nothing about knowing a case.
+    if (met.item) this.helped.add(met.step);
+    this.called = met.spoken;
+    this.tell(`${met.spoken}.`);
+  }
+
+  /** While the hands put one pair in, the eyes can look for the next. So that's when it says which. A case is named as soon as it's there to see. */
+  private lookAhead(): void {
+    const { state, met } = this;
+    // In the middle of an algorithm, pairs come out and go back in.
+    if (met?.item && !f2lSolved(state)) return;
+    if (f2lSolved(state)) {
+      if (this.told !== met?.item) this.coming.value = '';
+      if (!met?.item || this.begun || this.told === met.item) return;
+      this.timer = setTimeout(() => {
+        this.told = met.item!;
+        batch(() => { [this.coming.value, this.lit.value] = [met.name, met.see?.() ?? null]; });
+        this.tell(`${met.spoken}.`);
+      }, NAME_MS);
+      return;
+    }
+    if (crossDone(state)) this.left = open(state).length;
+    // If it wasn't clear before that a pair was going in, it's still worth saying after.
+    const [soon, isOpen] = [soonDone(state, this.hadCross, this.left), (now: string) => open(now).some((slot) => this.coming.peek().includes(`${pairName(slot)} pair`))];
+    // Another one than they were told to look for may lie ready as well. If they do put that in, it's soon enough to say more once it is.
+    const after = (this.coming.peek() ? soon.find((then) => !isOpen(then)) : soon[0]) ?? (crossDone(state) ? state : null);
+    if (!after) return;
+    if (f2lSolved(after)) {
+      // Nothing more to look for: the last one lies ready.
+      if (!isOpen(state) && crossDone(state)) this.coming.value = '';
+      return;
+    }
+    const { length } = open(after);
+    // They put in the one that was to come after it.
+    const isIn = after === state && length === this.toldLeft && !isOpen(state);
+    if (length < this.toldLeft || isIn) void this.sayWhatsNext(after);
+  }
+
+  private async sayWhatsNext(after: string): Promise<void> {
+    const { length: left } = open(after);
+    this.toldLeft = left;
+    const next = await this.options.ask('nextUp', after, { up: SOLVING_HOLD.up, front: this.front }, true).catch(console.error);
+    // The solve is over, that pair is in as well, or they've asked in the meantime.
+    if (!next || !this.state || this.toldLeft !== left || open(this.state).length < left || this.name.peek()) return;
+    this.coming.value = `Look for the ${next.name[0].toLowerCase()}${next.name.slice(1)}`;
+    this.tell(`${this.coming.value}.`);
   }
 
   /** Listens afterwards. Not while it's talking: it would hear itself, and phones cut the sound when the microphone comes on. */
-  private speak(words: string): void {
-    const { met, options: { cues } } = this;
+  private speak(words: string): void { this.tell(this.introduce(words)); }
+  private tell(words: string): void {
+    const { cues } = this.options;
     cues.listen(null);
-    cues.talk(spokenText(this.introduce(words)), () => { if (this.met === met && !this.helping.peek()) this.listen(); });
+    cues.talk(spokenText(words), () => { if (this.state && !this.isAloudHelp) this.listen(); });
   }
+  private get isAloudHelp(): boolean { return this.helping.peek() && this.isAloud; }
   /** What it's about comes first, once. */
   private introduce(words: string): string {
     const { spoken } = this.met!;
@@ -380,7 +491,9 @@ export class Stuck {
       this.shown.value = { walk, done };
       this.alg.value = { patterns: all.map(({ from, to }) => steps.slice(from, to).map(({ text }) => text)), done: made - (all[0]?.from ?? 0) };
       const before = this.next.peek();
-      this.next.value = ahead.length ? halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []) : undefined;
+      // It stays in view, but nobody who has another way in mind has to take that back.
+      const isOwn = this.isOffered && this.astray > OWN_WAY;
+      this.next.value = ahead.length && !isOwn ? halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []) : undefined;
     });
   }
 
@@ -422,7 +535,7 @@ export class Stuck {
     clearTimeout(this.timer);
     const isTalking = this.name.peek() !== '' || this.helping.peek();
     this.forgetName();
-    [this.helping.value, this.isAloud, this.isShowing, this.called] = [false, false, false, ''];
+    [this.helping.value, this.isAloud, this.isShowing, this.isOffered, this.called] = [false, false, false, false, ''];
     if (isTalking) {
       this.options.cues.talk('');
       if (this.state) this.listen();

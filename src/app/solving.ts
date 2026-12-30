@@ -140,11 +140,16 @@ export class Solving implements CubeListener {
   }
   /** Done looking at the solve that just ended. */
   next(): void { this.finishedId.value = null; }
-  /** Give up. The solve is kept as a DNF, unless even its cross wasn't done: then it was only a knock or a false start. */
-  stop(): void {
-    if (this.running.peek().steps[0].time !== null) return this.flow.stop();
+  /** Give up. The solve is kept as a DNF, unless even its cross wasn't done: then it was only a knock or a false start, and there's nothing to return. */
+  stop(): Solve | null {
+    if (this.phase.peek() !== 'solving') return null;
+    if (this.running.peek().steps[0].time !== null) {
+      this.flow.stop();
+      return this.finished.peek();
+    }
     this.flow.discard();
     this.forgetSteps();
+    return null;
   }
 
   cubeState(state: string, cube: string): void {

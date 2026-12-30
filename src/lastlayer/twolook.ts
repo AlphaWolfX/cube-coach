@@ -43,7 +43,7 @@ export function edgeShape(state: string): EdgeShape {
 }
 
 /** Every top layer corner sits right next to its neighbours, wherever the edges are. */
-const cornersPlaced = (state: string): boolean =>
+export const cornersPlaced = (state: string): boolean =>
   sideColours(state, SOLVING_HOLD).every((side, i, all) => side[0] === side[2] && all[(i + 1) % 4][0] === (side[0] + 1) % 4);
 
 const angles = (state: string, hold: Hold, alg: Alg, good: (after: string) => boolean) =>

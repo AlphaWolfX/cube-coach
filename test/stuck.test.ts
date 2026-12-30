@@ -4,12 +4,13 @@ import { answers } from '../src/app/answers';
 import type { AskCoach } from '../src/app/answers';
 import { itemOf, open } from '../src/app/coaches';
 import { bitesOf, hintIn, spokenText, spokenTurn, spokenTurns } from '../src/app/bites';
+import type { Helper } from '../src/app/settings';
 import { Stuck } from '../src/app/stuck';
 import { type Walk, handLesson, nextUp, turnsIn } from '../src/app/walks';
 import type { Word } from '../src/cues';
 import { type Hold, SOLVING_HOLD, algTurns, rotateHold } from '../src/cube/hold';
 import { SOLVED, applyTurn, applyTurns, formatTurn, formatTurns, invertTurns, isSolved, parseTurn, parseTurns } from '../src/cube/state';
-import { crossDone, practiceAll } from '../src/f2l';
+import { crossDone, pairName, practiceAll, waysToSolve } from '../src/f2l';
 import { type CaseId, CASES, HANDLES, caseOf, f2lSolved, oriented, readChunks, readyState } from '../src/lastlayer';
 import type { CaseRecord, ItemId, Standing } from '../src/training';
 
@@ -18,10 +19,10 @@ afterEach(() => { vi.useRealTimers(); });
 
 const ask = (async (name: keyof typeof answers, ...args: never[]) => (answers[name] as (...args: never[]) => unknown)(...args)) as AskCoach;
 
-interface Someone { stands?: Record<string, Standing>; voice?: boolean; hold?: Hold }
+interface Someone { stands?: Record<string, Standing>; voice?: boolean; hold?: Hold; helper?: Helper }
 
 /** Someone with a cube, and the app beside it. */
-function someone({ stands = {}, voice = true, hold = SOLVING_HOLD }: Someone = {}) {
+function someone({ stands = {}, voice = true, hold = SOLVING_HOLD, helper = { on: false, when: 'next' } }: Someone = {}) {
   const said: string[] = [];
   let heard: ((word: Word) => void) | null = null;
   const records = new Map(CASES.map(({ step, id: one }) => itemOf(step, one)).map((item) => [item, { item, standing: stands[item] ?? 'never', clean: 0 } as CaseRecord]));
@@ -33,6 +34,7 @@ function someone({ stands = {}, voice = true, hold = SOLVING_HOLD }: Someone = {
       listen: (listener) => { heard = voice ? listener : null; },
     },
     link: { hold: held, asked: signal(SOLVING_HOLD) },
+    helper: signal<Helper>(helper),
     training: () => ({ records: signal<ReadonlyMap<ItemId, CaseRecord>>(records), taught: signal({}) }),
   });
   const cube = { state: SOLVED };
@@ -50,7 +52,8 @@ function someone({ stands = {}, voice = true, hold = SOLVING_HOLD }: Someone = {
 
 /** Someone in the last layer of a solve, with one case on top after the first turn. `after`: what's left to do after its algorithm. */
 function inTheEnd(id: CaseId, options?: Someone, after = '') {
-  const one = someone(options);
+  // They're learning it, unless something else is said. A PLL that never went right is done in two looks.
+  const one = someone({ ...options, ...(caseOf(id).step === 'pll' && { stands: { [itemOf('pll', id)]: 'learning', ...options?.stands } }) });
   // The last pair goes in with this.
   const last = "R U R'";
   const start = applyTurns(SOLVED, invertTurns(formatTurns(algTurns(caseOf(id).algs[0].text, SOLVING_HOLD)) + after));
@@ -463,4 +466,165 @@ describe('being stuck before the last layer', () => {
     await wait(60_000);
     expect([stuck.name.value, said, hears()]).toEqual([expect.stringMatching(/^White-/), [], false]);
   });
+});
+
+describe('with the helper on', () => {
+  const next = { on: true, when: 'next' } as const;
+  const whenStuck = { on: true, when: 'stuck' } as const;
+
+  it('says what to look for just before each step is done, once, and names the cases', async () => {
+    for (const seed of [3, 17, 2_024, ...Array.from({ length: 12 }, (_, i) => i * 31 + 5)]) {
+      const { stuck, said, cube, turn, wait } = someone({ helper: next, stands: Object.fromEntries(CASES.map(({ step, id }) => [itemOf(step, id), 'learning'])) });
+      cube.state = scrambled(seed);
+      stuck.ready(cube.state);
+      await wait(60_000);
+      expect(said).toEqual([]);
+      const told: { pairs: number }[] = [];
+      let heard = 0;
+      const step = async (turns: string) => {
+        for (const one of parseTurns(turns)) {
+          turn(formatTurn(one));
+          await wait(20);
+          if (said.length > heard && !f2lSolved(cube.state)) told.push({ pairs: open(cube.state).length });
+          heard = said.length;
+        }
+      };
+      const way = ({ walk }: { walk: Walk }) => formatTurns(turnsIn(walk).flatMap(({ turns }) => turns));
+      await step(way(nextUp(cube.state, SOLVING_HOLD, false)!));
+      // While the cross goes in, it's the first pair.
+      expect(said[0]).toMatch(/^Look for the \w+ \w+ pair\.$/);
+      const start = open(cube.state).length;
+      while (open(cube.state).length) {
+        // They put in what it said. One that lies ready already isn't worth another look, so then it has gone on to the one after it.
+        const slots = open(cube.state);
+        const next = slots.find((slot) => stuck.coming.value === `Look for the ${pairName(slot)} pair`);
+        // With the last one ready there's nothing to look for.
+        if (!next) expect([stuck.coming.value, slots.length]).toEqual(['', 1]);
+        await step(waysToSolve(cube.state, next ?? slots[0], SOLVING_HOLD)[0].turns);
+        expect(open(cube.state).length).toBeLessThan(slots.length);
+      }
+      // One that lay ready, and was passed over, may come up once more.
+      expect(said.length).toBeLessThanOrEqual(start + 2);
+      // While the one before it was still open, not after.
+      told.slice(1).forEach(({ pairs }, i) => expect(pairs).toBeGreaterThanOrEqual(start - i));
+      expect(f2lSolved(cube.state)).toBe(true);
+      const before = said.length;
+      await wait(500);
+      if (stuck.lit.value) expect(said.slice(before)).toEqual([`${stuck.coming.value.replace(/^([A-Z])([a-d]) /, (_, a, b) => `${a} ${b.toUpperCase()} `)}.`]);
+      // It never shows turns nobody asked for, and nothing counts as helped.
+      await wait(60_000);
+      expect([stuck.name.value, stuck.alg.value, stuck.next.value, stuck.helpedWith]).toEqual(['', null, undefined, []]);
+    }
+  });
+
+  it('says it again if they put in the pair it was to be', async () => {
+    for (const at of [0.1, 0.4, 0.7]) {
+      const { stuck, said, cube, turn, wait } = someone({ helper: next });
+      cube.state = practiceAll(SOLVED, SOLVING_HOLD, true, () => at).state;
+      stuck.startFrom(cube.state);
+      await wait(20);
+      const [slot, other] = open(cube.state).map((one) => ({ one, name: pairName(one) })).sort(({ name }) => (stuck.coming.value.includes(name) ? -1 : 1));
+      expect(stuck.coming.value).toBe(`Look for the ${slot.name} pair`);
+      // Another one first, and then the one that was said is still to come, or a better one from there.
+      for (const { one } of [other, slot]) {
+        const [way] = waysToSolve(cube.state, one, SOLVING_HOLD);
+        for (const turned of parseTurns(way.turns)) { turn(formatTurn(turned)); await wait(20); }
+        expect(open(cube.state)).not.toContain(one);
+        expect(open(cube.state).some((left) => stuck.coming.value === `Look for the ${pairName(left)} pair`), stuck.coming.value).toBe(true);
+      }
+      expect(said.length).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('names the case as soon as it is there, and answers whoever asks', async () => {
+    const { stuck, said, wait, say, obey, hears, cube } = inTheEnd('T', { helper: next });
+    await wait(300);
+    const { length } = said;
+    await wait(200);
+    expect([stuck.coming.value, said.slice(length), stuck.name.value, stuck.alg.value]).toEqual(['T perm', ['T perm.'], '', null]);
+    expect([stuck.lit.value !== null, hears()]).toEqual([true, true]);
+    say('help');
+    expect(stuck.alg.value).toMatchObject({ done: 0 });
+    obey();
+    await wait(1_000);
+    expect([isSolved(cube.state), stuck.coming.value, stuck.name.value]).toEqual([true, '', '']);
+
+    // Whoever knows it hears nothing more on the way.
+    for (const { id, step, algs: [{ text }] } of CASES) {
+      const own = inTheEnd(id, { helper: next, stands: { [itemOf(step, id)]: 'good' } });
+      await own.wait(500);
+      const count = own.said.length;
+      const { value } = own.stuck.coming;
+      expect(value, id).not.toBe('');
+      for (const one of parseTurns(formatTurns(algTurns(text, SOLVING_HOLD)))) {
+        if (own.cube.state !== SOLVED) expect([own.stuck.coming.value, own.said.length], id).toEqual([value, count]);
+        own.turn(formatTurn(one));
+        await own.wait(150);
+      }
+    }
+
+    const gone = inTheEnd('T', { helper: next });
+    await gone.wait(500);
+    expect(gone.stuck.lit.value).not.toBeNull();
+    gone.stuck.over();
+    expect([gone.stuck.lit.value, gone.stuck.coming.value]).toEqual([null, '']);
+  });
+
+  it('for when they are stuck, says nothing until they have been still for a while', async () => {
+    const { stuck, said, wait, hears, turn } = inTheEnd('Jb', { helper: whenStuck });
+    await wait(3_900);
+    expect([stuck.name.value, said]).toEqual(['', []]);
+    await wait(200);
+    expect([stuck.name.value, said, hears(), stuck.alg.value?.done, stuck.helpedWith]).toEqual(['Jb perm', ['J B perm.'], true, 0, ['pll']]);
+    await wait(60_000);
+    expect(said).toHaveLength(1);
+    // Whoever has another way in mind isn't told to take it back.
+    turn('F B L F B L');
+    expect(stuck.next.value).toBeUndefined();
+    expect(said).toHaveLength(1);
+
+    const known = inTheEnd('Jb', { helper: whenStuck, stands: { 'pll:Jb': 'good' } });
+    await known.wait(6_900);
+    expect(known.said).toEqual([]);
+    await known.wait(200);
+    expect(known.said).toEqual(['J B perm.']);
+  });
+
+  it('for when they are stuck, waits longer while they look for a pair, and never speaks before the first turn', async () => {
+    const { stuck, said, cube, turn, wait, obey } = someone({ helper: whenStuck });
+    const { state } = practiceAll(SOLVED, SOLVING_HOLD, true, () => 0.4);
+    cube.state = applyTurns(state, "D'");
+    stuck.ready(cube.state);
+    await wait(120_000);
+    expect(said).toEqual([]);
+    turn('D');
+    await wait(5_900);
+    expect(said).toEqual([]);
+    await wait(200);
+    const { name } = nextUp(cube.state, SOLVING_HOLD, true)!;
+    expect(said).toEqual([`${name.replace('-', ' ')}.`]);
+    const { length } = open(cube.state);
+    obey();
+    expect([open(cube.state).length, said.length, stuck.helpedWith]).toEqual([length - 1, 1, []]);
+  });
+});
+
+it('does a PLL that never went right in two looks: the corners, then the edges', async () => {
+  for (const { id, step } of CASES) {
+    if (step !== 'pll') continue;
+    const { stuck, cube, obey } = inTheEnd(id, { stands: { [itemOf(step, id)]: 'never' } });
+    const names: string[] = [];
+    for (let i = 0; i < 3 && !isSolved(cube.state); i++) {
+      stuck.help();
+      if (stuck.name.value) names.push(stuck.name.value);
+      obey();
+    }
+    expect(['', 'D', 'D2', "D'"].some((top) => isSolved(applyTurns(cube.state, top))), `${id} ${names}`).toBe(true);
+    const edges = ['Ua perm', 'Ub perm', 'H perm', 'Z perm'];
+    if (edges.includes(`${id} perm`)) expect(names).toEqual([`${id} perm`]);
+    else {
+      expect(['T perm', 'Y perm'], id).toContain(names[0]);
+      names.slice(1).forEach((name) => expect(edges, id).toContain(name));
+    }
+  }
 });

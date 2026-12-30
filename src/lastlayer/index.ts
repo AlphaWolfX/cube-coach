@@ -19,5 +19,5 @@ export { type Track, trackName, trackOf } from './slip';
 export { CORNERS, EDGES, type Quarters, f2lSolved, oriented, yellows } from './top';
 export { handTurns, tidy } from './turns';
 export { edgesOriented } from './top';
-export { type EdgeShape, type Look, edgeShape, lookCase, nameOf, twoLook, twoLookCost } from './twolook';
+export { type EdgeShape, type Look, cornersPlaced, edgeShape, lookCase, nameOf, twoLook, twoLookCost } from './twolook';
 export { type Fit, type Glance, couldBe, twoSides } from './twosides';

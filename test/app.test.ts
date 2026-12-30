@@ -78,7 +78,7 @@ function setUp() {
     add: async (entries) => { await store.merge(entries); await library.reload(); },
   }, repeatable(5));
   const scrambler = simulator.scrambler({ scramble: async () => 'R', path: async (from, to) => pathBetween(from, to) });
-  const stuck = new Stuck({ ask, cues, link, training: () => null });
+  const stuck = new Stuck({ ask, cues, link, training: () => null, helper: settings.helper });
   const solving: Solving = new Solving({ scrambler, library, settings, progress, reviews, cues, stuck, asAsked: (face) => link.turnedAsAsked(face) });
   return { store, saved, library, settings, cube, picture: onScreen, view, shown, link, simulator, solving, stuck, progress, reviews, cues };
 }
@@ -431,7 +431,7 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     const { id } = simulator.cube.state === SOLVED ? { id: '' } : { id: simulator.cube.state };
     simulator.turn('U');
     await until(() => solving.screen.value === 'solving');
-    solving.stop();
+    expect(solving.stop()).toBeNull();
     await until(() => solving.screen.value === 'scrambling');
     expect(library.current.value).toEqual([]);
     expect(applyTurns(simulator.cube.state, solving.turns.value.map(({ text }) => text).join(' '))).toBe(id);
@@ -440,9 +440,15 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     await until(() => solving.screen.value === 'ready');
     await simulator.solve(0.3, 0.15);
     await until(() => solving.steps.value.steps[0].time !== null);
-    solving.stop();
+    const stopped = solving.stop()!;
     expect(solving.screen.value).toBe('finished');
-    expect(solving.finished.value!.penalty).toBe('DNF');
+    expect(solving.finished.value).toMatchObject({ id: stopped.id, penalty: 'DNF' });
+    // Canceled: it goes on with the next scramble, and is still there for whoever wants it back.
+    await library.remove(stopped.id);
+    expect([solving.screen.value, library.current.value]).toEqual(['scrambling', []]);
+    expect(library.deleted.value).toMatchObject([{ id: stopped.id }]);
+    await library.bringBack(stopped.id);
+    expect(solving.screen.value).toBe('finished');
     await until(() => library.unsaved.value === 0);
   });
 

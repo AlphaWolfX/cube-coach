@@ -34,6 +34,7 @@ export function SettingsPage() {
             <Segmented label="Training minutes" value={String(minutes.value)} onChange={(value) => { minutes.value = Number(value); }}
               options={['5', '10', '20'].map((value) => ({ value, text: value }))} />}>Training minutes</Row>
         </List>
+        <HelperRows />
         <List>
           <CueRow name="Voice" icon="voice" cue="voice" onOn={() => cues.talk('Your coach sounds like this.')} detail="Answers when you ask for help" />
           {chosen.value.voice && <HelpRow />}
@@ -69,6 +70,24 @@ function CueRow({ name, icon, cue, onOn, detail }: CueRowProps) {
         if (on) onOn();
       }} />
     }>{name}</Row>
+  );
+}
+
+const WHEN = [{ value: 'next', text: 'What’s next' }, { value: 'stuck', text: 'When stuck' }] as const;
+const WHAT = { next: 'Says what to look for just before a step is done', stuck: 'Says what’s next after a few seconds without a turn' };
+
+/** Whether the app speaks first in a solve. Without it, only hint and help do anything. */
+function HelperRows() {
+  const { helper } = useApp().settings;
+  const { on, when } = helper.value;
+  return (
+    <List>
+      <Row before={<Icon name="hint" />} detail={on ? WHAT[when] : 'Quiet in a solve until you ask'}
+        after={<Toggle label="Helper" on={on} onChange={(next) => { helper.value = { on: next, when }; }} />}>Helper</Row>
+      {on && (
+        <Row after={<Segmented label="When it helps" options={WHEN} value={when} onChange={(next) => { helper.value = { on, when: next }; }} />}>Tells me</Row>
+      )}
+    </List>
   );
 }
 
