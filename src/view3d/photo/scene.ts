@@ -1,6 +1,7 @@
 /** What's on screen at one moment, as numbers for the graphics card. No WebGL here, so it can be tested. */
+import { NORMALS, type Face } from '../../cube/state';
 import { type Arrangement, CORE, INNER } from './arrange';
-import { type Matrix, type Triple, about, apply, times } from './matrix';
+import { type Matrix, type Triple, IDENTITY, about, apply, cross, inverse, plus, scale, times } from './matrix';
 import { COLOUR_OF, STUDIO, linear } from './studio';
 import { PIECE_TEXELS } from './shaders';
 
@@ -14,6 +15,8 @@ export interface Moment {
   lit: ArrayLike<number>;
   /** Clockwise quarter turns of the white centre so far, which its mark shows. */
   markTurns: number;
+  /** No two pieces of a real cube sit quite straight. Left out when comparing with Blender. */
+  loose?: boolean;
 }
 
 const { colours, inner, core, black, yaw, camera } = STUDIO;
@@ -30,13 +33,35 @@ export const VIEW: Matrix = about([0, 1, 0], (yaw * Math.PI) / 180);
 /** The mark's top points at blue in a solved cube. */
 const MARK_UP: Triple = [0, 0, -1];
 
+/** The most a piece can lean, in radians, and stand off its place. The gaps between pieces are 0.011 wide. */
+const LEAN = 0.005;
+const OFF = 0.0035;
+
+/** How a piece sits: always the same for one piece, wherever it goes. Given in the axes it's modelled in. */
+function seat(letters: readonly string[]): { lean: Matrix; off: Triple } {
+  const [x, y, z] = letters.map((l) => (l ? NORMALS[l as Face] : null));
+  const seed = letters.reduce((sum, l) => sum + (l ? 1 << (l.charCodeAt(0) % 11) : 0), 0);
+  const pick = (k: number) => { const v = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; };
+  // A centre doesn't say how it's twisted, so it can only stand a little high or low.
+  if (!x || !z) return { lean: IDENTITY, off: [0, 0, pick(0) * OFF] };
+  const home: Matrix = [x, y ?? cross(z, x), z];
+  const own = (k: number, size: number) => scale(apply(inverse(home), [pick(k), pick(k + 1), pick(k + 2)]), size);
+  const axis = own(0, 1);
+  return { lean: about(axis, LEAN * Math.hypot(...axis) / Math.sqrt(3)), off: own(3, OFF) };
+}
+
 /** Fills one row of texels for each piece. See CUBE_VERTEX for the order. */
-export function writePieces(out: Float32Array, { state, arrangement, held, lit, markTurns }: Moment, start: (table: number) => number): void {
+export function writePieces(out: Float32Array, { state, arrangement, held, lit, markTurns, loose }: Moment, start: (table: number) => number): void {
   arrangement.pieces.forEach(({ kind, slot, rotation, moving, stickers, light }, i) => {
     const row = i * PIECE_TEXELS * 4;
     const whole = moving ? times(held, arrangement.spin) : held;
-    const turned = times(whole, rotation);
-    const at = kind === 'core' ? [0, 0, 0] : apply(whole, slot);
+    let turned = times(whole, rotation);
+    let at: Triple = kind === 'core' ? [0, 0, 0] : apply(whole, slot);
+    if (loose && kind !== 'core') {
+      const { lean, off } = seat(stickers.map((s) => (s < 0 ? '' : state[s])));
+      at = plus(at, apply(turned, off));
+      turned = times(turned, lean);
+    }
     turned.forEach((axis, k) => out.set([...axis, at[k]], row + k * 4));
     let marked: readonly number[] = [0, 0, 0, 0];
     stickers.forEach((s, k) => {
@@ -51,7 +76,7 @@ export function writePieces(out: Float32Array, { state, arrangement, held, lit, 
         marked = [uy, -ux, ux, uy];
       }
     });
-    out.set([start(light[0].table), start(light[1].table), ['corner', 'edge', 'centre', 'core'].indexOf(kind), 0], row + 24);
+    out.set([start(light[0].table), start(light[1].table), ['corner', 'edge', 'centre', 'core'].indexOf(kind), loose ? 1 : 0], row + 24);
     out.set(marked, row + 28);
   });
 }

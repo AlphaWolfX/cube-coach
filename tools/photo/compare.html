@@ -19,9 +19,10 @@
     return { x: axis[0] * s, y: axis[1] * s, z: axis[2] * s, w: Math.cos(degrees * DEGREE / 2) };
   };
   const canvas = document.querySelector('canvas');
-  const size = Number(new URLSearchParams(location.search).get('size') ?? 900);
+  const query = new URLSearchParams(location.search);
+  const size = Number(query.get('size') ?? 900);
   canvas.style.width = canvas.style.height = `${size}px`;
-  const cube = create(canvas, { density: 1, wide: false, files: '/photo/' });
+  const cube = create(canvas, { density: 1, wide: false, files: '/photo/', flaws: query.has('flaws') });
   window.cube = cube;
   window.shoot = async ({ hold: [up, front] = ['U', 'F'], turns = '', turn, tilt = [], lit, litPieces }) => {
     await cube.ready;

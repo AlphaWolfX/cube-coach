@@ -57,10 +57,12 @@ const AXES = (['R', 'L', 'U', 'D', 'F', 'B'] as const).map((f) => NORMALS[f]);
 export const ROTATIONS: readonly Matrix[] = AXES.flatMap((a) =>
   AXES.filter((b) => dot(a, b) === 0).map((b): Matrix => [a, b, rounded([cross(a, b), a, b])[0]]));
 
-const key = (position: Triple, normal: Triple) => [...position, ...normal].map(tidy).join();
-const INDEX = new Map(FACELETS.map(({ position, normal }, i) => [key(position, normal), i]));
+/** A number for each of the 27 directions to a piece, a side or an edge. */
+const code = ([x, y, z]: Triple) => (Math.round(x) + 1) * 9 + (Math.round(y) + 1) * 3 + Math.round(z) + 1;
+const INDEX = new Int8Array(27 * 27).fill(-1);
+FACELETS.forEach(({ position, normal }, i) => { INDEX[code(position) * 27 + code(normal)] = i; });
 /** The facelet at this place facing this way, or -1. */
-export const faceletAt = (position: Triple, normal: Triple): number => INDEX.get(key(position, normal)) ?? -1;
+export const faceletAt = (position: Triple, normal: Triple): number => INDEX[code(position) * 27 + code(normal)];
 
-export const same = (a: Triple, b: Triple): boolean => key(a, a) === key(b, b);
+export const same = (a: Triple, b: Triple): boolean => code(a) === code(b);
 export type { Vec };

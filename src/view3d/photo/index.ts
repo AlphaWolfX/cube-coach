@@ -6,7 +6,7 @@
  */
 import type { Face, Turn } from '../../cube/state';
 import type { Hold } from '../../cube/hold';
-import { arrange } from './arrange';
+import { arrange, prepare } from './arrange';
 import { loadLight, loadPieces } from './files';
 import { type Quat, fromQuat, times } from './matrix';
 import { Motion } from './motion';
@@ -29,7 +29,8 @@ export interface CubeRenderer {
   highlight(what: readonly string[] | readonly boolean[] | null, atOnce?: boolean): void;
   resize(): void;
   dispose(): void;
-  stats(): { frames: number; ms: number; width: number; height: number };
+  /** Frames drawn so far, and milliseconds of script in the last one. */
+  stats(): { frames: number; script: number; width: number; height: number };
 }
 
 export interface Options {
@@ -37,6 +38,8 @@ export interface Options {
   density?: number;
   /** Display P3 colour where the screen has it. */
   wide?: boolean;
+  /** Small flaws of a real cube, such as pieces that sit a hair off. On by default. */
+  flaws?: boolean;
   /** Where pieces.bin and light.bin are. */
   files?: string;
 }
@@ -57,7 +60,7 @@ export function create(canvas: HTMLCanvasElement, options: Options = {}): CubeRe
   let request = 0;
   let gone = false;
   let frames = 0;
-  let ms = 0;
+  let script = 0;
   /** What was asked to stay lit, and how lit each sticker was when that changed. */
   let wanted: readonly string[] | readonly boolean[] | null = null;
   let before: Float32Array | null = null;
@@ -78,10 +81,10 @@ export function create(canvas: HTMLCanvasElement, options: Options = {}): CubeRe
     const pose = motion.pose(now);
     renderer.draw({
       state: pose.state, markTurns: pose.markTurns, arrangement: arrange(pose.face, pose.turned),
-      held: times(VIEW, fromQuat(pose.held)), lit: litNow(pose.state, now),
+      held: times(VIEW, fromQuat(pose.held)), lit: litNow(pose.state, now), loose: options.flaws ?? true,
     }, { framebuffer: null, x: 0, y: 0, width: canvas.width, height: canvas.height });
     frames++;
-    ms = performance.now() - started;
+    script = performance.now() - started;
     if (moving || now - changed < FADE_MS) wake();
   };
   // Nothing is drawn while nothing changes.
@@ -99,6 +102,7 @@ export function create(canvas: HTMLCanvasElement, options: Options = {}): CubeRe
   const start = async () => {
     const [pieces, light] = await loaded;
     if (gone) return;
+    prepare();
     renderer = new Renderer(gl, pieces, light, wide);
     resize();
   };
@@ -131,6 +135,6 @@ export function create(canvas: HTMLCanvasElement, options: Options = {}): CubeRe
       canvas.removeEventListener('webglcontextrestored', back);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
-    stats: () => ({ frames, ms, width: canvas.width, height: canvas.height }),
+    stats: () => ({ frames, script, width: canvas.width, height: canvas.height }),
   };
 }

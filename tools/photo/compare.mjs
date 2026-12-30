@@ -1,4 +1,5 @@
 // Draws the test pictures with the app's own renderer: node compare.mjs <page address> <out folder> [size] [name ...]
+// SHOTS=file.json draws other shots, FLAWS=1 adds the small flaws that Blender's pictures don't have.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -10,7 +11,7 @@ const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=sw
 const page = await browser.newPage({ viewport: { width: Number(size), height: Number(size) } });
 page.on('console', (message) => console.log(message.text()));
 page.on('pageerror', (error) => console.log('Error:', error.message));
-await page.goto(`${address}/tools/photo/compare.html?size=${size}`);
+await page.goto(`${address}/tools/photo/compare.html?size=${size}${process.env.FLAWS ? '&flaws' : ''}`);
 await page.waitForFunction(() => window.shoot, null, { timeout: 30_000 });
 for (const [name, shot] of Object.entries(shots)) {
   if (names.length && !names.includes(name)) continue;

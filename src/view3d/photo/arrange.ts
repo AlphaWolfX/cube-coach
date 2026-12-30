@@ -124,6 +124,12 @@ export function arrange(face: Face | null, turned: number): Arrangement {
   return { pieces, spin: turning ? spin(turning, turned) : IDENTITY, between: at - step };
 }
 
+/** Works out every arrangement now, so that the first turn of each side doesn't have to. */
+export function prepare(): void {
+  arrange(null, 0);
+  for (const face of Object.keys(NORMALS) as Face[]) for (let step = 0; step < STEPS; step++) arrange(face, (step + 0.5) / STEPS);
+}
+
 /** Tables in the light file, in order: which kind of piece each is for. */
 export const TABLES: readonly Kind[] = [
   ...RESTING.map((p) => p.kind), ...Array.from({ length: STEPS - 1 }, () => TURNING.map((p) => p.kind)).flat(),

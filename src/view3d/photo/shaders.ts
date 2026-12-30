@@ -24,15 +24,18 @@ uniform int firstPiece;
 layout(location = 0) in vec3 point;
 layout(location = 1) in vec3 facing;
 
-centroid out vec3 vOwn;
+out vec3 vOwn;
 centroid out vec3 vOwnNormal;
-centroid out vec3 vPlace;
+out vec3 vPlace;
 centroid out vec3 vNormal;
+// The same without keeping it inside the triangle, for how quickly it changes from one pixel to the next.
+out vec3 vEven;
 centroid out vec3 vLight;
 centroid out vec4 vMirror;
 flat out vec4 vColours[3];
 flat out vec4 vMark;
 flat out int vKind;
+flat out float vLoose;
 
 void main() {
   int row = firstPiece + gl_InstanceID;
@@ -43,11 +46,12 @@ void main() {
   vec4 more = texelFetch(pieces, ivec2(6, row), 0);
   vMark = texelFetch(pieces, ivec2(7, row), 0);
   vKind = int(more.z);
+  vLoose = more.w;
   mat3 turned = mat3(a.xyz, b.xyz, c.xyz);
   vOwn = point * modelScale;
   vOwnNormal = normalize(facing);
   vPlace = turned * vOwn + vec3(a.w, b.w, c.w);
-  vNormal = turned * vOwnNormal;
+  vNormal = vEven = turned * vOwnNormal;
   vec3 mirrored = reflect(normalize(vPlace - eye), vNormal);
   SoftLight s = softLight(vPlace, vNormal, turned, vOwnNormal, mirrored,
     ivec2(more.xy) + gl_VertexID, ivec2(row * 2, row * 2 + 1), between);
@@ -63,15 +67,17 @@ precision highp int;
 ${GLOSS}
 uniform vec3 eye;
 uniform sampler2D mark;
-centroid in vec3 vOwn;
+in vec3 vOwn;
 centroid in vec3 vOwnNormal;
-centroid in vec3 vPlace;
+in vec3 vPlace;
 centroid in vec3 vNormal;
+in vec3 vEven;
 centroid in vec3 vLight;
 centroid in vec4 vMirror;
 flat in vec4 vColours[3];
 flat in vec4 vMark;
 flat in int vKind;
+flat in float vLoose;
 out vec4 colour;
 
 const float H = 0.4945;
@@ -103,6 +109,18 @@ vec4 sticker(out float skin) {
   return c;
 }
 
+/** The fine honeycomb pressed into the flat hidden sides of corners: 1 on a ridge. */
+float honeycomb(vec3 p, vec3 facing) {
+  vec2 at = (facing.x > 0.98 ? p.yz : facing.y > 0.98 ? p.zx : p.xy) / 0.16;
+  const vec2 STEP = vec2(1.0, 1.7320508);
+  vec2 a = mod(at, STEP) - STEP * 0.5;
+  vec2 b = mod(at - STEP * 0.5, STEP) - STEP * 0.5;
+  vec2 c = abs(dot(a, a) < dot(b, b) ? a : b);
+  float edge = 0.5 - max(c.x, dot(c, vec2(0.5, 0.8660254)));
+  float wide = max(fwidth(at.x) + fwidth(at.y), 0.01);
+  return 1.0 - smoothstep(0.03, 0.04 + wide, edge);
+}
+
 void main() {
   vec3 n = normalize(vNormal);
   vec3 look = normalize(vPlace - eye);
@@ -118,6 +136,7 @@ void main() {
   vec3 paint = mix(mix(${vector(linear(black.colour))}, ${vector(linear(black.edge))}, curve), face.rgb, face.a);
   vec3 plastic = mix(${vector(linear(black.inner))}, ${vector(linear(inner.colour))}, anyLit);
   float lit = mix(anyLit, face.a, skin);
+  if (vLoose > 0.0 && vKind == 0 && max(max(own.x, own.y), own.z) > 0.98) plastic *= 1.0 - 0.14 * honeycomb(vOwn, own);
   vec3 base = mix(plastic, paint, skin);
   float coat = mix(${number(black.coat)}, mix(${number(inner.coat)}, ${number(shell.coat)}, skin), lit) * share.x;
   float gloss = mix(share.w, mix(share.z, share.y, skin), lit);
@@ -125,7 +144,7 @@ void main() {
   if (vKind == 3) { base = ${vector(linear(core.colour))}; coat = 0.0; gloss = share.z; rough = ${number(core.roughness)}; }
 
   float alpha = rough * rough;
-  vec2 strip = strips(vPlace, bounce, vec2(${number(2 * shell.coatRoughness ** 2)}, 2.0 * alpha));
+  vec2 strip = strips(vPlace, bounce, fwidth(reflect(look, normalize(vEven))), vec2(${number(2 * shell.coatRoughness ** 2)}, 2.0 * alpha));
   float open = clamp(vMirror.a, 0.0, 1.0);
   vec3 hidden = vMirror.rgb * (1.0 - open);
   vec3 sharp = hidden + open * (surroundings(bounce, 0.0) + strip.x);

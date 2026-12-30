@@ -37,27 +37,29 @@ const vec3 STRIP_UP[${mirrored.length}] = vec3[](${mirrored.map((p) => vector(p.
 const vec3 STRIP_FACING[${mirrored.length}] = vec3[](${mirrored.map((p) => vector(p.facing)).join(', ')});
 const vec3 STRIP_SIZE[${mirrored.length}] = vec3[](${mirrored.map((p) => vector([p.size[0] / 2, p.size[1] / 2, p.radiance])).join(', ')});
 
-float upTo(float x) { return x / sqrt(1.0 + x * x); }
+vec2 upTo(vec2 x) { return x / sqrt(1.0 + x * x); }
 
-/** The slim lights that rounded edges catch. spread: how far the reflection fans out, for a mirror and for the rough layer. */
-vec2 strips(vec3 place, vec3 d, vec2 spread) {
+/**
+ * The slim lights that rounded edges catch, seen in direction d. change: how much d differs from one pixel to the next.
+ * spread: how far the reflection fans out, for a mirror and for the rough layer.
+ */
+vec2 strips(vec3 place, vec3 d, vec3 change, vec2 spread) {
   vec2 sum = vec2(0.0);
   for (int i = 0; i < ${mirrored.length}; i++) {
     float towards = -dot(d, STRIP_FACING[i]);
+    if (towards <= 0.05) continue;
     vec3 off = STRIP_AT[i] - place;
-    float far = -dot(off, STRIP_FACING[i]) / max(towards, 0.05);
+    float far = -dot(off, STRIP_FACING[i]) / towards;
     vec3 hit = d * far - off;
     vec2 at = vec2(dot(hit, STRIP_ACROSS[i]), dot(hit, STRIP_UP[i]));
     // A pixel covers more of the reflection where the surface curves, so blur by that much too.
-    vec2 pixel = min(fwidth(at), 4.0) * 0.5;
-    if (towards <= 0.05) continue;
+    vec2 pixel = far * vec2(dot(change, abs(STRIP_ACROSS[i])), dot(change, abs(STRIP_UP[i])));
     vec2 size = STRIP_SIZE[i].xy;
-    for (int k = 0; k < 2; k++) {
-      vec2 soft = sqrt(pixel * pixel + pow(spread[k] * far, 2.0));
-      vec2 a = (at + size) / soft;
-      vec2 b = (at - size) / soft;
-      sum[k] += STRIP_SIZE[i].z * 0.25 * (upTo(a.x) - upTo(b.x)) * (upTo(a.y) - upTo(b.y));
-    }
+    vec2 wide = sqrt(pixel * pixel + pow(2.0 * spread.x * far, 2.0));
+    vec2 share = clamp((min(at + wide * 0.5, size) - max(at - wide * 0.5, -size)) / wide, 0.0, 1.0);
+    vec2 soft = sqrt(pixel * pixel * 0.25 + pow(spread.y * far, 2.0));
+    vec2 rough = 0.5 * (upTo((at + size) / soft) - upTo((at - size) / soft));
+    sum += STRIP_SIZE[i].z * vec2(share.x * share.y, rough.x * rough.y);
   }
   return sum;
 }
