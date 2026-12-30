@@ -21,3 +21,7 @@ export const stepsOf = ({ steps, finished, time }: Review, usual: readonly numbe
   steps: timesOf(steps.map(({ kind, done, start, end, thinking }) => ({ kind, time: done ? end - start : null, thinking })), usual),
   elapsed: () => time,
 });
+
+/** The steps of solves that were done once more after their review, as `solve:step`, for `settings.of('redone', …)`. Only what was solved lately is still looked at. */
+export const readRedone = (saved: unknown): readonly string[] => (Array.isArray(saved) ? saved.filter((one) => typeof one === 'string').slice(-REDONE_KEPT) : []);
+const REDONE_KEPT = 200;

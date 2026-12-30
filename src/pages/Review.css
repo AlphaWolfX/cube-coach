@@ -1,25 +1,50 @@
+/* Everything below the cube has its own height, so that nothing moves from step to step. */
+.page:has(.review) { --stage: min(100vw - 16px, 460px, 100dvh - var(--top) - var(--bottom) - 430px); }
+@media (max-height: 780px) { .page:has(.review) { --stage: min(100vw - 16px, 460px, 100dvh - var(--top) - var(--bottom) - 386px); } }
 .review { display: flex; flex: 1; flex-direction: column; align-items: center; min-height: 0; text-align: center; }
-/* The turn before and the turn after, with the time between them. */
-.review-time { display: flex; align-items: center; margin-top: calc(var(--spare) * .08); }
-.review-time .number-display { width: 124px; }
-.review-time .icon-button { color: var(--text-2); }
+.review-time { flex: none; margin-top: calc(var(--spare) * .04); }
 /* Pale and solid, as in the bar. */
-.review-split { display: flex; gap: var(--4); }
+.review-split { display: flex; justify-content: center; gap: var(--4); }
 .review-split span { display: flex; align-items: center; gap: 6px; }
 .review-split i { width: 14px; height: 6px; border-radius: 3px; background: var(--tone, var(--text)); }
 .review-split span:first-child i { opacity: .4; }
 .review-split b { font-weight: 600; color: var(--text); }
+
+/* What happened, and the one thing to take from it. */
+.review-said { display: flex; flex: none; flex-direction: column; justify-content: center; height: 72px; text-wrap: balance; animation: review-in .25s ease-out; }
+.review-line { font-size: var(--size-number); font-weight: 600; line-height: 1.2; }
+.review-line[data-long] { font-size: var(--size-body); line-height: 1.3; }
+.review-line[data-long='very'] { font-size: calc(var(--size-body) * .9); }
+
+/* What they did and what's best, one below the other: whose, the turns, how many. */
+.review-ways { align-self: stretch; flex: none; height: 96px; }
+.review-way { display: flex; align-items: first baseline; gap: var(--2); min-height: 32px; text-align: left; }
+.review-way > .second { flex: none; width: 36px; }
+.review-way > b { flex: none; font-weight: 600; }
+.review-turns { flex: 1; min-width: 0; container-type: inline-size; }
+.review-turns .patterns { flex-wrap: nowrap; font-size: min(var(--size), 100cqi / var(--wide)); }
+.review-turns[data-lines='2'] .patterns { flex-wrap: wrap; }
+.review-turns .pattern { padding-block: 4px; }
+[data-loose] .patterns { column-gap: .4em; }
+[data-loose] .pattern::before, [data-loose] .pattern::after { content: none; }
+.review-count { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--1); min-width: 28px; font-weight: 600; }
+.review-fine { display: flex; }
+
+/* Turn by turn, or all of it, as fast as they like. */
+.review-play { display: flex; align-self: stretch; align-items: center; margin: auto 0 var(--3); }
+.review-play .icon-button { flex: none; }
+.review-play .speed-slider { flex: 1; margin: 0 0 0 var(--2); }
+
+/* A short screen keeps its room for the cube. */
+@media (max-height: 780px) {
+  .review-time { display: flex; align-items: center; justify-content: center; gap: var(--4); height: 40px; margin: 0; }
+  .review-time .number-display { width: auto; }
+  .review-said { height: 62px; }
+  .review-ways { height: 92px; }
+  .review-play { margin-bottom: var(--2); }
+}
+
+
 .review-scramble { text-wrap: balance; }
 .review-scramble [data-prime] { color: color-mix(in srgb, var(--prime) 78%, transparent); }
-.review-line { margin-top: calc(var(--3) + var(--spare) * .1); text-wrap: balance; animation: review-in .25s ease-out; }
-.review-instead { margin-top: var(--2); font-weight: 600; text-wrap: balance; animation: review-in .25s ease-out; }
-/* As wide as the page, and its text in line with it. */
-.review-algs { align-self: stretch; margin-top: var(--1); text-align: left; animation: review-in .25s ease-out; }
-.review-algs .row-face { min-height: var(--touch); text-wrap: balance; }
-.review .speed-slider { align-self: stretch; }
-/* On a short screen there's only room for what to do about it. */
-@media (max-height: 780px) {
-  .review-fact, .review-algs .row-text .small { display: none; }
-  .review .speed-slider { margin-bottom: 0; }
-}
 @keyframes review-in { from { opacity: 0; } }

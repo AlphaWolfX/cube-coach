@@ -1,6 +1,8 @@
 import type { Hold } from '../cube/hold';
 import { crossTurnsLeft } from '../cross';
+import { pairName as nameOfPair } from '../f2l';
 import { reviewLastLayer } from '../lastlayer';
+import { pairSlot } from './cases';
 import { pairName, plainToSee, pllCase } from './facts';
 import { holdAt } from './holds';
 import { BEFORE_START_MS } from './replay';
@@ -8,7 +10,7 @@ import type { Mistake } from './mistakes';
 import type { Earlier, Review, StepReview, Stretch } from './review';
 import { pairTarget, targetFor } from './targets';
 import type { Pause } from './timing';
-import { findWords, mistakeWords } from './words';
+import { type Told, findWords, lookWords, mistakeWords } from './words';
 
 export type Topic =
   | 'cross-turns' | 'cross-stops' | 'after-cross' | 'between-pairs' | 'inside-pairs' | 'long-pair' | 'rotations'
@@ -102,6 +104,33 @@ export const slipMoment = ({ times }: Pick<Review, 'times'>, { slip }: Mistake):
 /** Turns made in a step before a stop in it. */
 const turnsBefore = ({ moves }: Parts, { from, to }: Stretch, { at }: Pick<Pause, 'at'>) =>
   moves.filter((move) => move.from >= from && move.to <= to && move.end <= at).length;
+
+/** The pair that took the longest to find. */
+export interface Search {
+  /** Places in the steps: that pair, and what went in just before it, when it could have been found. */
+  step: number;
+  before: number;
+  length: number;
+  told: Told;
+}
+
+/** Null if they were all found soon enough. One the app pointed out wasn't looked for. */
+export function longestSearch({ steps, states, moves, holds, helped }: Pick<Review, 'steps' | 'states' | 'moves' | 'holds' | 'helped'>): Search | null {
+  if (helped?.includes('f2l')) return null;
+  const searches = steps.flatMap((step, i): Search[] => {
+    if (step.kind !== 'pair' || !step.done || step.free || step.thinking < SLOW_SEARCH_MS) return [];
+    const before = steps.findLastIndex(({ from, to }, k) => k < i && to === step.from && to > from);
+    // After something went wrong they'd lost track of all of them.
+    if (before < 0 || steps[before].kind === 'mistake') return [];
+    const { from, to, kind } = steps[before];
+    const isPair = kind === 'pair';
+    const plain = isPair && holds.sure
+      ? plainToSee(states.slice(from, to + 1), moves.filter((move) => move.from >= from && move.to <= to).map((move) => move.before), step.slot!) : null;
+    const nth = isPair ? steps.slice(0, before + 1).filter((one) => one.kind === 'pair').length : 0;
+    return [{ step: i, before, length: step.thinking, told: lookWords(nameOfPair(pairSlot(step.slot!)), step.thinking, nth, plain) }];
+  });
+  return searches.length ? most(searches, ({ length }) => length) : null;
+}
 
 /** The slowest search is worth showing if that pair could have been seen coming, or if it took most of the time. */
 function searchWords({ states, steps, moves, holds }: Parts, searches: readonly Stop[], cost: number): Words {
