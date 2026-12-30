@@ -1,9 +1,11 @@
 import { type Signal, batch, signal } from '@preact/signals';
 import type { CubePicture } from '../../app/picture';
 import { type Part, momentAt, partsOf, placeAt } from '../../app/steps';
+import { CROSS_PIECES, pairPieces } from '../../app/walks';
 import type { Face } from '../../cube/state';
-import { type Replay, type Review, frameAt, makeReplay } from '../../review';
+import { type Replay, type Review, frameAt, makeReplay, moveStart, pairSlot, stretchesOf } from '../../review';
 import { QUICK, Spring, onFrame } from '../../ui';
+import type { Highlight } from '../../view3d';
 
 /** Under a finger a turn takes this long, or as long as there is, so that it can be held part of the way. */
 const SCRUB_TURN_MS = 600;
@@ -13,6 +15,8 @@ export class Film {
   readonly playing = signal(false);
   /** Milliseconds along the bar, which has every go at a pair in one place. */
   readonly position = signal(0);
+  /** The pieces a step on its own is about. The others are black, as when it's practised, so it's clear which corner is meant. */
+  private readonly lit = signal<Highlight | null>(null);
 
   private readonly parts: readonly Part[];
   private readonly replay: Replay;
@@ -24,7 +28,8 @@ export class Film {
   /** What's played, in the order it was done. */
   private chosen: readonly Part[] = [];
 
-  constructor(review: Review) {
+  /** `speed` is asked all the time while it plays. */
+  constructor(private readonly review: Review, private readonly speed: () => number = () => 1) {
     this.parts = partsOf(review);
     this.replay = makeReplay(review);
     this.underFinger = makeReplay(review, SCRUB_TURN_MS);
@@ -34,8 +39,8 @@ export class Film {
 
   /** From here on, only these steps are played, or everything. */
   choose(steps: readonly number[] | null): void {
-    this.pause();
     this.chosen = this.parts.filter(({ step }) => !steps || steps.includes(step)).toSorted((a, b) => a.start - b.start);
+    this.lit.value = steps?.length === 1 ? this.piecesOf(steps[0]) : null;
   }
 
   /** Goes to a moment, or to where what's chosen begins. */
@@ -53,7 +58,9 @@ export class Film {
     this.stop = onFrame((seconds) => {
       const part = partAt(this.moment);
       if (!part) return this.pause();
-      const moment = Math.min(part.end, Math.max(this.startOf(part), this.moment + seconds * 1_000));
+      // Slower is for seeing the turns. Waiting for the next one needn't take longer than it did.
+      const pace = frameAt(this.replay, this.moment).turning.length ? this.speed() : Math.max(1, this.speed());
+      const moment = Math.min(part.end, Math.max(this.startOf(part), this.moment + seconds * 1_000 * pace));
       this.to(moment, part.place + Math.max(0, moment - part.start));
     });
   }
@@ -80,11 +87,29 @@ export class Film {
     this.settling.to(turning[0].progress < 0.5 ? from[done] : to[done], { feel: QUICK });
   }
 
+  /** Makes the next turn, or takes the last one back, without the waiting. Returns the step it belongs to, or null if there is none. */
+  step(by: 1 | -1): number | null {
+    const { moves } = this.review;
+    const replay = this.underFinger;
+    // A quick finger is ahead of what's to be seen.
+    const now = this.settling.moving ? this.settling.target : this.moment;
+    const { move } = frameAt(replay, now);
+    const isBegun = move < moves.length && moveStart(replay, moves[move]) < now;
+    const made = moves[by > 0 || isBegun ? move : move - 1];
+    if (!made) return null;
+    this.pause();
+    const [start, end] = [moveStart(replay, made), replay.to[made.to - 1]];
+    this.settling.set(by > 0 ? Math.max(now, start) : Math.min(now, end));
+    this.settling.to(by > 0 ? end : start, { feel: QUICK });
+    return this.review.steps.findIndex((one) => stretchesOf(one).some(({ from, to }) => from <= made.from && made.from < to));
+  }
+
   /** Shows it on the cube until the returned function is called. */
   on(picture: CubePicture): () => void {
+    const stopLights = this.lit.subscribe((lit) => picture.highlight(lit));
     let before = '';
     let moving: Face[] = [];
-    return this.shown.subscribe(({ replay, moment }) => {
+    const stopTurns = this.shown.subscribe(({ replay, moment }) => {
       const { state, turning, orientation } = frameAt(replay, moment);
       const faces = turning.map(({ turn }) => turn.face);
       if (state !== before || moving.some((face) => !faces.includes(face))) picture.show(state);
@@ -93,6 +118,14 @@ export class Film {
       before = state;
       moving = faces;
     });
+    return () => { stopTurns(); stopLights(); };
+  }
+
+  /** None for the last layer: there it's about all of them. */
+  private piecesOf(index: number): Highlight | null {
+    const { kind, slot } = this.review.steps[index];
+    const pieces = kind === 'cross' ? CROSS_PIECES : kind === 'pair' && slot ? pairPieces(pairSlot(slot)) : null;
+    return pieces && { pieces };
   }
 
   private get moment(): number { return this.shown.peek().moment; }

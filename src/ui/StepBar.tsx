@@ -1,4 +1,5 @@
 import './steps.css';
+import './StepBar.css';
 import { type ReadonlySignal, effect } from '@preact/signals';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { classes, type Live, read, useSize } from './reactive';
@@ -8,6 +9,8 @@ import {
 import { StepTrack, describe } from './StepTrack';
 
 const THICKNESS = 6;
+/** With something to hold on to, the line is stronger too. */
+const HELD_THICKNESS = 8;
 const HEIGHT = 44;
 
 export interface StepBarProps {
@@ -35,7 +38,7 @@ export function StepBar({ data, fit = 'pace', detail, selected = null, position,
   const pace = useRef<SVGRectElement>(null);
   const { width } = useSize(root);
   const value = read(data);
-  const track = useMemo<Track>(() => ({ size: width, thickness: THICKNESS, gap: 6, pairGap: 2.5, closed: false }), [width]);
+  const track = useMemo<Track>(() => ({ size: width, thickness: position ? HELD_THICKNESS : THICKNESS, gap: 6, pairGap: 2.5, closed: false }), [width, !position]);
   const total = Math.max(1, value.elapsed());
 
   const layout = () => {
@@ -102,7 +105,7 @@ export function StepBar({ data, fit = 'pace', detail, selected = null, position,
           path={(from, to) => `M${from.toFixed(2)} ${HEIGHT / 2}H${Math.max(to, from + 0.01).toFixed(2)}`} />
         {value.status === 'solving' && <rect ref={pace} class="step-pace" x="-9" y={HEIGHT / 2 - 7.5} width="3" height="15" rx="1.5" />}
       </svg>
-      {position && <div ref={head} class="step-head" />}
+      {position && <div ref={head} class="step-knob" />}
     </div>
   );
 }

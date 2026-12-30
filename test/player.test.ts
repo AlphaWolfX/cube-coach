@@ -9,7 +9,7 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 /** A player, what a cube on screen would show by now, and what was said. */
-function start() {
+function start(speed = 1) {
   const shown = { state: SOLVED, lit: {} as unknown, begun: '', turns: 0 };
   const picture = {
     show: (state: string) => { Object.assign(shown, { state, begun: '' }); },
@@ -20,7 +20,7 @@ function start() {
     lookAt: () => true,
   } as unknown as BorrowedPicture;
   const said: string[] = [];
-  const player = new Player((text) => said.push(text));
+  const player = new Player((text) => said.push(text), () => speed);
   player.on(picture);
   const pass = (ms = 100) => vi.advanceTimersByTimeAsync(ms);
   const toTheEnd = async () => { while (player.playing.value) await pass(); };
@@ -68,6 +68,24 @@ describe('a case', () => {
     player.toggle();
     await toTheEnd();
     expect(shown.state).toBe(SOLVED);
+  });
+});
+
+describe('the speed', () => {
+  it('is for the turns, and leaves the reading alone', async () => {
+    const lasts = async (speed: number) => {
+      const { player, pass } = start(speed);
+      player.open(T);
+      player.toggle();
+      let ms = 0;
+      while (player.playing.value) { await pass(20); ms += 20; }
+      return ms;
+    };
+    const [half, usual, double] = [await lasts(0.5), await lasts(1), await lasts(2)];
+    const turning = half - usual;
+    expect(turning).toBeGreaterThan(5_000);
+    expect(usual - double).toBeCloseTo(turning / 2, -3);
+    expect(usual - turning).toBeGreaterThan(1_000);
   });
 });
 

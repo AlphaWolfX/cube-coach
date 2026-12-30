@@ -3,7 +3,8 @@ import type { CubePicture } from '../src/app/picture';
 import { partsOf, placeAt } from '../src/app/steps';
 import { type Turn, applyTurn } from '../src/cube/state';
 import { Film } from '../src/pages/review/film';
-import { reviewSolve } from '../src/review';
+import { reviewSolve, stretchesOf } from '../src/review';
+import type { Highlight } from '../src/view3d';
 import { doing } from '../src/review/synthetic';
 
 // A pair put in, taken out, and only put back after the next one.
@@ -31,8 +32,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** What the cube shows, and every state on the way. */
 function watch(film: Film) {
-  const seen = { states: [] as string[], part: null as [string, number] | null };
-  film.on({ show: (state) => { seen.states.push(state); seen.part = null; }, setTurn: (face, progress) => { seen.part = [face, progress]; }, hold: () => {} } as Partial<CubePicture> as CubePicture);
+  const seen = { states: [] as string[], part: null as [string, number] | null, lit: null as Highlight | null };
+  film.on({ show: (state) => { seen.states.push(state); seen.part = null; }, setTurn: (face, progress) => { seen.part = [face, progress]; }, hold: () => {}, highlight: (lit) => { seen.lit = lit; } } as Partial<CubePicture> as CubePicture);
   return seen;
 }
 
@@ -66,6 +67,76 @@ describe('the film of a solve', () => {
     draw(100);
     expect(seen.states.at(-1)).toBe(review.states[first.from]);
     film.pause();
+  });
+
+  it('plays slower or faster, and never waits longer than they did', () => {
+    const lasts = (speed: number) => {
+      const film = new Film(review, () => speed);
+      film.on({ show: () => {}, setTurn: () => {}, hold: () => {}, highlight: () => {} } as Partial<CubePicture> as CubePicture);
+      film.choose(null);
+      film.go();
+      film.play();
+      const from = now;
+      draw();
+      expect(film.position.value).toBe(solve.time);
+      return now - from;
+    };
+    const [slowest, usual, fastest] = [0.1, 1, 2].map(lasts);
+    expect(fastest / usual).toBeCloseTo(0.5, 1);
+    // Every turn takes ten times as long, and all the waiting in between as long as it was.
+    const turning = review.moves.reduce((sum, { from, to }) => sum + Math.min(150 * (to - from), review.times[to - 1] - (review.times[from - 1] ?? -1_000)), 0);
+    expect(slowest).toBeGreaterThan(usual + 6 * turning);
+    expect(slowest).toBeLessThan(usual + 10 * turning);
+  });
+
+  it('listens to the speed while it plays', () => {
+    const lasts = (later: number) => {
+      let speed = 1;
+      const film = new Film(review, () => speed);
+      film.choose(null);
+      film.go();
+      film.play();
+      const from = now;
+      draw(1_600);
+      speed = later;
+      draw();
+      return now - from - 1_600;
+    };
+    expect(lasts(2) / lasts(1)).toBeCloseTo(0.5, 1);
+  });
+
+  it('goes one turn on and one back, without the waiting', () => {
+    const film = new Film(review);
+    const seen = watch(film);
+    film.choose(null);
+    film.go();
+    const state = () => { draw(); return seen.states.at(-1); };
+    review.moves.slice(0, 5).forEach(({ to }) => {
+      expect(film.step(1)).toBe(review.steps.findIndex((step) => stretchesOf(step).some((go) => go.from < to && to <= go.to)));
+      expect(state()).toBe(review.states[to]);
+      expect(seen.part).toBeNull();
+    });
+    // A quick finger gets as far as a slow one.
+    for (let i = 0; i < 3; i++) film.step(-1);
+    expect(state()).toBe(review.states[review.moves[1].to]);
+    film.step(1);
+    film.step(1);
+    expect(state()).toBe(review.states[review.moves[3].to]);
+    // There's nothing before the first turn, or after the last.
+    for (let i = 0; i < 9; i++) film.step(-1);
+    expect(state()).toBe(review.states[0]);
+    expect(film.step(-1)).toBeNull();
+    film.go(solve.time);
+    expect(film.step(1)).toBeNull();
+  });
+
+  it('keeps only the pieces in colour that a step on its own is about', () => {
+    const film = new Film(review);
+    const seen = watch(film);
+    film.choose([twice]);
+    expect(seen.lit!.pieces).toHaveLength(4);
+    film.choose([twice, twice + 1]);
+    expect(seen.lit).toBeNull();
   });
 
   it('holds a layer part of the way under a finger, and lets it fall into place', () => {

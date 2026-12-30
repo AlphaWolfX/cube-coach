@@ -5,7 +5,7 @@ import { usePicture } from '../../app/hooks';
 import { Page } from '../../app/Pages';
 import { Player } from '../../app/player';
 import type { Walk } from '../../app/walks';
-import { CubeStage, IconButton } from '../../ui';
+import { CubeStage, IconButton, SpeedControl, readSpeed } from '../../ui';
 import { Line, WalkTurns } from './parts';
 
 export interface WalkPageProps {
@@ -24,8 +24,9 @@ export interface WalkPageProps {
 
 /** Something to learn, played on the cube an idea at a time, each with one sentence and its turns. */
 export function WalkPage({ walks, waits, headline, corner, action, children }: WalkPageProps) {
-  const { cues } = useApp();
-  const player = useMemo(() => new Player((text) => cues.cue('explain', text)), [cues]);
+  const { cues, settings } = useApp();
+  const speed = settings.of('lessonSpeed', 1, readSpeed);
+  const player = useMemo(() => new Player((text) => cues.cue('explain', text), () => speed.peek()), [cues, speed]);
   usePicture((cube) => {
     player.on(cube);
     if (!walks.length) return;
@@ -38,10 +39,12 @@ export function WalkPage({ walks, waits, headline, corner, action, children }: W
   const toggle = () => player.toggle();
   return (
     <Page back corner={corner} action={(
-      <>
-        {walks.length > 0 && <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} filled onPress={toggle} />}
-        {action}
-      </>
+      walks.length > 0 ? (
+        <>
+          <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} filled onPress={toggle} />
+          <SpeedControl speed={speed} onTick={() => cues.cue('tap')}>{action}</SpeedControl>
+        </>
+      ) : action
     )}>
       <CubeStage label={player.text.value || 'The cube'} onPress={walks.length ? toggle : undefined} />
       <div class="coach">

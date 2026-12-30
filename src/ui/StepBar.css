@@ -1,0 +1,19 @@
+/* What a finger takes hold of. The row it's in is 44 high. */
+.step-knob {
+  position: absolute;
+  top: calc(50% - 11px);
+  left: -11px;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+}
+.step-knob::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--base);
+  transition: transform var(--quick);
+}
+[data-scrubbing] .step-knob::after { transform: scale(1.3); }

@@ -1,0 +1,19 @@
+/* A little more for the words than for the numbers. */
+.step-tabs { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr) 1.25fr 1.25fr; width: 100%; max-width: 380px; }
+.step-tabs button { display: grid; place-items: center; height: var(--touch); }
+.step-tabs span {
+  display: grid;
+  place-items: center;
+  width: calc(100% - 6px);
+  height: 32px;
+  font-size: clamp(13px, .882rem, 18px);
+  font-weight: 600;
+  color: var(--tone);
+  border-radius: 999px;
+  transition: background-color var(--fade), color var(--fade), opacity var(--fade);
+}
+.step-tabs button:not([data-now], [aria-pressed='true']) span { opacity: .72; }
+.step-tabs button:active span { background: var(--fill-pressed); }
+.step-tabs [data-now] span { background: var(--fill); }
+.step-tabs [aria-pressed='true'] span { color: var(--base); background: var(--tone); }
+.step-tabs button:disabled span { opacity: .3; }

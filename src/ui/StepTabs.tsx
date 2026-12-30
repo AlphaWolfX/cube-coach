@@ -1,0 +1,28 @@
+import './StepTabs.css';
+import type { ReadonlySignal } from '@preact/signals';
+import { type SolveSteps, stepName } from './steps';
+
+export interface StepTabsProps {
+  data: SolveSteps;
+  /** The steps being looked at. Null is all of them. */
+  selected: readonly number[] | null;
+  /** The one being played. A little brighter. */
+  now?: ReadonlySignal<number>;
+  onStep: (index: number) => void;
+}
+
+/** Every step of a solve to choose from, in the colours of the bar: Cross, the four pairs, OLL and PLL. */
+export function StepTabs({ data: { steps }, selected, now, onStep }: StepTabsProps) {
+  const playing = now?.value;
+  return (
+    <div class="step-tabs" role="group" aria-label="Steps">
+      {steps.map((step, i) => {
+        const name = stepName(steps, i);
+        return (
+          <button key={i} type="button" data-step={step.kind} data-now={i === playing || undefined} aria-label={name} aria-pressed={selected?.includes(i) ?? false}
+            disabled={step.time === null && steps[i - 1]?.time === null} onClick={() => onStep(i)}><span>{name.replace('Pair ', '')}</span></button>
+        );
+      })}
+    </div>
+  );
+}

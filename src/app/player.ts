@@ -96,8 +96,8 @@ export class Player {
   /** Counts up whenever something else is played. */
   private run = 0;
 
-  /** `said` hears every sentence. */
-  constructor(private readonly said: (text: string) => void) {}
+  /** `said` hears every sentence. `speed` makes the turns quicker or slower than usual, but never the reading. */
+  constructor(private readonly said: (text: string) => void, private readonly speed: () => number = () => 1) {}
 
   /** The cube to play on. Call it first, and again whenever it's another one. */
   on(cube: BorrowedPicture): void { [this.cube, this.start, this.idea] = [cube, '', null]; }
@@ -188,7 +188,8 @@ export class Player {
     if (run === this.run) await this.wait(Math.max(BREATH_MS, readingMs(text) / 2));
   }
 
-  private async turn({ turns, hold }: AlgStep, ms: number): Promise<void> {
+  private async turn({ turns, hold }: AlgStep, usual: number): Promise<void> {
+    const ms = usual / this.speed();
     for (const turn of turns) this.cube.turn(turn, ms * MOVING);
     this.cube.setHold(hold);
     this.made = [...this.made, ...turns];

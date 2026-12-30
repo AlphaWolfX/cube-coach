@@ -9,9 +9,11 @@ export { NumberDisplay, type NumberDisplayProps } from './NumberDisplay';
 export { type Live } from './reactive';
 export { Segmented, type SegmentedProps } from './Segmented';
 export { Sheet, type SheetProps } from './Sheet';
+export { SpeedControl, type SpeedControlProps, readSpeed } from './SpeedControl';
 export { SplitChart, type SplitChartProps, type SplitRow } from './SplitChart';
 export { StepBar, type StepBarProps } from './StepBar';
 export { StepRing, type StepRingProps } from './StepRing';
+export { StepTabs, type StepTabsProps } from './StepTabs';
 export { StepTimes, type StepTimesProps } from './StepTimes';
 export {
   GROUP_NAMES, currentStep, groupOf, inGroup, stepAt, stepName, stepStart,

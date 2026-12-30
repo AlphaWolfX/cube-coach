@@ -42,9 +42,19 @@ Also build the same thing as a slim sectioned **bar** directly under the cube, f
 
 ## Solve review
 
-The cube replays the solve as fast as it was and held as it was, waiting included. Below it, one bar made of the steps (cross, four pairs, OLL, PLL), as wide as the time they took, pale for thinking and solid for turning. Drag along it and a layer turns part of the way under the finger, then falls into place; tap a step to play it, or the same one again for the whole solve.
+The cube replays the solve as fast as it was and held as it was, waiting included. Below it, one bar made of the steps (cross, four pairs, OLL, PLL), as wide as the time they took, pale for thinking and solid for turning. Drag its knob and a layer turns part of the way under the finger, then falls into place.
 
-It opens at the moment the takeaway is about, or on the step that was tapped. For the chosen step: its time, one sentence about what happened, and one white button. That's "Show a better way" if there is one worth showing, otherwise "Next step", so pressing it goes through the whole solve. The other button plays and pauses.
+Under the bar, every step by name in its colour: Cross, 1 to 4, OLL, PLL. Tap one there or in the bar to play it, or the same one again for the whole solve. While the cross or a pair is looked at on its own, only its pieces are in colour, so "the corner" can't be mistaken. The whole solve, OLL and PLL are in full colour.
+
+It opens at the moment the takeaway is about, or on the step that was tapped. For the chosen step:
+
+- Its time, between two arrows that go one turn back or on.
+- How much of that was looking (before the first turn, and every stop) and how much was turning.
+- What happened, and in bold what to do instead. On a short screen only the second, if there is one.
+
+At the bottom, play or pause, the speed, and one white button. That's "Show a better way" if there is one worth showing, otherwise "Next step", so pressing it goes through the whole solve.
+
+**The speed** goes from 0.1× to 2× in tenths. Its button puts a slider where the white button was, and takes it away again; each tenth is felt, and it works while playing. Slower is for the turns: a wait never takes longer than it really did. The speed is kept. The better way and the lessons have the same button with a speed of their own, which leaves the time to read alone.
 
 **A better way** starts from exactly the cube as it was and says how many turns it takes and how many were used. It plays by itself, one idea at a time: a sentence, the pieces it's about in colour, its few turns on the cube and marked where they're written out. Tap a turn to see it from there.
 

@@ -1,0 +1,52 @@
+.speed-button {
+  flex: none;
+  min-width: var(--button);
+  height: var(--button);
+  padding: 0 var(--2);
+  font-size: var(--size-body);
+  text-align: center;
+  border-radius: 999px;
+  background: var(--sheet);
+  transition: background-color var(--fade), color var(--fade);
+}
+.speed-button small { margin-left: 1px; font-size: .88em; }
+.speed-button:active { background: var(--raised); transition-duration: 0s; }
+/* While it's being chosen it's the one white thing in the row. */
+.speed-button[aria-expanded='true'] { color: var(--base); background: var(--text); }
+.speed-button + .button { padding: 0 var(--3); }
+
+.speed-slider {
+  display: grid;
+  flex: 1;
+  align-items: center;
+  height: var(--button);
+  padding: 0 26px;
+  border-radius: 999px;
+  background: var(--sheet);
+  touch-action: none;
+  cursor: pointer;
+  animation: speed-in .2s ease-out;
+}
+@keyframes speed-in { from { opacity: 0; } }
+.speed-track {
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--text) calc(var(--at) * 100%), var(--off) 0);
+}
+/* As fast as it was. */
+.speed-track::before { content: ''; position: absolute; top: 14px; left: calc(var(--one) * 100% - 2px); width: 4px; height: 4px; border-radius: 2px; background: var(--text-2); }
+.speed-track::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--at) * 100%);
+  width: 28px;
+  height: 28px;
+  margin: -14px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--sheet);
+  transition: transform var(--quick);
+}
+.speed-slider:active .speed-track::after { transform: scale(1.12); }

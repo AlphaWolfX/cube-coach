@@ -1,4 +1,5 @@
 import './Review.css';
+import { useComputed } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { PageProps } from '../app/router';
 import { useApp, useRouter } from '../app/context';
@@ -6,11 +7,13 @@ import { useActive, usePicture } from '../app/hooks';
 import { stepsOf } from '../app/steps';
 import { Page } from '../app/Pages';
 import { hasDate } from '../progress';
+import { type Review, stretchesOf } from '../review';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, GROUP_NAMES, IconButton, NumberDisplay, StepBar, type SolveSteps, type StepGroup, groupOf, inGroup,
-  reducedMotion, stepAt, stepName, turnText,
+  Button, CubeStage, Facts, GROUP_NAMES, IconButton, NumberDisplay, SpeedControl, StepBar, StepTabs, type SolveSteps, type StepGroup, inGroup,
+  readSpeed, reducedMotion, stepAt, turnText,
 } from '../ui';
+import { classes } from '../ui/reactive';
 import { resultText, tenths, when, whenExactly } from './numbers';
 import { Film } from './review/film';
 import { useReviewed } from './review/reviewed';
@@ -20,9 +23,16 @@ import { SolveSheet } from './SolveSheet';
 const chosenBy = (steps: SolveSteps, asked: string): number[] =>
   (asked in GROUP_NAMES ? inGroup(steps.steps, asked as StepGroup) : [Number(asked)]);
 
+/** Without what isn't shown, so that the two times add up to the one above them. */
+const cut = (ms: number) => Math.floor(ms / 100) * 100;
+
+/** How long nothing was turned in these steps, or in all of them: before the first turn, and wherever they stopped. */
+const lookingIn = ({ steps }: Review, chosen: readonly number[] | null): number => steps.filter(({ done }, i) => done && (!chosen || chosen.includes(i)))
+  .flatMap(stretchesOf).reduce((sum, { thinking, pauses }) => pauses.reduce((all, { length }) => all + length, sum + thinking), 0);
+
 /** One solve again, on the cube, step by step. It opens on the moment that's worth looking at. */
 export function ReviewPage({ params }: PageProps) {
-  const { progress, solving, cues } = useApp();
+  const { progress, solving, settings, cues } = useApp();
   const router = useRouter();
   const active = useActive().value;
   const [id, asked] = params.solve.split(':');
@@ -32,10 +42,20 @@ export function ReviewPage({ params }: PageProps) {
   /** The better way has been shown, so it's on to the next step. */
   const [seen, setSeen] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [steps, film] = useMemo(() => (review?.steps.length ? [stepsOf(review, progress.pace.peek()), new Film(review)] : [null, null]), [review]);
+  const speed = settings.of('replaySpeed', 1, readSpeed);
+  const [steps, film] = useMemo(() => (review?.steps.length ? [stepsOf(review, progress.pace.peek()), new Film(review, () => speed.peek())] : [null, null]), [review]);
   usePicture((picture) => film?.on(picture), [film]);
   useEffect(() => (active ? undefined : film?.pause()), [film, active]);
+  const now = useComputed(() => (steps ? stepAt(steps, film.position.value) : -1));
 
+  /** They've moved on to this step by themselves. The whole solve stays the whole solve. */
+  const reach = (step: number) => {
+    if (!chosen || chosen.includes(step)) return;
+    cues.cue('tap');
+    setChosen([step]);
+    setSeen(false);
+    film!.choose([step]);
+  };
   /** Shows these steps from the start or another moment, or the whole solve. */
   const look = (which: readonly number[] | null, from?: number) => {
     setChosen(which);
@@ -55,9 +75,9 @@ export function ReviewPage({ params }: PageProps) {
 
   if (!solve) return <Page back>{null}</Page>;
   const [first] = chosen ?? [];
-  const step = chosen && steps && steps.steps[first];
-  const time = step ? tenths(chosen.reduce((sum, i) => sum + (steps.steps[i].time ?? 0), 0)) : resultText(solve);
-  const name = !step ? hasDate(solve) && when(solve.at) : chosen.length > 1 ? GROUP_NAMES[groupOf(step.kind)] : stepName(steps.steps, first);
+  const shown = steps?.steps.filter((_, i) => !chosen || chosen.includes(i)) ?? [];
+  const time = shown.reduce((sum, step) => sum + (step.time ?? 0), 0);
+  const looking = review ? lookingIn(review, chosen) : 0;
   const takeaway = review?.takeaway;
   const lesson = chosen?.length === 1 ? lessons?.[first] : undefined;
   const text = takeaway && chosen?.includes(takeaway.step) ? takeaway.text : lesson?.text;
@@ -66,35 +86,47 @@ export function ReviewPage({ params }: PageProps) {
 
   const playing = film?.playing.value;
   const playOrPause = () => (playing ? film!.pause() : film!.play());
+  const pick = (i: number) => look(chosen?.length === 1 && first === i ? null : [i]);
+  const turn = (by: 1 | -1) => {
+    const step = film!.step(by);
+    if (step !== null) reach(step);
+  };
 
   return (
     <Page back corner={<IconButton icon="more" label="More about this solve" onPress={() => setEditing(true)} />} action={steps && lessons && (
       <>
         <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} filled onPress={playOrPause} />
-        {lesson?.better && !seen
-          ? <Button onPress={() => { setSeen(true); router.go(`better/${id}:${first}`); }}>Show a better way</Button>
-          : next < review!.steps.length ? <Button onPress={() => look([next])}>{next > first ? 'Next step' : 'Step by step'}</Button>
-            : <Button onPress={() => router.back()}>Done</Button>}
+        <SpeedControl speed={speed} onTick={() => cues.cue('tap')}>
+          {lesson?.better && !seen
+            ? <Button onPress={() => { setSeen(true); router.go(`better/${id}:${first}`); }}>Show a better way</Button>
+            : next < review!.steps.length ? <Button onPress={() => look([next])}>{next > first ? 'Next step' : 'Step by step'}</Button>
+              : <Button onPress={() => router.back()}>Done</Button>}
+        </SpeedControl>
       </>
     )}>
       <CubeStage label="The solve" onPress={steps ? playOrPause : undefined}
         bar={steps && <StepBar data={steps} fit="own" detail selected={chosen} position={film.position}
-          onStep={(i) => look(chosen?.length === 1 && first === i ? null : [i])}
+          onStep={pick}
           onScrub={(ms, when) => {
-            const at = stepAt(steps, ms);
-            if (chosen?.length !== 1 || at !== first) {
-              cues.cue('tap');
-              setChosen([at]);
-              setSeen(false);
-              film.choose([at]);
-            }
+            reach(stepAt(steps, ms));
             film.scrub(ms);
             if (when === 'end') film.letGo();
           }} />} />
       <div class="review">
-        <NumberDisplay size="result" read={() => time} note={!step && solve.penalty === '+2' && '+2'} />
-        {name && <p class="body review-name" data-step={step ? step.kind : undefined}>{name}</p>}
-        {text && <p key={text} class="body review-line">{text}</p>}
+        {steps && <StepTabs data={steps} selected={chosen} now={now} onStep={pick} />}
+        <div class="review-time">
+          {steps && <IconButton icon="back" label="Last turn back" onPress={() => turn(-1)} />}
+          <NumberDisplay size="result" read={() => (chosen ? tenths(time) : resultText(solve))} note={!chosen && solve.penalty === '+2' && '+2'} />
+          {steps && <IconButton icon="forward" label="Next turn" onPress={() => turn(1)} />}
+        </div>
+        {looking > 0 && (
+          <p class="small second review-split" data-step={chosen ? shown[0].kind : undefined}>
+            <span><i /> Looking <b>{tenths(looking)}</b></span><span><i /> Turning <b>{tenths(cut(time) - cut(looking))}</b></span>
+          </p>
+        )}
+        {!chosen && hasDate(solve) && <p class="body second review-line">{when(solve.at)}</p>}
+        {text && <p key={text} class={classes('body review-line', lesson?.instead && 'second review-fact')}>{text}</p>}
+        {lesson?.instead && <p key={lesson.instead} class="body review-instead">{lesson.instead}</p>}
         {solve.turns > 0 && (review === null || review?.steps.length === 0) && <p class="body second review-line">Some of its turns are missing, so it can’t be played.</p>}
       </div>
       <SolveSheet solve={solve} open={editing} onClose={() => setEditing(false)} onDeleted={() => router.back()}>
