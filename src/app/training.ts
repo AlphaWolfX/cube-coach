@@ -201,10 +201,13 @@ export class Training {
    * where there is one. Null if nothing's over the target, or nothing is known yet.
    */
   run(step: 'f2l' | 'oll' | 'pll'): Run | null {
-    const aims = forOneRun(this.focus(step)).map((focus) => aimOf(focus, this.catalogue.find(({ id }) => id === focus.item)!, this.preferred.peek()[focus.item], this.goesAt(focus.item)));
-    if (!aims.length) return null;
-    const preferred = Object.fromEntries(aims.flatMap(({ item, choice }) => (choice ? [[item, choice.alg]] : [])));
-    return { aims, coached: this.practise({ next: focusRun(aims), preferred }) };
+    const aims = this.aimsOf(forOneRun(this.focus(step)));
+    return aims.length ? { aims, coached: this.practise({ next: focusRun(aims), preferred: easierOf(aims) }) } : null;
+  }
+
+  /** What there is to say about each. */
+  aimsOf(focuses: readonly Focus[]): Aim[] {
+    return focuses.map((focus) => aimOf(focus, this.catalogue.find(({ id }) => id === focus.item)!, this.preferred.peek()[focus.item], this.goesAt(focus.item)));
   }
 
   /** Whether there's a solve to go by. */
@@ -294,6 +297,9 @@ export class Training {
   }
 }
 
+/** The easier algorithms among them, to practise those. */
+const easierOf = (aims: readonly Aim[]): Preferred => Object.fromEntries(aims.flatMap(({ item, choice }) => (choice ? [[item, choice.alg]] : [])));
+
 const USUAL_PAIR_TURNS = 8;
 const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 
@@ -304,6 +310,8 @@ export class Session {
   /** For the parts on the cube, and for the one that's only on screen. While both are null it's time for real solves. */
   readonly coached = signal<Coached | null>(null);
   readonly quiz = signal<Quiz | null>(null);
+  /** The cases a part is about, if it's about some that cost a lot of time. */
+  aims: readonly Aim[] | undefined;
 
   private readonly began = Date.now();
   private readonly done: SessionPart['part'][] = [];
@@ -322,9 +330,10 @@ export class Session {
     this.ended = !part;
     const isQuiz = part?.items[0] === LOOK_QUIZ;
     const quiz = isQuiz ? await this.training.quiz(part.goes, 'weak', part.spot) : null;
+    const aims = this.aims = part?.focus && this.training.aimsOf(part.focus);
     this.quiz.value = quiz;
     this.coached.value = !part || isQuiz || part.part === 'solves' ? null
-      : this.training.practise({ next: this.training.tasksFor(part), part: part.part, spot: part.spot });
+      : this.training.practise({ next: this.training.tasksFor(aims ? { ...part, focus: aims } : part), part: part.part, spot: part.spot, ...(aims && { preferred: easierOf(aims) }) });
     this.part.value = part;
   }
 }

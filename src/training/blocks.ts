@@ -1,4 +1,5 @@
 import { crossLevel, crossTask } from './crosses';
+import { focusRun } from './focus';
 import { tempoNow } from './lookahead';
 import { shuffled } from './random';
 import type { SessionPart } from './session';
@@ -138,7 +139,7 @@ export interface BlockFacts {
  * The goes for one part of a session, for `Drill`. Ask for them when the part starts. Real solves
  * and the quiz have none: `SolveFlow` and `Quiz` run those.
  */
-export function tasksFor({ part, items, goes }: SessionPart, { now, skills, knows = new Set(), attempts, bpm }: BlockFacts): NextTask {
+export function tasksFor({ part, items, goes, focus }: SessionPart, { now, skills, knows = new Set(), attempts, bpm }: BlockFacts): NextTask {
   const [item] = items;
   if (part === 'solves' || item === 'look:quiz') return () => null;
   if (part === 'review') return reviews(items);
@@ -146,6 +147,10 @@ export function tasksFor({ part, items, goes }: SessionPart, { now, skills, know
     const known = [...skills.values()].filter((skill) => isKnown(skill, knows) && kindOf(skill.item) === kindOf(item) && skill.item !== item)
       .sort((a, b) => (a.lastDay ?? 0) - (b.lastDay ?? 0)).slice(0, MIXED_IN).map((skill) => skill.item);
     return newCase(item, known, knows.has(item) || (skills.get(item)?.goes ?? 0) > 0, goes);
+  }
+  if (focus) {
+    const run = focusRun(focus);
+    return (done, skipped) => (done.length < goes ? run(done, skipped) : null);
   }
   const before = inOrder(attempts, now);
   if (isLastLayer(item) || kindOf(item) === 'f2l') return reviews(items, goes);

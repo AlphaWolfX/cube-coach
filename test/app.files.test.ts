@@ -112,22 +112,29 @@ describe('importing', () => {
 });
 
 describe('the goal', () => {
-  it('is the next five seconds until they choose one, and comes back with a backup', async () => {
+  it('is under 40 until they choose one, then 30, and comes back with a backup', async () => {
     const store = newStore();
     const average = signal(48_200);
     const goal = new Goal(computed(() => average.value), store);
     await goal.load();
-    expect([goal.time.value, goal.next.value, goal.nearest]).toEqual([45_000, 45_000, 45_000]);
-    goal.choose(30_000);
-    // Practice still aims for something near.
-    expect([goal.time.value, goal.next.value]).toEqual([30_000, 45_000]);
+    const at = (ms: number) => { average.value = ms; return goal.time.value; };
+    expect([80_000, 48_200, 40_000, 39_990, 33_000, 30_000, 29_500, 24_000].map(at)).toEqual([40_000, 40_000, 40_000, 30_000, 30_000, 30_000, 25_000, 20_000]);
+    // What the sheet goes up to: the next five seconds, but never less than what it already says.
+    at(48_200);
+    expect(goal.nearest).toBe(45_000);
+    at(40_500);
+    expect(goal.nearest).toBe(40_000);
+
+    at(48_200);
+    goal.choose(35_000);
+    expect(goal.time.value).toBe(35_000);
     await vi.waitFor(async () => expect(await store.notes('aim')).toHaveLength(1));
     const later = new Goal(computed(() => average.value), store);
     await later.load();
-    expect(later.time.value).toBe(30_000);
+    expect(later.time.value).toBe(35_000);
     // Once they're there, the next one is up.
-    average.value = 29_500;
-    expect(later.time.value).toBe(25_000);
+    average.value = 34_500;
+    expect(later.time.value).toBe(30_000);
   });
 });
 

@@ -13,5 +13,5 @@ export {
 } from './steps';
 export { type Change, type Changes, type StepChanges, TREND_DAYS, stepChanges, timeChanges } from './trends';
 export {
-  type StepAim, type StepAverages, type StepTarget, type Usual, type UsualSteps, LATEST, level, levelSize, nextTarget, stepAim, stepAverages, stepTargets, usualOf, usualSteps, usualTime,
+  type StepAim, type StepAverages, type Usual, type UsualSteps, LATEST, level, levelSize, nextTarget, stepAim, stepAverages, usualOf, usualSteps, usualTime,
 } from './usual';

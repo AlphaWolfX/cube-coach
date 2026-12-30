@@ -58,11 +58,15 @@ export const isKnown = (skill: Skill, knows: ReadonlySet<ItemId>): boolean => sk
 /** Went wrong in a solve. */
 export const isWrong = ({ source, ok, split }: Attempt): boolean => source === 'solve' && !ok && !split;
 
-/** The goes at one case that did it in one look in a solve. If its algorithm was done there but the case still went wrong, it was held the wrong way. */
-export function doneInSolves(goes: readonly Attempt[]): Attempt[] {
-  const wrong = new Set(goes.filter(isWrong).map(({ at }) => at));
-  return goes.filter((go) => go.source === 'solve' && isClean(go) && !wrong.has(go.at));
-}
+/**
+ * The goes at one case that did it in one look in a solve, oldest first like `goes`. If the case went wrong in that solve
+ * after its algorithm was done, that was held the wrong way.
+ */
+export const doneInSolves = (goes: readonly Attempt[]): Attempt[] => goes.filter((go, i) => {
+  if (go.source !== 'solve' || !isClean(go)) return false;
+  for (let next = i + 1; goes[next]?.at === go.at; next++) if (isWrong(goes[next])) return false;
+  return true;
+});
 
 /** How long a go usually takes. Planning a cross happens before the solve starts, so it doesn't count. */
 export const usualMs = ({ item, seeMs, turnMs }: Pick<Skill, 'item' | 'seeMs' | 'turnMs'>): number =>

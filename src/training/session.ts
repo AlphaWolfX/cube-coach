@@ -1,6 +1,7 @@
 import { NEW_GOES } from './blocks';
 import { dayOf } from './days';
 import { dueItems } from './due';
+import type { Focus } from './focus';
 import { count } from './say';
 import { type Skill, inOrder, isSolid, skillsOf } from './skill';
 import { ENOUGH_SOLVES, type Spot, median, weakSpots } from './targets';
@@ -16,6 +17,8 @@ export interface SessionPart {
   seconds: number;
   why: string;
   spot?: Spot;
+  /** For a weak spot that's about cases: those, with what to get each to. */
+  focus?: readonly Focus[];
 }
 
 export interface SessionInput {
@@ -64,7 +67,7 @@ const WEAK_SECONDS = { least: 90, most: 180 };
 /**
  * What to do in the time there is. Goes take longer or shorter than expected, and how they go
  * changes what's best next. So ask again before each part, with `spent` and `done`, and run the
- * first one of the answer, until it's empty. It ends with real solves: ask after each one, and it
+ * first one of the answer, until it's empty. It begins with what costs the most, and ends with real solves: ask after each one, and it
  * says whether there's time for another.
  */
 export function planSession(input: SessionInput): SessionPart[] {
@@ -89,7 +92,9 @@ export function planSession(input: SessionInput): SessionPart[] {
   const cost = (items: readonly ItemId[]) => items.reduce((sum, item) => sum + perGo(item), 0);
 
   const isOpen = (part: SessionPart['part']) => !done.includes(part) && !done.includes('solves');
-  const fresh = isOpen('new') ? newItem(catalogue, skills, knows) : null;
+  const [worst] = weakSpots(reports, goalMs);
+  const wanted = overTarget(reports, goalMs);
+  const fresh = isOpen('new') ? newItem(catalogue.filter(({ id }) => wanted.has(kindOf(id))), skills, knows) : null;
   const weak = isOpen('weak') ? weakSpot(facts) : null;
   const reviewing = isOpen('review');
   // Half for reviews, unless the other half is too short for anything else.
@@ -110,7 +115,6 @@ export function planSession(input: SessionInput): SessionPart[] {
   if (due.items.length) plan({ part: 'review', ...due, goes: due.items.length, seconds: Math.round(cost(due.items)) });
   if (fresh && newNow) {
     const goes = Math.min(NEW_GOES, Math.floor(left / perGo(fresh.item)));
-    const [worst] = weakSpots(reports, goalMs);
     // Knowing few cases is why the step takes so long, so that's the reason for a new one.
     const isCure = skills.get(fresh.item)!.goes === 0 && worst?.over > 0 && worst.spot === kindOf(fresh.item);
     const why = isCure ? `${worst.why.slice(0, -1)}, so here’s ${fresh.name}.` : fresh.why;
@@ -119,13 +123,22 @@ export function planSession(input: SessionInput): SessionPart[] {
   if (weak && (both || !newNow) && left >= WEAK_SECONDS.least) {
     const goes = Math.min(weak.most, Math.floor(Math.min(WEAK_SECONDS.most, left) / perGo(weak.first)));
     const items = weak.items(goes);
-    const really = items.length > 1 ? items.length : goes;
-    plan({ part: 'weak', items, goes: really, spot: weak.spot, why: weak.why, seconds: Math.round(really * perGo(weak.first)) });
+    plan({ part: 'weak', items, goes, spot: weak.spot, why: weak.why, seconds: Math.round(goes * perGo(weak.first)), ...(weak.focus && { focus: weak.focus }) });
   }
+  // First what costs the most: a new case, if knowing so few is why the last layer takes so long.
+  const first = fresh && kindOf(fresh.item) === worst?.spot && weak?.spot !== worst.spot ? 'new' : 'weak';
+  parts.sort((a, b) => Number(b.part === first) - Number(a.part === first));
 
   const solves = 1 + Math.max(0, Math.floor(left / perSolve));
   plan({ part: 'solves', items: [], goes: solves, why: whySolves(reports.length, solves), seconds: Math.round(solves * perSolve) });
   return parts;
+}
+
+/** The kinds of cases where time is lost against the target. All of them, if nobody knows yet or it's none. */
+function overTarget(reports: readonly SolveReport[], goalMs: number): ReadonlySet<Kind> {
+  const over = weakSpots(reports, goalMs).filter((spot) => spot.over > 0).map(({ spot }): Kind => (spot === 'finding' || spot === 'pairs' ? 'f2l' : spot));
+  const kinds = over.filter((kind) => kind !== 'cross');
+  return new Set(kinds.length ? kinds : ['f2l', 'oll', 'pll']);
 }
 
 function secondsPerGo(item: ItemId, measured: SessionInput['secondsPerGo']): number {
