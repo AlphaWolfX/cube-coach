@@ -29,6 +29,11 @@
   .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .ring .marks { z-index: 1; }
   .host { inset: 4%; transform: translate(0, 1%); outline: 1px solid #ff00ff; }
+  /* For the tests with a finger: a page that scrolls, with a button under the cube. */
+  .touch #a { overflow-y: auto; }
+  .touch #a::after { content: ''; display: block; height: 900px; }
+  .touch .host { outline: 0; }
+  #press { position: absolute; inset: 130px 40px auto; height: 320px; background: none; border: 0; }
   .host canvas { display: block; width: 100%; height: 100%; }
 </style>
 <header>Header</header>
@@ -46,7 +51,7 @@
 </main>
 <div id="sheet">A sheet over the cube</div>
 <div id="app" hidden>
-  <div class="page" id="a">Page one<br>Its text<br>More of its text</div>
+  <div class="page" id="a"><button id="press" aria-label="The cube"></button>Page one<br>Its text<br><span id="told">More of its text</span></div>
   <div class="page" id="b">Page two<br>Other text</div>
   <div class="layer">
     <div class="rig">

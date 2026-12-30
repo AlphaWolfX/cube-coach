@@ -115,6 +115,8 @@ export async function create(canvas: HTMLCanvasElement, { camera }: { camera?: C
     void plugin.remove({ id });
   };
 
+  if (camera) send(['camera', camera.distance, camera.field]);
+
   let stats: Stats = { fps: 0, worst: 0, ms: 0, worstMs: 0, width: 0, height: 0, thermalState: '' };
   // On a hidden page it's placed once the page is shown.
   if (isShown()) {
@@ -127,8 +129,6 @@ export async function create(canvas: HTMLCanvasElement, { camera }: { camera?: C
     stats = await plugin.stats({ id });
   }
   seen.observe(box);
-  if (camera) send(['camera', camera.distance, camera.field]);
-
   let asking = false;
   return {
     show: (state) => send(['show', state]),

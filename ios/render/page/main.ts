@@ -203,4 +203,21 @@ async function interfaceScenes(): Promise<void> {
   await wait(1500);
 }
 
-run().then(() => say('finished'), (error: unknown) => say('failed', String(error)));
+/** Waits for the fingers of ios/render/touch and says what reached the page. */
+async function touch(): Promise<void> {
+  const [app, a, rig] = ['#app', '#a', '.rig'].map((one) => $<HTMLElement>(one));
+  app.hidden = false;
+  app.classList.add('touch');
+  $<HTMLElement>('#b').hidden = true;
+  let touched = 0;
+  const tell = () => {
+    rig.style.transform = `translate(${PLACES.a.x}px, ${PLACES.a.y - a.scrollTop}px) translate(-50%, -50%)`;
+    $('#told').textContent = `Touched ${touched}, scrolled ${Math.round(a.scrollTop)}`;
+  };
+  $('#press').addEventListener('click', () => { touched++; tell(); });
+  a.addEventListener('scroll', tell);
+  tell();
+  (await create($<HTMLCanvasElement>('#three'))).show(scrambled);
+}
+
+(location.search === '?touch' ? touch() : run()).then(() => say('finished'), (error: unknown) => say('failed', String(error)));

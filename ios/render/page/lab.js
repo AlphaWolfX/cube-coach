@@ -47,4 +47,4 @@ async function run() {
   await test('#test-all', 150_000);
   await scene('results');
 }
-addEventListener('load', () => run().then(() => say('finished'), (error) => say('failed', String(error))));
+if (location.search.includes('seconds')) addEventListener('load', () => run().then(() => say('finished'), (error) => say('failed', String(error))));

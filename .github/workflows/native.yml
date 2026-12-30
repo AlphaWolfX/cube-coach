@@ -84,6 +84,17 @@ jobs:
           grep -c check.js "$APP/public/lab/index.html"
           xcrun simctl install booted "$APP"
           python3 ios/render/page.py io.github.alphawolfx.cubecoach shots lab
+      - name: Try a finger on it
+        if: always()
+        run: |
+          set -o pipefail
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+          npx vite build ios/render/page --outDir "$PWD/$APP/public/check"
+          echo '<!doctype html><script>const n = localStorage.tests = +(localStorage.tests ?? 0) + 1; location.replace(n > 1 ? "lab/index.html?entry=D" : "check/index.html?touch")</script>' > "$APP/public/index.html"
+          xcrun simctl install booted "$APP"
+          TEST_RUNNER_OUT="$PWD/shots" xcodebuild test -project ios/render/touch/Touch.xcodeproj -scheme Touch -derivedDataPath touch \
+            -destination "id=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)" -parallel-testing-enabled NO \
+            2>&1 | tee touch.log | grep -E 'error|cube-touch|Test Case|TEST' | tee shots/touch.txt
       - name: Send pictures
         if: always()
         run: |
