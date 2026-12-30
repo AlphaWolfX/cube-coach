@@ -3,11 +3,13 @@
  * so they look the same, but all of them share one: a phone only allows a few at once.
  */
 import type { Hold } from '../cube/hold';
-import type { Turn } from '../cube/state';
+import { NORMALS, type Turn } from '../cube/state';
 import { Director, type Highlight } from './director';
 import { flatDrawing } from './flat';
 import type { Look } from './look';
 import type { Picture } from './painter';
+import { PIECES } from './pieces';
+import { dot, multiply, rotate } from './quat';
 import type { Stage } from './stage';
 
 export interface Still {
@@ -15,6 +17,8 @@ export interface Still {
   hold?: Hold;
   look?: Look;
   highlight?: Highlight;
+  /** Shows what isn't in colour on top in gray, so that a pattern there can be read at a glance. */
+  plate?: boolean;
   /** An arrow for this turn, in cube names. */
   next?: Turn;
   /** Width and height in CSS pixels. */
@@ -46,12 +50,22 @@ function openStage(): Promise<Stage> {
   return stage;
 }
 
-export function pictureOf({ state, hold, look, highlight, next }: Still): Picture {
+const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const;
+
+export function pictureOf({ state, hold, look, highlight, plate, next }: Still): Picture {
   const director = new Director({ hold, look, calm: true });
   director.show(state);
   director.highlight(highlight ?? null, -1_000);
   if (next) director.showNext(next, 0);
-  return director.picture(0);
+  const picture = director.picture(0);
+  if (!plate) return picture;
+  const up = NORMALS[hold?.up ?? 'U'];
+  const lit = picture.lit.slice();
+  PIECES.forEach(({ sides, placed }, i) => sides.forEach((side, axis) => {
+    const at = i * 3 + axis;
+    if (side && !lit[at] && dot(rotate(multiply(picture.pieces[i].turned, placed), AXES[axis]), up) > 0.9) lit[at] = -1;
+  }));
+  return { ...picture, lit };
 }
 
 async function draw(picture: Picture, size: number): Promise<string | null> {
@@ -74,7 +88,7 @@ async function draw(picture: Picture, size: number): Promise<string | null> {
 
 /** A picture for the src of an <img>. The same one is only drawn once. It never expires. */
 export async function still(options: Still): Promise<string> {
-  const key = JSON.stringify([options.state, options.hold, options.look, options.highlight, options.next, options.size]);
+  const key = JSON.stringify([options.state, options.hold, options.look, options.highlight, options.plate, options.next, options.size]);
   const known = done.get(key);
   if (known) {
     // Moved to the end, so that it's kept longest.

@@ -22,7 +22,7 @@ export interface Picture {
   /** In the order of PIECES, before the turning layer. */
   pieces: readonly Pose[];
   turning: Turning;
-  /** Three for each piece, one per direction of its own: 1 in colour, 0 black. */
+  /** Three for each piece, one per direction of its own: 1 in colour, 0 black, -1 gray. */
   lit: Float32Array;
   /** 1 when only some stickers are in colour. The plastic inside goes black too, so nothing distracts from them. */
   focus: number;

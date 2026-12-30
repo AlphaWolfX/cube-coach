@@ -5,6 +5,7 @@ import { turnedPose } from './motion';
 import { ARROW_COLOURS, type Painter, type Picture } from './painter';
 import { PIECES } from './pieces';
 import { type Quat, cross, dot, multiply, rotate } from './quat';
+import { GRAY } from './shader';
 import { PLASTIC } from './studio';
 
 const BLACK = '#1b1c1f';
@@ -50,7 +51,7 @@ export function flatDrawing({ toCamera, pieces, turning, lit, focus, arrow: next
     return AXES.flatMap((own, axis) => [1, -1].flatMap((sign) => {
       const colour = sign > 0 ? piece.sides[axis] : null;
       const out = rotate(whole, [own[0] * sign, own[1] * sign, own[2] * sign]);
-      const fill = colour ? (lit[i * 3 + axis] > 0.5 ? PLASTIC[colour] : BLACK) : focus > 0.5 ? BLACK : INSIDE;
+      const fill = colour ? (lit[i * 3 + axis] > 0.5 ? PLASTIC[colour] : lit[i * 3 + axis] < -0.5 ? GRAY : BLACK) : focus > 0.5 ? BLACK : INSIDE;
       return side(toCamera, at, out, rotate(whole, AXES[(axis + 1) % 3]), fill) ?? [];
     }));
   });
