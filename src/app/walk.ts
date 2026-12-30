@@ -82,7 +82,7 @@ export function doneOf(steps: readonly AlgStep[], quarters: number): number {
 
 /** What an arrow can show of a step: one layer, turned on its own. */
 export const arrowFor = (step?: AlgStep): NextTurn | null =>
-  (step?.middle ? { ...step.middle, middle: true } : step?.turns.length === 1 && /^[URFDLB]/.test(step.text) ? step.turns[0] : null);
+  (step?.middle ? { ...step.middle, middle: true } : step?.wide ? { ...step.wide, wide: true } : step?.turns.length === 1 && /^[URFDLB]/.test(step.text) ? step.turns[0] : null);
 
 /** The second half of a double turn, or of a slice, usually follows at once, so what's shown for it can wait. */
 const HALF_MS = 500;

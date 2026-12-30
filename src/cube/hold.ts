@@ -67,6 +67,8 @@ export interface AlgStep {
   hold: Hold;
   /** For a slice: the middle layer's own turn, named by the side it goes along with. */
   middle?: Turn;
+  /** For a wide turn: the side that the hand turns, the middle layer with it. The cube reports the side opposite. */
+  wide?: Turn;
 }
 
 /** Wide turns and slices are an outer turn plus a rotation of the whole cube. */
@@ -94,11 +96,13 @@ export function readAlg(alg: string, hold: Hold): AlgStep[] {
     const turn = (held: Face, q: number): Turn => ({ face: cubeFace(now, held), quarters: times(q, quarters) });
     let turns: Turn[] = [];
     let middle: Turn | undefined;
+    let wide: Turn | undefined;
     if (/[xyz]/.test(name)) {
       now = rotateHold(now, name as 'x', quarters);
     } else if (WIDE[name]) {
       const { face, axis, reverse } = WIDE[name];
       turns = [turn(face, 1)];
+      wide = { face: OPPOSITE[turns[0].face], quarters: turns[0].quarters };
       now = rotateHold(now, axis, times(reverse ? 3 : 1, quarters));
     } else if (SLICE[name]) {
       const slice = SLICE[name];
@@ -108,7 +112,7 @@ export function readAlg(alg: string, hold: Hold): AlgStep[] {
     } else {
       turns = [turn(name as Face, 1)];
     }
-    return { text, turns, hold: now, ...(middle && { middle }) };
+    return { text, turns, hold: now, ...(middle && { middle }), ...(wide && { wide }) };
   });
 }
 
@@ -122,11 +126,16 @@ export const heldText = (hold: Hold, cubeTurns: string): string =>
  * The turn of the middle layer that's due, if that's all that's left of a slice: after half of an M2 it's an M. `ahead`
  * is what the cube still has to report. Null once only one of its two sides is to be turned, or if it's no slice.
  */
-export function middleOf({ middle }: Pick<AlgStep, 'middle'>, ahead: readonly Turn[]): NextTurn | null {
+export function middleOf({ middle, wide }: Pick<AlgStep, 'middle' | 'wide'>, ahead: readonly Turn[]): NextTurn | null {
+  // Two layers in one hand: what's left of it is as much as the side opposite still has to report.
+  if (wide) return ahead[0]?.face === OPPOSITE[wide.face] ? { face: wide.face, quarters: ahead[0].quarters, wide: true } : null;
   if (!middle) return null;
   const [own, other] = [middle.face, OPPOSITE[middle.face]].map((face) => ahead.slice(0, 2).find((turn) => turn.face === face));
   return own && other && (own.quarters + other.quarters) % 4 === 0 ? { face: own.face, quarters: times(3, own.quarters), middle: true } : null;
 }
+
+/** A turn of two layers as someone holding the cube like this writes it: `f` for the front and the layer behind it. */
+export const wideText = (hold: Hold, { face, quarters }: Turn): string => heldFace(hold, face).toLowerCase() + ['', '', '2', "'"][quarters];
 
 /** A turn of the middle layer as someone holding the cube like this writes it. */
 export function middleText(hold: Hold, { face, quarters }: Turn): string {
