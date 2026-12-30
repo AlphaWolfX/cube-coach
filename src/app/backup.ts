@@ -13,6 +13,8 @@ const OFF = 'Online backup is off.';
 
 export type ShareFile = (name: string, text: string) => Promise<string>;
 
+export type BackupAction = 'connect' | 'now' | 'restore' | 'forget' | 'export' | 'import';
+
 /** Online backup, restore, export and import. */
 export class OnlineBackup {
   /** `starting` until it's known whether there's a key. */
@@ -20,7 +22,7 @@ export class OnlineBackup {
   /** What's being done right now, such as "Restoring…". Empty if nothing is. */
   readonly busy = signal('');
   /** How the last thing that was asked for went. */
-  readonly outcome = signal<{ text: string; failed: boolean } | null>(null);
+  readonly outcome = signal<{ asked: BackupAction; text: string; failed: boolean } | null>(null);
   /** Why the automatic backup isn't working. It keeps trying. */
   readonly problem = signal('');
   readonly lastAt = signal<number | null>(null);
@@ -57,10 +59,10 @@ export class OnlineBackup {
     void this.count();
   }
 
-  connect(key: string): Promise<boolean> { return this.work('Connecting…', () => this.turnOnFirst(key.trim())); }
+  connect(key: string): Promise<boolean> { return this.work('connect', 'Connecting…', () => this.turnOnFirst(key.trim())); }
 
   now(): Promise<boolean> {
-    return this.work('Backing up…', async () => {
+    return this.work('now', 'Backing up…', async () => {
       // Without a connection when the app opened, it hasn't started yet.
       if (!this.auto) await this.start();
       await this.auto?.now();
@@ -70,7 +72,7 @@ export class OnlineBackup {
   }
 
   restore(): Promise<boolean> {
-    return this.work('Restoring…', async () => {
+    return this.work('restore', 'Restoring…', async () => {
       if (!this.auto) throw new BackupError(this.problem.peek() || OFF);
       const restored = await this.auto.backup.restore((done, total) => { this.busy.value = `Restoring file ${done} of ${total}…`; });
       await this.library.reload();
@@ -79,7 +81,7 @@ export class OnlineBackup {
   }
 
   forget(): Promise<boolean> {
-    return this.work('Turning off…', async () => {
+    return this.work('forget', 'Turning off…', async () => {
       this.auto?.stop();
       this.auto = null;
       await this.store.set(KEY, undefined);
@@ -89,7 +91,7 @@ export class OnlineBackup {
   }
 
   export(): Promise<boolean> {
-    return this.work('Exporting…', async () => {
+    return this.work('export', 'Exporting…', async () => {
       const everything = await this.store.everything();
       if (!everything.length) return 'There’s nothing to export yet.';
       return this.share(`cube-coach-${new Date().toISOString().slice(0, 10)}.jsonl`, toText(everything));
@@ -97,7 +99,7 @@ export class OnlineBackup {
   }
 
   import(file: Pick<File, 'text'>): Promise<boolean> {
-    return this.work('Importing…', async () => {
+    return this.work('import', 'Importing…', async () => {
       const { entries, damaged } = fromText(await file.text());
       const changed = await this.store.merge(entries);
       await this.library.reload();
@@ -137,7 +139,7 @@ export class OnlineBackup {
   }
 
   /** One thing at a time. True if it worked. */
-  private async work(message: string, action: () => Promise<string>): Promise<boolean> {
+  private async work(asked: BackupAction, message: string, action: () => Promise<string>): Promise<boolean> {
     if (this.busy.peek()) return false;
     batch(() => { this.busy.value = message; this.outcome.value = null; });
     let failed = false;
@@ -149,7 +151,7 @@ export class OnlineBackup {
       failed = true;
       text = error instanceof BackupError ? error.message : `That didn’t work: ${(error as Error).message}`;
     }
-    batch(() => { this.busy.value = ''; this.outcome.value = text ? { text, failed } : null; });
+    batch(() => { this.busy.value = ''; this.outcome.value = text ? { asked, text, failed } : null; });
     await this.count();
     return !failed;
   }

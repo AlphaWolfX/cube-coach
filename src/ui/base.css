@@ -23,7 +23,8 @@ body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
-  touch-action: manipulation;
+  /* Scrolling only: two fingers would zoom the whole app in a browser. */
+  touch-action: pan-x pan-y;
 }
 button, input { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; border-radius: 0; appearance: none; }
 button, a, [role='button'] { cursor: pointer; }

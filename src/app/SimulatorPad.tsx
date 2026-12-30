@@ -2,12 +2,13 @@ import './SimulatorPad.css';
 import { useState } from 'preact/hooks';
 import { useApp } from './context';
 import type { Simulator } from './pretend';
+import { pretendTraining } from './pretendTraining';
 
 const TURNS = ['U', "U'", 'R', "R'", 'F', "F'", 'D', "D'", 'L', "L'", 'B', "B'"];
 
 /** A drawer of buttons that stand in for a real cube, only with `?simulate`. Closed, it's three dots at the top. */
 export function SimulatorPad({ simulator }: { simulator: Simulator }) {
-  const { link } = useApp();
+  const { link, training } = useApp();
   const [open, setOpen] = useState(false);
   const button = (text: string, action: () => unknown) => <button key={text} type="button" onClick={() => void action()}>{text}</button>;
   return (
@@ -16,22 +17,24 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
       {open && (
         <div class="simulator small">
           <div>
-            {link.status.value === 'on' ? button('Drop out', () => simulator.cube.close()) : button('Connect', () => simulator.connect())}
+            {link.status.value === 'on' ? button('Drop out', () => simulator.dropOut()) : button('Connect', () => simulator.connect())}
             {button('Scramble', () => simulator.scramble())}
             {button('Wrong turn', () => simulator.wrongTurn())}
+            {button('Wrong way', () => simulator.wrongTurn(true))}
             {button('Solve in 50 s', () => simulator.solve(50))}
             {button('Solve in 15 s', () => simulator.solve(15))}
             {button('Stop halfway', () => simulator.solve(15, 7))}
             {button('Add 60 solves', () => simulator.fill())}
           </div>
           <div>
-            {button('First time', () => simulator.firstTime())}
+            {button('Drop for 3 s', () => simulator.dropOut(3_000))}
             {button('Can’t find it next', () => { simulator.trouble = 'missing'; })}
             {button('Ask for the address next', () => { simulator.trouble = 'address'; })}
             {button(simulator.savingFails.value ? 'Save again' : 'Fail to save', () => { simulator.savingFails.value = !simulator.savingFails.peek(); })}
             {button('Low battery', () => { simulator.cube.battery = 9; simulator.cube.sendBattery(); })}
             {button('Lose next turn', () => { simulator.cube.dropNext = 1; })}
             {button('Tilt', () => simulator.tilt())}
+            {button('Train', () => { training.value = training.peek() ? null : pretendTraining(); })}
           </div>
           <div class="simulator-turns">{TURNS.map((turn) => button(turn, () => simulator.turn(turn)))}</div>
         </div>

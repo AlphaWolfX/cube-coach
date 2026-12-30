@@ -31,4 +31,20 @@ describe('where the cube goes between pages', () => {
     stages.show('cube', 'list', 0.5);
     expect(stages.now).toMatchObject({ opacity: 0, shift: 0, cut: 0 });
   });
+
+  it('goes on from where it was when it’s sent elsewhere midway', () => {
+    const stages = new Stages();
+    stages.put('a', at(200, 200, 380));
+    stages.put('c', at(200, 100, 380));
+    stages.show('a', 'list', 0.3);
+    const { opacity } = stages.now;
+    stages.show('list', 'c', 0);
+    expect(stages.now).toMatchObject({ place: { y: 200 }, opacity });
+    stages.show('list', 'c', 1);
+    expect(stages.now).toMatchObject({ place: { y: 100 }, opacity: 1 });
+    // After that, everything is as usual.
+    stages.show('c', 'c', 1);
+    stages.show('c', 'list', 0);
+    expect(stages.now.opacity).toBe(1);
+  });
 });

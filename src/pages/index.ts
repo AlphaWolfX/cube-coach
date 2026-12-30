@@ -7,11 +7,11 @@ import { TrainPage } from './Train';
 
 export const HOME = 'solve';
 
-/** Every page. To add one, add a line: its path, and what draws it. */
+/** Every page. To add one, add a line: its path, what it's called, and what draws it. */
 export const ROUTES: readonly Route[] = [
-  { path: 'solve', page: SolvePage, tab: true },
-  { path: 'train', page: TrainPage, tab: true },
-  { path: 'progress', page: ProgressPage, tab: true },
-  { path: 'review/:solve', page: ReviewPage, under: 'progress' },
-  { path: 'settings', page: SettingsPage, under: 'solve' },
+  { path: 'solve', name: 'Solve', page: SolvePage, tab: true },
+  { path: 'train', name: 'Train', page: TrainPage, tab: true },
+  { path: 'progress', name: 'Progress', page: ProgressPage, tab: true },
+  { path: 'review/:solve', name: 'Review', page: ReviewPage, under: 'progress' },
+  { path: 'settings', name: 'Settings', page: SettingsPage, under: 'solve' },
 ];

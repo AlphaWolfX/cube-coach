@@ -21,11 +21,11 @@ export function SplitChart({ steps, onStep }: SplitChartProps) {
   const worst = Math.max(...over) > 0 ? over.indexOf(Math.max(...over)) : -1;
   return (
     <ul class="split body">
-      {steps.map(({ kind, time, target }, i) => (
-        <li key={kind}>
-          <button type="button" class={classes('split-row', i === worst && 'split-worst')} data-step={kind} disabled={!onStep}
-            aria-label={`${GROUP_NAMES[kind]}, ${seconds(time)} seconds${target === undefined ? '' : `, target ${seconds(target)}`}`}
-            onClick={() => onStep?.(kind)}>
+      {steps.map(({ kind, time, target }, i) => {
+        const name = classes('split-row', i === worst && 'split-worst');
+        const label = `${GROUP_NAMES[kind]}, ${seconds(time)} seconds${target === undefined ? '' : `, target ${seconds(target)}`}`;
+        const inside = (
+          <>
             <span>{GROUP_NAMES[kind]}</span>
             <svg width="100%" height="16" aria-hidden="true">
               <rect class="split-bar" y="5" height="6" rx="3" width={`${(time / most) * 100}%`} />
@@ -34,9 +34,15 @@ export function SplitChart({ steps, onStep }: SplitChartProps) {
               )}
             </svg>
             <b>{seconds(time)}</b>
-          </button>
-        </li>
-      ))}
+          </>
+        );
+        return (
+          <li key={kind} data-step={kind}>
+            {onStep ? <button type="button" class={name} aria-label={label} onClick={() => onStep(kind)}>{inside}</button>
+              : <div class={name} role="img" aria-label={label}>{inside}</div>}
+          </li>
+        );
+      })}
     </ul>
   );
 }

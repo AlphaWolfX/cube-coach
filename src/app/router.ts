@@ -7,6 +7,8 @@ export interface PageProps { params: Record<string, string> }
 export interface Route {
   /** Parts starting with a colon are passed on, for example `progress/:solve`. */
   path: string;
+  /** Said aloud when it opens. */
+  name: string;
   page: ComponentType<PageProps>;
   /** One of the tabs. Any other page slides in over the page it was opened from. */
   tab?: boolean;
@@ -36,7 +38,13 @@ export function match(routes: readonly Route[], path: string): Match | null {
 }
 
 /** One page taking the place of another. `forward` slides in, `back` slides out, `swap` fades. */
-export interface Move { kind: 'forward' | 'back' | 'swap'; from: Entry; to: Entry }
+export interface Move {
+  kind: 'forward' | 'back' | 'swap';
+  from: Entry;
+  to: Entry;
+  /** For a swap: the pages going away, and how visible each was when it began. There's more than one if the last swap wasn't over yet. */
+  leaving?: ReadonlyMap<Entry, number>;
+}
 
 type Browser = Pick<Window, 'history' | 'location' | 'addEventListener'>;
 interface Saved { stack: string[] }
@@ -128,9 +136,7 @@ export class Router {
 
   private forward(): void {
     const stack = this.stack.peek();
-    this.move.value = { kind: 'forward', from: stack[stack.length - 2], to: stack[stack.length - 1] };
-    this.progress.set(0);
-    this.progress.to(1, { feel: SMOOTH, rested: () => { this.move.value = null; } });
+    this.begin({ kind: 'forward', from: stack[stack.length - 2], to: stack[stack.length - 1] });
   }
 
   private close(count: number, speed?: number): void {
@@ -141,9 +147,19 @@ export class Router {
   }
 
   private swap(from: Entry): void {
-    this.move.value = { kind: 'swap', from, to: this.current.peek() };
+    const before = this.move.peek();
+    const p = this.progress.value;
+    const leaving = new Map([[from, before?.kind === 'swap' ? p : 1]]);
+    for (const [entry, seen] of before?.leaving ?? []) leaving.set(entry, seen * (1 - p));
+    this.begin({ kind: 'swap', from, to: this.current.peek(), leaving });
+  }
+
+  private begin(move: Move): void {
+    // The pages are still set up to draw the last move, and would draw its first moment again.
+    this.painted = () => {};
+    this.move.value = move;
     this.progress.set(0);
-    this.progress.to(1, { feel: QUICK, rested: () => { this.move.value = null; } });
+    this.progress.to(1, { feel: move.kind === 'swap' ? QUICK : SMOOTH, rested: () => { this.move.value = null; } });
   }
 
   /** The browser went back or forward, or the address was changed by hand. */
@@ -152,6 +168,8 @@ export class Router {
       this.returning = false;
       return this.write(this.paths, 'replaceState');
     }
+    // A stray swipe mustn't end a solve. The browser has already moved, so this page becomes its newest again.
+    if (this.immersive.peek()) return this.write(this.paths, 'pushState');
     const now = this.paths;
     let target = (event.state as Saved | null)?.stack;
     if (!target) {

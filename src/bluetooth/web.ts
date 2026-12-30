@@ -29,6 +29,10 @@ export async function openWebCube(askAddress: AskAddress): Promise<CubeTransport
     ?? normaliseAddress(await askAddress(name) ?? '');
   if (!address) throw new CubeError('The cube’s address is needed to read its data.');
 
+  return connect(device, name, address);
+}
+
+async function connect(device: BluetoothDevice, name: string, address: string): Promise<CubeTransport> {
   const server = await device.gatt!.connect();
   try {
     const found = (await server.getPrimaryServices())
@@ -53,6 +57,7 @@ export async function openWebCube(askAddress: AskAddress): Promise<CubeTransport
       },
       write: (packet) => command.writeValue(packet as Uint8Array<ArrayBuffer>),
       async close() { server.disconnect(); },
+      reopen: () => connect(device, name, address),
     };
   } catch (error) {
     server.disconnect();

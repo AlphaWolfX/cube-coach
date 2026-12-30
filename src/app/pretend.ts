@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import type { SimulatedCube } from '../bluetooth/simulated';
 import { type AskAddress, CubeError, type CubeTransport, normaliseAddress } from '../bluetooth/transport';
 import { SOLVING_HOLD, algTurns } from '../cube/hold';
-import { SOLVED, applyTurns, formatTurn, formatTurns, invertTurns, parseTurns } from '../cube/state';
+import { SOLVED, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
 import type { Scrambler } from '../scramble/scrambler';
 import { type SolveEntry, countTurns } from '../solve/solve';
 
@@ -101,7 +101,7 @@ export class Simulator {
 
   constructor(
     readonly cube: SimulatedCube,
-    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; add(entries: SolveEntry[]): Promise<void>; forgetHold?(): void },
+    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; add(entries: SolveEntry[]): Promise<void> },
     private readonly random: Random = Math.random,
   ) {}
 
@@ -123,6 +123,7 @@ export class Simulator {
   async open(ask: AskAddress): Promise<CubeTransport> {
     const { trouble } = this;
     this.trouble = '';
+    this.cube.away = false;
     if (trouble === 'missing') {
       await wait(3_000);
       throw new CubeError('No cube found. Turn a side to wake it, then try again.');
@@ -133,13 +134,20 @@ export class Simulator {
     return this.cube;
   }
 
-  /** As if this app had never followed a scramble before. */
-  firstTime(): void { this.app.forgetHold?.(); }
+  /** Turns a side the scramble doesn't ask for or, with `opposite`, the right side the wrong way. */
+  wrongTurn(opposite = false): void {
+    const next = parseTurn(this.app.turnsLeft()?.[0] ?? 'U');
+    if (opposite) this.cube.turn(formatTurn({ face: next.face, quarters: next.quarters === 3 ? 1 : 3 }));
+    else this.cube.turn(['U', 'D'].includes(next.face) ? 'R' : 'U');
+  }
 
-  /** Any turn but the one the scramble asks for. */
-  wrongTurn(): void {
-    const next = this.app.turnsLeft()?.[0] ?? 'U';
-    this.cube.turn(['U', 'D'].includes(next[0]) ? 'R' : 'U');
+  /** Loses the connection, for good or for this many milliseconds. */
+  async dropOut(ms = Infinity): Promise<void> {
+    this.cube.away = true;
+    void this.cube.close();
+    if (ms === Infinity) return;
+    await wait(ms);
+    this.cube.away = false;
   }
 
   /** Adds this many earlier solves, slowly getting faster, so there's something to look back at. */
@@ -165,12 +173,16 @@ export class Simulator {
 
   /** Holds the cube turned to the side by this many degrees more. */
   tilt(degrees = 45): void {
+    const tell = () => this.cube.tilt({ w: Math.cos(this.angle / 2), x: 0, y: 0, z: Math.sin(this.angle / 2) });
+    // A real cube never stops saying how it's held, so the app knows where it came from.
+    tell();
     this.angle += (degrees * Math.PI) / 180;
-    this.cube.tilt({ w: Math.cos(this.angle / 2), x: 0, y: 0, z: Math.sin(this.angle / 2) });
+    tell();
   }
 
   /** Does the scramble that's on screen. With `leave` it stops that many turns before the end. */
   async scramble(gap = 40, leave = 0): Promise<void> {
+    this.tilt((-this.angle * 180) / Math.PI);
     for (;;) {
       const left = this.app.turnsLeft();
       // Null while there's no scramble yet.
@@ -187,6 +199,7 @@ export class Simulator {
       this.cube.turn(invertTurns(formatTurns(parseTurns((this.app.turnsLeft() ?? []).join(' ')))));
       return;
     }
+    this.cube.tilt(YELLOW_UP);
     const total = known.turns[known.turns.length - 1].at;
     const began = performance.now();
     for (const { turn, at } of known.turns) {
@@ -197,5 +210,8 @@ export class Simulator {
     }
   }
 }
+
+/** As the cube's gyro reports it: turned over, with green still in front. */
+const YELLOW_UP = { x: 0, y: -1, z: 0, w: 0 };
 
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, Math.max(0, ms)); });

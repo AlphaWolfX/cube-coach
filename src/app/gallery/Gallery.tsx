@@ -9,7 +9,7 @@ import { formatTime } from '../../solve/stats';
 import {
   Battery, Button, CubeLayer, CubeStage, Facts, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, Row, Segmented, Sheet,
   SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTimes, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
-  TurnRow, TurnStrip, stepAt, toast,
+  TurnRow, TurnStrip, inGroup, stepAt, toast,
 } from '../../ui';
 import { Picture } from '../picture';
 import { repeatable } from '../pretend';
@@ -116,7 +116,7 @@ const RingStates = () => (
 
 function BarStates() {
   const position = useSignal(23_000);
-  const [selected, setSelected] = useState<number | null>(3);
+  const [selected, setSelected] = useState<readonly number[] | null>([3]);
   const review = useMemo(() => {
     const data = stepsAt({ status: 'done', ends: ENDS, at: 50_300 });
     const thinking = [0, 3_600, 2_900, 2_400, 1_200, 2_800, 2_100];
@@ -127,8 +127,8 @@ function BarStates() {
       {STATES.map(([name, data]) => <div key={name} class="gallery-bar"><p class="small second">{name}</p><StepBar data={data} /></div>)}
       <div class="gallery-bar"><p class="small second">review</p>
         <StepBar data={review} fit="own" detail position={position} selected={selected}
-          onStep={setSelected} onScrub={(ms) => { position.value = ms; setSelected(stepAt(review, ms)); }} /></div>
-      <StepTimes data={review} onStep={setSelected} />
+          onStep={(step) => setSelected([step])} onScrub={(ms) => { position.value = ms; setSelected([stepAt(review, ms)]); }} /></div>
+      <StepTimes data={review} compare onStep={(group) => setSelected(inGroup(review.steps, group))} />
       <StepTimes data={STATES[10][1]} />
       <Facts facts={[{ name: 'Best', value: '38.42' }, { name: 'Average of 5', value: '46.69' }, { name: 'Average of 12', value: '47.38' }]} />
     </Section>
@@ -170,9 +170,9 @@ function Charts() {
   const points = useMemo(() => {
     const random = repeatable(3);
     const singles = Array.from({ length: 140 }, (_, i) => (56 - i * 0.075 + (random() + random() - 1) * 11) * 1_000);
-    return singles.map((single, i) => {
+    return singles.map((_, i) => {
       const last = singles.slice(Math.max(0, i - 11), i + 1);
-      return { single, value: last.reduce((a, b) => a + b) / last.length, note: `${1 + (i % 28)} Nov` };
+      return { value: last.reduce((a, b) => a + b) / last.length, note: `${1 + (i % 28)} Nov` };
     });
   }, []);
   const format = (ms: number) => String(Math.round(ms / 1_000));

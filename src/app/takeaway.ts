@@ -5,8 +5,8 @@ import { type SolveSteps, stepName } from '../ui';
 export interface Takeaway {
   /** One short sentence. */
   text: string;
-  /** Which of the seven steps it's about, or null for the whole solve. */
-  step: number | null;
+  /** Which of the seven steps it's about. */
+  step: number;
 }
 
 /** `steps` is null if the solve couldn't be split. `compare` is false until it's known what's usual for this solver. */
@@ -18,7 +18,7 @@ const WORTH_SAYING_MS = 1_500;
 
 const seconds = (ms: number) => `${Math.round(ms / 1_000)} second${Math.round(ms / 1_000) === 1 ? '' : 's'}`;
 
-/** A stand-in until src/review says it better: whatever cost the most, or else how the whole solve compares. */
+/** A stand-in until src/review says it better: whatever cost the most, if anything did. */
 export const findTakeaway: FindTakeaway = (_solve, _recording, steps, compare) => {
   if (steps?.status !== 'done') return null;
   const costs = steps.steps.flatMap(({ kind, time, usual, thinking = 0 }, step) => {
@@ -30,7 +30,5 @@ export const findTakeaway: FindTakeaway = (_solve, _recording, steps, compare) =
     ];
   });
   const worst = costs.reduce<(typeof costs)[number] | null>((most, one) => (one.cost > (most?.cost ?? 0) ? one : most), null);
-  if (worst && worst.cost >= WORTH_SAYING_MS) return { text: worst.text, step: worst.step };
-  const ahead = steps.steps.reduce((sum, { usual, time }) => sum + usual - (time ?? 0), 0);
-  return compare && ahead >= 1_000 ? { text: `${seconds(ahead)} faster than usual.`, step: null } : null;
+  return worst && worst.cost >= WORTH_SAYING_MS ? { text: worst.text, step: worst.step } : null;
 };

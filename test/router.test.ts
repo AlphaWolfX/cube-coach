@@ -3,10 +3,10 @@ import { type Route, Router, match } from '../src/app/router';
 
 const page = () => null;
 const ROUTES: Route[] = [
-  { path: 'solve', page, tab: true },
-  { path: 'progress', page, tab: true },
-  { path: 'review/:solve', page, under: 'progress' },
-  { path: 'settings', page, under: 'solve' },
+  { path: 'solve', name: 'Solve', page, tab: true },
+  { path: 'progress', name: 'Progress', page, tab: true },
+  { path: 'review/:solve', name: 'Review', page, under: 'progress' },
+  { path: 'settings', name: 'Settings', page, under: 'solve' },
 ];
 
 /** Just enough of a browser's history. */
@@ -111,6 +111,35 @@ describe('moving between pages', () => {
     expect(paths(router)).toEqual(['solve', 'review/3']);
     router.back();
     expect(paths(router)).toEqual(['solve']);
+  });
+
+  it('stays where it is during a solve, whatever the browser does', () => {
+    const browser = new FakeBrowser();
+    const router = new Router(ROUTES, 'solve', browser);
+    router.go('settings');
+    router.back();
+    router.immersive.value = true;
+    browser.travel(1);
+    expect(paths(router)).toEqual(['solve']);
+    expect(browser.location.hash).toBe('#/solve');
+    expect(router.move.value).toBeNull();
+    router.immersive.value = false;
+    router.go('review/1');
+    expect(paths(router)).toEqual(['solve', 'review/1']);
+  });
+
+  it('lets pages that were still fading go on from there when another tab is chosen', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    const router = new Router(ROUTES, 'solve', new FakeBrowser());
+    const [solve] = router.stack.value;
+    router.tab('progress');
+    const [progress] = router.stack.value;
+    router.progress.value = 0.4;
+    router.tab('solve');
+    const { leaving, to } = router.move.value!;
+    expect(to).not.toBe(solve);
+    expect([...leaving!]).toEqual([[progress, 0.4], [solve, 0.6]]);
   });
 
   it('puts another page in place of the current one', () => {

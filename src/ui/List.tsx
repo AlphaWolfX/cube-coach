@@ -1,4 +1,5 @@
 import './List.css';
+import type { Signal } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
@@ -14,15 +15,34 @@ export interface RowProps {
   /** On the right: a number, or a control such as a Toggle. */
   after?: ComponentChildren;
   onPress?: () => void;
-  /** Swiping left deletes it. Offer to undo it in a toast. */
-  onDelete?: () => void;
+  /** Swiping left deletes it. Offer to undo it in a toast. If it rejects, the row comes back. */
+  onDelete?: () => void | Promise<void>;
   /** Leads to another page. */
   chevron?: boolean;
   danger?: boolean;
+  /** Said aloud instead of the text, also when deleting it. */
   label?: string;
 }
 
 const ACTION = 84;
+
+/** While a row is open, touching anything else only closes it. */
+function whenTouchedElsewhere(row: Element, close: () => void): AbortController {
+  const open = new AbortController();
+  const { signal } = open;
+  const shut = () => { open.abort(); close(); };
+  addEventListener('scroll', shut, { capture: true, signal });
+  addEventListener('pointerdown', (event) => {
+    if (row.contains(event.target as Node)) return;
+    shut();
+    const tap = new AbortController();
+    const over = () => setTimeout(() => tap.abort());
+    addEventListener('click', (click) => { click.preventDefault(); click.stopPropagation(); }, { capture: true, signal: tap.signal });
+    addEventListener('pointerup', over, { signal: tap.signal });
+    addEventListener('pointercancel', over, { signal: tap.signal });
+  }, { capture: true, signal });
+  return open;
+}
 
 /** One line of a List. */
 export function Row({ children, before, detail, after, onPress, onDelete, chevron, danger, label }: RowProps) {
@@ -31,18 +51,35 @@ export function Row({ children, before, detail, after, onPress, onDelete, chevro
   const spring = useRef<Spring>(null);
   const swipedAt = useRef(-1_000);
   const [leaving, setLeaving] = useState(false);
+  const open = useRef<AbortController>(null);
   spring.current ??= new Spring(0, (x) => {
     if (!face.current) return;
     face.current.style.transform = x ? `translateX(${x}px)` : '';
     row.current!.style.setProperty('--open', `${Math.max(0, -x)}px`);
   });
-  useEffect(() => () => spring.current!.stop(), []);
+  useEffect(() => () => { spring.current!.stop(); open.current?.abort(); }, []);
 
-  const remove = () => {
+  const slide = (to: number, velocity?: number) => {
+    open.current?.abort();
+    open.current = to ? whenTouchedElsewhere(row.current!, () => slide(0)) : null;
+    spring.current!.to(to, { velocity });
+  };
+
+  const remove = async () => {
     if (leaving) return;
     setLeaving(true);
+    open.current?.abort();
     spring.current!.to(-row.current!.offsetWidth);
-    setTimeout(() => onDelete!(), reducedMotion() ? 0 : 300);
+    if (!reducedMotion()) await new Promise((resolve) => { setTimeout(resolve, 300); });
+    // From a keyboard, carry on at the row that takes its place.
+    const next = row.current?.contains(document.activeElement) && (row.current.nextElementSibling ?? row.current.previousElementSibling);
+    try {
+      await onDelete!();
+      if (next) next.querySelector('button')?.focus();
+    } catch {
+      setLeaving(false);
+      slide(0);
+    }
   };
 
   const press = (down: PointerEvent) => {
@@ -70,13 +107,13 @@ export function Row({ children, before, detail, after, onPress, onDelete, chevro
       element.removeEventListener('pointercancel', end);
       if (!dragging) {
         // A tap on an open row only closes it.
-        if (move.value) { swipedAt.current = event.timeStamp; move.to(0); }
+        if (move.value) { swipedAt.current = event.timeStamp; slide(0); }
         return;
       }
       swipedAt.current = event.timeStamp;
       const rest = coast(move.value, speed.now);
-      if (rest < -element.offsetWidth * 0.6) remove();
-      else move.to(rest < -ACTION / 2 ? -ACTION : 0, { velocity: speed.now });
+      if (rest < -element.offsetWidth * 0.6) void remove();
+      else slide(rest < -ACTION / 2 ? -ACTION : 0, speed.now);
     };
     element.addEventListener('pointermove', drag);
     element.addEventListener('pointerup', end);
@@ -100,9 +137,9 @@ export function Row({ children, before, detail, after, onPress, onDelete, chevro
           {onPress ? <button type="button" class={name} aria-label={label} onClick={onPress}>{content}</button>
             : <div class={name}>{content}</div>}
         </div>
-        {onDelete && <button type="button" class="row-delete" onClick={remove}
-          onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) spring.current!.to(-ACTION); }}
-          onBlur={() => { if (!leaving) spring.current!.to(0); }}>Delete</button>}
+        {onDelete && <button type="button" class="row-delete" aria-label={label && `Delete ${label}`} onClick={() => void remove()}
+          onFocus={(event) => { if (event.currentTarget.matches(':focus-visible')) slide(-ACTION); }}
+          onBlur={() => { if (!leaving) slide(0); }}>Delete</button>}
       </div>
     </li>
   );
@@ -113,16 +150,24 @@ export function List({ children, label }: { children: ComponentChildren; label?:
   return <ul class="list" aria-label={label}>{children}</ul>;
 }
 
-export interface LongListProps<T> { items: readonly T[]; row: (item: T) => ComponentChildren; label?: string; batch?: number }
+export interface LongListProps<T> {
+  items: readonly T[];
+  row: (item: T) => ComponentChildren;
+  /** How many are drawn. Keep it somewhere that outlives the page, so it's as long as before when coming back. */
+  drawn: Signal<number>;
+  label?: string;
+}
+
+const BATCH = 40;
 
 /** A list of thousands: draws more as the end comes near. */
-export function LongList<T>({ items, row, label, batch = 40 }: LongListProps<T>) {
-  const [count, setCount] = useState(batch);
+export function LongList<T>({ items, row, drawn, label }: LongListProps<T>) {
   const end = useRef<HTMLDivElement>(null);
+  const count = drawn.value;
   const more = items.length > count;
   useEffect(() => {
     if (!more) return;
-    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setCount((n) => n + batch); }, { rootMargin: '600px' });
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) drawn.value += BATCH; }, { rootMargin: '600px' });
     observer.observe(end.current!);
     return () => observer.disconnect();
   }, [more, count]);

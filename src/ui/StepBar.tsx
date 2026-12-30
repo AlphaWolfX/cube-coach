@@ -16,8 +16,8 @@ export interface StepBarProps {
   fit?: 'pace' | 'own';
   /** Shows thinking paler than turning. */
   detail?: boolean;
-  /** The step being looked at. The rest are dimmed. */
-  selected?: number | null;
+  /** The steps being looked at. The rest are dimmed. Null dims none. */
+  selected?: readonly number[] | null;
   /** Milliseconds into the solve, for the playhead. A signal moves it without drawing anything again. */
   position?: ReadonlySignal<number>;
   /** Dragging along the bar. */
@@ -28,10 +28,11 @@ export interface StepBarProps {
   hidden?: boolean;
 }
 
-/** The same steps as StepRing, as a slim bar under the cube. With `onScrub` it's also how a replay is moved. */
+/** The same steps as StepRing, as a slim bar under the cube, with the same tick for the usual pace. With `onScrub` it's also how a replay is moved. */
 export function StepBar({ data, fit = 'pace', detail, selected = null, position, onScrub, onStep, hidden }: StepBarProps) {
   const root = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
+  const pace = useRef<SVGRectElement>(null);
   const { width } = useSize(root);
   const value = read(data);
   const track = useMemo<Track>(() => ({ size: width, thickness: THICKNESS, gap: 6, pairGap: 2.5, closed: false }), [width]);
@@ -97,7 +98,9 @@ export function StepBar({ data, fit = 'pace', detail, selected = null, position,
         : { role: 'img', 'aria-label': describe(value) })}>
       <svg width={width} height={HEIGHT} aria-hidden="true">
         <StepTrack data={data} fit={fit} track={track} selected={selected} detail={detail}
+          onMarks={(_, usual) => pace.current?.setAttribute('x', (usual - 1.5).toFixed(2))}
           path={(from, to) => `M${from.toFixed(2)} ${HEIGHT / 2}H${Math.max(to, from + 0.01).toFixed(2)}`} />
+        {value.status === 'solving' && <rect ref={pace} class="step-pace" x="-9" y={HEIGHT / 2 - 7.5} width="3" height="15" rx="1.5" />}
       </svg>
       {position && <div ref={head} class="step-head" />}
     </div>

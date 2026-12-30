@@ -32,7 +32,7 @@ export function Sheet({ open, onClose, label, children }: SheetProps) {
     const height = panel.current.offsetHeight || 1;
     // Past the top it stretches instead of leaving a gap at the bottom.
     panel.current.style.transform = reducedMotion() ? '' : `translateY(${Math.max(0, y)}px)`;
-    panel.current.style.paddingBottom = y < 0 ? `calc(var(--bottom) + ${-y}px)` : '';
+    panel.current.style.setProperty('--stretch', `${Math.max(0, -y)}px`);
     shade.current!.style.opacity = String(Math.min(1, Math.max(0, 1 - y / height)));
   });
 
@@ -61,10 +61,16 @@ export function Sheet({ open, onClose, label, children }: SheetProps) {
   useEffect(() => {
     const view = window.visualViewport;
     if (!shown || !view) return;
-    const fit = () => dialog.current?.style.setProperty('--keyboard', `${Math.max(0, innerHeight - view.height - view.offsetTop)}px`);
+    const fit = () => {
+      const keyboard = Math.max(0, innerHeight - view.height - view.offsetTop);
+      dialog.current?.style.setProperty('--keyboard', `${keyboard}px`);
+      dialog.current?.toggleAttribute('data-keyboard', keyboard > 0);
+    };
     fit();
+    // iPhone also moves the page to show the field, and says so separately.
     view.addEventListener('resize', fit);
-    return () => view.removeEventListener('resize', fit);
+    view.addEventListener('scroll', fit);
+    return () => { view.removeEventListener('resize', fit); view.removeEventListener('scroll', fit); };
   }, [shown]);
 
   // Touch events rather than pointer events: the browser lets go of those as soon as it starts scrolling.
@@ -72,14 +78,17 @@ export function Sheet({ open, onClose, label, children }: SheetProps) {
     const element = panel.current;
     if (!shown || !element) return;
     let from = 0;
+    let fromX = 0;
     let base = 0;
     let dragging = false;
     let speed = new Speed();
     const move = spring.current!;
-    const start = (y: number) => { from = y; dragging = false; speed = new Speed(); };
-    const drag = (y: number, event: Event, scrolls: boolean) => {
+    const start = ({ clientX, clientY }: Touch | MouseEvent) => { fromX = clientX; from = clientY; dragging = false; speed = new Speed(); };
+    const drag = ({ clientX, clientY: y }: Touch | MouseEvent, event: Event, scrolls: boolean) => {
       if (!dragging) {
         const by = y - from;
+        // Sideways is for whatever the finger is on.
+        if (Math.abs(clientX - fromX) > Math.max(6, Math.abs(by))) { from = NaN; return; }
         if (Math.abs(by) < 6 || (scrolls && (by < 0 || body.current!.scrollTop > 0))) return;
         dragging = true;
         from = y;
@@ -102,14 +111,14 @@ export function Sheet({ open, onClose, label, children }: SheetProps) {
     let canScroll = false;
     const touchStart = (event: TouchEvent) => {
       canScroll = scrolls(event.target);
-      if (event.touches.length === 1 && !(event.target as Element).closest('[role=slider], [role=radiogroup]')) start(event.touches[0].clientY);
+      if (event.touches.length === 1 && !(event.target as Element).closest('[role=slider]')) start(event.touches[0]);
       else from = NaN;
     };
-    const touchMove = (event: TouchEvent) => { if (!Number.isNaN(from)) drag(event.touches[0].clientY, event, canScroll); };
+    const touchMove = (event: TouchEvent) => { if (!Number.isNaN(from)) drag(event.touches[0], event, canScroll); };
     const mouseDown = (event: MouseEvent) => {
       if (!(event.target as Element).closest('.sheet-grabber')) return;
-      start(event.clientY);
-      const mouseMove = (e: MouseEvent) => drag(e.clientY, e, false);
+      start(event);
+      const mouseMove = (e: MouseEvent) => { if (!Number.isNaN(from)) drag(e, e, false); };
       addEventListener('mousemove', mouseMove);
       addEventListener('mouseup', () => { removeEventListener('mousemove', mouseMove); end(); }, { once: true });
     };

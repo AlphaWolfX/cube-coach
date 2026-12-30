@@ -4,8 +4,7 @@
 .trend-line { stroke: var(--line); stroke-width: 1; }
 .trend-goal { stroke: var(--text-2); stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
 .trend-values { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.trend-single { fill: var(--text); fill-opacity: .28; }
-.trend-now { fill: var(--text); stroke: var(--base); stroke-width: 3; }
+.trend-now { fill: var(--text); }
 .trend-cross { stroke: var(--text-2); stroke-width: 1; }
 .trend-value { fill: var(--text); font-weight: 600; }
 
@@ -18,10 +17,8 @@
   gap: var(--3);
   text-align: left;
   color: var(--text-2);
-  cursor: default;
 }
-.split-row:not(:disabled) { cursor: pointer; }
-.split-row:not(:disabled):active { opacity: .5; }
+button.split-row:active { opacity: .5; }
 .split-row b { font-weight: 400; text-align: right; font-variant-numeric: tabular-nums; }
 .split-row svg { overflow: visible; }
 .split-bar { fill: var(--tone); }

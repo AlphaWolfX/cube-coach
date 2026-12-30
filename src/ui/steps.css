@@ -12,11 +12,17 @@
 [data-state='done'] .step-room { opacity: 0; }
 .steps > g { transition: opacity var(--fade); }
 .steps > [data-dim] { opacity: .45; }
-.step-thin { stroke-width: 1.5px; }
 .step-hit { stroke: transparent; stroke-width: 44px; stroke-linecap: butt; pointer-events: stroke; cursor: pointer; }
-.step-hit:focus-visible { stroke: rgb(255 255 255 / .15); outline: none; }
+.step-hit:focus-visible { stroke: rgb(255 255 255 / .6); stroke-width: 13px; outline: none; }
+
+/* Clear of whatever is behind them, be it the track or a sticker. */
+.step-end, .step-pace { stroke: var(--base); stroke-width: 2.5px; paint-order: stroke; }
+.step-end { fill: var(--tone); transition: fill var(--fade); }
+.step-pace { fill: var(--text); }
 
 .step-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* The rest of the ring is behind the cube. */
+.step-ring-marks { z-index: 1; }
 
 :is(.step-ring, .step-bar) { transition: opacity .35s ease-out, visibility 0s; }
 :is(.step-ring, .step-bar)[data-hidden] { opacity: 0; visibility: hidden; transition-delay: 0s, .35s; }

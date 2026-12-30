@@ -20,19 +20,36 @@ export class ScrambleGuide {
   /** How many wrong turns are waiting to be undone. */
   get wrong(): number { return this.todo.filter((turn) => turn.step === null).length; }
 
-  /** Doing `turn` leaves its inverse to do first, which cancels against the turn that was due. */
+  /** Whether `turn` is what's asked for now, or half of it. */
+  expects(turn: Turn): boolean {
+    const at = this.due(turn);
+    return at !== null && this.after(at, turn) < distance(this.todo[at].quarters);
+  }
+
+  /**
+   * Doing `turn` leaves its inverse to do first. That's taken off the turn that was due, but only if less
+   * is left than before: turning the right side the wrong way is a mistake like any other.
+   */
   follow(turn: Turn): void {
-    const undo = invertTurn(turn);
-    const [first, second] = this.todo;
-    // Opposite sides don't affect each other, so they can be done in either order.
-    const match = first?.face === undo.face ? 0
-      : first && second?.face === undo.face && OPPOSITE[first.face] === undo.face ? 1 : -1;
-    if (match < 0) {
-      this.todo.unshift({ ...undo, step: null });
+    const at = this.due(turn);
+    if (at === null || (this.todo[at].step !== null && !this.expects(turn))) {
+      this.todo.unshift({ ...invertTurn(turn), step: null });
       return;
     }
-    const quarters = (this.todo[match].quarters + undo.quarters) % 4;
-    if (quarters === 0) this.todo.splice(match, 1);
-    else this.todo[match] = { ...this.todo[match], quarters: quarters as Turn['quarters'] };
+    const quarters = (this.todo[at].quarters + invertTurn(turn).quarters) % 4;
+    if (quarters === 0) this.todo.splice(at, 1);
+    else this.todo[at] = { ...this.todo[at], quarters: quarters as Turn['quarters'] };
   }
+
+  /** The place of the turn that's due on the same side. Opposite sides don't affect each other, so they can be done in either order. */
+  private due({ face }: Turn): number | null {
+    const [first, second] = this.todo;
+    return first?.face === face ? 0 : first && second?.face === face && OPPOSITE[first.face] === face ? 1 : null;
+  }
+
+  /** How far the turn at `at` would still be after doing `turn`. */
+  private after(at: number, turn: Turn): number { return distance(this.todo[at].quarters + invertTurn(turn).quarters); }
 }
+
+/** Quarter turns there are to do, the short way round. */
+const distance = (quarters: number): number => [0, 1, 2, 1][quarters % 4];

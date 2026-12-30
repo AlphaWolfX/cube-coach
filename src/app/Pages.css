@@ -1,4 +1,8 @@
 .app { position: fixed; inset: 0; overflow: hidden; }
+/* Messages stay clear of the tabs and of the main button. */
+.app[data-tabs] { --toast-lift: var(--tabs); }
+.app:has(.page-frame:not([inert]) .page-action) { --toast-lift: var(--button); }
+.app[data-tabs]:has(.page-frame:not([inert]) .page-action) { --toast-lift: calc(var(--tabs) + var(--button) + var(--3)); }
 .pages { position: absolute; inset: 0; }
 .page-frame { position: absolute; inset: 0; background: var(--base); }
 .page-frame:focus { outline: none; }
@@ -41,9 +45,9 @@
   background: linear-gradient(transparent, var(--base));
 }
 /* The stage is wider than the text. */
-.page-body > .cube-stage { margin: calc(var(--spare) * .18) calc((100% - var(--stage)) / 2) calc(12px + var(--spare) * .2); }
+.page-body > .cube-stage { margin: calc(var(--spare) * .18) calc((100% - var(--stage)) / 2) calc(12px + var(--spare) * .13); }
 /* The bar hangs below the stage and needs its own room on a short screen. */
-.page-body > .cube-stage:has(.cube-stage-bar) { margin-bottom: max(26px, 12px + var(--spare) * .2); }
+.page-body > .cube-stage:has(.cube-stage-bar) { margin-bottom: max(26px, 12px + var(--spare) * .13); }
 .page-action { flex: none; padding: 0 var(--6); text-align: center; }
 .page-back, .page-corner { position: absolute; z-index: 6; top: var(--top); }
 .page-back { left: var(--3); }

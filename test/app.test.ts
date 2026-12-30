@@ -34,16 +34,16 @@ function setUp() {
   const settings = new Settings(store);
   const cube = new SimulatedCube();
   const shown: string[] = [];
-  const view: DrawnCube = { show: (state) => shown.push(state), turn: () => {}, hold: () => {} };
+  const view: DrawnCube = { show: (state) => shown.push(state), turn: () => {}, hold: () => {}, next: () => {} };
   const picture = new Picture(() => view, 1);
-  const link = new CubeLink({ open: async () => cube, picture: picture.live });
+  const link = new CubeLink({ open: async () => cube, picture: picture.live, patience: 1_500 });
   const simulator: Simulator = new Simulator(cube, {
     connect: () => link.connect(),
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
     add: async (entries) => { await store.merge(entries); await library.reload(); },
   }, repeatable(5));
   const scrambler = simulator.scrambler({ scramble: async () => 'R', path: async (from, to) => pathBetween(from, to) });
-  const solving: Solving = new Solving({ scrambler, library, settings, held: () => link.heldAsUsual() });
+  const solving: Solving = new Solving({ scrambler, library, settings, asAsked: (face) => link.turnedAsAsked(face) });
   return { store, saved, library, settings, cube, picture, view, shown, link, simulator, solving };
 }
 
@@ -112,17 +112,42 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(library.current.value).toEqual([solve]);
     expect(stepsOf(solve, (await library.recording(solve.id))!, steps.map(({ usual }) => usual))!.steps).toEqual(steps);
 
-    // The next scramble begins with any turn, and that turn isn't a mistake.
+    // Fiddling with the cube leaves the result where it is. What's left of the scramble starts from there.
     await until(() => solving.phase.value === 'scrambling');
-    simulator.turn('U');
+    simulator.wrongTurn();
+    await until(() => solving.phase.value === 'scrambling' && link.turns.value.length > 0 && !link.solved);
+    expect(solving.screen.value).toBe('finished');
+    expect(solving.turns.value.some(({ wrong }) => wrong)).toBe(false);
+    // The turn that's asked for begins the next one.
+    const { length } = solving.turns.value;
+    simulator.turn(solving.turns.value[0].text);
     await until(() => solving.screen.value === 'scrambling');
     expect(solving.turns.value.some(({ wrong }) => wrong)).toBe(false);
+    expect(solving.turns.value.length).toBeGreaterThanOrEqual(length - 1);
     expect(solving.steps.value.status).toBe('ready');
     stop();
     expect(solving.phase.value).toBe('no-cube');
   });
 
-  it('keeps a solve as a DNF when the cube disconnects, with the steps so far', async () => {
+  it('keeps a solve as a DNF when the cube stays away, with the steps so far', async () => {
+    const { link, solving, simulator, library } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await until(() => solving.phase.value === 'ready');
+    await simulator.solve(0.4, 0.25);
+    await until(() => solving.steps.value.steps[0].time !== null);
+    void simulator.dropOut();
+    expect(solving.screen.value).toBe('solving');
+    expect(library.current.value).toHaveLength(0);
+    await until(() => link.status.value === 'off');
+    expect(link.problem.value).toContain('disconnected');
+    expect(library.current.value[0].penalty).toBe('DNF');
+    expect(solving.screen.value).toBe('finished');
+    expect(solving.steps.value.status).toBe('stopped');
+  });
+
+  it('goes on with a solve when the cube is soon back, and stops if it was solved meanwhile', async () => {
     const { link, solving, simulator, cube, library } = setUp();
     link.follow(solving);
     await simulator.connect();
@@ -130,11 +155,41 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     await until(() => solving.phase.value === 'ready');
     await simulator.solve(0.4, 0.25);
     await until(() => solving.steps.value.steps[0].time !== null);
-    await cube.close();
-    expect(link.status.value).toBe('off');
-    expect(library.current.value[0].penalty).toBe('DNF');
-    expect(solving.screen.value).toBe('finished');
-    expect(solving.steps.value.status).toBe('stopped');
+    void simulator.dropOut(300);
+    expect(link.status.value).toBe('connecting');
+    const before = cube.state;
+    cube.state = SOLVED;
+    await until(() => link.status.value === 'on');
+    expect(before).not.toBe(SOLVED);
+    const [solve] = library.current.value;
+    expect(solve).toMatchObject({ penalty: '', complete: false });
+    expect(solve.time).toBeGreaterThan(300);
+    expect(link.problem.value).toBe('');
+  });
+
+  it('brings back a solve that was running when the app was closed, once', async () => {
+    const { link, solving, simulator, library, store } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await until(() => solving.phase.value === 'ready');
+    await simulator.solve(0.3, 0.15);
+    await until(() => solving.screen.value === 'solving');
+    await until(() => solving.steps.value.steps[0].time !== null);
+    const open = async () => {
+      const again = new Library(store, () => {});
+      await again.reload();
+      await again.recoverUnfinished();
+      return again.current.value;
+    };
+    const [found, ...others] = await open();
+    expect(others).toEqual([]);
+    expect(found).toMatchObject({ penalty: 'DNF', complete: true });
+    expect(await open()).toEqual([found]);
+    // When it does end, it's the same solve.
+    solving.stop();
+    await until(() => solving.screen.value === 'finished');
+    expect(library.current.value[0].id).toBe(found.id);
   });
 
   it('goes back to the scramble when the solve is deleted, and returns to it on undo', async () => {
@@ -166,12 +221,24 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(solving.scramble.value.turns.join(' ')).not.toBe(first);
     await simulator.scramble(1);
     await until(() => solving.screen.value === 'ready');
-    await simulator.solve(0.3, 0.15);
+    // Before there's even a cross, it was only a knock.
+    const scramble = solving.scramble.value.turns.join(' ');
+    const { id } = simulator.cube.state === SOLVED ? { id: '' } : { id: simulator.cube.state };
+    simulator.turn('U');
     await until(() => solving.screen.value === 'solving');
+    solving.stop();
+    await until(() => solving.screen.value === 'scrambling');
+    expect(library.current.value).toEqual([]);
+    expect(applyTurns(simulator.cube.state, solving.turns.value.map(({ text }) => text).join(' '))).toBe(id);
+    expect(scramble).not.toBe('');
+    await simulator.scramble(1);
+    await until(() => solving.screen.value === 'ready');
+    await simulator.solve(0.3, 0.15);
+    await until(() => solving.steps.value.steps[0].time !== null);
     solving.stop();
     expect(solving.screen.value).toBe('finished');
     expect(solving.finished.value!.penalty).toBe('DNF');
-    await until(() => library.unsaved.value.length === 0);
+    await until(() => library.unsaved.value === 0);
   });
 
   it('keeps a solve that couldn’t be stored, and stores it later', async () => {
@@ -183,36 +250,87 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     await until(() => solving.screen.value === 'ready');
     const add = vi.spyOn(store, 'add').mockRejectedValue(new Error('full'));
     await simulator.solve(0.2);
-    await until(() => solving.screen.value === 'finished' && library.unsaved.value.length === 1);
+    await until(() => solving.screen.value === 'finished' && library.unsaved.value === 1);
     const { id } = solving.finished.value!;
     expect(await store.all()).toEqual([]);
+    // It can be changed all the same.
+    await library.setPenalty(id, '+2');
+    expect(solving.finished.value!.penalty).toBe('+2');
     add.mockRestore();
     await library.saveUnsaved();
-    expect(library.unsaved.value).toEqual([]);
-    expect((await store.all()).map((solve) => solve.id)).toEqual([id]);
+    expect(library.unsaved.value).toBe(0);
+    expect(await store.all()).toMatchObject([{ id, penalty: '+2' }]);
     error.mockRestore();
   });
 
-  it('takes the first right turn of a scramble as white up, green in front', async () => {
+  it('doesn’t claim a solve isn’t saved while it’s only being saved', async () => {
+    const { link, solving, simulator, library } = setUp();
+    const counts: number[] = [];
+    library.unsaved.subscribe((count) => counts.push(count));
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await simulator.solve(0.2);
+    await until(() => solving.screen.value === 'finished' && solving.phase.value === 'scrambling');
+    await library.setPenalty(solving.finished.value!.id, '+2');
+    expect(counts).toEqual([0]);
+  });
+
+  it('changes nothing when a change can’t be stored', async () => {
+    const { library, store, simulator } = setUp();
+    await simulator.fill(3);
+    const { id } = library.current.value[0];
+    const change = vi.spyOn(store, 'change').mockRejectedValue(new Error('full'));
+    await expect(library.remove(id)).rejects.toThrow('full');
+    expect(library.current.value).toHaveLength(3);
+    change.mockRestore();
+    await library.remove(id);
+    expect(library.current.value).toHaveLength(2);
+  });
+
+  it('counts the inspection down from when the real cube is picked up', async () => {
+    const { link, simulator, solving, settings } = setUp();
+    settings.inspection.value = true;
+    const stop = link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(0);
+    await until(() => solving.screen.value === 'ready');
+    simulator.tilt(10);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(solving.inspectionLeft()).toBe(15_000);
+    simulator.tilt(40);
+    await until(() => solving.inspectionLeft()! < 15_000);
+    stop();
+  });
+
+  it('learns how the cube is held from two right turns, and then names turns to suit', async () => {
     const { link, solving, simulator } = setUp();
     link.follow(solving);
     await simulator.connect();
     await until(() => solving.screen.value === 'scrambling');
     simulator.tilt(0);
     simulator.tilt(90);
-    await until(() => link.grip.value?.up === 'R' || link.grip.value?.up === 'L' || link.grip.value?.front !== 'F');
-    // It lay there differently when it connected. A wrong turn says nothing about how it's held.
+    await until(() => link.grip.value !== null && link.grip.value.front !== 'F');
+    // It lay there differently when it connected, so nothing is known yet.
+    expect(link.hold.value).toBeNull();
     simulator.wrongTurn();
     await until(() => solving.turns.value[0].wrong === true);
-    expect(link.grip.value).not.toEqual({ up: 'U', front: 'F' });
-    await simulator.scramble(1);
-    await until(() => solving.screen.value === 'ready');
+    expect(link.hold.value).toBeNull();
+    link.turnedAsAsked('R');
+    link.turnedAsAsked('L');
+    expect(link.hold.value).toBeNull();
+    link.turnedAsAsked('U');
+    expect(link.hold.value).toEqual({ up: 'U', front: 'F' });
     expect(link.grip.value).toEqual({ up: 'U', front: 'F' });
-    // Once it's known, turning the whole cube is just that.
+    // Once it's known, turning the whole cube is just that, and the names follow a moment later.
     simulator.tilt(90);
-    await until(() => link.grip.value?.up !== 'U' || link.grip.value?.front !== 'F');
-    link.heldAsUsual();
-    expect(link.grip.value).not.toEqual({ up: 'U', front: 'F' });
+    await until(() => link.grip.value!.front !== 'F');
+    expect(link.hold.value).toEqual({ up: 'U', front: 'F' });
+    await until(() => link.hold.value!.front !== 'F');
+    expect(link.hold.value).toEqual(link.grip.value);
+    link.turnedAsAsked('R');
+    link.turnedAsAsked('U');
+    expect(link.hold.value).toEqual(link.grip.value);
   });
 
   it('learns the solver’s own pace', async () => {
@@ -224,6 +342,24 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(total).toBeGreaterThan(Math.min(...latest) * 0.9);
     expect(total).toBeLessThan(Math.max(...latest));
     expect(solving.steps.value.steps.map(({ usual }) => usual)).toEqual(solving.usual.value);
+  });
+
+  it('compares a solve with what was usual before it, once that’s known', async () => {
+    const { link, solving, simulator } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await simulator.solve(0.2);
+    await until(() => solving.screen.value === 'finished' && solving.phase.value === 'scrambling');
+    expect(solving.difference.value).toBeNull();
+    await simulator.fill(20);
+    await solving.learnPace();
+    const usual = solving.usual.value.reduce((a, b) => a + b);
+    await simulator.scramble(1);
+    await until(() => solving.screen.value === 'ready');
+    await simulator.solve(0.2);
+    await until(() => solving.screen.value === 'finished');
+    expect(solving.difference.value).toBeCloseTo(solving.finished.value!.time - usual);
   });
 });
 
@@ -244,8 +380,8 @@ describe('the one thing to say about a solve', () => {
     expect(say([11, 7, 7, 7, 7, 7, 7])).toEqual({ text: 'The cross took 4 seconds longer than usual.', step: 0 });
   });
 
-  it('is how the whole solve compares when nothing stands out, and nothing before that’s known', () => {
-    expect(say([6, 6, 7, 7, 6, 7, 6])).toEqual({ text: '4 seconds faster than usual.', step: null });
+  it('is nothing when nothing stands out, or before it’s known what’s usual', () => {
+    expect(say([6, 6, 7, 7, 6, 7, 6])).toBeNull();
     expect(say([7, 7, 7, 7, 7, 7, 7])).toBeNull();
     expect(say([12, 7, 7, 7, 7, 7, 7], [], false)).toBeNull();
     expect(findTakeaway(null as never, null as never, null, true)).toBeNull();
@@ -298,7 +434,7 @@ describe('the connection', () => {
     let fail = true;
     const cube = new SimulatedCube();
     const link = new CubeLink({
-      picture: { show: () => {}, turn: () => {}, hold: () => {} },
+      picture: { show: () => {}, turn: () => {}, hold: () => {}, next: () => {} },
       open: async () => { if (fail) throw new CubeError('No cube found.'); return cube; },
     });
     await link.connect();
@@ -306,7 +442,26 @@ describe('the connection', () => {
     fail = false;
     await link.connect();
     expect([link.status.value, link.problem.value]).toEqual(['on', '']);
-    expect(new CubeLink({ open: null, picture: { show: () => {}, turn: () => {}, hold: () => {} } }).status.value).toBe('unsupported');
+    expect(new CubeLink({ open: null, picture: { show: () => {}, turn: () => {}, hold: () => {}, next: () => {} } }).status.value).toBe('unsupported');
+    error.mockRestore();
+  });
+
+  it('waits for the cube from last time without a word, but not after it was disconnected on purpose', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const cube = new SimulatedCube();
+    const known = vi.fn(async () => cube.reopen());
+    const link = new CubeLink({ picture: { show: () => {}, turn: () => {}, hold: () => {}, next: () => {} }, open: async () => cube, known });
+    cube.away = true;
+    await link.find();
+    expect([link.status.value, link.problem.value]).toEqual(['off', '']);
+    cube.away = false;
+    await link.find();
+    expect(link.status.value).toBe('on');
+    await link.disconnect();
+    expect(link.status.value).toBe('off');
+    await link.find();
+    expect(known).toHaveBeenCalledTimes(2);
+    expect(link.problem.value).toBe('');
     error.mockRestore();
   });
 
@@ -314,7 +469,7 @@ describe('the connection', () => {
     const cube = new SimulatedCube();
     let typed: string | null = null;
     const link = new CubeLink({
-      picture: { show: () => {}, turn: () => {}, hold: () => {} },
+      picture: { show: () => {}, turn: () => {}, hold: () => {}, next: () => {} },
       open: async (ask) => { typed = await ask('GAN'); return cube; },
     });
     const connecting = link.connect();
@@ -409,7 +564,7 @@ describe('online backup', () => {
     expect(await backup.connect(' good ')).toBe(true);
     await until(() => backup.safe.value);
     expect(files.size).toBe(1);
-    expect(backup.outcome.value).toEqual({ text: 'Connected. Everything is backed up.', failed: false });
+    expect(backup.outcome.value).toEqual({ asked: 'connect', text: 'Connected. Everything is backed up.', failed: false });
     expect(backup.busy.value).toBe('');
   });
 
@@ -420,7 +575,7 @@ describe('online backup', () => {
     const { backup, store } = await withSolves(1);
     await backup.start();
     expect(await backup.connect('bad')).toBe(false);
-    expect(backup.outcome.value).toMatchObject({ failed: true });
+    expect(backup.outcome.value).toMatchObject({ asked: 'connect', failed: true });
     expect(await store.setting('githubKey')).toBeUndefined();
     expect([backup.state.value, backup.safe.value]).toEqual(['off', false]);
   });

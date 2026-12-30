@@ -24,7 +24,9 @@
 }
 button.row-face:active { background: var(--fill); transition-duration: 0s; }
 .row-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
-.row-after { flex: none; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.row-after { display: flex; flex: none; align-items: center; color: var(--text-2); font-variant-numeric: tabular-nums; }
+/* A button's words line up with everything else on the right. */
+.row-after > .button { margin-right: calc(-1 * var(--6)); }
 .row-before { flex: none; }
 .row-chevron { flex: none; margin: 0 -4px 0 -8px; color: var(--text-2); }
 .row-delete {

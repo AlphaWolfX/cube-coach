@@ -1,7 +1,7 @@
 import type { RawQuaternion } from '../cube/orientation';
 import { SOLVED, applyTurn, parseTurns, toPieces } from '../cube/state';
 import { GanGen4CubeEncrypter } from './gan/encrypter';
-import { type CubeTransport, keysFor } from './transport';
+import { CubeError, type CubeTransport, keysFor } from './transport';
 
 const ADDRESS = 'AB:12:34:56:78:9A';
 const TURN_CODES = { U: 2, R: 32, F: 8, D: 1, L: 16, B: 4 };
@@ -21,10 +21,13 @@ export class SimulatedCube implements CubeTransport {
   dropNext = 0;
   /** From 0 to 100. Call `sendBattery` after changing it. */
   battery = 87;
+  /** While true it can't be reached, as when it fell asleep or lies in another room. */
+  away = false;
 
   private readonly cipher: GanGen4CubeEncrypter;
   private readonly history = new Map<number, Logged>();
   private serial = 0;
+  private tilted: RawQuaternion = { x: 0, y: 0, z: 0, w: 1 };
   private onPacket: (packet: Uint8Array) => void = () => {};
   private onClosed = () => {};
 
@@ -41,10 +44,15 @@ export class SimulatedCube implements CubeTransport {
 
   async close(): Promise<void> { this.onClosed(); }
 
+  async reopen(): Promise<CubeTransport> {
+    if (this.away) throw new CubeError('No cube found. Turn a side to wake it, then try again.');
+    return this;
+  }
+
   async write(packet: Uint8Array): Promise<void> {
     const message = this.cipher.decrypt(packet);
     if (message[0] === 0xdf) this.sendInfo();
-    else if (message[0] === 0xdd && message[3] === 0xed) this.sendState();
+    else if (message[0] === 0xdd && message[3] === 0xed) { this.sendState(); this.tilt(this.tilted); }
     else if (message[0] === 0xdd && message[3] === 0xef) this.sendBattery();
     else if (message[0] === 0xd2) this.state = SOLVED;
     else if (message[0] === 0xd1) this.sendHistory(message[2], message[4]);
@@ -67,6 +75,7 @@ export class SimulatedCube implements CubeTransport {
   }
 
   tilt(q: RawQuaternion): void {
+    this.tilted = q;
     const signed = (v: number) => (v < 0 ? 0x8000 : 0) | Math.round(Math.min(1, Math.abs(v)) * 0x7fff);
     this.send(new Bits().byte(0xec).byte(10)
       .add(signed(q.w), 16).add(signed(q.x), 16).add(signed(q.y), 16).add(signed(q.z), 16));

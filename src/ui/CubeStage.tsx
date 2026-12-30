@@ -29,6 +29,8 @@ export class Stages {
   /** Where the cube can go, by page. */
   readonly slots = signal<ReadonlyMap<string, Slot>>(new Map());
   private blend: { from: string; to: string; progress: number; aside: number | null } = { from: '', to: '', progress: 1, aside: null };
+  /** Where the cube was, and how visible, when it was sent elsewhere before it arrived. */
+  private caught: { place: Place; opacity: number } | null = null;
   /** Set by the layer. */
   paint: () => void = () => {};
 
@@ -44,6 +46,10 @@ export class Stages {
    * When `to` slides over from the right, `aside` is how much of the width `from` moves away; null when they fade.
    */
   show(from: string, to: string, progress: number, aside: number | null = null): void {
+    if (from !== this.blend.from || to !== this.blend.to) {
+      const { place, opacity } = this.now;
+      this.caught = aside === null && this.blend.progress < 1 && place ? { place, opacity } : null;
+    }
     this.blend = { from, to, progress, aside };
     this.paint();
   }
@@ -54,19 +60,24 @@ export class Stages {
    */
   get now(): { place: Place | null; opacity: number; rings: Map<string, number>; shift: number; cut: number } {
     const { from, to, progress, aside } = this.blend;
+    const { caught } = this;
     const slots = this.slots.peek();
     const p = Math.min(1, Math.max(0, progress));
-    const a = p < 1 ? slots.get(from)?.place() : undefined;
+    const a = p < 1 ? caught?.place ?? slots.get(from)?.place() : undefined;
     const b = slots.get(to)?.place();
     const rings = new Map([[from, a ? 1 - p : 0], [to, b ? p : 0]]);
-    if (a && b) return { place: { x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p, size: a.size + (b.size - a.size) * p }, opacity: 1, rings, shift: 0, cut: 0 };
+    if (a && b) {
+      const place = { x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p, size: a.size + (b.size - a.size) * p };
+      const start = caught?.opacity ?? 1;
+      return { place, opacity: start + (1 - start) * p, rings, shift: 0, cut: 0 };
+    }
     if (aside !== null) {
       // Only one page has a cube, so it belongs to that page and moves with it.
       if (a) return { place: a, opacity: p < 1 ? 1 : 0, rings: rings.set(from, 1), shift: -p * aside, cut: p };
       if (b) return { place: b, opacity: p > 0 ? 1 : 0, rings: rings.set(to, 1), shift: 1 - p, cut: 0 };
     }
     // It's gone before the text arrives, and back after the text has left.
-    if (a) return { place: a, opacity: Math.max(0, 1 - p * 2), rings, shift: 0, cut: 0 };
+    if (a) return { place: a, opacity: (caught?.opacity ?? 1) * Math.max(0, 1 - p * 2), rings, shift: 0, cut: 0 };
     if (b) return { place: b, opacity: Math.max(0, p * 2 - 1), rings, shift: 0, cut: 0 };
     return { place: null, opacity: 0, rings, shift: 0, cut: 0 };
   }

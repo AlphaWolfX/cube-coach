@@ -10,7 +10,7 @@ export interface CubePicture {
   /** How the cube is held, as Orientation gives it. */
   hold(orientation: Quaternion): void;
   /** Shows which turn to make next, or none. `wrong` if it only undoes a mistake. Call it again after each turn. */
-  next?(turn: Turn | null, wrong?: boolean): void;
+  next(turn: Turn | null, wrong?: boolean): void;
 }
 
 /** What draws the cube. `rest` stops it while it can't be seen. */
@@ -26,17 +26,17 @@ class Remembered implements CubePicture {
 
   show(state: string): void { this.state = state; this.view()?.show(state); }
   turn(turn: Turn): void { this.state = applyTurn(this.state, turn); this.view()?.turn(turn); }
-  next(turn: Turn | null, wrong = false): void { this.coming = turn; this.wrong = wrong; this.view()?.next?.(turn, wrong); }
+  next(turn: Turn | null, wrong = false): void { this.coming = turn; this.wrong = wrong; this.view()?.next(turn, wrong); }
   hold(orientation: Quaternion): void { this.held = orientation; this.view()?.hold(orientation); }
   again(): void {
     this.view()?.show(this.state);
     if (this.held) this.view()?.hold(this.held);
-    this.view()?.next?.(this.coming, this.wrong);
+    this.view()?.next(this.coming, this.wrong);
   }
 }
 
 /** A page's own use of the 3D cube, until it's released. */
-export interface BorrowedPicture extends Required<CubePicture> { release(): void }
+export interface BorrowedPicture extends CubePicture { release(): void }
 
 /**
  * The one 3D cube on screen. It shows the real cube, unless a page borrows it to show
@@ -44,7 +44,7 @@ export interface BorrowedPicture extends Required<CubePicture> { release(): void
  */
 export class Picture implements StageCube {
   /** What the real cube does. */
-  readonly live: Required<CubePicture>;
+  readonly live: CubePicture;
   private view: DrawnCube | null = null;
   private readonly users: Remembered[] = [];
 

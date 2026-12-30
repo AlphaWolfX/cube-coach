@@ -5,16 +5,21 @@ import { Page } from '../app/Pages';
 import { plural } from '../app/words';
 import { COLOUR } from '../cube/hold';
 import { NEW_KEY_URL } from '../storage/github';
-import { Button, Field, Icon, List, Row, Segmented, Sheet, Toggle, toast, turnText } from '../ui';
-import { when } from './numbers';
+import { Button, Field, Icon, List, Row, Segmented, Sheet, Toggle, turnText } from '../ui';
+import type { BackupAction } from '../app/backup';
+import { FAILED, bringBack } from './changes';
+import { resultSpoken, resultText, when } from './numbers';
 
 /** Everything that can be chosen, one line each. */
 export function SettingsPage() {
-  const { settings, link, backup } = useApp();
-  const [sheet, setSheet] = useState<'backup' | 'cube' | null>(null);
+  const { settings, link, backup, library } = useApp();
+  const [sheet, setSheet] = useState<'backup' | 'cube' | 'deleted' | null>(null);
   const close = () => setSheet(null);
   const connected = link.status.value === 'on';
   const { inspection, steps } = settings;
+  const deleted = library.deleted.value;
+  // The last one brought back leaves nothing to show.
+  const showsDeleted = sheet === 'deleted' && deleted.length > 0;
   return (
     <Page back scroll>
       <div style={{ height: 'var(--12)' }} />
@@ -28,10 +33,28 @@ export function SettingsPage() {
             after={backup.problem.value ? 'Not working' : { starting: '', off: 'Off', on: 'On' }[backup.state.value]}>Backup</Row>
         )}
         <Row before={<Icon name="cube" />} chevron onPress={() => setSheet('cube')} after={connected ? link.name.value : 'Not connected'}>Cube</Row>
+        {deleted.length > 0 && <Row before={<Icon name="delete" />} chevron onPress={() => setSheet('deleted')} after={String(deleted.length)}>Deleted solves</Row>}
       </List>
       {backup && <Sheet open={sheet === 'backup'} onClose={close} label="Backup"><BackupChoices /></Sheet>}
       <Sheet open={sheet === 'cube'} onClose={close} label="Cube"><CubeChoices /></Sheet>
+      <Sheet open={showsDeleted} onClose={close} label="Deleted solves"><DeletedSolves /></Sheet>
     </Page>
+  );
+}
+
+function DeletedSolves() {
+  const { library } = useApp();
+  return (
+    <div class="stack">
+      <List>
+        {library.deleted.value.map((solve) => (
+          <Row key={solve.id} detail={when(solve.at)} after={
+            <Button kind="quiet" label={`Bring back ${resultSpoken(solve)}, ${when(solve.at)}`} onPress={() => void bringBack(library, solve.id)}>Bring back</Button>
+          }>{resultText(solve)}</Row>
+        ))}
+      </List>
+      <p class="small second centre">Kept for 30 days</p>
+    </div>
   );
 }
 
@@ -45,16 +68,21 @@ function BackupChoices() {
   const last = backup.lastAt.value;
   const on = backup.state.value === 'on';
   // A key that stopped working can be replaced without turning anything off first.
-  const wantsKey = !on || /\bkey\b/.test(problem);
+  const wantsKey = !on || /\bkey\b/.test(problem) || (!!outcome?.failed && /\bkey\b/.test(outcome.text));
   useEffect(() => () => { backup.outcome.value = null; }, [backup]);
   const turnOn = () => void backup.connect(key).then((worked) => { if (worked) setKey(''); });
   const status = problem || (backup.waiting.value ? `${plural(backup.waiting.value, 'change')} waiting to be backed up.`
-    : `Backed up${last ? ` ${when(new Date(last).toISOString())}` : ''}.`);
+    : last ? `Last backup: ${when(new Date(last).toISOString())}` : 'Everything is backed up.');
+  /** Said where it was asked for: at the button, or in its own row. */
+  const said = (...asked: BackupAction[]) => (outcome && asked.includes(outcome.asked) ? outcome.text : '');
+  const row = (asked: BackupAction, text: string, onPress: () => void) => (
+    <Row onPress={onPress} detail={said(asked) && <span role="status">{said(asked)}</span>}>{text}</Row>
+  );
   return (
     <div class="stack">
       {!wantsKey ? (
         <>
-          <p class={`body centre${problem ? '' : ' second'}`} role="status">{outcome?.text ?? status}</p>
+          <p class={`body centre${problem ? '' : ' second'}`} role="status">{said('connect', 'now') || status}</p>
           <Button busy={!!busy} onPress={() => void backup.now()}>{busy || 'Back up now'}</Button>
         </>
       ) : (
@@ -64,15 +92,15 @@ function BackupChoices() {
             can open only cube-coach-data.
           </p>
           <Field secret value={key} onInput={setKey} label="Backup key" hint="github_pat_…" onEnter={turnOn}
-            problem={outcome?.failed ? outcome.text : undefined} />
+            problem={outcome?.failed ? said('connect') : ''} />
           <Button busy={!!busy} disabled={!key.trim()} onPress={turnOn}>{busy || 'Turn on backup'}</Button>
-          {outcome && !outcome.failed && <p class="body second centre" role="status">{outcome.text}</p>}
+          {said('forget') && <p class="body second centre" role="status">{said('forget')}</p>}
         </>
       )}
       <List>
-        {on && <Row onPress={() => void backup.restore()}>Restore</Row>}
-        <Row onPress={() => void backup.export()}>Export everything</Row>
-        <Row onPress={() => file.current!.click()}>Import a file</Row>
+        {on && row('restore', 'Restore', () => void backup.restore())}
+        {row('export', 'Export everything', () => void backup.export())}
+        {row('import', 'Import a file', () => file.current!.click())}
         {on && <Row onPress={() => void backup.forget()}>Turn off</Row>}
       </List>
       <input ref={file} type="file" hidden onChange={(event) => {
@@ -86,6 +114,9 @@ function BackupChoices() {
 function CubeChoices() {
   const { link } = useApp();
   const [details, setDetails] = useState(false);
+  /** What came of it, in place of the advice. */
+  const [recentred, setRecentred] = useState('');
+  const [marked, setMarked] = useState('');
   if (link.status.value !== 'on') {
     return (
       <div class="stack">
@@ -100,9 +131,10 @@ function CubeChoices() {
   }
   return (
     <List>
-      <Row detail="First hold it white up, green facing you" onPress={() => { link.recentre(); toast('Recentred'); }}>Recentre</Row>
-      <Row detail="If yours is solved and the one on screen isn’t" onPress={() => void link.markSolved().then((worked) =>
-        toast(worked ? 'Marked as solved' : 'That didn’t reach the cube. Try again.'))}>Mark as solved</Row>
+      <Row detail={<span role="status">{recentred || 'First hold it white up, green facing you'}</span>}
+        onPress={() => { link.recentre(); setRecentred('Done. White is up, green is facing you'); }}>Recentre</Row>
+      <Row detail={<span role="status">{marked || 'If yours is solved and the one on screen isn’t'}</span>}
+        onPress={() => void link.markSolved().then((worked) => setMarked(worked ? 'Done. Both are solved' : FAILED))}>Mark as solved</Row>
       <Row onPress={() => void link.disconnect()}>Disconnect</Row>
       <Row onPress={() => setDetails(!details)} detail={details && <CubeDetails />}>Details</Row>
     </List>

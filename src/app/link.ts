@@ -2,8 +2,9 @@ import { batch, signal } from '@preact/signals';
 import { type CubeInfo, type CubeMove, CubeSession } from '../bluetooth/session';
 import type { AskAddress, CubeTransport } from '../bluetooth/transport';
 import { explain } from '../bluetooth/trouble';
+import { OPPOSITE, SCRAMBLE_HOLD, type Hold } from '../cube/hold';
 import { type Grip, Orientation } from '../cube/orientation';
-import { SOLVED, isSolved, parseTurn } from '../cube/state';
+import { type Face, SOLVED, isSolved, parseTurn } from '../cube/state';
 import type { Quat } from '../solve/tilt';
 import type { CubePicture } from './picture';
 
@@ -15,6 +16,8 @@ export interface CubeListener {
   cubeTilt(q: Quat): void;
   /** It disconnected, or something else follows it now. */
   cubeGone(): void;
+  /** Whether something is running that a short break in the connection shouldn't end. */
+  waits?(): boolean;
 }
 
 export type LinkStatus = 'off' | 'connecting' | 'on' | 'unsupported';
@@ -22,10 +25,22 @@ export type LinkStatus = 'off' | 'connecting' | 'on' | 'unsupported';
 export interface LinkOptions {
   /** Finds the cube and opens it. Null if this browser can't. */
   open: ((ask: AskAddress) => Promise<CubeTransport>) | null;
+  /** Waits for the cube from last time, where that needs no tap. Returns null if there isn't one. */
+  known?: () => Promise<CubeTransport> | null;
   picture: CubePicture;
   /** Called when the cube connects, and again after coming back to the app. */
   keepScreenOn?: () => void;
+  /** How long a cube that dropped out may take to come back, in milliseconds. */
+  patience?: number;
 }
+
+/** Long enough for a weak moment in the connection, or to wake the cube with a turn. */
+const PATIENCE_MS = 20_000;
+const TRY_AGAIN_MS = 500;
+/** Held another way for this long, it's no longer just passing through. */
+const HELD_MS = 300;
+
+const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
 /** The connection to the cube, and everything known about it. */
 export class CubeLink {
@@ -36,8 +51,13 @@ export class CubeLink {
   /** From 0 to 100; null until the cube says. */
   readonly battery = signal<number | null>(null);
   readonly state = signal(SOLVED);
-  /** Which sides are up and in front; null until the cube says. */
+  /** Which sides are up and in front, from moment to moment; null until the cube says. */
   readonly grip = signal<Grip | null>(null);
+  /**
+   * How it's held, for naming turns to the person holding it. It follows once they've held it that way for
+   * a moment. Null while it isn't known which way is up: then ask for `SCRAMBLE_HOLD`.
+   */
+  readonly hold = signal<Hold | null>(null);
   readonly info = signal<CubeInfo>({});
   /** For the technical details in Settings. */
   readonly turns = signal<readonly string[]>([]);
@@ -49,8 +69,12 @@ export class CubeLink {
 
   private session: CubeSession | null = null;
   private orientation = new Orientation();
-  /** Whether this connection knows for sure which way the cube is held. */
+  /** Whether this connection knows which way the cube is held. */
   private centred = false;
+  private turnedRight: Face | null = null;
+  private holding: ReturnType<typeof setTimeout> | undefined;
+  /** They disconnected it themselves, so it shouldn't come back by itself. */
+  private left = false;
   private readonly listeners: CubeListener[] = [];
 
   constructor(private readonly options: LinkOptions) {
@@ -79,59 +103,42 @@ export class CubeLink {
   private get listener(): CubeListener | undefined { return this.listeners[this.listeners.length - 1]; }
 
   async connect(): Promise<void> {
-    const { open, picture } = this.options;
+    const { open } = this.options;
     if (!open || this.status.peek() !== 'off') return;
+    this.left = false;
+    await this.first(open(() => this.ask()));
+  }
+
+  /** Waits quietly for the cube from last time, when the app opens or comes back. If it isn't there, nothing is said. */
+  async find(): Promise<void> {
+    const known = this.status.peek() === 'off' && !this.left && this.options.known?.();
+    if (!known) return;
+    await this.first(known);
+    if (this.status.peek() === 'off') this.problem.value = '';
+  }
+
+  async disconnect(): Promise<void> {
+    this.left = true;
+    await this.session?.close();
+    this.problem.value = '';
+  }
+
+  /** A cube that may be another one, or may have been anywhere since. */
+  private async first(opening: Promise<CubeTransport>): Promise<void> {
     this.orientation = new Orientation();
-    this.centred = false;
+    this.forgetHold();
     batch(() => {
       this.status.value = 'connecting';
       this.problem.value = '';
-      this.battery.value = null;
-      this.grip.value = null;
+      this.battery.value = this.grip.value = null;
       this.info.value = {};
       this.turns.value = [];
       this.counts.value = { read: 0, recovered: 0, corrections: 0 };
     });
     try {
-      const transport = await open(() => this.ask());
-      this.name.value = transport.name;
-      this.session = await CubeSession.open(transport, {
-        state: (state, reason) => {
-          picture.show(state);
-          this.state.value = state;
-          if (reason === 'corrected') this.count('corrections');
-          // Until it's fully open, `follow` isn't given it either.
-          if (this.session) this.listener?.cubeState(state, transport.name);
-        },
-        move: (move) => batch(() => {
-          picture.turn(parseTurn(move.turn));
-          this.state.value = move.state;
-          this.turns.value = [...this.turns.peek(), move.turn].slice(-12);
-          this.count('read');
-          if (move.cubeTime === null) this.count('recovered');
-          if (this.session) this.listener?.cubeTurn(move);
-        }),
-        gyro: (quaternion) => {
-          this.tilts++;
-          const held = this.orientation.update(quaternion);
-          this.listener?.cubeTilt(held);
-          this.showHold();
-        },
-        battery: (percent) => { this.battery.value = percent; },
-        info: (info) => { this.info.value = info; },
-        closed: () => {
-          this.session = null;
-          this.status.value = 'off';
-          this.problem.value = 'The cube disconnected. Turn a side to wake it, then connect.';
-          this.listener?.cubeGone();
-        },
-      });
-      this.status.value = 'on';
-      this.listener?.cubeState(this.session.state, transport.name);
-      this.options.keepScreenOn?.();
+      await this.start(await opening);
     } catch (error) {
       console.error(error);
-      this.session = null;
       batch(() => {
         this.status.value = 'off';
         this.problem.value = explain(error);
@@ -139,9 +146,65 @@ export class CubeLink {
     }
   }
 
-  async disconnect(): Promise<void> {
-    await this.session?.close();
-    this.problem.value = '';
+  private async start(transport: CubeTransport): Promise<void> {
+    const { picture } = this.options;
+    this.name.value = transport.name;
+    let gone = false;
+    const session = await CubeSession.open(transport, {
+      state: (state, reason) => {
+        picture.show(state);
+        this.state.value = state;
+        if (reason === 'corrected') this.count('corrections');
+        // Until it's fully open, `follow` isn't given it either.
+        if (this.session) this.listener?.cubeState(state, transport.name);
+      },
+      move: (move) => batch(() => {
+        picture.turn(parseTurn(move.turn));
+        this.state.value = move.state;
+        this.turns.value = [...this.turns.peek(), move.turn].slice(-12);
+        this.count('read');
+        if (move.cubeTime === null) this.count('recovered');
+        if (this.session) this.listener?.cubeTurn(move);
+      }),
+      gyro: (quaternion) => {
+        this.tilts++;
+        const held = this.orientation.update(quaternion);
+        this.listener?.cubeTilt(held);
+        this.showHold();
+      },
+      battery: (percent) => { this.battery.value = percent; },
+      info: (info) => { this.info.value = info; },
+      closed: () => {
+        gone = true;
+        this.session = null;
+        void this.comeBack(transport);
+      },
+    });
+    if (gone) return;
+    this.session = session;
+    this.status.value = 'on';
+    this.listener?.cubeState(session.state, transport.name);
+    this.options.keepScreenOn?.();
+  }
+
+  /** It dropped out. That's often only for a moment, so it's looked for before anyone hears of it. */
+  private async comeBack(transport: CubeTransport): Promise<void> {
+    const waiting = !this.left && this.listener?.waits?.();
+    if (!waiting) this.listener?.cubeGone();
+    // The cube may count its tilt from another start by the time it's back.
+    this.forgetHold();
+    const until = Date.now() + (this.options.patience ?? PATIENCE_MS);
+    if (!this.left) this.status.value = 'connecting';
+    while (!this.left && Date.now() < until) {
+      try {
+        return await this.start(await inTime(transport.reopen(), until - Date.now()));
+      } catch {
+        await pause(Math.min(TRY_AGAIN_MS, Math.max(0, until - Date.now())));
+      }
+    }
+    this.status.value = 'off';
+    if (!this.left) this.problem.value = 'The cube disconnected. Turn a side to wake it, then connect.';
+    if (waiting) this.listener?.cubeGone();
   }
 
   /** Call while the cube is held white up, green in front. */
@@ -149,10 +212,18 @@ export class CubeLink {
     this.centred = true;
     this.orientation.recentre();
     this.showHold();
+    this.hold.value = this.grip.peek() && SCRAMBLE_HOLD;
   }
 
-  /** The same, for when that's only very likely: it counts once for each connection, and never over a recentring. */
-  heldAsUsual(): void { if (!this.centred) this.recentre(); }
+  /**
+   * They turned `face` when a scramble asked for it. Someone holding the cube another way gets some letters right by
+   * chance, but only on opposite sides. So two that aren't opposite show it's held as the scramble was written.
+   */
+  turnedAsAsked(face: Face): void {
+    if (this.centred) return;
+    if (this.turnedRight && this.turnedRight !== face && this.turnedRight !== OPPOSITE[face]) this.recentre();
+    this.turnedRight = face;
+  }
 
   /** Tells the cube it's solved, for when its own tracking has gone wrong. False if that didn't reach it. */
   async markSolved(): Promise<boolean> {
@@ -167,11 +238,20 @@ export class CubeLink {
     this.counts.value = { ...counts, [what]: counts[what] + 1 };
   }
 
+  private forgetHold(): void {
+    this.centred = false;
+    this.turnedRight = null;
+    clearTimeout(this.holding);
+    this.hold.value = null;
+  }
+
   private showHold(): void {
     this.options.picture.hold(this.orientation.current());
     const grip = this.orientation.grip();
-    const old = this.grip.peek();
-    if (old?.up !== grip.up || old.front !== grip.front) this.grip.value = grip;
+    if (same(this.grip.peek(), grip)) return;
+    this.grip.value = grip;
+    clearTimeout(this.holding);
+    if (this.centred && !same(this.hold.peek(), grip)) this.holding = setTimeout(() => { this.hold.value = grip; }, HELD_MS);
   }
 
   private ask(): Promise<string | null> {
@@ -179,4 +259,19 @@ export class CubeLink {
       this.asking.value = { answer: (address) => { this.asking.value = null; resolve(address); } };
     });
   }
+}
+
+const same = (a: Hold | null, b: Hold): boolean => a?.up === b.up && a.front === b.front;
+
+/** Rejects if it takes too long, and closes what still opens after that. */
+function inTime(opening: Promise<CubeTransport>, ms: number): Promise<CubeTransport> {
+  return new Promise((resolve, reject) => {
+    let late = false;
+    const timer = setTimeout(() => { late = true; reject(new Error('Too late')); }, ms);
+    opening.then((transport) => {
+      clearTimeout(timer);
+      if (late) void transport.close().catch(() => {});
+      else resolve(transport);
+    }, reject);
+  });
 }

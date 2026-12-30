@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type SolveSteps, type Track, currentStep, fractionAt, place, pointAt, shares, stepAt, stepName, stepStart } from '../src/ui/steps';
+import { type SolveSteps, type Track, currentStep, fractionAt, pacePoint, place, pointAt, shares, slowest, stepAt, stepName, stepStart } from '../src/ui/steps';
 import { ticks } from '../src/ui/TrendChart';
 
 const KINDS = ['cross', 'pair', 'pair', 'pair', 'pair', 'oll', 'pll'] as const;
@@ -13,25 +13,23 @@ const RING: Track = { size: 1_168, thickness: 5, gap: 10, pairGap: 5, closed: tr
 
 describe('how the steps share the ring', () => {
   it('is the solver’s own pace before a solve', () => {
-    const { lengths, filled, usual } = shares(data('ready', [], 0));
+    const { lengths, filled } = shares(data('ready', [], 0));
     expect(sum(lengths)).toBeCloseTo(1);
     expect(lengths[0]).toBeCloseTo(8 / 50);
     expect(sum(filled)).toBe(0);
-    expect(usual).toBe(1);
   });
 
   it('leaves the end open when ahead, by exactly the time won', () => {
-    const { lengths, filled, usual } = shares(data('solving', [5_000, 6_000], 12_000));
+    const { lengths, filled } = shares(data('solving', [5_000, 6_000], 12_000));
     expect(sum(lengths)).toBeCloseTo((50 - 3 - 1) / 50);
     expect(filled[2]).toBeCloseTo(1 / 50);
-    expect(usual).toBe(1);
   });
 
-  it('puts the usual total before the end when behind', () => {
-    const { lengths, usual } = shares(data('solving', [8_000], 20_000));
+  it('is filled completely, and no more, when behind', () => {
     // The first pair has taken 12 seconds instead of 7.
+    const { lengths, filled } = shares(data('solving', [8_000], 20_000));
     expect(sum(lengths)).toBeCloseTo(1);
-    expect(usual).toBeCloseTo(50 / 55);
+    expect(filled[1]).toBeCloseTo(12 / 55);
   });
 
   it('never jumps while a step runs past its usual time', () => {
@@ -79,6 +77,29 @@ describe('laying the steps along a line', () => {
     }
     expect(fractionAt(-20, parts.lengths, spans)).toBe(0);
     expect(fractionAt(900, parts.lengths, spans)).toBeCloseTo(1);
+  });
+
+  it('marks where the usual pace would be: ahead of what’s filled when behind, behind it when ahead', () => {
+    const head = (solve: SolveSteps) => {
+      const spans = place(KINDS, shares(solve), BAR);
+      return [spans[currentStep(solve)].fill, pacePoint(solve, spans, solve.elapsed())];
+    };
+    const [slow, usual] = head(data('solving', [8_000], 20_000));
+    expect(usual).toBeGreaterThan(slow + 5);
+    const [fast, before] = head(data('solving', [5_000, 5_000], 11_000));
+    expect(before).toBeLessThan(fast - 5);
+    const [same, pace] = head(data('solving', [8_000], 11_000));
+    expect(pace).toBeCloseTo(same);
+    // Long past the usual total it stays at the end.
+    const late = data('solving', [30_000], 90_000);
+    const spans = place(KINDS, shares(late), BAR);
+    expect(pacePoint(late, spans, 90_000)).toBe(spans[6].to);
+  });
+
+  it('knows which of the four steps cost the most', () => {
+    expect(slowest(data('done', [7_000, 8_000, 8_000, 7_000, 7_000, 9_000, 8_000], 0).steps)).toBe('f2l');
+    expect(slowest(data('done', [9_000, 7_000, 7_000, 6_000, 6_000, 11_000, 8_000], 0).steps)).toBe('oll');
+    expect(slowest(data('done', USUAL, 0).steps)).toBeNull();
   });
 
   it('knows which step a moment belongs to', () => {

@@ -1,7 +1,7 @@
 import './Pages.css';
 import type { ComponentChildren } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { IconButton, PageContext, Speed, StagesContext, onFrame, reducedMotion } from '../ui';
+import { IconButton, PageContext, Speed, StagesContext, reducedMotion } from '../ui';
 import { useRouter } from './context';
 
 /** How far a page moves aside for the one sliding over it. */
@@ -15,7 +15,7 @@ export function Pages() {
   const stack = router.stack.value;
   const move = router.move.value;
   const top = stack[stack.length - 1];
-  const shown = move && !stack.includes(move.from) ? [...stack, move.from] : stack;
+  const shown = move ? [...new Set([...stack, move.from, ...move.leaving?.keys() ?? []])] : stack;
 
   useLayoutEffect(() => {
     const pages = new Map([...root.current!.children].map((element) => [(element as HTMLElement).dataset.page!, element as HTMLElement]));
@@ -23,6 +23,8 @@ export function Pages() {
     // The one on top while they move: the one arriving, or the one being closed.
     const over = move?.kind === 'back' ? move.from : move?.to;
     const under = move?.kind === 'back' ? move.to : move?.from;
+    /** How visible each page going away was. */
+    const leaving = new Map([...move?.leaving ?? []].map(([entry, seen]) => [entry.id, seen]));
     router.painted = (p) => {
       for (const [id, element] of pages) {
         const { style } = element;
@@ -32,9 +34,9 @@ export function Pages() {
           continue;
         }
         const isOver = id === over!.id;
-        style.visibility = isOver || id === under!.id ? '' : 'hidden';
+        style.visibility = isOver || id === under!.id || leaving.has(id) ? '' : 'hidden';
         style.zIndex = isOver ? '2' : '1';
-        if (fade) style.opacity = String(isOver ? p : 1 - p);
+        if (fade) style.opacity = String(isOver ? p : (leaving.get(id) ?? 1) * (1 - p));
         else style.transform = `translateX(${(isOver ? 1 - p : -p * ASIDE) * 100}%)`;
       }
       if (move) stages.show(under!.id, over!.id, p, fade ? null : ASIDE);
@@ -42,6 +44,8 @@ export function Pages() {
     };
     router.painted(router.progress.value);
   }, [stack, move]);
+
+  useEffect(() => { document.title = `${top.route.name} – Cube Coach`; }, [top]);
 
   // So a screen reader starts at the new page.
   useEffect(() => {
@@ -53,7 +57,7 @@ export function Pages() {
     <>
       <div ref={root} class="pages">
         {shown.map((entry) => (
-          <div key={entry.id} class="page-frame" data-page={entry.id} tabIndex={-1} inert={entry !== top}>
+          <div key={entry.id} class="page-frame" data-page={entry.id} role="main" aria-label={entry.route.name} tabIndex={-1} inert={entry !== top}>
             <PageContext.Provider value={entry.id}><entry.route.page params={entry.params} /></PageContext.Provider>
           </div>
         ))}
@@ -63,7 +67,7 @@ export function Pages() {
   );
 }
 
-/** Swiping in from the left edge pulls the page away. */
+/** Swiping in from the left edge pulls the page away. It lies over the page, so it passes taps on to what's beside it. */
 function BackEdge() {
   const router = useRouter();
   const edge = useRef<HTMLDivElement>(null);
@@ -86,8 +90,12 @@ function BackEdge() {
       speed.add(left);
       router.drag(left);
     };
-    const up = () => {
-      if (!started) return;
+    const up = ({ clientY }: PointerEvent) => {
+      if (!started) {
+        const beside = document.elementFromPoint(element.getBoundingClientRect().right + 1, clientY);
+        beside?.closest<HTMLElement>('button, a')?.click();
+        return;
+      }
       started = false;
       if (router.progress.value + speed.now * 0.2 < 0.5) router.back(speed.now);
       else router.release(speed.now);
@@ -126,23 +134,17 @@ export function Page({ children, back, corner, scroll, action, tabs }: PageLayou
   useLayoutEffect(() => {
     const saved = router.scrolled.get(path);
     if (!scroll || !saved) return;
-    // Long lists draw in parts, so it can take a few frames before there's enough to scroll.
-    let tries = 20;
-    const stop = onFrame(() => {
-      root.current?.scrollTo(0, saved);
-      if (!root.current || Math.abs(root.current.scrollTop - saved) < 2 || --tries === 0) stop();
-    });
-    return stop;
+    root.current!.scrollTo(0, saved);
   }, []);
 
   return (
     <div class="page" data-tabs={tabs || undefined} data-scroll={scroll || undefined}>
+      {back && <div class="page-back"><IconButton icon="back" label="Back" onPress={() => router.back()} /></div>}
+      {corner && <div class="page-corner">{corner}</div>}
       <div ref={root} class="page-body" onScroll={scroll ? (event) => router.scrolled.set(path, event.currentTarget.scrollTop) : undefined}>
         {children}
       </div>
       {action && <div class="page-action">{action}</div>}
-      {back && <div class="page-back"><IconButton icon="back" label="Back" onPress={() => router.back()} /></div>}
-      {corner && <div class="page-corner">{corner}</div>}
     </div>
   );
 }

@@ -4,8 +4,6 @@ import { useSize } from './reactive';
 
 export interface TrendPoint {
   value: number;
-  /** One solve's own result, drawn as a faint dot behind the line. */
-  single?: number;
   /** Shown with the value while touching the chart, for example a date. */
   note?: string;
 }
@@ -47,17 +45,14 @@ export function TrendChart({ points, format, goal, height = 180, label }: TrendC
   const [touched, setTouched] = useState<number | null>(null);
   const shown = useMemo(() => thin(points), [points]);
 
-  const { lines, x, y, top } = useMemo(() => {
-    const line = [...shown.map(({ value }) => value), ...(goal === undefined ? [] : [goal])];
-    // One solve far slower than the rest shouldn't flatten everything else. It's marked at the top instead.
-    const singles = shown.flatMap(({ single }) => (single !== undefined && single < Math.max(...line) * 1.4 ? [single] : []));
-    const marks = ticks(Math.min(...line, ...singles), Math.max(...line, ...singles));
+  const { lines, x, y } = useMemo(() => {
+    const values = [...shown.map(({ value }) => value), ...(goal === undefined ? [] : [goal])];
+    const marks = ticks(Math.min(...values), Math.max(...values));
     const [low, top] = [marks[0], marks[marks.length - 1]];
     return {
       lines: marks,
       x: (i: number) => 4 + (i * (width - RIGHT - 8)) / Math.max(1, shown.length - 1),
       y: (value: number) => TOP + (1 - (value - low) / (top - low || 1)) * (height - TOP - BOTTOM),
-      top,
     };
   }, [shown, goal, width, height]);
 
@@ -70,7 +65,7 @@ export function TrendChart({ points, format, goal, height = 180, label }: TrendC
   };
 
   return (
-    <div ref={root} class="trend small" style={{ height }} role="img"
+    <div ref={root} class="trend small" style={{ height: `${height}px` }} role="img"
       aria-label={`${label}: from ${format(shown[0].value)} to ${format(shown[last].value)}`}
       onPointerDown={(event) => { root.current!.setPointerCapture(event.pointerId); touch(event); }}
       onPointerMove={(event) => { if (event.buttons || event.pointerType === 'mouse') touch(event); }}
@@ -84,12 +79,9 @@ export function TrendChart({ points, format, goal, height = 180, label }: TrendC
             </g>
           ))}
           {goal !== undefined && <line class="trend-goal" x1="0" x2={width - RIGHT} y1={y(goal)} y2={y(goal)} />}
-          {shown.map(({ single }, i) => single !== undefined && (single > top
-            ? <path key={i} class="trend-single" d={`M${x(i) - 3} ${y(top) - 3}l3-4 3 4z`} />
-            : <circle key={i} class="trend-single" cx={x(i)} cy={y(single)} r="1.5" />))}
           <polyline class="trend-values" points={shown.map(({ value }, i) => `${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(' ')} />
           {touched !== null && <line class="trend-cross" x1={x(at)} x2={x(at)} y1={TOP - 6} y2={height - BOTTOM} />}
-          <circle class="trend-now" cx={x(at)} cy={y(shown[at].value)} r="4.5" />
+          <circle class="trend-now" cx={x(at)} cy={y(shown[at].value)} r="4" />
           {touched !== null && (
             <text class="trend-value" x={Math.min(width - RIGHT - 60, Math.max(60, x(at)))} y="13" text-anchor="middle">
               {format(shown[at].value)}{shown[at].note && <tspan class="chart-label" dx="8">{shown[at].note}</tspan>}

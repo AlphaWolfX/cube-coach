@@ -5,8 +5,11 @@ import { FACELETS, type Face, NORMALS, SOLVED, applyTurn, parseTurn } from '../c
  * OLL, PLL. Whatever provides this must agree with the review of the same solve afterwards.
  */
 export interface StepTracker {
-  /** One quarter turn in cube names, `at` milliseconds after the first. Returns when each finished step was finished. */
-  turn(turn: string, at: number): readonly number[];
+  /**
+   * One quarter turn in cube names, `at` milliseconds after the first. Returns when each finished step was
+   * finished. Give the cube's own `state` as well if there is one: then a lost turn doesn't matter.
+   */
+  turn(turn: string, at: number, state?: string): readonly number[];
 }
 
 /** `start` is the cube before the first turn. */
@@ -40,8 +43,8 @@ export const startTracker: StartTracker = (start) => {
   let state = start;
   const ends: number[] = Array.from({ length: stepsDone(start) }, () => 0);
   return {
-    turn(turn, at) {
-      state = applyTurn(state, parseTurn(turn));
+    turn(turn, at, now) {
+      state = now ?? applyTurn(state, parseTurn(turn));
       const done = stepsDone(state);
       while (ends.length < done) ends.push(at);
       return ends;

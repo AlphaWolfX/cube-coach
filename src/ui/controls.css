@@ -76,7 +76,7 @@
   touch-action: pan-y;
 }
 .segmented button { position: relative; padding: 0 var(--4); font-size: var(--size-body); color: var(--text-2); border-radius: 999px; transition: color var(--fade); }
-.segmented [aria-checked='true'] { color: var(--text); font-weight: 600; }
+.segmented [data-shown] { color: var(--text); font-weight: 600; }
 .segmented-thumb {
   position: absolute;
   inset: 3px auto 3px 3px;

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Orientation } from '../src/cube/orientation';
+import { Vector3 } from 'three';
+import { HOLDS } from '../src/cube/hold';
+import { Orientation, drawnAs } from '../src/cube/orientation';
+import { type Face, NORMALS } from '../src/cube/state';
 
 const turnAbout = (axis: 'x' | 'y' | 'z', degrees: number) => {
   const half = (degrees * Math.PI) / 360;
@@ -38,5 +41,12 @@ describe('how the cube is held', () => {
     expect(o.grip()).toEqual({ up: 'U', front: 'F' });
     o.update(turnAbout('z', 340));
     expect(o.grip()).toEqual({ up: 'U', front: 'L' });
+  });
+
+  it('knows how every way of holding it looks', () => {
+    for (const hold of HOLDS) {
+      const to = (face: Face) => new Vector3(...NORMALS[face]).applyQuaternion(drawnAs(hold)).round().toArray().map((v) => v + 0);
+      expect([to(hold.up), to(hold.front)]).toEqual([[0, 1, 0], [0, 0, 1]]);
+    }
   });
 });

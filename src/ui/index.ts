@@ -14,7 +14,7 @@ export { StepBar, type StepBarProps } from './StepBar';
 export { StepRing, type StepRingProps } from './StepRing';
 export { StepTimes, type StepTimesProps } from './StepTimes';
 export {
-  GROUP_NAMES, currentStep, groupOf, stepAt, stepName, stepStart,
+  GROUP_NAMES, currentStep, groupOf, inGroup, stepAt, stepName, stepStart,
   type SolveSteps, type StepGroup, type StepKind, type StepTime,
 } from './steps';
 export { TabBar, type Tab, type TabBarProps } from './TabBar';
@@ -22,5 +22,5 @@ export { Toasts, toast } from './Toast';
 export { Toggle, type ToggleProps } from './Toggle';
 export { TrendChart, type TrendChartProps, type TrendPoint } from './TrendChart';
 export { TurnRow, type TurnRowProps } from './TurnRow';
-export { TurnStrip, turnText, type StripTurn } from './TurnStrip';
+export { TurnStrip, nextSpoken, turnSpoken, turnText, type StripTurn } from './TurnStrip';
 export { QUICK, SMOOTH, Speed, Spring, onFrame, reducedMotion } from './motion';

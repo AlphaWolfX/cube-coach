@@ -28,6 +28,3 @@ export function formatTime(ms: number | null): string {
   const seconds = ((hundredths % 6_000) / 100).toFixed(2);
   return minutes ? `${minutes}:${seconds.padStart(5, '0')}` : seconds;
 }
-
-export const formatResult = (solve: Solve): string =>
-  solve.penalty === 'DNF' ? `DNF (${formatTime(solve.time)})` : formatTime(result(solve)) + (solve.penalty ? '+' : '');

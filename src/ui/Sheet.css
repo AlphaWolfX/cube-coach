@@ -20,13 +20,17 @@
   max-width: 480px;
   max-height: calc(100% - var(--top) - var(--keyboard, 0px) - var(--4));
   margin: 0 auto;
-  padding-bottom: var(--bottom);
+  padding-bottom: calc(var(--bottom) + var(--stretch, 0px));
   background: var(--sheet);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   touch-action: none;
 }
-.sheet-grabber { flex: none; height: 28px; margin: 0 auto; width: 88px; display: grid; place-items: center; }
-.sheet-grabber::before { content: ''; width: 36px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .28); }
+/* There's no home bar above a keyboard. */
+.sheet[data-keyboard] { --bottom: 16px; }
+.sheet-grabber { position: relative; flex: none; height: 28px; margin: 0 auto; width: 88px; display: grid; place-items: center; }
+.sheet-grabber::before { content: ''; width: 36px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .4); }
+/* Easier to hit than it looks. */
+.sheet-grabber::after { content: ''; position: absolute; inset: -16px 0 0; }
 .sheet-body {
   flex: 1;
   min-height: 0;

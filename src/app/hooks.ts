@@ -1,5 +1,6 @@
 import { type ReadonlySignal, computed } from '@preact/signals';
 import { useContext, useEffect, useMemo } from 'preact/hooks';
+import { SCRAMBLE_HOLD, heldText } from '../cube/hold';
 import { PageContext } from '../ui';
 import { useApp, useRouter } from './context';
 import type { CubeListener } from './link';
@@ -10,6 +11,12 @@ export function useActive(): ReadonlySignal<boolean> {
   const router = useRouter();
   const id = useContext(PageContext);
   return useMemo(() => computed(() => router.current.value.id === id), [router, id]);
+}
+
+/** Names turns the way the cube is held right now, or as for a scramble while that isn't known. */
+export function useHeld(): (cubeTurns: string) => string {
+  const hold = useApp().link.hold.value ?? SCRAMBLE_HOLD;
+  return (cubeTurns) => heldText(hold, cubeTurns);
 }
 
 /** Sends the cube's turns to `listener` while this page is the one being looked at. Keep the listener the same object. */

@@ -47,6 +47,32 @@ describe('the scramble guide', () => {
     expect(guide.wrong).toBe(0);
   });
 
+  it('counts the right side turned the wrong way as a mistake', () => {
+    const guide = new ScrambleGuide('U R');
+    follow(guide, "U'");
+    expect(todo(guide)).toBe('U U R');
+    expect(guide.wrong).toBe(1);
+    follow(guide, 'U U');
+    expect(todo(guide)).toBe('R');
+
+    const back = new ScrambleGuide("U' R");
+    follow(back, 'U');
+    expect(todo(back)).toBe("U' U' R");
+    expect(back.expects(parseTurn("U'"))).toBe(true);
+    expect(back.expects(parseTurn('U'))).toBe(false);
+  });
+
+  it('notices a half turn being taken back', () => {
+    const guide = new ScrambleGuide('B2 R');
+    follow(guide, 'B');
+    expect(todo(guide)).toBe('B R');
+    follow(guide, "B'");
+    expect(guide.wrong).toBe(1);
+    expect(todo(guide)).toBe('B B R');
+    follow(guide, 'B B');
+    expect(todo(guide)).toBe('R');
+  });
+
   it('accepts opposite sides in either order', () => {
     const guide = new ScrambleGuide("U D' R");
     follow(guide, "D' U R");

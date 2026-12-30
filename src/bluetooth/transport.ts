@@ -30,6 +30,8 @@ export interface CubeTransport {
   listen(onPacket: (packet: Uint8Array) => void, onClosed: () => void): Promise<void>;
   write(packet: Uint8Array): Promise<void>;
   close(): Promise<void>;
+  /** Connects to the same cube once more, after it dropped out. Rejects if it isn't there. */
+  reopen(): Promise<CubeTransport>;
 }
 
 /** Asks the person for the cube's address when it can't be read automatically; null means they gave up. */
@@ -57,14 +59,31 @@ export const keysFor = (name: string) => GAN_ENCRYPTION_KEYS[name.startsWith('Ai
 
 const addressKey = (name: string) => `cube-address:${name}`;
 
+/** Remembering is only a convenience, so it may fail. */
+const remembered = {
+  get(key: string): string | null {
+    try { return localStorage.getItem(key); } catch { return null; }
+  },
+  set(key: string, value: string): void {
+    try { localStorage.setItem(key, value); } catch { /* asked again next time */ }
+  },
+  forget(key: string): void {
+    try { localStorage.removeItem(key); } catch { /* asked again next time */ }
+  },
+};
+
 export const rememberedAddress = {
-  get(name: string): string | null {
-    try { return localStorage.getItem(addressKey(name)); } catch { return null; }
+  get: (name: string) => remembered.get(addressKey(name)),
+  set: (name: string, address: string) => remembered.set(addressKey(name), address),
+  forget: (name: string) => remembered.forget(addressKey(name)),
+};
+
+/** The cube this phone connected to last, for finding it again without a search. */
+export interface KnownCube { id: string; name: string }
+
+export const knownCube = {
+  get(): KnownCube | null {
+    try { return JSON.parse(remembered.get('cube') ?? 'null') as KnownCube | null; } catch { return null; }
   },
-  set(name: string, address: string): void {
-    try { localStorage.setItem(addressKey(name), address); } catch { /* only a convenience */ }
-  },
-  forget(name: string): void {
-    try { localStorage.removeItem(addressKey(name)); } catch { /* only a convenience */ }
-  },
+  set: (cube: KnownCube) => remembered.set('cube', JSON.stringify(cube)),
 };
