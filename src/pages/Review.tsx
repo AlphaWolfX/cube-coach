@@ -16,7 +16,7 @@ import { formatTime } from '../solve/stats';
 import { isLastLayer, kindOf } from '../training';
 import {
   Button, CubeStage, Facts, GROUP_NAMES, IconButton, List, NumberDisplay, Row, SpeedSlider, StepBar, StepTabs, type SolveSteps, type StepGroup, inGroup,
-  readSpeed, reducedMotion, stepAt, turnText,
+  isPrime, readSpeed, reducedMotion, stepAt, turnText,
 } from '../ui';
 import { classes } from '../ui/reactive';
 import { resultText, tenths, when, whenExactly } from './numbers';
@@ -166,7 +166,9 @@ export function ReviewPage({ params }: PageProps) {
         )}
         {solve.scramble && (
           <>
-            <p class="body second centre" style={{ textWrap: 'balance' }}>{turnText(solve.scramble)}</p>
+            <p class="body second centre review-scramble">
+              {solve.scramble.split(' ').map((turn, i) => <span key={i} data-prime={isPrime(turn) || undefined}>{turnText(turn)} </span>)}
+            </p>
             <Button onPress={() => { solving.again(solve); router.tab('solve'); }}>Solve it again</Button>
           </>
         )}

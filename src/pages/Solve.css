@@ -4,7 +4,9 @@
 .page-body > .cube-stage:has(+ .solve) { margin-bottom: max(32px, 12px + var(--spare) * .13); }
 /* The time stays where it was; what belongs to the result arrives below it. */
 .solve-after { animation: solve-in .35s ease-out; }
-.solve-line { width: 100%; min-height: var(--touch); margin: auto 0; padding: 0 var(--2); text-wrap: balance; display: grid; place-items: center; align-content: center; animation: solve-in .35s ease-out; }
+.solve-line { width: 100%; min-height: var(--touch); margin: auto 0; padding: 0 var(--2); text-wrap: balance; display: grid; place-items: center; align-content: center; animation: solve-in .35s ease-out; transition: opacity var(--fade), visibility 0s; }
+/* A message takes its place while it's there. What went wrong stays. */
+.app:has(.toast:not([data-leaving])) .solve-line:not([role='alert']) { opacity: 0; visibility: hidden; transition-delay: 0s, .2s; }
 .solve-line:empty { display: none; }
 /* Quieter than the time, clearer than a hint. */
 .solve-takeaway { color: color-mix(in srgb, var(--text) 86%, transparent); }

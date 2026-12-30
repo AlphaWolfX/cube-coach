@@ -13,6 +13,11 @@ export interface StripTurn {
 }
 
 const AHEAD = 3;
+/** How large each place is written, and the clear space before it, both in heights of the large one. The last one waits out of sight. */
+const PLACES = [[1, 0], [0.31, 0.2], [0.27, 0.14], [0.23, 0.13], [0.2, 0.12]] as const;
+
+/** About how wide a turn is written, in heights of its letters, so that R, U′ and F2 all leave the same space beside them. */
+export const turnWidth = (text: string): number => 0.62 + (text.includes('2') ? 0.6 : 0) + (isPrime(text) ? 0.26 : 0);
 
 /** Anticlockwise, seen from that side. It has a colour of its own. */
 export const isPrime = (text: string): boolean => text.endsWith("'");
@@ -33,13 +38,23 @@ export function TurnStrip({ turns, onPress }: { turns: readonly StripTurn[]; /**
   // The one just done fades away, and one more than can be seen waits to fade in.
   const shown = [
     ...(gone && !turns.some(({ id }) => id === gone.id) ? [{ ...gone, place: 'gone' }] : []),
-    ...turns.slice(0, AHEAD + 2).map((turn, place) => ({ ...turn, place: String(place) })),
+    ...turns.slice(0, PLACES.length).map((turn, place) => ({ ...turn, place: String(place) })),
   ];
   const label = `${nextSpoken(turns)}${turns.slice(1, AHEAD + 1).map(({ text }) => `, ${turnSpoken(text)}`).join('')}`;
+  /** Where the turn before ends, from the middle. */
+  let end = 0;
+  const middles = turns.slice(0, PLACES.length).map(({ text, whole = text }, i) => {
+    const [size, clear] = PLACES[i];
+    const half = (turnWidth(whole) * size) / 2;
+    const middle = i ? end + clear + half : 0;
+    end = middle + half;
+    return middle;
+  });
   const inside = shown.map(({ id, text, whole = text, wrong, place }) => {
     const [side, two] = whole.split(/(?=2)/);
     return (
-      <span key={id} data-place={place} data-prime={isPrime(whole) || undefined} data-wrong={wrong || undefined}>
+      <span key={id} data-place={place} data-prime={isPrime(whole) || undefined} data-wrong={wrong || undefined}
+        style={place === 'gone' ? undefined : { '--x': `${middles[+place].toFixed(3)}em`, '--size': PLACES[+place][0] }}>
         {turnText(side)}{two && <i data-done={whole !== text || undefined}>{two}</i>}
       </span>
     );

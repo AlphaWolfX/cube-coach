@@ -7,7 +7,7 @@ import { Page } from '../app/Pages';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, IconButton, NumberDisplay, RingTimes, Sheet, StepRing, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
+  Button, CubeStage, Facts, NumberDisplay, RingTimes, Sheet, StepRing, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
 } from '../ui';
 import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
@@ -72,7 +72,7 @@ export function SolvePage() {
   else if (status === 'on') {
     action = done && (
       <>
-        {done.scramble && <IconButton icon="again" label="Same scramble again" filled onPress={() => solving.again(done)} />}
+        {done.scramble && <Button kind="beside" label="Retry the same scramble" onPress={() => solving.again(done)}>Retry</Button>}
         <Button onPress={() => review()}>Review</Button>
       </>
     );

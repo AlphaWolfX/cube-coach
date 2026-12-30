@@ -4,7 +4,7 @@ The base look: near-black studio, the realistic cube large and softly lit, near-
 
 Every screen has the same bones: cube on the top half, a few facts below it, one main action at the bottom within thumb reach. No titles. If a sentence isn't needed to know what to do next, it isn't there.
 
-Three tabs: **Solve**, **Train**, **Progress**. Train appears as soon as it's known what to practise (`App.training`), a moment after the app opens. Settings opens from the cube's battery sign, top right. During a solve or drill the tabs disappear.
+Three tabs: **Solve**, **Train**, **Progress**, always in the same place. Until it's known what to practise (`App.training`), a moment after the app opens, the button on Train waits. Settings opens from the cube's battery sign, top right. During a solve or drill the tabs disappear.
 
 Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a screen reader says.
 
@@ -18,7 +18,7 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 | Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
 | Solving | Cube, its step ring filling, and the time. Nothing else. Tapping the time shows "Stop" for a moment |
 | Cube lost | Nothing changes for 20 seconds while the app reconnects; then it's a DNF with the steps so far |
-| Just finished | The time, large; how much faster or slower than usual; each step's time beside its own part of the ring, the one that cost the most brighter; the one takeaway; "Review", and beside it the same scramble once more. After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
+| Just finished | The time, large; how much faster or slower than usual; each step's time beside its own part of the ring, the one that cost the most brighter; the one takeaway; "Review", and beside it "Retry", the same scramble once more. After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
 
 Tapping the time opens penalties and delete, with the averages of 5 and 12.
 

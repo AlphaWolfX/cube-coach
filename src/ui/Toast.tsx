@@ -4,11 +4,12 @@ import { useEffect, useRef } from 'preact/hooks';
 
 export interface ToastMessage { text: string; /** Adds an Undo button. */ undo?: () => void }
 
-const SHOWN_MS = 5_000;
+/** Long enough to change their mind, or only to read it. */
+const [UNDO_MS, READ_MS] = [5_000, 2_500];
 const current = signal<(ToastMessage & { id: number; leaving: boolean }) | null>(null);
 let id = 0;
 
-/** Shows one short message at the bottom for five seconds. A new one takes its place. */
+/** Shows one short message at the bottom for a moment. A new one takes its place. */
 export function toast(text: string, undo?: () => void): void {
   current.value = { text, undo, id: ++id, leaving: false };
 }
@@ -25,7 +26,7 @@ export function Toasts() {
     if (!message) return;
     const timer = setTimeout(() => {
       if (message.leaving) { if (current.peek()?.id === message.id) current.value = null; } else dismiss(message.id);
-    }, message.leaving ? 250 : SHOWN_MS);
+    }, message.leaving ? 250 : message.undo ? UNDO_MS : READ_MS);
     return () => clearTimeout(timer);
   }, [message]);
 

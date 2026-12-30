@@ -18,6 +18,8 @@
 .step-facts { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; text-align: center; }
 .step-facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .step-facts dt { white-space: nowrap; }
+/* On a short screen it's there without scrolling. */
+.step-sheet > .button { position: sticky; bottom: 0; box-shadow: 0 -4px 8px 4px var(--sheet), 0 var(--2) 0 var(--sheet); }
 .step-how { text-wrap: balance; }
 .step-sheet .split-row { min-height: 48px; }
 .step-history { position: relative; touch-action: pan-y; cursor: crosshair; }
