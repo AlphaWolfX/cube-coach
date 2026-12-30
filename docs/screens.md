@@ -108,7 +108,7 @@ From the top, each only when there's enough to say it honestly:
 
 | Group | When |
 | --- | --- |
-| Mess up | It went wrong at least twice, and one time in three, of the last eight |
+| Mess up | It went wrong twice or more in the last eight |
 | Slow | Done three times or more, and the average is over 1.3 times what they usually take for as many turns in that step |
 | Learning | Practiced, and not known yet |
 | Known | Done in one look once or twice, or known from practice or because they say so |

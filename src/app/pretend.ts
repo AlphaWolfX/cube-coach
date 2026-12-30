@@ -57,8 +57,8 @@ const OLLS: readonly Way[] = [
   { looks: 'OLL 45', times: 1 }, { looks: 'OLL 44', times: 1 }, { looks: 'OLL 33', times: 3 }, { looks: 'OLL 37', times: 2 },
 ];
 const PLLS: readonly Way[] = [
-  { looks: 'T', times: 3 }, { looks: 'Ua', times: 3 }, { looks: 'Ub', times: 3 }, { looks: 'H', times: 1 }, { looks: 'Z', times: 1, slow: 1.5 },
-  { looks: 'Y', times: 2 }, { looks: 'Jb', times: 3 }, { looks: 'T, Ua', times: 2 }, { looks: 'Aa', times: 2, slow: 1.8 }, { looks: 'Ja', times: 1 },
+  { looks: 'T', times: 2 }, { looks: 'Ua', times: 3 }, { looks: 'Ub', times: 3 }, { looks: 'H', times: 1 }, { looks: 'Z', times: 1, slow: 1.5 },
+  { looks: 'Y', times: 2 }, { looks: 'Jb', times: 3 }, { looks: 'T, Ua', times: 3 }, { looks: 'Aa', times: 2, slow: 1.8 }, { looks: 'Ja', times: 1 },
   { looks: 'T, U Ua', times: 2 }, { looks: 'T, U Ub', times: 2 }, { looks: 'T, Ub', times: 1 }, { looks: 'T, U2 Ua', times: 1 }, { looks: 'T, H', times: 1 },
   { looks: 'Y, Ub', times: 1 }, { looks: 'Y, H', times: 1 },
 ];
