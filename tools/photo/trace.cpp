@@ -82,23 +82,26 @@ void* make(const float* v, int nv, const int32_t* f, int nf) {
 void drop(void* s) { delete (Scene*)s; }
 
 // Rays from every origin into the half-space above it. `dirs` are around +z and are laid onto each normal with the
-// same frame the shaders use. Gives the triangle hit (-1 for none) and where on it, as two weights.
-// Triangles whose `piece` equals the origin's `from` are ignored.
-void trace(void* sp, const float* o, const float* normal, const int32_t* from, int no, const float* dirs, int nd,
+// same frame the shaders use: around the piece's `own` normals, then turned by its rotation `r` (row by row). Gives the triangle hit (-1 for none) and where on it, as two weights.
+// `from` is the origin's piece. Triangles whose `piece` equals the origin's `skip` are ignored.
+void trace(void* sp, const float* o, const float* own, const float* r, const int32_t* from, const int32_t* skip, int no, const float* dirs, int nd,
            const int32_t* piece, int32_t* hit, float* weights, int threads) {
   const Scene& s = *(Scene*)sp;
   auto work = [&](int k) {
     for (int i = k; i < no; i += threads) {
-      V n{normal[3 * i], normal[3 * i + 1], normal[3 * i + 2]};
+      V n{own[3 * i], own[3 * i + 1], own[3 * i + 2]};
       float g = n.z >= 0 ? 1 : -1, a = -1 / (g + n.z), b = n.x * n.y * a;
       V t{1 + g * n.x * n.x * a, g * b, -g * n.x}, u{b, g + n.y * n.y * a, -n.y};
+      const float* m = r + 9 * from[i];
+      auto lay = [&](V q) { return V{m[0] * q.x + m[1] * q.y + m[2] * q.z, m[3] * q.x + m[4] * q.y + m[5] * q.z, m[6] * q.x + m[7] * q.y + m[8] * q.z}; };
+      n = lay(n); t = lay(t); u = lay(u);
       for (int j = 0; j < nd; j++) {
         float x = dirs[3 * j], y = dirs[3 * j + 1], z = dirs[3 * j + 2];
         V d{x * t.x + y * u.x + z * n.x, x * t.y + y * u.y + z * n.y, x * t.z + y * u.z + z * n.z};
         size_t at = (size_t)i * nd + j;
         V p{o[3 * i], o[3 * i + 1], o[3 * i + 2]};
         float best = 1e9f;
-        int h = hit[at] = nearest(s, p, d, piece, from[i], best);
+        int h = hit[at] = nearest(s, p, d, piece, skip[i], best);
         if (h < 0 || !weights) continue;
         V a0 = s.v[s.f[3 * h]], e1 = s.v[s.f[3 * h + 1]] - a0, e2 = s.v[s.f[3 * h + 2]] - a0;
         V q = V{p.x + d.x * best, p.y + d.y * best, p.z + d.z * best} - a0;

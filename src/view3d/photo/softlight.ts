@@ -13,6 +13,8 @@ import { LAMPS, STUDIO, openLight } from './studio';
 import { FACELETS } from '../../cube/state';
 
 const PER_ROW = 256;
+/** Share of the light on a glossy sticker that gets past its gloss, both ways, and on to its neighbours. */
+const PASSED_ON = 0.83;
 const LAMP_COUNT = LAMPS.length;
 const number = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 const vector = (v: readonly number[]) => `vec${v.length}(${v.map(number).join(', ')})`;
@@ -181,7 +183,7 @@ export class StoredLight {
       const lies = moving.has(i) ? turning : toStudio;
       const at = apply(lies, [position[0] + normal[0] / 2, position[1] + normal[1] / 2, position[2] + normal[2] / 2]);
       const light = openLight(at, apply(lies, normal));
-      return colours[i].map((c) => c * light);
+      return colours[i].map((c) => c * light * PASSED_ON);
     });
     pieces.forEach(({ light }, i) => light.forEach(({ sources }, k) => {
       const row = (i * 2 + k) * SOURCES * 4;

@@ -25,7 +25,7 @@ def tracer():
     t.make.restype = ctypes.c_void_p
     t.make.argtypes = [FP, ctypes.c_int, IP, ctypes.c_int]
     t.drop.argtypes = [ctypes.c_void_p]
-    t.trace.argtypes = [ctypes.c_void_p, FP, FP, IP, ctypes.c_int, FP, ctypes.c_int, IP, IP, FP, ctypes.c_int]
+    t.trace.argtypes = [ctypes.c_void_p, FP, FP, FP, IP, IP, ctypes.c_int, FP, ctypes.c_int, IP, IP, FP, ctypes.c_int]
     return t
 
 
@@ -53,6 +53,7 @@ class Scene:
     """All 26 pieces and the core, with one layer part-way through a turn."""
 
     def __init__(self, degrees=0.0):
+        self.degrees = degrees
         self.tracer = tracer()
         self.meshes = {k: mesh.build(k) for k in (*shape.KINDS, 'core')}
         self.pieces = []      # (kind, slot, rotation, position)
@@ -73,15 +74,20 @@ class Scene:
             base += len(mv)
         self.v, self.n = np.concatenate(v).astype(np.float32), np.concatenate(n).astype(np.float32)
         self.f, self.piece = np.concatenate(f).astype(np.int32), np.concatenate(p).astype(np.int32)
+        self.own = np.concatenate([self.meshes[k][1] for k, *_ in self.pieces]).astype(np.float32)
+        self.point_piece = np.concatenate([np.full(len(self.meshes[k][0]), i) for i, (k, *_) in enumerate(self.pieces)]).astype(np.int32)
+        self.turns = np.ascontiguousarray([r for _, _, r, _ in self.pieces], np.float32).reshape(-1)
         self.handle = self.tracer.make(self.v, len(self.v), self.f, len(self.f))
 
-    def trace(self, o, n, own, dirs):
-        """For each point: what each ray hits, shaped (points, rays), and where on that triangle."""
-        o, n = np.ascontiguousarray(o, np.float32), np.ascontiguousarray(n, np.float32)
+    def trace(self, points, dirs, hollow=None):
+        """For these points (a slice): what each ray hits, shaped (points, rays), and where on that triangle.
+        A piece doesn't block its own light, except at the points marked hollow."""
+        o = np.ascontiguousarray(self.v[points] + self.n[points] * 1e-3, np.float32)
+        own, piece = np.ascontiguousarray(self.own[points]), np.ascontiguousarray(self.point_piece[points])
+        skip = piece if hollow is None else np.where(hollow, -1, piece).astype(np.int32)
         hit = np.empty((len(o), len(dirs)), np.int32)
         at = np.zeros((len(o), len(dirs), 2), np.float32)
-        self.tracer.trace(self.handle, o + n * 1e-3, n, np.full(len(o), own, np.int32) if np.isscalar(own) else own.astype(np.int32),
-                          len(o), dirs, len(dirs), self.piece, hit, at, THREADS)
+        self.tracer.trace(self.handle, o, own, self.turns, piece, np.ascontiguousarray(skip), len(o), dirs, len(dirs), self.piece, hit, at, THREADS)
         return hit, at
 
     def rows(self, i):
@@ -101,13 +107,13 @@ class Scene:
             for a in range(3):
                 self.stickers[i, a] = cube.INDEX.get((slot, tuple(int(v) for v in r[:, a])), INNER)
         dirs = cells(8, 2)
-        own = np.concatenate([np.full(len(self.meshes[k][0]), i) for i, (k, *_) in enumerate(self.pieces)])
-        hit, at = self.trace(self.v, self.n, own, dirs)
+        hit, at = self.trace(slice(None), dirs)
         lit = hit < 0
         base = self.open = lit.mean(1)
         source = np.where(lit, SKY, self.source(hit, at))
-        albedo = np.full(64, .4)      # an average sticker
-        albedo[[INNER, CORE, SKY]] = .19, .045, 0
+        # What an average surface passes on, less the light its own gloss turns away.
+        albedo = np.full(64, .4 * .83)
+        albedo[[INNER, CORE, SKY]] = .19 * .9, .045, 0
         for _ in range(4):
             self.open = base + (self.openness(hit, at) * albedo[source]).mean(1)
 
@@ -133,7 +139,10 @@ class Scene:
         """What every point of piece i sees. Two maps of the half-space above it, laid out as in `cells`:
         16 x 16 cells of how much sky (0 to 3), and 8 x 8 cells of what blocks it (source, and how lit that is, 0 to 3)."""
         r = self.rows(i)
-        hit, at = self.trace(self.v[r], self.n[r], i, cells(16, 2))
+        p = np.abs(self.local[r])
+        c = shape.CAP                           # the centre's dimples are the only hollows
+        hollow = (np.hypot(p[:, 0] - c['dimple'], p[:, 1] - c['dimple']) < c['dimple_r'] + .02) & (p[:, 2] > .4)
+        hit, at = self.trace(r, cells(16, 2), hollow if self.pieces[i][0] == 'centre' else None)
         n = len(hit)
         sky = np.rint((hit < 0).reshape(n, 256, 4).mean(2) * 3).astype(np.uint8)
         source = np.where(hit < 0, SKY, self.source(hit, at))
@@ -149,7 +158,28 @@ class Scene:
         seen = blocked.any(1)
         thing = np.where(seen, best | (level << 6), SKY).astype(np.uint8).reshape(n, 64)
         packed = (sky[:, 0::4] | sky[:, 1::4] << 2 | sky[:, 2::4] << 4 | sky[:, 3::4] << 6).astype(np.uint8)
-        return np.concatenate([packed, thing], 1)
+        out = np.concatenate([packed, thing], 1)
+        return out if self.degrees == 0 else self.uncover(r, hit, at, out)
+
+    def uncover(self, r, hit, at, record):
+        """A flat side that slides under the next layer is dark there and light beside it, with nothing in between. Spread
+        over the triangle at the border that would look like spikes, so hidden points take on the light of the nearest open one."""
+        v, n = self.v[r], self.n[r]
+        flat = np.abs(n[:, 1]) > .995
+        near = np.zeros(len(v), bool)
+        tri = self.f[hit]
+        a, b = at[..., 0, None], at[..., 1, None]
+        place = self.v[tri[..., 0]] * (1 - a - b) + self.v[tri[..., 1]] * a + self.v[tri[..., 2]] * b
+        close = (hit >= 0) & (np.linalg.norm(place - v[:, None], axis=2) < .06)
+        near = flat & (close.mean(1) > .5)
+        out = record.copy()
+        for side in (1, -1):
+            here = flat & (n[:, 1] * side > 0)
+            open_, hidden = np.where(here & ~near)[0], np.where(here & near)[0]
+            if len(open_) and len(hidden):
+                far = np.linalg.norm(v[hidden, None] - v[None, open_], axis=2)
+                out[hidden] = record[open_[far.argmin(1)]]
+        return out
 
 
 def facet(kind, p):

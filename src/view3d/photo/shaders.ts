@@ -24,12 +24,12 @@ uniform int firstPiece;
 layout(location = 0) in vec3 point;
 layout(location = 1) in vec3 facing;
 
-out vec3 vOwn;
-out vec3 vOwnNormal;
-out vec3 vPlace;
-out vec3 vNormal;
-out vec3 vLight;
-out vec4 vMirror;
+centroid out vec3 vOwn;
+centroid out vec3 vOwnNormal;
+centroid out vec3 vPlace;
+centroid out vec3 vNormal;
+centroid out vec3 vLight;
+centroid out vec4 vMirror;
 flat out vec4 vColours[3];
 flat out vec4 vMark;
 flat out int vKind;
@@ -63,12 +63,12 @@ precision highp int;
 ${GLOSS}
 uniform vec3 eye;
 uniform sampler2D mark;
-in vec3 vOwn;
-in vec3 vOwnNormal;
-in vec3 vPlace;
-in vec3 vNormal;
-in vec3 vLight;
-in vec4 vMirror;
+centroid in vec3 vOwn;
+centroid in vec3 vOwnNormal;
+centroid in vec3 vPlace;
+centroid in vec3 vNormal;
+centroid in vec3 vLight;
+centroid in vec4 vMirror;
 flat in vec4 vColours[3];
 flat in vec4 vMark;
 flat in int vKind;
@@ -87,11 +87,11 @@ vec4 sticker(out float skin) {
     float top = max(xy, p.z);
     float low = min(min(p.x, p.y), p.z);
     float middle = p.x + p.y + p.z - top - low;
-    skin = over(top - mix(H - 0.05, H - 0.28, over(-0.36 - middle)));
+    skin = mix(over(top - H + 0.05), over(top - H + 0.28), over(-0.36 - middle));
     return mix(mix(vColours[1], vColours[0], over(p.x - p.y)), vColours[2], over(p.z - xy));
   }
   if (vKind == 1) {
-    skin = over(max(p.x, p.z) - mix(H - 0.30, H - 0.05, over(abs(p.y) - 0.482)));
+    skin = mix(over(max(p.x, p.z) - H + 0.30), over(max(p.x, p.z) - H + 0.05), over(abs(p.y) - 0.482));
     return mix(vColours[0], vColours[2], over(p.z - p.x));
   }
   skin = over(p.z - (H - 0.30));

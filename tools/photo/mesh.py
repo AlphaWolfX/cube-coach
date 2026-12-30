@@ -8,7 +8,7 @@ from scipy.spatial import Delaunay
 from shape import CAP, H, ROUND, TONGUE, snap, normals
 
 BEVEL = np.radians([0, 12, 25, 38, 51, 64, 77, 90])
-FLAT = .085           # spacing on flat parts
+FLAT = .06            # spacing on flat parts
 NEAR = (.012, .035)   # extra rows just past a rounded edge, where a gap goes dark
 
 
@@ -44,7 +44,7 @@ def _strip(a, b, closed):
 
 def _cap(border, extra, spacing, keep):
     """Fills a convex outline: its own points, extra points, and an even symmetric spread between them."""
-    steps = np.arange(-6, 7) * spacing
+    steps = np.arange(-9, 10) * spacing
     xy = np.stack(np.meshgrid(steps, steps), -1).reshape(-1, 2)
     fixed = np.concatenate([border, extra]) if len(extra) else border
     gap = np.min(np.linalg.norm(xy[:, None] - fixed[None], axis=2), 1)
@@ -104,7 +104,7 @@ def _outline_normals(o):
 
 def edge():
     r, h = ROUND, H - ROUND
-    side = np.linspace(h, -(H - TONGUE[0]), 7)
+    side = np.linspace(h, -(H - TONGUE[0]), 9)
     tongue = _tongue(11)
     front = np.linspace(-h, h, 2 * round(h / FLAT) + 1)
     turn = np.radians([0, 22.5, 45, 67.5, 90])
@@ -129,7 +129,7 @@ def edge():
     top = rings[-1]
     down = np.where(at[:, 0] < h - 1e-6, top[:, 0], top[:, 2])
     down = np.where(at[:, 0] >= h - 1e-6, top[:, 2], down)
-    for w in np.linspace(0, 1, 12)[1:] ** 1.8:
+    for w in np.linspace(0, 1, 16)[1:] ** 1.6:
         rings.append(np.column_stack([top[:, :2], top[:, 2] * (1 - w) + np.minimum(down, top[:, 2]) * w]))
     m = len(rows)
     border, first = np.unique(np.round(at, 9), axis=0, return_index=True)
@@ -167,7 +167,7 @@ def centre():
     for a in BEVEL:
         q = o + r * np.sin(a) * n
         rings.append(np.column_stack([q, c['up'] - c['dome'] * (o ** 2).sum(1) - r * (1 - np.cos(a))]))
-    for z in c['up'] - r - .01 - np.linspace(0, 1, 11)[1:] ** 1.8 * (c['up'] - r + .39):
+    for z in c['up'] - r - .01 - np.linspace(0, 1, 15)[1:] ** 1.6 * (c['up'] - r + .39):
         rings.append(np.column_stack([rings[len(BEVEL) - 1][:, :2], np.full(len(o), z)]))
     # Dimples: rings from just outside the rim to the bottom.
     extra = []
@@ -192,7 +192,7 @@ def centre():
     return np.concatenate(pts), np.concatenate(faces)
 
 
-def core(radius=1.15, n=20):
+def core(radius=1.15, n=24):
     """The part of the inner ball behind one centre: a sixth of a sphere."""
     t = np.tan(np.linspace(-np.pi / 4, np.pi / 4, n + 1))
     u, v = np.meshgrid(t, t, indexing='ij')

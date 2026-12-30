@@ -22,7 +22,7 @@ interface Pattern { kind: Kind; slot: Triple }
 const RESTING: readonly Pattern[] = [
   { kind: 'corner', slot: [1, 1, 1] }, { kind: 'edge', slot: [1, 0, 1] }, { kind: 'centre', slot: [0, 0, 1] }, { kind: 'core', slot: [0, 0, 1] },
 ];
-const TURNING: readonly Pattern[] = [
+export const TURNING: readonly Pattern[] = [
   { kind: 'corner', slot: [1, 1, 1] }, { kind: 'edge', slot: [0, 1, 1] }, { kind: 'centre', slot: [0, 1, 0] }, { kind: 'core', slot: [0, 1, 0] },
   { kind: 'edge', slot: [1, 0, 1] }, { kind: 'centre', slot: [0, 0, 1] }, { kind: 'core', slot: [0, 0, 1] },
   { kind: 'corner', slot: [1, -1, 1] }, { kind: 'edge', slot: [0, -1, 1] },
