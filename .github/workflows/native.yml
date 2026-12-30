@@ -1,0 +1,48 @@
+name: Native cube
+
+# Checks the native cube on this branch only: what the Mac can do, and pictures.
+on:
+  push:
+    branches: [swarm/native]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: native-cube
+  cancel-in-progress: false
+
+jobs:
+  pictures:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Probe
+        run: |
+          mkdir -p shots
+          {
+            sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu; xcodebuild -version
+            ls -d /Applications/Xcode*
+            xcrun --sdk iphoneos --show-sdk-version
+            xcrun metal --version || true
+            xcrun simctl list runtimes; xcrun simctl list devices available | head -60
+            swiftc -O ios/render/probe.swift -o probe && ./probe
+            SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+            swiftc -O -sdk $SDK -target arm64-apple-ios17.0-simulator ios/render/probe.swift -o probe-sim
+            DEV=$(xcrun simctl list devices available | grep -E 'iPhone 1[78]' | head -1 | grep -oE '[0-9A-F-]{36}')
+            time xcrun simctl boot $DEV
+            time xcrun simctl bootstatus $DEV
+            xcrun simctl spawn $DEV $PWD/probe-sim
+          } > shots/probe.txt 2>&1 || true
+          cat shots/probe.txt
+      - name: Send pictures
+        if: always()
+        run: |
+          cd shots
+          git init -q -b swarm/native-shots
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -A
+          git commit -qm "Pictures from $GITHUB_SHA"
+          git push -qf https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} swarm/native-shots
