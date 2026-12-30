@@ -15,7 +15,7 @@ import type { CubeLink } from './link';
 import type { Helper } from './settings';
 import { halfOf } from './solving';
 import type { Training } from './training';
-import { type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, nextOnCube, turnsIn } from './walks';
+import { type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, litNow, nextOnCube, turnsIn } from './walks';
 
 export interface StuckOptions {
   ask: AskCoach;
@@ -212,7 +212,7 @@ export class Stuck {
     this.name.value = met.name;
     const walk = met.walk();
     const idea = (met.step === 'cross' ? ideaAt : hintIn)(walk, doneOf(turnsIn(walk), met.follower.way?.done ?? 0));
-    batch(() => { [this.hint.value, this.lit.value] = [idea.text, (!this.begun && met.see?.()) || idea.lit]; });
+    batch(() => { [this.hint.value, this.lit.value] = [idea.text, (!this.begun && met.see?.()) || litNow(idea, met.follower)]; });
     this.show();
     if (isAloud) this.speak(idea.text);
   }
@@ -500,7 +500,7 @@ export class Stuck {
         const idea = ideaAt(walk, done);
         this.name.value = edgeName(idea);
         if (this.isTold || this.hint.peek()) this.hint.value = idea.text;
-        if (this.isTold) this.lit.value = isOff ? null : idea.lit;
+        if (this.isTold) this.lit.value = isOff ? null : litNow(idea, follower);
       } else if (this.hint.peek()) this.hint.value = hintIn(walk, done).text;
       if (!this.isShowing) return;
       this.shown.value = { walk, done };
