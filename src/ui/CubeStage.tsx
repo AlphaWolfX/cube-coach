@@ -1,7 +1,8 @@
 import './CubeStage.css';
 import { signal } from '@preact/signals';
 import { type ComponentChildren, createContext } from 'preact';
-import { useContext, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Spring } from './motion';
 import { classes } from './reactive';
 
 /**
@@ -90,17 +91,49 @@ export interface CubeStageProps {
   ring?: ComponentChildren;
   /** Goes just under the cube, for example a StepBar. It takes no room, so nothing below it moves. */
   bar?: ComponentChildren;
+  /** Stands around the ring. As long as it's there the cube steps back a little, which moves nothing else. */
+  around?: ((room: Room) => ComponentChildren) | null;
   /** Tapping the cube. */
   onPress?: () => void;
   /** What the cube is showing, said aloud. */
   label?: string;
 }
 
+/** Where the ring is once the cube has stepped back: how far it comes from its middle, and how far down that is from the middle of the stage. */
+export interface Room { radius: number; down: number }
+
+/** What stands around the ring is about this large, in the size of the page's text, and stays this far from the edge of the screen. */
+const AROUND = { width: 2.35, height: 2.4 };
+const BESIDE = 7;
+const EDGE = 5;
+
+/** As large as the ring can be with something beside it on every side. `half` is its radius now, the others how far it is from its middle to where the room ends. */
+export function stepBack({ half, across, above, below, em }: { half: number; across: number; above: number; below: number; em: number }): Room {
+  const high = AROUND.height * em + BESIDE;
+  const radius = Math.max(half * 0.6, Math.min(half, across - EDGE - AROUND.width * em - BESIDE, (above + below) / 2 - high));
+  const most = radius + high;
+  return { radius, down: most > above ? most - above : Math.min(0, below - most) };
+}
+
+function roomFor(element: HTMLElement, frame: HTMLElement): Room {
+  const style = getComputedStyle(element);
+  const half = element.offsetWidth / 2;
+  return stepBack({
+    half, across: frame.offsetWidth / 2, em: parseFloat(style.fontSize), below: half + parseFloat(style.marginBottom),
+    above: half + element.offsetTop - (element.parentElement ? parseFloat(getComputedStyle(element.parentElement).paddingTop) : 0),
+  });
+}
+
 /** The place for the cube on a page: as wide as the screen allows, in the top half. One per page. */
-export function CubeStage({ ring, bar, onPress, label = 'Cube' }: CubeStageProps) {
+export function CubeStage({ ring, bar, around, onPress, label = 'Cube' }: CubeStageProps) {
   const stages = useContext(StagesContext);
   const page = useContext(PageContext);
   const root = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<Room | null>(null);
+  const latest = useRef(room);
+  /** How far the cube has stepped back: from 0 to 1. */
+  const back = useRef<Spring>(null);
+  back.current ??= new Spring(around ? 1 : 0, () => stages.paint(), 0.002);
 
   useLayoutEffect(() => {
     const element = root.current!;
@@ -112,7 +145,14 @@ export function CubeStage({ ring, bar, onPress, label = 'Cube' }: CubeStageProps
         const outer = frame.getBoundingClientRect();
         const { left, top, width } = element.getBoundingClientRect();
         const scale = outer.width / (frame.offsetWidth || 1) || 1;
-        return { x: (left - outer.left) / scale + width / scale / 2, y: (top - outer.top) / scale + width / scale / 2, size: width / scale };
+        const half = width / scale / 2;
+        const { radius, down } = latest.current ?? { radius: half, down: 0 };
+        const stepped = back.current!.value;
+        return {
+          x: (left - outer.left) / scale + half,
+          y: (top - outer.top) / scale + half + down * stepped,
+          size: 2 * (half + (radius - half) * stepped),
+        };
       },
     });
   }, [page, ring]);
@@ -120,7 +160,12 @@ export function CubeStage({ ring, bar, onPress, label = 'Cube' }: CubeStageProps
   useLayoutEffect(() => {
     const element = root.current!;
     const frame = element.closest<HTMLElement>('[data-page]') ?? document.body;
-    const paint = () => stages.paint();
+    const paint = () => {
+      const now = roomFor(element, frame);
+      if (now.radius !== latest.current?.radius || now.down !== latest.current.down) setRoom(latest.current = now);
+      stages.paint();
+    };
+    paint();
     const observer = new ResizeObserver(paint);
     observer.observe(element);
     observer.observe(frame);
@@ -131,14 +176,19 @@ export function CubeStage({ ring, bar, onPress, label = 'Cube' }: CubeStageProps
       observer.disconnect();
       frame.removeEventListener('scroll', paint, { capture: true });
       stages.put(page, null);
+      back.current!.stop();
     };
   }, [page]);
+
+  const isBack = !!around;
+  useLayoutEffect(() => { if (back.current!.target !== Number(isBack)) back.current!.to(Number(isBack)); }, [isBack]);
 
   return (
     <div ref={root} class="cube-stage">
       {onPress ? <button type="button" class="cube-stage-press" aria-label={label} onClick={onPress} />
         : <div class="cube-stage-press" role="img" aria-label={label} />}
       {bar && <div class="cube-stage-bar">{bar}</div>}
+      {room && around?.(room)}
     </div>
   );
 }

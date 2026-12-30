@@ -1,6 +1,6 @@
 /** The design system. Import `ui/tokens.css` and `ui/base.css` once, and everything else from here. */
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from './Button';
-export { CubeLayer, CubeStage, PageContext, Stages, StagesContext, type CubeStageProps, type StageCube } from './CubeStage';
+export { CubeLayer, CubeStage, PageContext, Stages, StagesContext, type CubeStageProps, type Room, type StageCube } from './CubeStage';
 export { Facts } from './Facts';
 export { Field, type FieldProps } from './Field';
 export { Battery, ICONS, Icon, type IconName } from './Icon';
@@ -12,7 +12,7 @@ export { Sheet, type SheetProps } from './Sheet';
 export { SplitChart, type SplitChartProps, type SplitRow } from './SplitChart';
 export { StepBar, type StepBarProps } from './StepBar';
 export { StepRing, type StepRingProps } from './StepRing';
-export { StepTimes, type StepTimesProps } from './StepTimes';
+export { RingTimes, StepTimes, type StepTimesProps } from './StepTimes';
 export {
   GROUP_NAMES, currentStep, groupOf, inGroup, stepAt, stepName, stepStart,
   type SolveSteps, type StepGroup, type StepKind, type StepTime,

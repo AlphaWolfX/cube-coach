@@ -18,11 +18,11 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 | Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
 | Solving | Cube, its step ring filling, and the time. Nothing else. Tapping the time shows "Stop" for a moment |
 | Cube lost | Nothing changes for 20 seconds while the app reconnects; then it's a DNF with the steps so far |
-| Just finished | The time, large; how much faster or slower than usual; the four step times, the one that cost the most brighter; the one takeaway; "Review", and beside it the same scramble once more. After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
+| Just finished | The time, large; how much faster or slower than usual; each step's time beside its own part of the ring, the one that cost the most brighter; the one takeaway; "Review", and beside it the same scramble once more. After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
 
 Tapping the time opens penalties and delete, with the averages of 5 and 12.
 
-**The same scramble again** is measured against the last try instead of the usual pace: the ring, the difference and the four step times. It's kept and can be reviewed, but it says nothing about how fast someone is, so it never counts: not as a record, not in an average or a chart, not for what to train.
+**The same scramble again** is measured against the last try instead of the usual pace: the ring, the difference and which step stands out. It's kept and can be reviewed, but it says nothing about how fast someone is, so it never counts: not as a record, not in an average or a chart, not for what to train.
 
 **Letters are held names**: they follow how the cube is held right now, so the layer to turn is where the letter says. The gyro alone can't know that when the cube connects, so two right turns on sides that aren't opposite confirm "white up, green in front". Until then the hint stays.
 
@@ -34,11 +34,12 @@ A thin ring close around the cube, in sections: cross, the four pairs together a
 
 - Before the solve, each section is as long as that step usually takes this solver, so the ring is their own pace. While solving, the current section fills; a finished one settles to the time it really took. Being ahead or behind must be visible at a glance, without reading: a small white tick runs along the ring at the usual pace, and the coloured end is ahead of it or behind it.
 - The time stays in exactly the same place and size while solving and when finished; nothing jumps at the end.
-- When the solve ends, the sections show the true split, and each step's time can be read. Tapping a section opens that step in the review.
-- The cube never covers any of the ring, however it's held or turned (`src/ui/CubeStage.tsx`), and the ring never needs more room than the cube's own square: a few points thick, just outside the cube's furthest corners.
+- When the solve ends, the ring always closes into a whole circle, gliding there: each section is as long as that step really took. The comparison with the usual time is in the line under the clock. A solve that was given up is a whole circle of the steps it reached.
+- Each step's time and name (Cross, F2L as one, OLL, PLL) then stand beside their own part of the ring. The cube and its ring step back for them, to about four fifths of their size, and grow back for the next scramble; nothing else on the page moves. The times never touch each other, the ring, the clock, the battery or the edge, for any split (`standAround` in `src/ui/steps.ts`, `stepBack` in `src/ui/CubeStage.tsx`). A step that took no time says "Skip"; one that wasn't reached has no time. Tapping a time or a section opens that step in the review.
+- The cube never covers any of the ring, however it's held or turned (`src/ui/CubeStage.tsx`), and the ring itself never needs more room than the cube's own square: a few points thick, just outside the cube's furthest corners.
 - Skipped steps, DNFs and a cube held at any angle must still look right.
 
-Also build the same thing as a slim sectioned **bar** directly under the cube, from the same data. The owner wants to compare: ring by default, and one choice in Settings to switch. The review uses the bar for scrubbing.
+Also build the same thing as a slim sectioned **bar** directly under the cube, from the same data, with the four step times in a row under the clock. The owner wants to compare: ring by default, and one choice in Settings to switch. The review uses the bar for scrubbing.
 
 ## Solve review
 
