@@ -243,12 +243,11 @@ export class Coached implements CubeListener {
       const last = practice.last.value;
       if (last) untracked(() => void this.lookBack(last));
     });
-    // They can say it as well, for as long as they're at it.
+    // They can say it as well. From the first go on it listens, and only stops with the practice.
     effect(() => {
       if (!this.canAsk.value || !cues) return;
-      untracked(() => this.listen());
+      untracked(() => cues.listen((word) => { if (word === 'help') this.help(true); else void this.giveHint(true); }));
       return () => {
-        cues.listen(null);
         if (this.isAloud) cues.talk('');
         clearTimeout(this.repeat);
         [this.isAloud, this.said] = [false, ''];
@@ -278,10 +277,8 @@ export class Coached implements CubeListener {
       wants.value = 'hint';
       if (!practice.isShown.peek()) await this.tell(true);
     }
-    if (!isAloud) return;
-    const said = this.idea.peek() ?? this.hint.peek();
-    if (said) this.speak(said.text);
-    else this.listen();
+    const said = isAloud && (this.idea.peek() ?? this.hint.peek());
+    if (said) this.options.cues?.talk(spokenText(said.text));
   }
 
   /** They want to be taken through the turns, a pattern at a time. */
@@ -331,7 +328,10 @@ export class Coached implements CubeListener {
   }
   cubeTurn(move: CubeMove): void { batch(() => this.turn(move)); }
   cubeTilt(): void {}
-  cubeGone(): void { this.practice.cubeGone(); }
+  cubeGone(): void {
+    this.practice.cubeGone();
+    this.options.cues?.listen(null);
+  }
 
   /** Everything that comes of one turn comes at once, so what stays in view never blinks. */
   private turn(move: CubeMove): void {
@@ -445,19 +445,9 @@ export class Coached implements CubeListener {
   private answer(isAloud: boolean): void {
     const { cues } = this.options;
     [this.isAloud, this.said] = [isAloud, ''];
-    if (isAloud) return cues?.listen(null);
+    if (isAloud) return;
     clearTimeout(this.repeat);
     cues?.talk('');
-    this.listen();
-  }
-
-  private listen(): void {
-    this.options.cues?.listen((word) => { if (word === 'help') this.help(true); else void this.giveHint(true); });
-  }
-
-  /** Listens afterwards. Not while it's talking: it would hear itself. */
-  private speak(text: string): void {
-    this.options.cues?.talk(spokenText(text), () => { if (this.canAsk.peek() && !(this.isAloud && this.wants.peek() === 'help')) this.listen(); });
   }
 
   /** The pattern that's due, as soon as the one before it is done, and then it waits. */

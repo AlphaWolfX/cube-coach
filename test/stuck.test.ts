@@ -151,7 +151,6 @@ describe('being stuck on a PLL', () => {
     const { stuck, said, say, wait, obey, cube, hears } = inTheEnd('T');
     say('help');
     expect(stuck.helpedWith).toEqual(['pll']);
-    expect(hears()).toBe(false);
     expect(stuck.shown.value!.done).toBe(0);
     expect(said).toEqual(['T perm. sexy move.']);
     obey();
@@ -159,7 +158,7 @@ describe('being stuck on a PLL', () => {
     expect([stuck.name.value, stuck.shown.value, stuck.next.value]).toEqual(['', null, undefined]);
     // Every turn once, in order.
     expect(readOut(afterName(said))).toEqual(turnsIn(lesson('T')).map(({ text }) => spokenTurn(text)));
-    // And nothing after it, but it listens again.
+    // And nothing after it, but it still listens.
     expect(hears()).toBe(true);
     const { length } = said;
     await wait(60_000);

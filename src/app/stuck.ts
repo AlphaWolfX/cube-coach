@@ -219,9 +219,7 @@ export class Stuck {
   /** Whoever taps is answered without a sound, and may still say it instead. */
   private answer(isAloud: boolean): void {
     [this.isAloud, this.asked.value, this.isOffered] = [isAloud, true, false];
-    if (isAloud) return this.options.cues.listen(null);
-    this.options.cues.talk('');
-    this.listen();
+    if (!isAloud) this.options.cues.talk('');
   }
 
   /** The solve has ended. */
@@ -454,14 +452,8 @@ export class Stuck {
     this.tell(`${this.coming.value}.`);
   }
 
-  /** Listens afterwards. Not while it's talking: it would hear itself, and phones cut the sound when the microphone comes on. */
   private speak(words: string): void { this.tell(this.introduce(words)); }
-  private tell(words: string): void {
-    const { cues } = this.options;
-    cues.listen(null);
-    cues.talk(spokenText(words), () => { if (this.state && !this.isAloudHelp) this.listen(); });
-  }
-  private get isAloudHelp(): boolean { return this.helping.peek() && this.isAloud; }
+  private tell(words: string): void { this.options.cues.talk(spokenText(words)); }
   /** What it's about comes first, once. */
   private introduce(words: string): string {
     const { spoken } = this.met!;
@@ -469,6 +461,7 @@ export class Stuck {
     this.called = spoken;
     return isKnown ? words : `${spoken}. ${words}`;
   }
+  /** From the scramble to the end of the solve. It never says these words itself, so it can't hear itself ask. */
   private listen(): void {
     this.options.cues.listen((word) => { if (word === 'help') this.help(true); else void this.giveHint(true); });
   }
@@ -536,10 +529,7 @@ export class Stuck {
     const isTalking = this.name.peek() !== '' || this.helping.peek();
     this.forgetName();
     [this.helping.value, this.isAloud, this.isShowing, this.isOffered, this.called] = [false, false, false, false, ''];
-    if (isTalking) {
-      this.options.cues.talk('');
-      if (this.state) this.listen();
-    }
+    if (isTalking) this.options.cues.talk('');
     [this.met, this.said, this.times, this.isDue, this.begun, this.astray] = [null, '', 0, false, false, 0];
   }
 }

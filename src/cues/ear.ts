@@ -31,6 +31,11 @@ const ASKING_MS = 60_000;
 /** Browsers stop listening after a while of silence. So it begins again, long enough for the slowest solve, but not for ever. */
 const MOST_TIMES = 40;
 const AGAIN_MS = 250;
+/** One that ends sooner than this never really began, and after this many of those there's no use in going on. */
+const SHORT_MS = 1_000;
+const MOST_FAILS = 2;
+/** Whoever says it twice within this long means it once. Browsers also give the same words more than once. */
+const SAME_MS = 1_500;
 /** Errors after which trying again would only fail again. Silence isn't one. */
 const HOPELESS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported']);
 
@@ -38,20 +43,22 @@ const HOPELESS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture',
 const WORDS = { help: /\bhelp( me)?\b/i, hint: /\b(hints?|hent|mint)\b/i };
 export type Word = keyof typeof WORDS;
 
-/** The last of them that was said, if any. Every guess at what it was counts. */
-const wordIn = (results: ArrayLike<ArrayLike<{ transcript: string }>>): Word | null => {
-  for (const result of Array.from(results).reverse()) for (const { transcript } of Array.from(result)) {
-    const word = (['help', 'hint'] as const).find((one) => WORDS[one].test(transcript));
-    if (word) return word;
-  }
-  return null;
-};
+type Guesses = ArrayLike<{ transcript: string }>;
 
-/** Waits for one of two words: help or hint. Nothing that's heard is kept, and wherever the device can work it out by itself, nothing leaves it. */
+/** How often one of them was said in this bit of speech. Every guess at what it was counts, and the one that heard the most decides. */
+const countIn = (guesses: Guesses, word: Word): number =>
+  Math.max(0, ...Array.from(guesses, ({ transcript }) => transcript.match(new RegExp(WORDS[word], 'gi'))?.length ?? 0));
+
+/**
+ * Waits for one of two words: help or hint. Nothing that's heard is kept, and wherever the device can work it out by
+ * itself, nothing leaves it. Many phones make a sound whenever the microphone goes on or off, so once it's on it stays
+ * on, whatever is heard or said in the meantime, until `stop`.
+ */
 export class Ear {
   static get exists(): boolean { return found() !== undefined; }
 
   private current: Recognition | null = null;
+  private heard: ((word: Word) => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private isLocal = false;
 
@@ -71,24 +78,38 @@ export class Ear {
     });
   }
 
-  /** Calls `heard` once, when someone says one of them. */
+  /** Calls `heard` whenever someone says one of them, until `stop`. If it's listening already, it only tells someone else from now on. */
   listen(heard: (word: Word) => void): void {
-    this.stop();
-    let times = 0;
-    let isHopeless = false;
+    const isOn = !!this.heard;
+    this.heard = heard;
+    if (isOn) return;
+    let [times, fails, lastAt] = [0, 0, -Infinity];
     const start = () => {
       times++;
+      const begunAt = performance.now();
+      let isHopeless = false;
+      /** What was heard in each bit of speech so far: they come again and again, with a better guess. */
+      const before: Record<Word, number>[] = [];
       this.begin({
         onresult: ({ results }) => {
-          const word = wordIn(results);
-          if (!word) return;
-          this.stop();
-          safely(() => heard(word));
+          let last: Word | null = null;
+          Array.from(results).forEach((guesses, i) => {
+            const counts = before[i] ??= { help: 0, hint: 0 };
+            for (const word of ['hint', 'help'] as const) {
+              const count = countIn(guesses, word);
+              if (count > counts[word]) [counts[word], last] = [count, word];
+            }
+          });
+          const now = performance.now();
+          if (!last || now - lastAt < SAME_MS) return;
+          lastAt = now;
+          safely(() => this.heard?.(last!));
         },
         onerror: ({ error }) => { isHopeless = HOPELESS.has(error); },
         onend: () => {
           this.current = null;
-          if (!isHopeless && times < MOST_TIMES) this.timer = setTimeout(start, AGAIN_MS);
+          fails = performance.now() - begunAt < SHORT_MS ? fails + 1 : 0;
+          if (!isHopeless && fails < MOST_FAILS && times < MOST_TIMES) this.timer = setTimeout(start, AGAIN_MS);
         },
       });
     };
@@ -98,7 +119,7 @@ export class Ear {
   stop(): void {
     clearTimeout(this.timer);
     const { current } = this;
-    this.current = null;
+    this.current = this.heard = null;
     if (!current) return;
     // It would still say how it ended.
     Object.assign(current, { onstart: null, onend: null, onerror: null, onresult: null });

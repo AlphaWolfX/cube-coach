@@ -45,51 +45,79 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('listening for help and hint', () => {
-  it('hears it once, in the middle of other words, and then stops', async () => {
+  it('hears it in the middle of other words, once each time it’s said, and never turns the microphone off for that', async () => {
     const heard = vi.fn();
-    new Ear().listen(heard);
+    const ear = new Ear();
+    ear.listen(heard);
     await vi.advanceTimersByTimeAsync(20);
     latest().hear('uh what');
     latest().hear('helpful');
     expect(heard).not.toHaveBeenCalled();
     latest().hear('uh what', 'okay Help me');
-    expect(heard).toHaveBeenCalledOnce();
+    // Browsers tell everything they've heard again each time, and change their mind.
+    latest().hear('uh what', 'okay held me');
+    latest().hear('uh what', 'okay help me');
+    await vi.advanceTimersByTimeAsync(3_000);
+    latest().hear('uh what', 'okay help me', 'yes');
+    expect(heard.mock.calls).toEqual([['help']]);
+    latest().hear('uh what', 'okay help me', 'yes', 'and a hint');
+    expect(heard.mock.calls).toEqual([['help'], ['hint']]);
+    // Twice in one breath is still one.
+    latest().hear('uh what', 'okay help me', 'yes', 'and a hint hint');
+    await vi.advanceTimersByTimeAsync(3_000);
+    latest().hear('uh what', 'okay help me', 'yes', 'and a hint hint', 'hint');
+    expect(heard).toHaveBeenCalledTimes(3);
+    // Someone else wants to know from now on.
+    const other = vi.fn();
+    ear.listen(other);
+    await vi.advanceTimersByTimeAsync(3_000);
+    latest().hear('uh what', 'okay help me', 'yes', 'and a hint hint', 'hint', 'help');
+    expect([heard.mock.calls.length, other.mock.calls]).toEqual([3, [['help']]]);
+    expect([Recognition.all.length, latest().isOn]).toEqual([1, true]);
+    ear.stop();
     expect(latest().isOn).toBe(false);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(Recognition.all).toHaveLength(1);
   });
 
   it('tells the two words apart, by any guess at what was said', async () => {
-    const ear = new Ear();
     const heard = vi.fn();
-    for (const [said, word] of [['help me', 'help'], ['a hint please', 'hint'], ['Hint', 'hint'], ['mint', 'hint'], ['help', 'help']]) {
-      ear.listen(heard);
-      await vi.advanceTimersByTimeAsync(20);
-      latest().hear('a hunt', said);
-      expect(heard, said).toHaveBeenLastCalledWith(word);
-    }
-    ear.listen(heard);
+    new Ear().listen(heard);
     await vi.advanceTimersByTimeAsync(20);
+    const words: string[] = [];
+    for (const [said, word] of [['help me', 'help'], ['a hint please', 'hint'], ['Hint', 'hint'], ['mint', 'hint'], ['help', 'help']]) {
+      latest().hear(...words.concat('a hunt', said));
+      words.push('a hunt', said);
+      expect(heard, said).toHaveBeenLastCalledWith(word);
+      await vi.advanceTimersByTimeAsync(3_000);
+    }
     // One recording, and two guesses at it.
-    latest().onresult?.({ results: [[{ transcript: 'hand' }, { transcript: 'hint' }]] });
+    latest().onresult?.({ results: [...words.map((transcript) => [{ transcript }]), [{ transcript: 'hand' }, { transcript: 'hint' }]] });
     expect(heard).toHaveBeenLastCalledWith('hint');
     expect(heard).toHaveBeenCalledTimes(6);
   });
 
-  it('goes on after a silence, but not if it isn’t allowed to', async () => {
+  it('goes on after a silence, but gives up where it keeps failing or isn’t allowed', async () => {
     const ear = new Ear();
     const heard = vi.fn();
     ear.listen(heard);
-    await vi.advanceTimersByTimeAsync(20);
-    latest().end('no-speech');
-    await vi.advanceTimersByTimeAsync(500);
-    expect(Recognition.all).toHaveLength(2);
+    for (const count of [1, 2, 3]) {
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(Recognition.all).toHaveLength(count);
+      latest().end('no-speech');
+      await vi.advanceTimersByTimeAsync(500);
+    }
     latest().hear('help');
     expect(heard).toHaveBeenCalledOnce();
-    Recognition.refuses = 'not-allowed';
-    ear.listen(heard);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(Recognition.all).toHaveLength(3);
+    ear.stop();
+    for (const [error, count] of [['network', 2], ['not-allowed', 1]] as const) {
+      Recognition.all = [];
+      Recognition.refuses = error;
+      ear.listen(heard);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(Recognition.all, error).toHaveLength(count);
+      ear.stop();
+    }
   });
 
   it('asks first, and from then on it works it out on the device if that can', async () => {

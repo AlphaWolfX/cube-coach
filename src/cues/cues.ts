@@ -59,7 +59,7 @@ export class Cues {
   get canListen(): boolean { return Ear.exists; }
   /** Asks for the microphone. Call it in a tap. */
   askToListen(): Promise<boolean> { return this.ear.ask(); }
-  /** Waits for someone to say "help" or "hint", once. Null stops listening. */
+  /** Tells whenever someone says "help" or "hint". Null stops listening. Leave it on in between: phones may make a sound each time. */
   listen(heard: ((word: Word) => void) | null): void {
     if (heard && this.current.voice && this.current.listen) this.ear.listen(heard);
     else this.ear.stop();
