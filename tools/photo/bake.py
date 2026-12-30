@@ -1,0 +1,194 @@
+"""Works out how each point of each piece receives light, and stores it. See FORMAT.md.
+
+Nothing here knows about the lights: it stores which directions a point can see and which
+neighbours pass light on to it, so lights, colours and the cube's angle can all change live.
+"""
+import ctypes, os, subprocess, sys
+import numpy as np
+import cube, mesh, shape
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRATCH = os.environ.get('PHOTO_SCRATCH', '/tmp')
+THREADS = 2
+AXIS = 'U'            # the layer that turns in the bake; +y
+INNER, CORE, SKY = 54, 55, 63
+
+FP = np.ctypeslib.ndpointer(np.float32, flags='C')
+IP = np.ctypeslib.ndpointer(np.int32, flags='C')
+
+
+def tracer():
+    lib = f'{SCRATCH}/trace.so'
+    if not os.path.exists(lib) or os.path.getmtime(lib) < os.path.getmtime(f'{HERE}/trace.cpp'):
+        subprocess.check_call(['g++', '-O3', '-march=native', '-ffast-math', '-shared', '-fPIC', '-pthread', f'{HERE}/trace.cpp', '-o', lib])
+    t = ctypes.CDLL(lib)
+    t.make.restype = ctypes.c_void_p
+    t.make.argtypes = [FP, ctypes.c_int, IP, ctypes.c_int]
+    t.drop.argtypes = [ctypes.c_void_p]
+    t.trace.argtypes = [ctypes.c_void_p, FP, FP, IP, ctypes.c_int, FP, ctypes.c_int, IP, IP, FP, ctypes.c_int]
+    return t
+
+
+def to_disk(square):
+    """Lays a square of side 2 onto a disk, keeping areas even."""
+    a, b = square[..., 0], square[..., 1]
+    wide = np.abs(a) > np.abs(b)
+    with np.errstate(all='ignore'):
+        r = np.where(wide, a, b)
+        angle = np.where(wide, np.pi / 4 * (b / a), np.pi / 2 - np.pi / 4 * (a / b))
+    angle = np.nan_to_num(angle)
+    return np.stack([r * np.cos(angle), r * np.sin(angle)], -1)
+
+
+def cells(n, sub):
+    """Directions around +z for an n x n map, sub x sub in each cell. Every cell passes on the same share of an even sky."""
+    g = (np.arange(n * sub) + .5) / (n * sub) * 2 - 1
+    d = to_disk(np.stack(np.meshgrid(g, g, indexing='ij'), -1))      # first index runs along the first tangent
+    z = np.sqrt(np.maximum(1 - (d ** 2).sum(-1), 0))
+    d = np.concatenate([d, z[..., None]], -1).reshape(n, sub, n, sub, 3).transpose(0, 2, 1, 3, 4)
+    return d.reshape(-1, 3).astype(np.float32)
+
+
+class Scene:
+    """All 26 pieces and the core, with one layer part-way through a turn."""
+
+    def __init__(self, degrees=0.0):
+        self.tracer = tracer()
+        self.meshes = {k: mesh.build(k) for k in (*shape.KINDS, 'core')}
+        self.pieces = []      # (kind, slot, rotation, position)
+        spin = cube.turn_matrix(AXIS, degrees)
+        for slot in shape.SLOTS:
+            r = shape.placement(slot)
+            q = spin if slot[1] == 1 else np.eye(3)
+            self.pieces.append((shape.KIND_OF[slot], slot, q @ r, q @ slot))
+        for n in cube.NORMAL.values():
+            self.pieces.append(('core', n, shape.placement(n), np.zeros(3)))
+        v, n, f, p = [], [], [], []
+        base = 0
+        self.first = []
+        for i, (kind, _, r, t) in enumerate(self.pieces):
+            mv, mn, mf = self.meshes[kind]
+            v.append(mv @ r.T + t); n.append(mn @ r.T); f.append(mf + base); p.append(np.full(len(mf), i))
+            self.first.append(base)
+            base += len(mv)
+        self.v, self.n = np.concatenate(v).astype(np.float32), np.concatenate(n).astype(np.float32)
+        self.f, self.piece = np.concatenate(f).astype(np.int32), np.concatenate(p).astype(np.int32)
+        self.handle = self.tracer.make(self.v, len(self.v), self.f, len(self.f))
+
+    def trace(self, o, n, own, dirs):
+        """For each point: what each ray hits, shaped (points, rays), and where on that triangle."""
+        o, n = np.ascontiguousarray(o, np.float32), np.ascontiguousarray(n, np.float32)
+        hit = np.empty((len(o), len(dirs)), np.int32)
+        at = np.zeros((len(o), len(dirs), 2), np.float32)
+        self.tracer.trace(self.handle, o + n * 1e-3, n, np.full(len(o), own, np.int32) if np.isscalar(own) else own.astype(np.int32),
+                          len(o), dirs, len(dirs), self.piece, hit, at, THREADS)
+        return hit, at
+
+    def rows(self, i):
+        """The points of piece i."""
+        return slice(self.first[i], self.first[i] + len(self.meshes[self.pieces[i][0]][0]))
+
+    def prepare(self):
+        """Tables for `source`, and how open to light every point of the scene is, light passed on between pieces included."""
+        self.local = np.concatenate([self.meshes[k][0] for k, *_ in self.pieces]).astype(np.float32)
+        self.kind = np.array([[*shape.KINDS, 'core'].index(k) for k, *_ in self.pieces])
+        self.stickers = np.full((len(self.pieces), 4), INNER)
+        for i, (kind, slot, _, _) in enumerate(self.pieces):
+            if kind == 'core':
+                self.stickers[i] = CORE
+                continue
+            r = shape.placement(slot)
+            for a in range(3):
+                self.stickers[i, a] = cube.INDEX.get((slot, tuple(int(v) for v in r[:, a])), INNER)
+        dirs = cells(8, 2)
+        own = np.concatenate([np.full(len(self.meshes[k][0]), i) for i, (k, *_) in enumerate(self.pieces)])
+        hit, at = self.trace(self.v, self.n, own, dirs)
+        lit = hit < 0
+        base = self.open = lit.mean(1)
+        source = np.where(lit, SKY, self.source(hit, at))
+        albedo = np.full(64, .4)      # an average sticker
+        albedo[[INNER, CORE, SKY]] = .19, .045, 0
+        for _ in range(4):
+            self.open = base + (self.openness(hit, at) * albedo[source]).mean(1)
+
+    def source(self, hit, at):
+        """What a ray hit: the sticker (0 to 53, by its place before the turn), inner plastic or the core."""
+        tri = self.f[hit]
+        a, b = at[..., 0, None], at[..., 1, None]
+        p = self.local[tri[..., 0]] * (1 - a - b) + self.local[tri[..., 1]] * a + self.local[tri[..., 2]] * b
+        piece = self.piece[hit]
+        kind = self.kind[piece]
+        side = np.full(hit.shape, 3)
+        for k, name in enumerate(shape.KINDS):
+            m = (kind == k) & (hit >= 0)
+            side[m] = facet(name, p[m])
+        return self.stickers[piece, side]
+
+    def openness(self, hit, at):
+        tri = self.f[hit]
+        a, b = at[..., 0], at[..., 1]
+        return np.where(hit < 0, 0, self.open[tri[..., 0]] * (1 - a - b) + self.open[tri[..., 1]] * a + self.open[tri[..., 2]] * b)
+
+    def record(self, i):
+        """What every point of piece i sees. Two maps of the half-space above it, laid out as in `cells`:
+        16 x 16 cells of how much sky (0 to 3), and 8 x 8 cells of what blocks it (source, and how lit that is, 0 to 3)."""
+        r = self.rows(i)
+        hit, at = self.trace(self.v[r], self.n[r], i, cells(16, 2))
+        n = len(hit)
+        sky = np.rint((hit < 0).reshape(n, 256, 4).mean(2) * 3).astype(np.uint8)
+        source = np.where(hit < 0, SKY, self.source(hit, at))
+        glow = self.openness(hit, at)
+        # Four neighbouring cells of the fine map make one of the coarse map.
+        big = lambda q: q.reshape(n, 8, 2, 8, 2, 4).transpose(0, 1, 3, 2, 4, 5).reshape(n * 64, 16)
+        source, glow, blocked = big(source), big(glow), big(hit >= 0)
+        count = np.zeros((n * 64, 64), np.int32)
+        np.add.at(count, (np.arange(n * 64)[:, None], source), blocked)
+        count[:, SKY] = 0
+        best = count.argmax(1)
+        level = np.rint(3 * np.sqrt(np.clip((glow * blocked).sum(1) / np.maximum(blocked.sum(1), 1), 0, 1))).astype(np.uint8)
+        seen = blocked.any(1)
+        thing = np.where(seen, best | (level << 6), SKY).astype(np.uint8).reshape(n, 64)
+        packed = (sky[:, 0::4] | sky[:, 1::4] << 2 | sky[:, 2::4] << 4 | sky[:, 3::4] << 6).astype(np.uint8)
+        return np.concatenate([packed, thing], 1)
+
+
+def facet(kind, p):
+    """0, 1, 2 for the coloured x, y, z sides of a piece, 3 for inner plastic. The shaders use the same rule."""
+    x, y, z = p.T
+    depth = shape.SHELL[kind]
+    if kind == 'corner':
+        top = p.max(1)
+        low = p.min(1)
+        middle = p.sum(1) - top - low
+        skin = top > np.where(middle < -.36, shape.H - shape.STAR, shape.H - depth)
+        return np.where(skin, p.argmax(1), 3)
+    if kind == 'edge':
+        skin = np.maximum(x, z) > np.where(np.abs(y) > .482, shape.H - .05, shape.H - depth)
+        return np.where(skin, np.where(z > x, 2, 0), 3)
+    return np.where(z > shape.H - depth, 2, 3)
+
+
+# One piece stands for every other in the same position relative to the turning layer (here U).
+RESTING = [('corner', (1, 1, 1)), ('edge', (1, 0, 1)), ('centre', (0, 0, 1)), ('core', (0, 0, 1))]
+TURNING = [('corner', (1, 1, 1)), ('edge', (0, 1, 1)), ('centre', (0, 1, 0)), ('core', (0, 1, 0)),
+           ('edge', (1, 0, 1)), ('centre', (0, 0, 1)), ('core', (0, 0, 1)), ('corner', (1, -1, 1)), ('edge', (0, -1, 1))]
+STEPS = 8             # stored positions in a quarter turn
+
+
+def bake(out):
+    import time
+    tables = {}
+    for step in range(STEPS):
+        t = time.time()
+        s = Scene(90 * step / STEPS)
+        s.prepare()
+        names = [(k, tuple(p)) for k, p, *_ in s.pieces]
+        for j, rep in enumerate(TURNING if step else RESTING):
+            tables[f'{"turning" if step else "resting"}{j}_{step}'] = s.record(names.index(rep))
+        s.tracer.drop(s.handle)
+        print(f'{step + 1}/{STEPS}', round(time.time() - t), 's', flush=True)
+    np.savez(out, **tables)
+
+
+if __name__ == '__main__':
+    bake(sys.argv[1])

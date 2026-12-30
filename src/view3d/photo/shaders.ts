@@ -1,0 +1,170 @@
+/** Puts a point of the cube together from its soft light and its reflections. */
+import { GLOSS } from './gloss';
+import { type Triple } from './matrix';
+import { SOFT_LIGHT } from './softlight';
+import { STUDIO, linear } from './studio';
+
+const number = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
+const vector = (v: Triple) => `vec3(${v.map(number).join(', ')})`;
+const { shell, inner, black, core } = STUDIO;
+
+/** Texels for each piece in the texture of pieces. */
+export const PIECE_TEXELS = 8;
+
+export const CUBE_VERTEX = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+${SOFT_LIGHT}
+uniform sampler2D pieces;
+uniform mat4 toScreen;
+uniform vec3 eye;
+uniform float modelScale;
+uniform float between;
+uniform int firstPiece;
+layout(location = 0) in vec3 point;
+layout(location = 1) in vec3 facing;
+
+out vec3 vOwn;
+out vec3 vOwnNormal;
+out vec3 vPlace;
+out vec3 vNormal;
+out vec3 vLight;
+out vec4 vMirror;
+flat out vec4 vColours[3];
+flat out vec4 vMark;
+flat out int vKind;
+
+void main() {
+  int row = firstPiece + gl_InstanceID;
+  vec4 a = texelFetch(pieces, ivec2(0, row), 0);
+  vec4 b = texelFetch(pieces, ivec2(1, row), 0);
+  vec4 c = texelFetch(pieces, ivec2(2, row), 0);
+  for (int i = 0; i < 3; i++) vColours[i] = texelFetch(pieces, ivec2(3 + i, row), 0);
+  vec4 more = texelFetch(pieces, ivec2(6, row), 0);
+  vMark = texelFetch(pieces, ivec2(7, row), 0);
+  vKind = int(more.z);
+  mat3 turned = mat3(a.xyz, b.xyz, c.xyz);
+  vOwn = point * modelScale;
+  vOwnNormal = normalize(facing);
+  vPlace = turned * vOwn + vec3(a.w, b.w, c.w);
+  vNormal = turned * vOwnNormal;
+  vec3 mirrored = reflect(normalize(vPlace - eye), vNormal);
+  SoftLight s = softLight(vPlace, vNormal, turned, vOwnNormal, mirrored,
+    ivec2(more.xy) + gl_VertexID, ivec2(row * 2, row * 2 + 1), between);
+  vLight = s.light;
+  vMirror = vec4(s.blocked, s.open);
+  gl_Position = toScreen * vec4(vPlace, 1.0);
+}
+`;
+
+export const CUBE_FRAGMENT = /* glsl */ `#version 300 es
+precision highp float;
+precision highp int;
+${GLOSS}
+uniform vec3 eye;
+uniform sampler2D mark;
+in vec3 vOwn;
+in vec3 vOwnNormal;
+in vec3 vPlace;
+in vec3 vNormal;
+in vec3 vLight;
+in vec4 vMirror;
+flat in vec4 vColours[3];
+flat in vec4 vMark;
+flat in int vKind;
+out vec4 colour;
+
+const float H = 0.4945;
+
+/** 0 below the line and 1 above it, softened over one pixel. */
+float over(float v) { return clamp(v / max(fwidth(v), 1e-5) + 0.5, 0.0, 1.0); }
+
+/** The sticker's colour and whether it's lit. skin is how much of this is shell rather than inner plastic. The same rule as plastic() in scene.py. */
+vec4 sticker(out float skin) {
+  vec3 p = vOwn;
+  if (vKind == 0) {
+    float xy = max(p.x, p.y);
+    float top = max(xy, p.z);
+    float low = min(min(p.x, p.y), p.z);
+    float middle = p.x + p.y + p.z - top - low;
+    skin = over(top - mix(H - 0.05, H - 0.28, over(-0.36 - middle)));
+    return mix(mix(vColours[1], vColours[0], over(p.x - p.y)), vColours[2], over(p.z - xy));
+  }
+  if (vKind == 1) {
+    skin = over(max(p.x, p.z) - mix(H - 0.30, H - 0.05, over(abs(p.y) - 0.482)));
+    return mix(vColours[0], vColours[2], over(p.z - p.x));
+  }
+  skin = over(p.z - (H - 0.30));
+  vec4 c = vColours[2];
+  if (vMark != vec4(0.0) && p.z > 0.45) {
+    float ink = texture(mark, vec2(dot(p.xy, vMark.xy), -dot(p.xy, vMark.zw)) + 0.5).r;
+    c.rgb = mix(c.rgb, ${vector(linear(STUDIO.mark))}, ink);
+  }
+  return c;
+}
+
+void main() {
+  vec3 n = normalize(vNormal);
+  vec3 look = normalize(vPlace - eye);
+  float slant = clamp(-dot(look, n), 0.0, 1.0);
+  vec3 bounce = reflect(look, n);
+  vec4 share = shineAt(slant);
+
+  float skin;
+  vec4 face = sticker(skin);
+  vec3 own = abs(normalize(vOwnNormal));
+  float curve = clamp((0.985 - max(max(own.x, own.y), own.z)) / 0.185, 0.0, 1.0);
+  float anyLit = max(max(vColours[0].a, vColours[1].a), vColours[2].a);
+  vec3 paint = mix(mix(${vector(linear(black.colour))}, ${vector(linear(black.edge))}, curve), face.rgb, face.a);
+  vec3 plastic = mix(${vector(linear(black.inner))}, ${vector(linear(inner.colour))}, anyLit);
+  float lit = mix(anyLit, face.a, skin);
+  vec3 base = mix(plastic, paint, skin);
+  float coat = mix(${number(black.coat)}, mix(${number(inner.coat)}, ${number(shell.coat)}, skin), lit) * share.x;
+  float gloss = mix(share.w, mix(share.z, share.y, skin), lit);
+  float rough = mix(${number(black.roughness)}, mix(${number(inner.roughness)}, ${number(shell.roughness)}, skin), lit);
+  if (vKind == 3) { base = ${vector(linear(core.colour))}; coat = 0.0; gloss = share.z; rough = ${number(core.roughness)}; }
+
+  float alpha = rough * rough;
+  vec2 strip = strips(vPlace, bounce, vec2(${number(2 * shell.coatRoughness ** 2)}, 2.0 * alpha));
+  float open = clamp(vMirror.a, 0.0, 1.0);
+  vec3 hidden = vMirror.rgb * (1.0 - open);
+  vec3 sharp = hidden + open * (surroundings(bounce, 0.0) + strip.x);
+  vec3 soft = hidden + open * (surroundings(bounce, 2.0 * alpha * alpha * max(slant, 0.1)) + strip.y);
+  colour = vec4(coat * sharp + (1.0 - coat) * (gloss * soft + (1.0 - gloss) * base * vLight), 1.0);
+}
+`;
+
+export const SCREEN_VERTEX = /* glsl */ `#version 300 es
+void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }
+`;
+
+/** Khronos PBR Neutral, then the screen's own curve. The same as Blender and three.js at exposure 1. */
+export const SCREEN_FRAGMENT = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D picture;
+uniform bool wide;
+uniform ivec2 corner;
+out vec4 colour;
+
+vec3 neutral(vec3 c) {
+  const float START = 0.8 - 0.04;
+  float x = min(c.r, min(c.g, c.b));
+  c -= x < 0.08 ? x - 6.25 * x * x : 0.04;
+  float peak = max(c.r, max(c.g, c.b));
+  if (peak < START) return c;
+  float d = 1.0 - START;
+  float now = 1.0 - d * d / (peak + d - START);
+  c *= now / peak;
+  return mix(c, vec3(now), 1.0 - 1.0 / (0.15 * (peak - now) + 1.0));
+}
+
+void main() {
+  vec4 c = texelFetch(picture, ivec2(gl_FragCoord.xy) - corner, 0);
+  if (c.a <= 0.0) { colour = vec4(0.0); return; }
+  vec3 v = neutral(c.rgb / c.a);
+  if (wide) v = mat3(0.8224621, 0.0331941, 0.0170827, 0.1775380, 0.9668058, 0.0723974, 0.0, 0.0, 0.9105199) * v;
+  v = clamp(v, 0.0, 1.0);
+  v = mix(v * 12.92, 1.055 * pow(v, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, v));
+  colour = vec4(v * c.a, c.a);
+}
+`;

@@ -1,0 +1,95 @@
+/** What's on screen at one moment, as numbers for the graphics card. No WebGL here, so it can be tested. */
+import { type Arrangement, CORE, INNER } from './arrange';
+import { type Matrix, type Triple, about, apply, times } from './matrix';
+import { COLOUR_OF, STUDIO, linear } from './studio';
+import { PIECE_TEXELS } from './shaders';
+
+export interface Moment {
+  /** The cube's state before the layer turns. */
+  state: string;
+  arrangement: Arrangement;
+  /** From the cube to the studio. */
+  held: Matrix;
+  /** How much each of the 54 stickers keeps its colour: 1 in colour, 0 black. */
+  lit: ArrayLike<number>;
+  /** Clockwise quarter turns of the white centre so far, which its mark shows. */
+  markTurns: number;
+}
+
+const { colours, inner, core, black, yaw, camera } = STUDIO;
+const STICKER: Record<string, Triple> = Object.fromEntries(Object.entries(COLOUR_OF).map(([letter, c]) => [letter, linear(colours[c])]));
+const BLACK = linear(black.colour);
+const BLACK_INNER = linear(black.inner);
+const INNER_COLOUR = linear(inner.colour);
+const CORE_COLOUR = linear(core.colour);
+const mix = (a: Triple, b: Triple, t: number): Triple => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/** The three-quarter view everything starts from: the held front turned a little to the left. */
+export const VIEW: Matrix = about([0, 1, 0], (yaw * Math.PI) / 180);
+
+/** The mark's top points at blue in a solved cube. */
+const MARK_UP: Triple = [0, 0, -1];
+
+/** Fills one row of texels for each piece. See CUBE_VERTEX for the order. */
+export function writePieces(out: Float32Array, { state, arrangement, held, lit, markTurns }: Moment, start: (table: number) => number): void {
+  arrangement.pieces.forEach(({ kind, slot, rotation, moving, stickers, light }, i) => {
+    const row = i * PIECE_TEXELS * 4;
+    const whole = moving ? times(held, arrangement.spin) : held;
+    const turned = times(whole, rotation);
+    const at = kind === 'core' ? [0, 0, 0] : apply(whole, slot);
+    turned.forEach((axis, k) => out.set([...axis, at[k]], row + k * 4));
+    let marked: readonly number[] = [0, 0, 0, 0];
+    stickers.forEach((s, k) => {
+      const colour = s < 0 ? BLACK : STICKER[state[s]];
+      out.set([...colour, s < 0 ? 0 : lit[s]], row + (3 + k) * 4);
+      if (kind === 'centre' && s >= 0 && state[s] === 'U') {
+        // The white centre never leaves U, so its twist is a turn about y.
+        const up = apply(about([0, 1, 0], -markTurns * Math.PI / 2), MARK_UP);
+        const flat = (v: Triple) => [rotation[0][0] * v[0] + rotation[0][1] * v[1] + rotation[0][2] * v[2],
+          rotation[1][0] * v[0] + rotation[1][1] * v[1] + rotation[1][2] * v[2]];
+        const [ux, uy] = flat(up);
+        marked = [uy, -ux, ux, uy];
+      }
+    });
+    out.set([start(light[0].table), start(light[1].table), ['corner', 'edge', 'centre', 'core'].indexOf(kind), 0], row + 24);
+    out.set(marked, row + 28);
+  });
+}
+
+/** Each sticker's colour now, then the inner plastic and the core, for the light they pass on to each other. */
+export function presentColours(state: string, lit: ArrayLike<number>): Triple[] {
+  const out = [...state].map((letter, i) => mix(BLACK, STICKER[letter], lit[i]));
+  let share = 0;
+  for (let i = 0; i < 54; i++) share += lit[i] / 54;
+  out[INNER] = mix(BLACK_INNER, INNER_COLOUR, share);
+  out[CORE] = CORE_COLOUR;
+  return out;
+}
+
+/** Column by column, for a square view: the fixed camera of the studio. */
+export function cameraMatrix(aspect = 1): { toScreen: Float32Array; eye: Triple } {
+  const e = (camera.elevation * Math.PI) / 180;
+  const back: Triple = [0, Math.sin(e), Math.cos(e)];
+  const up: Triple = [0, Math.cos(e), -Math.sin(e)];
+  const d = camera.distance;
+  const zoom = (2 * d) / camera.field;
+  // The picture's shorter side shows the whole field.
+  const [sx, sy] = aspect > 1 ? [zoom / aspect, zoom] : [zoom, zoom * aspect];
+  const near = d - 4;
+  const far = d + 4;
+  const a = (near + far) / (near - far);
+  const b = (2 * near * far) / (near - far);
+  const m = new Float32Array(16);
+  for (let i = 0; i < 3; i++) {
+    m[i * 4] = i === 0 ? sx : 0;
+    m[i * 4 + 1] = up[i] * sy;
+    m[i * 4 + 2] = back[i] * a;
+    m[i * 4 + 3] = -back[i];
+  }
+  m.set([0, 0, -d * a + b, d], 12);
+  return { toScreen: m, eye: [0, back[1] * d, back[2] * d] };
+}
+
+export const ALL_LIT = new Float32Array(54).fill(1);
+export const PIECE_COUNT = 32;
+
