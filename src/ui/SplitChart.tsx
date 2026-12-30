@@ -10,8 +10,6 @@ export interface SplitRow {
   /** Milliseconds not turning, and turning. */
   thinking: number;
   turning: number;
-  /** No longer drawn: every row reads alike. The gallery still passes it. */
-  first?: boolean;
 }
 
 export interface SplitChartProps {
