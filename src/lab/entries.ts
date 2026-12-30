@@ -18,6 +18,8 @@ export interface EntryStats {
 
 /** What every cube in the contest can do. States, turns and pieces use cube names. */
 export interface CubeEntry {
+  /** Resolves once it can be seen, for entries that load files first. */
+  ready?: Promise<void>;
   /** Jump to a state. */
   show(state: string): void;
   turn(turn: Turn): void;
@@ -37,7 +39,7 @@ export type EntryName = 'A' | 'B' | 'C' | 'D';
 export const ENTRY_NAMES: readonly EntryName[] = ['A', 'B', 'C', 'D'];
 
 type Module = Record<string, unknown>;
-type Create = (canvas: HTMLCanvasElement) => CubeEntry | Promise<CubeEntry>;
+type Create = (canvas: HTMLCanvasElement, options?: { files: string }) => CubeEntry | Promise<CubeEntry>;
 
 /** Missing files are simply not in here, so the page builds and runs before the entries are finished. */
 const FILES = import.meta.glob<Module>([
@@ -64,7 +66,10 @@ export async function load(name: EntryName, box: HTMLElement): Promise<Loaded> {
   if (!create) throw new Error('it isn’t in this build');
   const canvas = document.createElement('canvas');
   box.append(canvas);
-  return { entry: forgiving(await create(canvas)), canvas, native: isNative(name) };
+  // A's stored light sits beside the main page, one folder up from this one.
+  const entry = await create(canvas, name === 'A' ? { files: '../photo/' } : undefined);
+  await entry.ready;
+  return { entry: forgiving(entry), canvas, native: isNative(name) };
 }
 
 /** An unfinished entry may lack some of its functions. The rest should still work. */
