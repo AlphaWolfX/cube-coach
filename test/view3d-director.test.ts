@@ -250,7 +250,7 @@ describe('where pieces go', () => {
   });
 
   it('goes along with a white turn if it’s a place on white, and stays over its center if not', () => {
-    for (const [rides, after] of [[true, 'U:U L:B'], [false, 'U:U F:B']] as const) {
+    for (const [rides, after] of [['U', 'U:U L:B'], ['F', 'U:U F:B']] as const) {
       const director = started(SOLVED, [{ piece: 'UB', place: 'UF', rides }]);
       director.turn(parseTurn('U'), 1_000);
       expect(shown(director.picture(3_000))).toBe(after);
@@ -264,7 +264,7 @@ describe('where pieces go', () => {
   });
 
   it('fades in, goes back to where it’s told, and fades away', () => {
-    const goals = [{ piece: 'UB', place: 'UF', rides: true }];
+    const goals = [{ piece: 'UB', place: 'UF', rides: 'U' as const }];
     const director = started(SOLVED, goals);
     expect(director.picture(60).ghosts[0].strength).toBeLessThan(1);
     director.turn(parseTurn('U'), 1_000);
@@ -311,7 +311,7 @@ describe('where pieces go', () => {
   });
 
   it('shows the way of a place that white brings to a piece', () => {
-    const director = started(applyTurns(SOLVED, 'R'), [{ ...UR, place: 'UL', rides: true, comesTo: 'UF' }]);
+    const director = started(applyTurns(SOLVED, 'R'), [{ ...UR, place: 'UL', rides: 'U', comesTo: 'UF' }]);
     const [{ from, to }] = director.picture(2_000).paths;
     expect([from, to].map((point) => FACES.find((face) => NORMALS[face].some((v, k) => v && point[k] === v * 1.5)))).toEqual(['L', 'F']);
     // Turned the wrong way, it has further to go. Then it's there.

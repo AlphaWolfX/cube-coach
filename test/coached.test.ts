@@ -508,7 +508,7 @@ it('shows a pair the way it goes in, also after turns of their own', async () =>
   expect(practice.stays.value).toBe(true);
 });
 
-it('leads through a pair by what each turn is for: hide one, bring the other over, easy insert', async () => {
+it('leads through a pair by what each turn is for: hide one, bring the other over, put them in', async () => {
   const { coached, practice, hands } = await begin(() => ({ item: 'f2l:top-front/right-r', mode: 'test' }));
   await hands.setUp();
   await practice.show(true);
@@ -517,10 +517,10 @@ it('leads through a pair by what each turn is for: hide one, bring the other ove
     said.push(coached.idea.value!);
     await hands.turn(practice.hint.value[0].text);
   }
-  expect(said.at(-1)).toMatchObject({ look: 'Easy insert.', text: 'The pair drops in.' });
+  expect(said.at(-1)).toMatchObject({ look: 'They’re a pair: put them in.', text: expect.stringMatching(/^Close \w+: the pair drops in\.$/) });
   said.forEach(({ look, text }, i) => {
     if (!i && !look) return expect(text).toMatch(/^Turn the cube: /);
-    expect(look).toMatch(/^(Free them up|Pair them up|Easy insert|White’s up|They don’t match|They’re apart|(The corner’s|The edge is) stuck in a slot)\.$/);
+    expect(look).toMatch(/^(Free them up|Pair them up|They’re a pair: put them in|The edge is (red|green|orange|blue) on top|White’s up|They don’t match|They’re apart|(The corner’s|The edge is) stuck in a slot)\.$/);
     expect(text).not.toBe(said[i - 1]?.text);
   });
 });

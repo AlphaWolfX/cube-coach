@@ -12,12 +12,14 @@ export const say = {
   // Turns of the top, by what they get ready.
   aboveSlot: () => 'Bring the corner above its slot.',
   offSide: (side: string) => `They match. Slide them off the ${side} side.`,
-  slideIn: () => 'Slide them in.',
+  slideIn: () => 'Slide them into their slot.',
   toHide: (piece: Piece, side: string) => `Bring the ${piece} to the ${side} side, to hide it.`,
   outOfTheWay: (piece: Piece | null) => `Move ${piece ? `the ${piece}` : 'them'} out of the way first.`,
-  intoPlace: (piece: Piece) => `Bring the ${piece} into place first.`,
+  intoPlace: (piece: Piece) => `First bring the ${piece} to its spot.`,
   across: (piece: Piece) => `Bring the ${piece} across.`,
-  toPartner: (piece: Piece) => (piece === 'corner' ? 'The corner slides over its edge.' : 'Bring the edge to its corner: now they match.'),
+  toMeet: (piece: Piece) => `Bring the ${piece} where the ${other(piece)} comes up.`,
+  away: (piece: Piece) => `Move the ${piece} away, to split them.`,
+  toPartner: (piece: Piece) => (piece === 'corner' ? 'Slide the corner onto its edge.' : 'Slide the edge next to its corner.'),
   toSide: (side: string) => `Bring the corner to the ${side} side.`,
   ontoSide: (side: string) => `Slide the corner onto the ${side} side.`,
   overSlot: (piece: Piece) => `Bring the ${piece} over the slot.`,
@@ -28,8 +30,11 @@ export const say = {
   // Opening a side.
   /** The most useful sentence there is: it holds for every last opening. */
   rule: (top: string, side: string) => `The edge is ${top} on top, so open ${side}.`,
+  /** What to look at for it, and what it does with the pieces. */
+  onTop: (top: string) => `The edge is ${top} on top.`,
+  meets: (side: string) => `Open ${side}: the corner meets its edge.`,
   straightIn: (side: string) => `They match: just open ${side}.`,
-  slotUp: () => 'The slot comes up.',
+  slotUp: (side: string) => `Open ${side}: their slot comes up.`,
   hide: (piece: Piece) => `Hide the ${piece}: now only the ${other(piece)} moves.`,
   /** They touch, but don't match. */
   split: (piece: Piece) => `Hide the ${piece}, so they split up.`,
@@ -52,7 +57,7 @@ export const say = {
   swings: (match: boolean) => `The corner swings around${match ? ' to its edge' : ''}.`,
 
   // Closing it.
-  home: () => 'The pair drops in.',
+  home: (side: string) => `Close ${side}: the pair drops in.`,
   justClose: (side: string) => `They match: just close ${side}.`,
   goesIn: (piece: Piece | null) => (piece ? `The ${piece} goes in, for now.` : 'Both go in, for now.'),
   backUp: (piece: Piece | null) => (piece ? `The ${piece} comes back up.` : 'Both come back up.'),
@@ -74,7 +79,7 @@ export const wrong = {
   elsewhere: 'Both are in the wrong slot.',
 };
 /** And when nothing is, what's going on. */
-export const GOALS: Record<Idea, string> = { separate: 'Free them up.', pair: 'Pair them up.', insert: 'Easy insert.' };
+export const GOALS: Record<Idea, string> = { separate: 'Free them up.', pair: 'Pair them up.', insert: 'They’re a pair: put them in.' };
 
 /** A step in a few words to remember, by its key, and by what was said before it. */
 function beatOf(key: string, first = ''): string {
@@ -102,10 +107,10 @@ function beatOf(key: string, first = ''): string {
 /** These only follow from what the step before them did. */
 const FOLLOWS = /-rises$|^slide-over$/;
 const QUIET = /^(close|clear|straight-in|slide-away|just-close|also-.*)$/;
-const END = 'easy insert.';
+const END = 'put them in.';
 const MOST_LETTERS = 60;
 
-/** A whole way in one breath, by the keys of its steps: "Hide the corner, bring the edge to it, easy insert." */
+/** A whole way in one breath, by the keys of its steps: "Hide the corner, bring the edge to it, put them in." */
 export function recapOf(steps: readonly string[]): string {
   // Lifting one and then the other is one thing to remember.
   const [one, two] = steps;

@@ -3,9 +3,9 @@ import { planFor } from '../src/app/walks';
 import { COLOUR, SOLVING_HOLD, algTurns, heldFace, rotateHold } from '../src/cube/hold';
 import {
   CORNER_SLOTS, EDGE_SLOTS, FACELETS, FACES, type Face, SOLVED, type Turn, applyTurn, applyTurns, formatTurns, fromPieces,
-  invertTurns, parseTurns, toPieces,
+  invertTurns, parseTurns, placeAfter, placeOf, toPieces,
 } from '../src/cube/state';
-import { SLOTS, type Slot, type Way, caseOf, pairCases, pairSolved, recapOf, waysToSolve } from '../src/f2l';
+import { type PairGoal, SLOTS, type Slot, type Way, caseOf, pairCases, pairGoals, pairSolved, recapOf, waysToSolve } from '../src/f2l';
 
 /**
  * Reads what the coach says about each turn and checks it on the stickers, without using the coach's own tables.
@@ -62,16 +62,20 @@ const CHECKS: [RegExp, (now: Moment, ...said: string[]) => boolean][] = [
   [/^Bring the corner above its slot\.$/, ({ a, b, turn, next }) => isTop(turn) && moves('corner', a, b) && isAbove(b) && !isTop(next)],
   [/^They match\. Slide them off the (\w+) side\.$/, ({ a, b, turn, next }, side) => isTop(turn) && a.match && bothUp(a) && next!.face === faceOf(side)
     && !moves('corner', b, b.after(next!)) && !moves('edge', b, b.after(next!)) && (moves('corner', a, a.after(next!)) || moves('edge', a, a.after(next!)))],
-  [/^Slide them in\.$/, ({ a, b, turn, next }) => isTop(turn) && a.match && bothUp(a) && b.after(next!).solved],
+  [/^Slide them into their slot\.$/, ({ a, b, turn, next }) => isTop(turn) && a.match && bothUp(a) && b.after(next!).solved],
   [/^Bring the (corner|edge) to the (\w+) side, to hide it\.$/, ({ a, b, turn, next }, piece, side) => isTop(turn) && next!.face === faceOf(side)
     && moves(piece as Piece, a, b) && b.on(piece as Piece, faceOf(side)) && hides(piece as Piece, b, b.after(next!))],
   [/^Move (them|the corner|the edge) out of the way first\.$/, ({ a, b, turn, next }, what) => isTop(turn) && isWhole(a)
     && (what === 'them' ? ['corner', 'edge'] as const : [what.slice(4) as Piece]).some((piece) => moves(piece, a, a.after(next!)) && moves(piece, a, b))
     && (what === 'them' || stays(what.slice(4) as Piece, b, b.after(next!)))],
-  [/^Bring the (corner|edge) into place first\.$/, ({ a, b, turn, next }, piece) => isTop(turn) && isWhole(a) && onlyMoves(piece as Piece, a, b) && !isTop(next)],
+  [/^First bring the (corner|edge) to its spot\.$/, ({ a, b, turn, next }, piece) => isTop(turn) && isWhole(a) && onlyMoves(piece as Piece, a, b) && !isTop(next)],
   [/^Bring the (corner|edge) across\.$/, ({ a, b, turn }, piece) => isTop(turn) && !isWhole(a) && onlyMoves(piece as Piece, a, b) && !b.up(other(piece as Piece))],
-  [/^The corner slides over its edge\.$/, ({ a, b, turn }) => isTop(turn) && onlyMoves('corner', a, b) && !a.match && b.match && !b.up('edge')],
-  [/^Bring the edge to its corner: now they match\.$/, ({ a, b, turn }) => isTop(turn) && onlyMoves('edge', a, b) && !a.match && b.match],
+  [/^Bring the (corner|edge) where the (corner|edge) comes up\.$/, ({ a, b, turn, next }, piece, rest) => isTop(turn) && !isWhole(a) && onlyMoves(piece as Piece, a, b) && !b.match
+    && rest === other(piece as Piece) && rises(rest as Piece, b, b.after(next!)) && b.after(next!).match],
+  [/^Move the (corner|edge) away, to split them\.$/, ({ a, b, turn, next }, piece) => isTop(turn) && !isWhole(a) && onlyMoves(piece as Piece, a, b)
+    && rises(other(piece as Piece), b, b.after(next!)) && !b.after(next!).touch],
+  [/^Slide the corner onto its edge\.$/, ({ a, b, turn }) => isTop(turn) && onlyMoves('corner', a, b) && !a.match && b.match && !b.up('edge')],
+  [/^Slide the edge next to its corner\.$/, ({ a, b, turn }) => isTop(turn) && onlyMoves('edge', a, b) && !a.match && b.match],
   [/^Bring the corner to the (\w+) side\.$/, ({ a, b, turn, next }, side) => isTop(turn) && moves('corner', a, b) && b.on('corner', faceOf(side))
     && next!.face === faceOf(side) && moves('corner', b, b.after(next!))],
   [/^Slide the corner onto the (\w+) side\.$/, ({ a, b, turn, next }, side) => isTop(turn) && moves('corner', a, b) && b.on('corner', faceOf(side))
@@ -85,10 +89,9 @@ const CHECKS: [RegExp, (now: Moment, ...said: string[]) => boolean][] = [
   [/^Turn the top to line them up\.$/, ({ turn }) => isTop(turn)],
 
   // Opening a side.
-  [/^The edge is (\w+) on top, so open (\w+)\.$/, (now, top, side) => opens(now) && now.turn.face === faceOf(side) && isAbove(now.a) && now.a.up('edge')
-    && now.a.shown('edge')[faceOf(top)] === 'D' && top !== side && now.a.slot.includes(faceOf(side)) && now.b.match],
-  [/^They match: just open (\w+)\.$/, (now, side) => opens(now) && now.turn.face === faceOf(side) && now.a.match && bothUp(now.a) && now.b.match && isTop(now.next)],
-  [/^The slot comes up\.$/, (now) => opens(now) && now.a.match && !moves('corner', now.a, now.b) && now.a.slot.includes(now.turn.face)],
+  [/^Open (\w+): the corner meets its edge\.$/, (now, side) => opens(now) && now.turn.face === faceOf(side) && isAbove(now.a) && now.a.up('edge')
+    && now.a.shown('edge')[faceOf(side)] !== 'D' && now.a.slot.includes(faceOf(side)) && onlyMoves('corner', now.a, now.b) && now.b.match],
+  [/^Open (\w+): their slot comes up\.$/, (now, side) => opens(now) && now.turn.face === faceOf(side) && now.a.match && bothUp(now.a) && now.b.match && isTop(now.next) && now.a.slot.includes(now.turn.face)],
   [/^Hide the (corner|edge): now only the (corner|edge) moves\.$/, (now, piece, rest) => opens(now) && hides(piece as Piece, now.a, now.b) && rest === other(piece as Piece)
     && isTop(now.next) && onlyMoves(rest as Piece, now.b, now.b.after(now.next!))],
   [/^Hide the (corner|edge), so they split up\.$/, (now, piece) => opens(now) && now.a.touch && !now.a.match && hides(piece as Piece, now.a, now.b)
@@ -113,7 +116,7 @@ const CHECKS: [RegExp, (now: Moment, ...said: string[]) => boolean][] = [
   [/^The corner swings around( to its edge)?\.$/, ({ a, b }, meets) => stays('corner', a, b) && moves('corner', a, b) && (!a.match && b.match) === !!meets],
 
   // Closing it.
-  [/^The pair drops in\.$/, ({ b }) => b.solved],
+  [/^Close (\w+): the pair drops in\.$/, (now, side) => closes(now) && now.turn.face === faceOf(side) && now.b.solved],
   [/^They match: just close (\w+)\.$/, (now, side) => closes(now) && now.turn.face === faceOf(side) && now.a.match && now.b.solved],
   [/^The (corner|edge) goes in, for now\.$/, (now, piece) => closes(now) && hides(piece as Piece, now.a, now.b) && !now.b.solved],
   [/^Both go in, for now\.$/, (now) => closes(now) && hides('corner', now.a, now.b) && hides('edge', now.a, now.b) && !now.b.solved],
@@ -133,12 +136,13 @@ const WRONG: Record<string, (look: Look) => boolean> = {
   'The edge is stuck in a slot.': (look) => !look.up('edge'),
   'Both are in, but wrong.': (look) => look.inOwn('corner') && look.inOwn('edge') && !look.solved,
   'Both are in the wrong slot.': (look) => !look.up('corner') && !look.up('edge') && !look.inOwn('corner') && !look.inOwn('edge'),
-  'Free them up.': () => true, 'Pair them up.': () => true, 'Easy insert.': (look) => look.match,
+  'Free them up.': () => true, 'Pair them up.': () => true, 'They’re a pair: put them in.': (look) => look.match,
+  ...Object.fromEntries([...'FRBL'].map((face) => [`The edge is ${COLOUR[face as Face]} on top.`, (look: Look) => look.shown('edge')[face] === 'D'])),
 };
 
 const words = (text: string) => text.split(' ').length;
 /** These need a few more. */
-const LONG = /^(The edge is \w+ on top, so|They match\. Slide|Bring the \w+ to the \w+ side, to hide it|Bring the edge to its corner: now|Move the \w+ out of the way|Hide the \w+: now only|White tips to the side, the edge hides)/;
+const LONG = /^(Bring the \w+ where the|They match\. Slide|Bring the \w+ to the \w+ side, to hide it|Move the \w+ out of the way|Hide the \w+: now only|White tips to the side, the edge hides)/;
 
 /** What's wrong with what's said about a way, if anything. */
 function wrong(start: string, way: Way): string[] {
@@ -220,19 +224,19 @@ describe('what the coach says about each turn', () => {
     }
   }, 20_000);
 
-  it('goes from what’s wrong to an easy insert', () => {
+  it('goes from what’s wrong to putting them in', () => {
     expect(lines(from(invertTurns("R U R' U2 R U' R'")), 'FL')).toEqual([
       'R: They’re apart. Hide the corner: now only the edge moves.',
-      'U: Pair them up. Bring the edge across.',
+      'U: Pair them up. Bring the edge where the corner comes up.',
       "R': Pair them up. The corner comes up beside its edge.",
-      'U2: Easy insert. They match. Slide them off the orange side.',
-      'R: Easy insert. The slot comes up.',
-      "U': Easy insert. Slide them in.",
-      "R': Easy insert. The pair drops in.",
+      'U2: They’re a pair: put them in. They match. Slide them off the orange side.',
+      'R: They’re a pair: put them in. Open orange: their slot comes up.',
+      "U': They’re a pair: put them in. Slide them into their slot.",
+      "R': They’re a pair: put them in. Close orange: the pair drops in.",
     ]);
     expect(lines(from(invertTurns("U R U R'")), 'FL').slice(0, 2)).toEqual([
       'U: Pair them up. Bring the corner above its slot.',
-      'R: Pair them up. The edge is green on top, so open orange.',
+      'R: The edge is green on top. Open orange: the corner meets its edge.',
     ]);
   });
 
@@ -241,6 +245,11 @@ describe('what the coach says about each turn', () => {
     expect(split.lines.some(({ look }) => look === 'They don’t match.')).toBe(true);
     expect(split.say).toMatch(/^They don’t match: hide the (corner|edge) to split them\.$/);
     for (const { slot, states: [state] } of cases) for (const { say } of best(state, slot).steps) expect(say).toMatch(/^[A-Z].*\.$/);
+  });
+
+  it('says why as well where there’s only one sentence for the step', () => {
+    expect(best(from(invertTurns("U R U R'")), 'FL').steps[0].say).toBe('The edge is green on top, so open orange.');
+    expect(best(from(invertTurns("R U' R'")), 'FL').steps[0].say).toBe('They match: just open orange.');
   });
 
   it('names what’s wrong with a pair in its own slot', () => {
@@ -264,12 +273,51 @@ describe('what the coach says about each turn', () => {
   });
 });
 
+describe('where the two pieces go', () => {
+  /** What sits at a place, by the same sides in the same order, or null for another piece. */
+  const isThere = (state: string, { piece, place }: PairGoal) => placeOf(state, piece) === place;
+  it('is marked before every turn: where the step takes them, and then their slot, also while that is on top', () => {
+    const count = { corner: 0, edge: 0, rode: 0 };
+    for (const { slot, states } of cases) for (const state of states) {
+      const way = best(state, slot);
+      let now = state;
+      const goals = pairGoals(slot, state, way.steps);
+      way.steps.forEach((step, s) => {
+        const turns = parseTurns(step.turns);
+        turns.forEach((turn, i) => {
+          const said = step.lines[i];
+          const after = applyTurn(now, turn);
+          const end = turns.slice(i).reduce(applyTurn, now);
+          for (const goal of goals[s][i]) {
+            count[goal.piece.length === 3 ? 'corner' : 'edge']++;
+            if (goal.rides) { count.rode++; expect(goal.place).toContain(goal.rides); }
+            // Where the piece is already, there's nothing to mark.
+            expect(isThere(now, goal)).toBe(false);
+            const place = goal.rides ? placeAfter(goal.place, turn.face === goal.rides ? turn : { face: goal.rides, quarters: 0 }) : goal.place;
+            if (said.here) expect([goal.piece.length, isThere(after, goal)]).toEqual([said.here === 'corner' ? 3 : 2, true]);
+            else if (step.idea !== 'insert' && !goal.rides) expect(isThere(end, goal), `${way.held}: ${said.text}`).toBe(true);
+            // Sliding them in brings them right there, on top, and closing the side brings that down.
+            if (said.text === 'Slide them into their slot.') expect([place.includes('D'), isThere(after, { ...goal, place })]).toEqual([true, true]);
+            if (/drops in/.test(said.text)) expect([goal.place, isThere(after, goal)]).toEqual([goal.piece, true]);
+          }
+          if (/^(Slide them into|Close \w+: the pair drops|Open \w+: their slot)/.test(said.text)) expect(goals[s][i]).toHaveLength(2);
+          if (/^(Bring|Move|Slide|First bring) the (corner|edge)/.test(said.text) && !said.text.includes('to hide it')) {
+            expect(goals[s][i].map(({ piece }) => piece.length), `${way.held}: ${said.text}`).toContain(said.text.split(/the /)[1].startsWith('corner') ? 3 : 2);
+          }
+          now = after;
+        });
+      });
+    }
+    expect(Math.min(...Object.values(count))).toBeGreaterThan(100);
+  }, 20_000);
+});
+
 describe('a whole pair in one breath', () => {
   it('has at most three things to remember', () => {
     for (const { id, slot, states } of cases) {
       for (const state of states) {
         const text = recap(best(state, slot));
-        expect([id, text]).toEqual([id, expect.stringMatching(/^[A-Z].*easy insert\.$/)]);
+        expect([id, text]).toEqual([id, expect.stringMatching(/^[A-Z].*put them in\.$/)]);
         expect(text.length, text).toBeLessThanOrEqual(60);
         // One of them goes down as the other comes up: that's one.
         expect(text.replace(/(edge|corner) down, (edge|corner) up/i, 'past').split(', ').length, text).toBeLessThanOrEqual(3);
@@ -279,11 +327,11 @@ describe('a whole pair in one breath', () => {
 
   it('is what someone would say', () => {
     const said = (held: string) => recap(best(from(invertTurns(held)), 'FL'));
-    expect(said("R U R' U2 R U' R'")).toBe('Hide the corner, bring the edge to it, easy insert.');
-    expect(said("U R U R'")).toBe('Corner above its slot, easy insert.');
-    expect(said("U F' U F")).toBe('Already a pair: easy insert.');
-    expect(said("R U2 R' U R U' R'")).toBe('Hide the edge, slide the corner over it, easy insert.');
-    expect(said("R U' R' U R U' R'")).toBe('Edge down, corner up, slide it over the edge, easy insert.');
+    expect(said("R U R' U2 R U' R'")).toBe('Hide the corner, bring the edge to it, put them in.');
+    expect(said("U R U R'")).toBe('Corner above its slot, put them in.');
+    expect(said("U F' U F")).toBe('Already a pair: put them in.');
+    expect(said("R U2 R' U R U' R'")).toBe('Hide the edge, slide the corner over it, put them in.');
+    expect(said("R U' R' U R U' R'")).toBe('Edge down, corner up, slide it over the edge, put them in.');
   });
 });
 

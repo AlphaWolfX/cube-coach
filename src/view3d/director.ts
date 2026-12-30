@@ -5,7 +5,7 @@
  * Commands return whether anything changed, so the view can stay asleep when nothing did.
  */
 import type { Hold } from '../cube/hold';
-import { type Face, NORMALS, type NextTurn, type Turn, type Vec, afterWhite } from '../cube/state';
+import { type Face, NORMALS, type NextTurn, type Turn, type Vec, placeAfter } from '../cube/state';
 import {
   type Band, type Look, type Placed, USUAL_LOOK, arrowBand, clearerSide, facing, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers,
   readable,
@@ -19,8 +19,8 @@ import { type Quat, STILL, around, dot, invert, multiply, rotate } from './quat'
 export interface Goal {
   piece: string;
   place: string;
-  /** The place goes along when white turns. */
-  rides?: boolean;
+  /** The place goes along when this side turns. */
+  rides?: Face;
   /** The piece stays where it is, and white brings the place here. */
   comesTo?: string;
 }
@@ -76,6 +76,8 @@ interface Glide<T> { from: T; to: T; start: number; ms: number; ease: (p: number
 const progress = ({ start, ms }: { start: number; ms: number }, now: number) => (ms <= 0 ? 1 : Math.min(1, Math.max(0, (now - start) / ms)));
 const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 const ZERO: Look = { turn: 0, height: 0 };
+
+const placesOf = (goals: readonly Goal[]) => goals.map(({ piece, place, comesTo = '' }) => `${piece} ${place} ${comesTo}`).join();
 
 interface Lights { stickers: Float32Array; focus: number; solid: number; /** How much of the places is there. */ goals: number }
 
@@ -143,7 +145,7 @@ export class Director {
   turn(turn: Turn, now: number, ms?: number): boolean {
     this.motion.turn(turn, now, ms);
     this.next = null;
-    if (turn.face === 'U') this.goals = this.goals.map((goal) => (goal.rides ? { ...goal, place: afterWhite(goal.place, turn.quarters) } : goal));
+    this.goals = this.goals.map((goal) => (goal.rides === turn.face ? { ...goal, place: placeAfter(goal.place, turn) } : goal));
     this.pathsFrom = now + PATH_WAIT_MS;
     return true;
   }
@@ -169,12 +171,13 @@ export class Director {
   highlight(highlight: Highlight | null, now: number): boolean {
     const key = JSON.stringify(highlight);
     const { goals = [], stickers = [], colour } = highlight ?? {};
-    const isElsewhere = goals.length > 0 && JSON.stringify(goals) !== JSON.stringify(this.goals);
+    const isElsewhere = goals.length > 0 && placesOf(goals) !== placesOf(this.goals);
     if (key === this.highlighted && !isElsewhere) return false;
     this.highlighted = key;
     this.hasStickers = stickers.length > 0;
     this.telling = stickers.filter(({ side }) => side !== colour);
-    if (isElsewhere) [this.goals, this.lights] = [goals, { ...this.lights, goals: 0 }];
+    if (isElsewhere) this.lights = { ...this.lights, goals: 0 };
+    if (goals.length) this.goals = goals;
     if (isElsewhere || !this.hasGoals) this.pathsFrom = now + PATH_WAIT_MS;
     this.hasGoals = goals.length > 0;
     this.lightsGlide = { from: this.lights, to: lightsFor(highlight), start: now, ms: LIGHT_MS, ease: glide };
@@ -391,7 +394,7 @@ export class Director {
       const colour = piece[1] as Face;
       const before = this.paths.find(({ path }) => path.colour === colour);
       const score = (k: number) => [starts, ends].reduce((sum, { [k]: { sticker, at } }) => sum + Math.max(0, facing(sticker, at, toCamera)), before?.sticker === k ? PATH_STAY : 0);
-      const sticker = score(1) >= score(0) ? 1 : 0;
+      const sticker = [...piece].reduce((best, _, k) => (score(k) >= score(best) ? k : best), 0);
       const [from, to] = [middle(starts[sticker]), middle(ends[sticker])];
       // It's there already.
       if (from.every((v, k) => v === to[k])) return [];

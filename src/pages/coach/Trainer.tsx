@@ -125,7 +125,7 @@ const Ways = ({ again, onAlone, onLed }: { again?: boolean; onAlone: () => void;
 /** What they can also say, but without a sound. The same as in a solve. */
 function Helpers({ coached }: { coached: Coached }) {
   const isHelping = coached.wants.value === 'help';
-  // In a cross, all there is to see is in view by then.
+  // In a cross and in a pair, all there is to see is in view by then.
   if (isHelping && coached.byIdea.value) return <Button kind="quiet" onPress={() => coached.hide()}>Hide</Button>;
   return (
     <>

@@ -53,7 +53,7 @@ export interface Goal {
   piece: `U${CrossEdge}`;
   place: string;
   /** It's a place on the white side that goes along whenever white turns, whatever the centers say. */
-  rides: boolean;
+  rides?: 'U';
   /** The edge waits, and white brings that place to it: here. */
   comesTo?: string;
 }
@@ -186,7 +186,7 @@ export function goalsFor({ steps, crosses, offsets }: Reading, { kind, from, to,
   const white = turns.filter(({ code }) => faceOf(code) === 'U').reduce((sum, { code }) => sum + quartersOf(code), 0);
   const [before, after] = [crosses[from], crosses[to]];
   const about = edges.map((edge) => CROSS_EDGES.indexOf(edge));
-  const goal = (edge: number, spot: number, rides: boolean, more?: Partial<Goal>): Goal => ({ piece: `U${CROSS_EDGES[edge]}`, place: placeName(spot), rides, ...more });
+  const goal = (edge: number, spot: number, rides: boolean, more?: Partial<Goal>): Goal => ({ piece: `U${CROSS_EDGES[edge]}`, place: placeName(spot), ...(rides && { rides: 'U' }), ...more });
   const moved = about.filter((edge) => before[edge] !== after[edge]).map((edge) => {
     const isOnWhite = placeName(after[edge]).includes('U');
     // The turns of white among them take a place there along, so that's where it is before those. Unless it's white that takes the edge to a center.

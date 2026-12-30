@@ -79,10 +79,16 @@ export function applyTurn(state: string, { face, quarters }: Turn): string {
 
 export const applyTurns = (state: string, text: string): string => parseTurns(text).reduce(applyTurn, state);
 
-const ROUND_WHITE = 'FLBR';
-/** Where this many quarter turns of the white side take a place on it, such as UF. */
-export const afterWhite = (place: string, quarters: number): string =>
-  place.replace(/[FLBR]/g, (side) => ROUND_WHITE[(ROUND_WHITE.indexOf(side) + quarters) % 4]);
+/** The sides around each one, clockwise. */
+const AROUND: Record<Face, string> = { U: 'FLBR', D: 'FRBL', F: 'URDL', B: 'ULDR', R: 'FUBD', L: 'UFDB' };
+/** Where a turn takes a place, such as UF, named by its sides in the same order. It takes none that isn't on that side. */
+export const placeAfter = (place: string, { face, quarters }: { face: Face; quarters: number }): string => (!place.includes(face) ? place
+  : [...place].map((side) => (side === face ? side : AROUND[face][(AROUND[face].indexOf(side) + quarters) % 4])).join(''));
+/** Where a piece is: the side that each of its own shows on, in the order it's named in. */
+export function placeOf(state: string, piece: string): string {
+  const slot = [...CORNER_SLOTS, ...EDGE_SLOTS].find((places) => places.length === piece.length && places.every((i) => piece.includes(state[i])))!;
+  return [...piece].map((side) => FACES[Math.floor(slot.find((i) => state[i] === side)! / 9)]).join('');
+}
 
 export const isSolved = (state: string): boolean => state === SOLVED;
 

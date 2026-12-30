@@ -108,8 +108,8 @@ export class Coached implements CubeListener {
   });
   /** What they asked for. Help is for whoever is led, too. */
   readonly wants = signal<'nothing' | 'hint' | 'help'>('nothing');
-  /** In a cross they see the thought for every turn, and all of the turns. */
-  readonly byIdea = computed(() => { const { value: task } = this.practice.task; return !!task && kindOf(task.item) === 'cross'; });
+  /** In a cross and in a pair they see the thought for every turn, and all of the turns. */
+  readonly byIdea = computed(() => { const { value: task } = this.practice.task; return !!task && ['cross', 'f2l'].includes(kindOf(task.item)); });
   /** There's more to say than what's in view. */
   readonly canHint = computed(() => this.canAsk.value && !this.practice.isShown.value && this.giving.value !== 'thought');
   /** One thought, while no turns are in view. It comes by itself a while after the last turn, or when they ask, and goes on with every turn that follows it. */
@@ -493,7 +493,7 @@ export class Coached implements CubeListener {
     cues?.talk('');
   }
 
-  /** The pattern that's due, or in a cross what the next turn does, as soon as the one before it is done, and then it waits. */
+  /** The pattern that's due, or in a cross and in a pair what the next turn does, as soon as the one before it is done, and then it waits. */
   private say(): void {
     clearTimeout(this.repeat);
     const { practice, options: { cues, link } } = this;

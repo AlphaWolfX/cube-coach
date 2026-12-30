@@ -141,7 +141,7 @@ describe('a pair to play', () => {
     for (let i = 0; i < 40; i++) {
       const { start, slot } = pair();
       const { recap } = pairPlan(start, slot, SOLVING_HOLD)!.walk;
-      expect(recap).toMatch(/^[A-Z].*easy insert\.$/);
+      expect(recap).toMatch(/^[A-Z].*put them in\.$/);
       const { walk, hints: [hint] } = planFor(`f2l:${pairCaseOf(start, slot)}` as 'f2l:elsewhere', start, start, SOLVING_HOLD, {})!;
       expect(walk.recap).toBe(recap);
       expect(hint).toEqual(walk.ideas[0]);

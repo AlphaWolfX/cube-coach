@@ -5,7 +5,7 @@ import { MOVES, SLOTS, type Slot, type Spot, TOP, homeSpot, showsOnTop, together
 import { GOALS, type Piece, other, say, wrong } from './words';
 
 /** What goes with one turn: what's wrong with the two pieces, or what's going on, and what it does with them. */
-export interface TurnLine { look: string; text: string }
+export interface TurnLine { look: string; text: string; /** This turn alone brings it to where the line says. */ here?: Piece }
 /** A step as far as it matters here. */
 interface Plain { idea: Idea; key: string; /** In cube names. */ turns: string }
 
@@ -30,6 +30,8 @@ export function tellSteps(slot: Slot, from: Spot, steps: readonly Plain[]): { sa
   return steps.map(({ idea, key, turns }) => {
     /** The turn the step is about: the one that opens a side, or else the one that brings them together. */
     let main = -1;
+    /** Whoever only has the one sentence needs to know why as well. */
+    let why = '';
     const start = spot;
     const lines = parseTurns(turns).map((turn, i): TurnLine => {
       const was = open.get(turn.face) ?? 0;
@@ -42,7 +44,9 @@ export function tellSteps(slot: Slot, from: Spot, steps: readonly Plain[]): { sa
       if (isTop(turn)) {
         const isOpen = [...open.values()].some((quarters) => quarters);
         const shut = closingIn(next, open.get(next.face) ?? 0);
-        return { look, text: topTurn(index, key, before, spot, shut ?? next, isOpen, !!shut) };
+        const text = topTurn(index, key, before, spot, shut ?? next, isOpen, !!shut);
+        const here = text === say.aboveSlot() ? 'corner' : PIECES.find((piece) => [say.intoPlace(piece), say.toPartner(piece)].includes(text));
+        return { look, text, ...(here && { here }) };
       }
       open.set(turn.face, (was + turn.quarters) % 4);
       if (was && turn.quarters !== 2) {
@@ -50,11 +54,14 @@ export function tellSteps(slot: Slot, from: Spot, steps: readonly Plain[]): { sa
         return { look, text: closing(index, key, turn, start, before, spot) };
       }
       if (main < 0) main = i;
-      return { look, text: opening(index, key, turn, before, spot) };
+      const [top, side] = [key === 'rule' ? COLOUR[showsOnTop(index, before)!] : '', COLOUR[turn.face]];
+      if (key === 'rule') why = say.rule(top, side);
+      if (key === 'straight-in') why = say.straightIn(side);
+      return { look: top ? say.onTop(top) : look, text: opening(index, key, turn, before, spot) };
     });
     const [, piece] = key.split('-');
     // When there's nothing to it but sliding them somewhere, that's it.
-    return { say: /^(clash|half|part)/.test(key) ? say.splitAlone(piece as Piece) : lines[key === 'clear' ? 0 : Math.max(0, main)].text, lines };
+    return { say: why || (/^(clash|half|part)/.test(key) ? say.splitAlone(piece as Piece) : lines[key === 'clear' ? 0 : Math.max(0, main)].text), lines };
   });
 }
 
@@ -94,7 +101,8 @@ function topTurn(slot: number, key: string, before: Spot, after: Spot, next: Tur
   if (tips(slot, after, then) && swings) return say.ontoSide(side);
   if (hides.length === 1) return nextCloses ? say.overSlot(hides[0]) : say.toHide(hides[0], side);
   if (one && onTop(other(one), after) !== onTop(other(one), then)) {
-    return isOpen ? say.across(one) : motion(one, before, straight) === 'still' ? say.intoPlace(one) : say.outOfTheWay(one);
+    if (isOpen) return isNewMatch(slot, after, then) ? say.toMeet(one) : which(before, straight, 'tuck').includes(one) ? say.aside(one) : /^(clash|half|part)/.test(key) ? say.away(one) : say.across(one);
+    return motion(one, before, straight) === 'still' ? say.intoPlace(one) : say.outOfTheWay(one);
   }
   if (isOpen && swings && isNewMatch(slot, after, then)) return say.toSide(side);
   if (isOpen && which(before, straight, 'tuck').length) return say.aside(one);
@@ -107,9 +115,8 @@ function opening(slot: number, key: string, { face }: Turn, before: Spot, after:
   const side = COLOUR[face];
   const [verb, , how] = key.split('-');
   const [up, down] = [which(before, after, 'lift'), which(before, after, 'tuck')];
-  if (key === 'rule') return say.rule(COLOUR[showsOnTop(slot, before)!], side);
-  if (key === 'straight-in') return say.straightIn(side);
-  if (key === 'clear') return say.slotUp();
+  if (key === 'rule') return say.meets(side);
+  if (['straight-in', 'clear'].includes(key)) return say.slotUp(side);
   if (tips(slot, before, after)) return touching(slot, after) === 'match' ? say.tipTogether() : say.tips(up.length ? 'comes up' : down.length ? 'hides' : null);
   if (up.length === 2) return say.liftBoth(touching(slot, after) === 'match');
   if (up.length && down.length) return say.trade(up[0]);
@@ -129,7 +136,7 @@ function opening(slot: number, key: string, { face }: Turn, before: Spot, after:
 function closing(slot: number, key: string, { face }: Turn, start: Spot, before: Spot, after: Spot): string {
   const side = COLOUR[face];
   const [up, down] = [which(before, after, 'lift'), which(before, after, 'tuck')];
-  if (after === homeSpot(slot)) return key === 'just-close' ? say.justClose(side) : say.home();
+  if (after === homeSpot(slot)) return key === 'just-close' ? say.justClose(side) : say.home(side);
   if (tips(slot, before, after)) return say.tips(up.length ? 'comes up' : down.length ? 'hides' : null);
   if (down.length) return up.length ? say.trade(up[0]) : say.goesIn(oneOf(down));
   if (up.length === 1 && isNewMatch(slot, before, after)) return say.beside(up[0]);

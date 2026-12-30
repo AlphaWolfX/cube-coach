@@ -70,8 +70,8 @@ const EDGES: Highlight = { colour: 'D', pieces: ['D', 'DF', 'DR', 'DB', 'DL'] };
 /**
  * Follows a whole solve without a word, and knows at any moment what comes next. Only whoever asks is told.
  * "Hint" gives the idea, and fades the cube to what it's about. "Help" gives the turns, one small pattern at a time,
- * and waits until each is done. They stay in view until the step is. The cross isn't learned by its turns, so there it
- * tells turn by turn which edge it's about and where that goes, on the cube as well.
+ * and waits until each is done. They stay in view until the step is. The cross and the pairs aren't learned by their
+ * turns, so there it tells turn by turn what happens and where the pieces go, on the cube as well.
  * With the helper on it speaks first: just before a step is done it says what to look for next, or it helps only after
  * a while without a turn.
  * Whoever says it hears the answer as well. Whoever taps a button only sees it. With the voice off, nobody hears anything.
@@ -87,7 +87,7 @@ export class Stuck {
   readonly shown = signal<{ walk: Walk; done: number } | null>(null);
   /** The next turn of it in cube names, or the one that takes back a wrong one. */
   readonly next = signal<StripTurn | undefined>(undefined);
-  /** It's the cross: every turn has its own idea, and that names the edge it's about. */
+  /** It's the cross or a pair: every turn has its own idea, and the cube shows where the pieces go. */
   readonly byIdea = signal(false);
   /** The turns are being given, a pattern at a time. */
   readonly helping = signal(false);
@@ -214,8 +214,9 @@ export class Stuck {
     if (!this.helping.peek()) this.answer(isAloud);
     this.name.value = met.name;
     const walk = met.walk();
-    const idea = (met.step === 'cross' ? ideaAt : hintIn)(walk, doneOf(turnsIn(walk), met.follower.way?.done ?? 0));
-    batch(() => { [this.hint.value, this.lit.value] = [idea.text, (!this.begun && met.see?.()) || litNow(idea, met.follower)]; });
+    const done = doneOf(turnsIn(walk), met.follower.way?.done ?? 0);
+    const [idea, due] = [(met.step === 'cross' ? ideaAt : hintIn)(walk, done), ideaAt(walk, done)];
+    batch(() => { [this.hint.value, this.lit.value] = [idea.text, (!this.begun && met.see?.()) || (isEarly(met) ? litNow(due, met.follower) : idea.lit)]; });
     this.show();
     if (isAloud) this.tell(() => (this.met && this.hint.peek() ? this.introduce(this.hint.peek()) : ''));
   }
@@ -241,8 +242,8 @@ export class Stuck {
     [this.hadCross, this.coming.value, this.lit.value] = [false, '', null];
   }
 
-  /** What's done with each turn is told with it. */
-  private get isTold(): boolean { return this.isShowing && this.met?.step === 'cross'; }
+  /** What's done with each turn is told with it. A pair that nobody asked about is only named. */
+  private get isTold(): boolean { return this.isShowing && (this.met?.step === 'cross' || (this.met?.step === 'f2l' && !this.isOffered)); }
   /** They want the turns of this step. */
   private get isAsked(): boolean { return this.isShowing && !this.isOffered; }
 
@@ -284,7 +285,7 @@ export class Stuck {
 
   private meet(met: Met): void {
     [this.met, this.begun, this.astray, this.said, this.times] = [met, false, 0, '', 0];
-    this.byIdea.value = met.step === 'cross';
+    this.byIdea.value = isEarly(met);
   }
 
   /** One that never went right in one look is done in two. Training is where new ones are learned. */
@@ -502,9 +503,10 @@ export class Stuck {
     let made = steps.slice(0, done).findLastIndex(({ turns }) => turns.length) + 1;
     while (made < done && hold?.front === steps[made].hold.front && hold.up === steps[made].hold.up) made++;
     batch(() => {
-      if (this.met!.step === 'cross') {
+      const isCross = this.met!.step === 'cross';
+      if (isCross || this.isTold) {
         const idea = ideaAt(walk, done);
-        this.name.value = edgeName(idea);
+        if (isCross) this.name.value = edgeName(idea);
         if (this.isTold || this.hint.peek()) this.hint.value = idea.text;
         if (this.isTold) this.lit.value = isOff ? null : litNow(idea, follower);
       } else if (this.hint.peek()) this.hint.value = hintIn(walk, done).text;
@@ -518,7 +520,7 @@ export class Stuck {
     });
   }
 
-  /** The next pattern, or in the cross what the next turn does, as soon as the one before it is done, and nothing else. */
+  /** The next pattern, or in the cross and in a pair what the next turn does, as soon as the one before it is done, and nothing else. */
   private say(): void {
     const { cues, link } = this.options;
     const { walk, done } = this.at!;
@@ -540,7 +542,8 @@ export class Stuck {
       [this.said, this.times, this.isDue] = [what, isNew ? 1 : this.times + 1, false];
       cues.talk(() => {
         if (!this.isStill(what)) return '';
-        return idea ? spokenText(idea) : back ? `Back. ${spokenTurn(back)}.` : this.introduce(`${spokenTurns(due(turnsIn(walk), this.at!.done))}.`);
+        // The cross's ideas say which edge it is.
+        return idea ? spokenText(this.met!.step === 'cross' ? idea : this.introduce(idea)) : back ? `Back. ${spokenTurn(back)}.` : this.introduce(`${spokenTurns(due(turnsIn(walk), this.at!.done))}.`);
       });
       if (this.times < MOST_TIMES) again();
     };
