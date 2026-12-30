@@ -33,14 +33,16 @@ let stage: Promise<Stage> | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 let idle: ReturnType<typeof setTimeout> | undefined;
 
+function closeStage(): void {
+  void stage?.then((open) => open.dispose(), () => {});
+  stage = null;
+}
+
 function openStage(): Promise<Stage> {
   stage ??= import('./stage').then(async ({ Stage, loadModel }) => new Stage(document.createElement('canvas'), await loadModel()));
   stage.catch(() => { stage = null; });
   clearTimeout(idle);
-  idle = setTimeout(() => {
-    void stage?.then((open) => open.dispose(), () => {});
-    stage = null;
-  }, IDLE_MS);
+  idle = setTimeout(closeStage, IDLE_MS);
   return stage;
 }
 
@@ -52,19 +54,19 @@ export function pictureOf({ state, hold, look, highlight, next }: Still): Pictur
   return director.picture(0);
 }
 
-async function draw(still: Still): Promise<string> {
+async function draw(still: Still): Promise<string | null> {
   const picture = pictureOf(still);
-  try {
+  const size = still.size ?? DEFAULT_SIZE;
+  // A second try with a new renderer, in case the browser had taken the first one's graphics card away.
+  for (let tries = 0; tries < 2; tries++) {
     const open = await openStage();
-    const size = still.size ?? DEFAULT_SIZE;
     open.resize(size, size, Math.min(devicePixelRatio, SHARPEST));
     open.draw(picture);
     const blob = await new Promise<Blob | null>((ok) => open.canvas.toBlob(ok));
-    if (blob) return URL.createObjectURL(blob);
-  } catch (error) {
-    console.warn('Drawing a plain cube:', error);
+    if (blob && !open.lost) return URL.createObjectURL(blob);
+    closeStage();
   }
-  return `data:image/svg+xml,${encodeURIComponent(flatDrawing(picture))}`;
+  return null;
 }
 
 /** The address of a picture, for an <img>. The same picture is only drawn once. */
@@ -78,8 +80,16 @@ export function still(options: Still): Promise<string> {
     return known;
   }
   // One at a time: they share a canvas.
-  const picture = queue.then(() => draw(options));
-  queue = picture.catch(() => {});
+  const picture = queue.then(() => draw(options)).catch((error) => {
+    console.warn('Drawing a plain cube:', error);
+    return null;
+  }).then((address) => {
+    if (address) return address;
+    // Not kept, so that the next time gets another chance.
+    done.delete(key);
+    return `data:image/svg+xml,${encodeURIComponent(flatDrawing(pictureOf(options)))}`;
+  });
+  queue = picture;
   done.set(key, picture);
   if (done.size > KEEP) {
     const [oldest, address] = done.entries().next().value!;

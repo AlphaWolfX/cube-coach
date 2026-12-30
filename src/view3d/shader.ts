@@ -6,7 +6,7 @@ import { DISTANCE } from './look';
 /** Colours of the plastic behind the coloured shell, the mechanism, and pieces that don't matter now. */
 const INNER = '#cfcecd';
 const CORE = '#55585c';
-const BLACK = '#2d2d2f';
+const BLACK = '#343435';
 
 export const VERTEX = /* glsl */ `
 attribute vec4 gaps;
@@ -281,6 +281,8 @@ void main() {
   // Black pieces only get a soft, dim sheen.
   float sheen = mix(0.3, 1.0, lit);
   rough = mix(0.45, rough, lit);
+  // On a tight curve one pixel mirrors a wide stretch of the studio. Blurring by that much keeps thin highlights steady.
+  rough += 0.6 * length(fwidth(mirror));
   float coat = studio(at, mirror, rough, curved) * seen * gloss * sheen;
   float under = studio(at, mirror, 0.3, curved) * seen * 0.3 * sheen;
   vec3 result = body * (1.0 - fresnel * gloss) + fresnel * coat + 0.04 * under;

@@ -17,14 +17,15 @@ describe('the model', () => {
   });
 
   for (const kind of KINDS) {
-    const { position, normal, index, light, gaps } = model[kind];
+    const { position, normal, index, seen, light, gaps } = model[kind];
     const point = (i: number) => [0, 1, 2].map((k) => position[i * 3 + k] / SCALE);
     const out = (i: number) => [0, 1, 2].map((k) => normal[i * 3 + k] / 32_767);
     const all = Array.from({ length: light.length }, (_, i) => i);
 
     it(`has a ${kind} made from the current shape`, () => {
       const { points, triangles } = mesh(kind);
-      expect([...index]).toEqual(triangles);
+      const sorted = (corners: ArrayLike<number>) => Array.from({ length: corners.length / 3 }, (_, t) => [0, 1, 2].map((k) => corners[t * 3 + k]).join()).sort();
+      expect(sorted(index)).toEqual(sorted(triangles));
       points.forEach((p, i) => p.forEach((v, k) => expect(Math.abs(v - point(i)[k])).toBeLessThan(1e-4)));
     });
 
@@ -39,6 +40,18 @@ describe('the model', () => {
         const [u, v] = [b.map((x, k) => x - a[k]), c.map((x, k) => x - a[k])];
         const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         expect(n.reduce((sum, x, k) => sum + x * out(index[t])[k], 0)).toBeGreaterThan(0);
+      }
+    });
+
+    it(`has a ${kind} with its hidden triangles last`, () => {
+      const lit = (t: number) => [0, 1, 2].some((k) => light[index[t + k]] > 0);
+      for (let t = seen; t < index.length; t += 3) expect(lit(t)).toBe(false);
+      expect(seen).toBeLessThan(index.length);
+      // Every coloured side is among the ones drawn.
+      for (const way of SHOWN[kind]) {
+        for (let t = seen; t < index.length; t += 3) {
+          expect(point(index[t]).reduce((sum, v, k) => sum + v * way[k], 0)).toBeLessThan(0.47);
+        }
       }
     });
 

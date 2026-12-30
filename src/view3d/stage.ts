@@ -37,6 +37,9 @@ export function loadModel(): Promise<ReturnType<typeof read>> {
 
 interface Batch {
   who: number[];
+  /** Corners of the triangles that can be seen while the layers are straight, and of all of them. */
+  seen: number;
+  all: number;
   geometry: InstancedBufferGeometry;
   material: ShaderMaterial;
 }
@@ -61,14 +64,13 @@ export class Stage implements Painter {
 
   constructor(readonly canvas: HTMLCanvasElement, pieces: Record<'corner' | 'edge' | 'centre', PieceData>) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'default' });
-    this.renderer.setClearColor(0, 0);
     this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.camera.position.z = DISTANCE;
     this.shared.uLogo.value = logoTexture(this.renderer.capabilities.getMaxAnisotropy());
     KIND_ORDER.forEach((kind, k) => {
       const who = PIECES.flatMap((piece, i) => (piece.kind === kind ? [i] : []));
-      this.batches.push(this.batch(k, who, pieceGeometry(pieces[kind])));
+      this.batches.push(this.batch(k, who, pieceGeometry(pieces[kind]), pieces[kind].seen));
     });
     this.batches.push(this.batch(3, [-1], coreGeometry()));
     this.arrow = new Mesh(new BufferGeometry(), arrowMaterial(this.shared));
@@ -77,6 +79,9 @@ export class Stage implements Painter {
     this.scene.add(this.arrow);
     this.renderer.autoClear = false;
   }
+
+  /** Whether the browser has taken the graphics card away. Nothing is drawn then. */
+  get lost(): boolean { return this.renderer.getContext().isContextLost(); }
 
   resize(width: number, height: number, ratio: number): void {
     this.renderer.setPixelRatio(ratio);
@@ -91,10 +96,16 @@ export class Stage implements Painter {
     this.shared.uAngles.value.set(turning.angles[0], 0, turning.angles[1]);
     this.shared.uFocus.value = focus;
     this.shared.uSolid.value = solid;
-    for (const batch of this.batches) this.fill(batch, picture);
+    const straight = !turning.angles[0] && !turning.angles[1] && solid === 1;
+    for (const batch of this.batches) {
+      this.fill(batch, picture);
+      batch.geometry.setDrawRange(0, straight ? batch.seen : batch.all);
+    }
     this.placeArrow(picture);
 
     this.renderer.setViewport(0, 0, this.size.width, this.size.height);
+    // Set each time, because three.js forgets it when the graphics card was taken away for a while.
+    this.renderer.setClearColor(0, 0);
     this.renderer.clear();
     this.render(toCamera, solid < 1);
     if (behind) {
@@ -158,7 +169,7 @@ export class Stage implements Painter {
     this.renderer.forceContextLoss();
   }
 
-  private batch(kind: number, who: number[], geometry: InstancedBufferGeometry): Batch {
+  private batch(kind: number, who: number[], geometry: InstancedBufferGeometry, seen?: number): Batch {
     const material = new ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT, premultipliedAlpha: true, uniforms: { ...this.shared, uKind: { value: kind } },
     });
@@ -180,7 +191,8 @@ export class Stage implements Painter {
     const mesh = new Mesh(geometry, material);
     mesh.frustumCulled = false;
     this.scene.add(mesh);
-    return { who, geometry, material };
+    const all = geometry.getIndex()!.count;
+    return { who, seen: seen ?? all, all, geometry, material };
   }
 
   private fill({ who, geometry }: Batch, { pieces, turning, lit }: Picture): void {

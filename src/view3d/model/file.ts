@@ -8,26 +8,30 @@ export interface Piece {
   light: number[][];
   /** Which way the light comes in. */
   open: Point[];
+  /** The ones that can be seen while every layer is straight come first. */
   triangles: number[];
+  /** How many corners of triangles those take up. */
+  seen: number;
 }
 
 /** The same, ready for the graphics card. */
 export interface PieceData {
-  position: Int16Array; normal: Int16Array; light: Uint8Array; gaps: Uint8Array; open: Int8Array; index: Uint16Array;
+  position: Int16Array; normal: Int16Array; light: Uint8Array; gaps: Uint8Array; open: Int8Array; index: Uint16Array; seen: number;
 }
 
 export const KINDS: readonly Kind[] = ['corner', 'edge', 'centre'];
 /** Positions are stored as whole numbers. One unit is this many. */
 export const SCALE = 32_000;
 
+const HEADER_BYTES = KINDS.length * 3 * 2;
 const POINT_BYTES = 6 + 6 + 1 + 4 + 3;
 const even = (n: number) => n + (n % 2);
 
 export function write(pieces: Record<Kind, Piece>): Uint8Array {
-  const sizes = KINDS.map((kind) => [pieces[kind].points.length, pieces[kind].triangles.length]);
-  const bytes = sizes.reduce((sum, [points, corners]) => sum + even(points * POINT_BYTES) + corners * 2, 12);
+  const sizes = KINDS.map((kind) => [pieces[kind].points.length, pieces[kind].triangles.length, pieces[kind].seen]);
+  const bytes = sizes.reduce((sum, [points, corners]) => sum + even(points * POINT_BYTES) + corners * 2, HEADER_BYTES);
   const out = new Uint8Array(bytes);
-  new Uint16Array(out.buffer, 0, 6).set(sizes.flat());
+  new Uint16Array(out.buffer, 0, HEADER_BYTES / 2).set(sizes.flat());
   const data = read(out.buffer);
   for (const kind of KINDS) {
     const { points, normals, light, open, triangles } = pieces[kind];
@@ -43,10 +47,10 @@ export function write(pieces: Record<Kind, Piece>): Uint8Array {
 }
 
 export function read(buffer: ArrayBufferLike): Record<Kind, PieceData> {
-  const sizes = new Uint16Array(buffer, 0, 6);
-  let at = 12;
+  const sizes = new Uint16Array(buffer, 0, HEADER_BYTES / 2);
+  let at = HEADER_BYTES;
   return Object.fromEntries(KINDS.map((kind, i) => {
-    const [points, corners] = [sizes[i * 2], sizes[i * 2 + 1]];
+    const [points, corners, seen] = sizes.subarray(i * 3, i * 3 + 3);
     const start = at;
     const next = (length: number) => { at += length; return at - length; };
     const data: PieceData = {
@@ -56,6 +60,7 @@ export function read(buffer: ArrayBufferLike): Record<Kind, PieceData> {
       gaps: new Uint8Array(buffer, next(points * 4), points * 4),
       open: new Int8Array(buffer, next(points * 3), points * 3),
       index: new Uint16Array(),
+      seen,
     };
     at = start + even(points * POINT_BYTES);
     data.index = new Uint16Array(buffer, next(corners * 2), corners);

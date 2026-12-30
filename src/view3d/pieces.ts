@@ -109,5 +109,3 @@ export const PIECE_GAPS: Record<Kind, readonly Vec[]> = {
 
 /** From the modelled piece to where it is on the cube. */
 export const modelTurn = (piece: number, pose: Pose): Quat => multiply(pose.turned, PIECES[piece].placed);
-
-export const opposite = minus;

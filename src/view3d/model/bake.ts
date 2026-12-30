@@ -97,7 +97,11 @@ function bake(kind: Kind) {
     const length = Math.hypot(...mean);
     open.push(length ? mean.map((v) => v / length) as Point : n);
   });
-  return { points, normals, light, open, triangles };
+  // Triangles no light can reach can't be seen either, until a layer turns.
+  const all = Array.from({ length: triangles.length / 3 }, (_, t) => triangles.slice(t * 3, t * 3 + 3));
+  const seen = all.filter((corners) => corners.some((i) => light[i][0] > 0));
+  const hidden = all.filter((corners) => corners.every((i) => light[i][0] === 0));
+  return { points, normals, light, open, triangles: [...seen, ...hidden].flat(), seen: seen.length * 3 };
 }
 
 export const bakeAll = (): Uint8Array => write({ corner: bake('corner'), edge: bake('edge'), centre: bake('centre') });
