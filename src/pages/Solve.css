@@ -10,7 +10,7 @@
 .solve-alg .pattern-row { height: 72px; }
 .solve-alg .pattern-row .patterns { line-height: 72px; }
 /* The tabs are gone while solving, and there's a use for their place. */
-.app:not([data-tabs]) .page[data-tabs]:has(.solve-alg) { padding-bottom: var(--bottom); }
+.app:not([data-tabs]) .page[data-tabs]:has(.solve) { padding-bottom: var(--bottom); }
 /* There's only room for one of them: the hint takes the place of the name. */
 @container pages (max-height: 800px) {
   .solve-line.solve-stuck, .solve-line.solve-hint { align-content: center; min-height: 46px; margin-top: 0; }

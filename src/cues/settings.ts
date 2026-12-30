@@ -1,9 +1,9 @@
 export interface CueSettings {
   /** Vibration, in the installed app. */
   touch: boolean;
-  /** Says what comes next when someone is stuck in a solve, and the calls of an inspection. */
+  /** Answers whoever asks out loud in a solve, and calls out the seconds of an inspection. */
   voice: boolean;
-  /** Listens for "help" and "hint" while someone is stuck in a solve. Only with the voice on. */
+  /** Listens for "help" and "hint" during a solve. Only with the voice on. */
   listen: boolean;
 }
 

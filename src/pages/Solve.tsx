@@ -65,11 +65,12 @@ export function SolvePage() {
   const open = done ? review : undefined;
   const compares = progress.usual.value !== null || solving.difference.value?.than === 'last try';
 
-  const isStuck = (screen === 'ready' || screen === 'solving') && stuck.name.value !== '';
+  /** Quietly there from the end of the scramble on. Nothing is said or shown until they ask. */
+  const canAsk = screen === 'ready' || screen === 'solving';
 
   let action: ComponentChildren = null;
   if (screen === 'solving' && stopping) action = <Button kind="quiet" onPress={() => solving.stop()}>Stop</Button>;
-  else if (isStuck) {
+  else if (canAsk) {
     const helping = stuck.helping.value;
     action = (
       <>
@@ -77,8 +78,7 @@ export function SolvePage() {
         <Button kind="quiet" onPress={() => (helping ? stuck.stopHelp() : stuck.help())}>{helping ? 'Whole alg' : 'Help'}</Button>
       </>
     );
-  } else if (screen === 'solving') action = null;
-  else if (status === 'on') {
+  } else if (status === 'on') {
     action = done && (
       <>
         {done.scramble && <Button kind="beside" label="Retry the same scramble" onPress={() => solving.again(done)}>Retry</Button>}
@@ -105,7 +105,7 @@ export function SolvePage() {
             <TurnStrip turns={turns} onPress={() => setSheet('scramble')} />
           </>
         )}
-        {isStuck && <WayOut />}
+        {canAsk && stuck.name.value !== '' && <WayOut />}
         {(done || !timed) && <Line key={done ? done.id : ''} onReview={() => review()} />}
       </div>
       <p class="sr" role="status">
@@ -132,7 +132,7 @@ function countdown(left: number | null, inspection: boolean): string {
   return ms > 0 ? String(Math.ceil(ms / 1_000)) : '+2';
 }
 
-/** What they're stuck on, the idea if they asked for it, and the way on, which never goes away: all of it, and with help also the pattern that's due. */
+/** What comes next, for whoever asked: the idea, or the turns, which stay until they're done. With help, the pattern that's due stands above them. */
 function WayOut() {
   const { stuck } = useApp();
   const held = useHeld();
@@ -213,13 +213,13 @@ function Line({ onReview }: { onReview: () => void }) {
   return <button type="button" class="solve-line solve-takeaway body centre" onClick={onReview}>{takeaway.text}</button>;
 }
 
-/** After the first solve in which it said something: that it can be answered. Once, and never again. */
+/** After the first solve in which they tapped for help: that saying it is enough. Once, and never again. */
 function useOffer(): ComponentChildren {
   const { solving, stuck, settings, cues } = useApp();
   const listening = useListening();
   const [offered, setOffered] = useState(false);
   const told = settings.of('toldWords', false);
-  const isTime = solving.screen.value === 'finished' && stuck.spoke.value && cues.canListen && settings.cues.value.voice && !listening.on;
+  const isTime = solving.screen.value === 'finished' && stuck.asked.value && cues.canListen && settings.cues.value.voice && !listening.on;
   useLayoutEffect(() => {
     if (!isTime || told.peek()) return;
     told.value = true;
@@ -229,7 +229,7 @@ function useOffer(): ComponentChildren {
   if (listening.problem) return <p class="solve-line body second centre" role="status">{listening.problem}</p>;
   return (
     <button type="button" class="solve-line solve-takeaway body centre" onClick={() => void listening.set(true)}>
-      <span>Say “help” or “hint” when you’re stuck. <span class="strong">Turn on</span></span>
+      <span>You can also just say “help” or “hint”. <span class="strong">Turn on</span></span>
     </button>
   );
 }

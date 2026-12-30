@@ -35,7 +35,7 @@ export function SettingsPage() {
               options={['5', '10', '20'].map((value) => ({ value, text: value }))} />}>Training minutes</Row>
         </List>
         <List>
-          <CueRow name="Voice" icon="voice" cue="voice" onOn={() => cues.talk('Your coach sounds like this.')} detail="Says what’s next when you’re stuck" />
+          <CueRow name="Voice" icon="voice" cue="voice" onOn={() => cues.talk('Your coach sounds like this.')} detail="Answers when you ask for help" />
           {chosen.value.voice && <HelpRow />}
           {Capacitor.isNativePlatform() && <CueRow name="Vibration" icon="vibration" cue="touch" onOn={() => cues.feel('solved')} />}
         </List>

@@ -7,7 +7,7 @@ import type { Simulator } from './pretend';
 const SIDES = ['U', 'R', 'F', 'D', 'L', 'B', "U'", "R'", "F'", "D'", "L'", "B'"];
 /** Two layers at once, the middle ones, and the whole cube. */
 const OTHERS = ['r', 'l', 'f', 'u', 'M', 'S', 'x', 'y', 'z', "r'", "l'", "f'", "u'", "M'", "S'", "x'", "y'", "z'"];
-const STUCK = { cross: 'Get stuck in the cross', f2l: 'Get stuck on a pair', oll: 'Get stuck on an OLL', pll: 'Get stuck on a PLL' } as const;
+const STUCK = { cross: 'Stop at the cross', f2l: 'Stop at a pair', oll: 'Stop at an OLL', pll: 'Stop at a PLL' } as const;
 /** Beside the phone there's room for it. */
 const ROOMY = '(min-width: 1000px)';
 

@@ -28,8 +28,8 @@ const found = (): RecognitionClass | undefined => {
 const LANGUAGE = 'en-US';
 /** Whoever hasn't answered the question by then isn't going to. */
 const ASKING_MS = 60_000;
-/** Browsers stop listening after a while of silence, so it begins again, but not for ever. */
-const MOST_TIMES = 20;
+/** Browsers stop listening after a while of silence. So it begins again, long enough for the slowest solve, but not for ever. */
+const MOST_TIMES = 40;
 const AGAIN_MS = 250;
 /** Errors after which trying again would only fail again. Silence isn't one. */
 const HOPELESS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported']);
