@@ -65,6 +65,11 @@ describe('how a case stands', () => {
     expect(records([slip(0), slip(1)])('pll:H')).toMatchObject({ standing: 'messy', wrong: 2 });
   });
 
+  it('says nothing about knowing a case when the turns were shown', () => {
+    expect(records([met('pll:T', 0, { helped: true }), met('pll:T', 1, { helped: true })])('pll:T')).toMatchObject({ times: 0, wrong: 0, averageMs: null });
+    expect(records([met('pll:T', 0), met('pll:T', 1, { helped: true })])('pll:T')).toMatchObject({ times: 1, wrong: 0, clean: 1 });
+  });
+
   it('is mastered after ten in a row, until it goes wrong again', () => {
     const right = (count: number, from = 0) => days(count, from).map((day) => met('pll:T', day));
     const clean = (goes: Attempt[]) => { const record = records(goes)('pll:T'); return [record.clean, isMastered(record)]; };

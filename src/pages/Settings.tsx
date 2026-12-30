@@ -37,6 +37,7 @@ export function SettingsPage() {
           <CueRow name="Sounds" icon="sound" cue="sound" example="drill-right" />
           {Capacitor.isNativePlatform() && <CueRow name="Vibration" icon="vibration" cue="touch" example="solved" />}
           <CueRow name="Voice" icon="voice" cue="voice" example="explain" words="Your coach sounds like this." />
+          {cues.value.voice && <HelpRow />}
         </List>
         <List>
           <Row before={<Icon name="cube" />} chevron onPress={() => setSheet('cube')} after={link.status.value === 'on' ? link.name.value : 'Not connected'}>Cube</Row>
@@ -69,6 +70,24 @@ function CueRow({ name, icon, cue, example, words }: CueRowProps) {
         if (on) cues.cue(example, words);
       }} />
     }>{name}</Row>
+  );
+}
+
+/** The microphone is only asked for here, never in the middle of a solve. */
+function HelpRow() {
+  const { settings, cues } = useApp();
+  const [problem, setProblem] = useState('');
+  if (!cues.canListen) return null;
+  const set = async (on: boolean) => {
+    setProblem('');
+    // Everything else may be changed while they're being asked.
+    const may = on && await cues.askToListen();
+    settings.cues.value = { ...settings.cues.peek(), listen: may };
+    if (on && !may) setProblem('No microphone here. The Help button does the same.');
+  };
+  return (
+    <Row before={<Icon name="microphone" />} detail={problem && <span role="status">{problem}</span>}
+      after={<Toggle label="Listen for “help” in a solve" on={settings.cues.value.listen} onChange={(on) => void set(on)} />}>Listen for “help”</Row>
   );
 }
 

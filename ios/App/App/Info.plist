@@ -72,6 +72,10 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Cube Coach uses Bluetooth to read the turns and tilt of your smart cube.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Cube Coach can listen for the word “help” while you’re stuck in a solve, if you turn that on.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Cube Coach can listen for the word “help” while you’re stuck in a solve, if you turn that on.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

@@ -14,6 +14,7 @@ import type { CubeListener } from './link';
 import type { Progress } from './progress';
 import type { Reviews } from './reviews';
 import type { Settings } from './settings';
+import type { Stuck } from './stuck';
 import { stepsBefore, stepsOf, timesOf } from './steps';
 
 /** What the solve page shows. `finished` lasts until the first turn of the next scramble. */
@@ -26,6 +27,8 @@ export interface SolvingOptions {
   progress: Progress;
   reviews: Reviews;
   cues?: Cues;
+  /** Helps in the last layer. */
+  stuck?: Stuck;
   /** They turned this side when the scramble asked for it, which says something about how they hold the cube. */
   asAsked?: (face: Face) => void;
   now?: () => number;
@@ -147,6 +150,7 @@ export class Solving implements CubeListener {
   cubeState(state: string, cube: string): void {
     this.cube = cube;
     this.flow.cubeState(state, cube);
+    if (this.following) this.options.stuck?.startFrom(state);
   }
 
   cubeTurn(move: CubeMove): void {
@@ -182,22 +186,26 @@ export class Solving implements CubeListener {
     if (first || steps.length !== before.length || steps.some(({ kind, time }, i) => kind !== before[i].kind || time !== before[i].time)) {
       this.live.value = { status: 'solving', steps, elapsed: this.elapsed };
     }
+    this.options.stuck?.turn(parseTurn(turn), state);
   }
 
   private forgetSteps(): void {
     this.live.value = null;
     this.following = null;
+    this.options.stuck?.over();
   }
 
-  private save(solve: Solve, recording: Recording): void {
-    const { library, progress, reviews, cues } = this.options;
+  private save(solved: Solve, recording: Recording): void {
+    const { library, progress, reviews, cues, stuck } = this.options;
+    const helped = stuck?.helpedWith ?? [];
+    const solve: Solve = helped.length ? { ...solved, helped } : solved;
     const pace = this.pace.peek();
     const lastTry = this.lastTry.peek()?.solve;
     const usual = progress.usualTime;
     const before = lastTry ? lastTry.penalty !== 'DNF' && { time: result(lastTry), than: 'last try' as const } : usual && { time: usual, than: 'usual' as const };
     const best = progress.averages.solves.length >= RECORD_FROM ? progress.averages.best(1)?.value ?? 0 : 0;
-    // Knowing the scramble is no record.
-    const isBest = !lastTry && result(solve) < best;
+    // Knowing the scramble is no record, and nor is being told what to turn.
+    const isBest = !lastTry && !helped.length && result(solve) < best;
     batch(() => {
       // The steps as they were seen, until the review has looked closer.
       const { steps } = this.running.peek();

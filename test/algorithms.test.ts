@@ -135,6 +135,8 @@ describe('the algorithm that was used', () => {
     for (const c of CASES) for (const { text } of c.algs) for (const [side, turn] of ['', 'y ', "U y' ", 'y2 '].entries()) {
       const { solve, recording } = lastLayerOnly(front, turn + text);
       const [go, ...more] = fromSolves([reportOf({ solve, steps: summarise(solve, recording)! })]).filter(({ item }) => !item.startsWith('f2l'));
+      const [shown] = fromSolves([reportOf({ solve: { ...solve, helped: ['oll', 'pll'] }, steps: summarise(solve, recording)! })]).filter(({ item }) => !item.startsWith('f2l'));
+      expect([go.helped, shown.helped]).toEqual([false, true]);
       // Some are listed twice, written for another side in front. Those count as the first.
       const isIt = go?.item === itemOf(c.step, c.id) && go.ok && FRONTS.some((hold) => signature(algTurns(go.alg!, hold)) === signature(algTurns(text, SOLVING_HOLD)));
       if (!isIt || more.length) missed.push(`${c.id}, side ${side}: ${text} was taken for ${go?.item} ${go?.alg}`);

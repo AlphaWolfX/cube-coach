@@ -23,6 +23,7 @@ import { Reviews } from './reviews';
 import { Settings } from './settings';
 import { shareFile } from './share';
 import { Solving } from './solving';
+import { Stuck } from './stuck';
 import { Training } from './training';
 
 /** Everything the app knows and can do. Pages read its signals and call its methods. */
@@ -33,6 +34,8 @@ export interface App {
   picture: Picture;
   /** The solve that's running, the scramble before it and the result after. */
   solving: Solving;
+  /** The case they're stuck on in that solve, and the way out: `stuck.help()`. */
+  stuck: Stuck;
   library: Library;
   settings: Settings;
   /** Averages, the steps of every solve and what's usual. */
@@ -106,6 +109,10 @@ export function createApp({ simulate = false } = {}): App {
       await library.reload();
     },
     nextPart: async () => training.peek()?.session().next(),
+    newScramble: () => {
+      solving.stop();
+      solving.skip();
+    },
   });
   if (simulator) {
     const add = store.add.bind(store);
@@ -113,9 +120,10 @@ export function createApp({ simulate = false } = {}): App {
   }
   const real = startScrambler();
   const asAsked = (face: Face) => link.turnedAsAsked(face);
+  const stuck = new Stuck({ cues, link, training: () => training.peek() });
   const solving: Solving = new Solving({
     scrambler: simulator?.scrambler(real) ?? real,
-    library, settings, progress, reviews, cues, asAsked,
+    library, settings, progress, reviews, cues, stuck, asAsked,
   });
 
   const training = signal<Training | null>(null);
@@ -163,5 +171,5 @@ export function createApp({ simulate = false } = {}): App {
   void navigator.storage?.persist?.().catch(() => {});
   void open();
 
-  return { link, picture, solving, library, settings, progress, reviews, ask, path: real.path, cues, files, backup, store, simulator, training, open };
+  return { link, picture, solving, stuck, library, settings, progress, reviews, ask, path: real.path, cues, files, backup, store, simulator, training, open };
 }

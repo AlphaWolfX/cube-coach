@@ -13,11 +13,13 @@ import { Progress } from '../src/app/progress';
 import { Reviews } from '../src/app/reviews';
 import { Settings } from '../src/app/settings';
 import { Solving } from '../src/app/solving';
+import { Stuck } from '../src/app/stuck';
 import { stepsOf } from '../src/app/steps';
 import { CUE_SETTINGS, Cues } from '../src/cues';
 import { LiveSteps } from '../src/review';
 import { SOLVED, applyTurns, isSolved, parseTurn } from '../src/cube/state';
 import { pathBetween } from '../src/scramble/generate';
+import { fromText, toText } from '../src/storage/format';
 import { Spare } from '../src/storage/spare';
 import { Store } from '../src/storage/store';
 import { ask } from './ask';
@@ -70,8 +72,9 @@ function setUp() {
     add: async (entries) => { await store.merge(entries); await library.reload(); },
   }, repeatable(5));
   const scrambler = simulator.scrambler({ scramble: async () => 'R', path: async (from, to) => pathBetween(from, to) });
-  const solving: Solving = new Solving({ scrambler, library, settings, progress, reviews, cues, asAsked: (face) => link.turnedAsAsked(face) });
-  return { store, saved, library, settings, cube, picture: onScreen, view, shown, link, simulator, solving, progress, reviews, cues };
+  const stuck = new Stuck({ cues, link, training: () => null });
+  const solving: Solving = new Solving({ scrambler, library, settings, progress, reviews, cues, stuck, asAsked: (face) => link.turnedAsAsked(face) });
+  return { store, saved, library, settings, cube, picture: onScreen, view, shown, link, simulator, solving, stuck, progress, reviews, cues };
 }
 
 describe('the buttons of the pretend cube', () => {
@@ -121,6 +124,29 @@ describe('pretend solves', () => {
 });
 
 describe('a solve from start to finish', { timeout: 30_000 }, () => {
+  it('remembers where turns were shown, also in a backup', async () => {
+    const { link, library, solving, stuck, simulator, store } = setUp();
+    link.follow(solving);
+    const solve = async (asks: boolean) => {
+      const before = library.solves.value.length;
+      const done = simulator.press('Solve', () => simulator.whole(1.5));
+      if (asks) {
+        await until(() => solving.steps.value.steps[5].time !== null);
+        stuck.help();
+        expect(stuck.shown.value).not.toBeNull();
+      }
+      await done;
+      await until(() => solving.screen.value === 'finished' && library.solves.value.length > before);
+      expect(stuck.shown.value).toBeNull();
+      return library.solves.value.find(({ id }) => id === solving.finished.value!.id)!;
+    };
+    const helped = await solve(true);
+    expect(helped.helped).toEqual(['pll']);
+    expect('helped' in await solve(false)).toBe(false);
+    const { entries } = fromText(toText(await store.entries([helped.id])));
+    expect(entries).toMatchObject([{ solve: { helped: ['pll'] } }]);
+  });
+
   it('connects, scrambles, solves, saves and starts again', async () => {
     const { link, library, solving, simulator, store, saved, reviews } = setUp();
     const stop = link.follow(solving);

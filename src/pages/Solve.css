@@ -1,5 +1,9 @@
 .solve { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; gap: calc(var(--1) + var(--spare) * .04); }
-.solve > .turn-strip { margin: auto 0; }
+.solve > .turn-strip, .solve > .turn-row { margin: auto 0; }
+.solve > .turn-row { margin-inline: calc(-1 * var(--6)); }
+.solve-line[data-wrong] { color: var(--red); }
+/* It stays where it is when the turns come below it. */
+.solve-line.solve-stuck { min-height: 0; margin: var(--4) 0 0; }
 /* On a short screen too, a step's time fits between the ring and the clock. */
 .page-body > .cube-stage:has(+ .solve) { margin-bottom: max(32px, 12px + var(--spare) * .13); }
 /* The time stays where it was; what belongs to the result arrives below it. */

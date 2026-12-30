@@ -48,7 +48,7 @@ jobs:
           APP=build/Build/Products/Release-iphoneos/App.app
           read_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Info.plist"; }
           test "$(read_key CFBundleIdentifier)" = io.github.alphawolfx.cubecoach
-          test -n "$(read_key NSBluetoothAlwaysUsageDescription)"
+          for KEY in NSBluetoothAlwaysUsageDescription NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription; do test -n "$(read_key $KEY)"; done
           test "$(read_key CADisableMinimumFrameDurationOnPhone)" = true
           test -f "$APP/public/index.html"
           lipo -archs "$APP/App" | grep -qw arm64

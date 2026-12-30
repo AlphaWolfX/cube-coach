@@ -63,6 +63,8 @@ interface Line {
   priority: number;
   /** Called if it can't be said in time. */
   failed: (() => void) | undefined;
+  /** Called when it's over, said or not, but not if another line took its place. */
+  over: (() => void) | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
   /** Kept, because browsers drop the end event of a line nothing refers to. */
   utterance: SpeechSynthesisUtterance | null;
@@ -87,10 +89,10 @@ export class Voice {
   }
 
   /** Replaces whatever is being said, unless that matters more. `failed` is called if it can't be said in time. */
-  say(words: string, priority: number, delay = 0, failed?: () => void): void {
+  say(words: string, priority: number, delay = 0, failed?: () => void, over?: () => void): void {
     if (!supported() || (this.line && this.line.priority > priority)) return;
     const wait = Math.max(0, delay, this.stop() ? AFTER_CANCEL_MS : 0);
-    const line: Line = { words, priority, failed, timer: undefined, utterance: null };
+    const line: Line = { words, priority, failed, over, timer: undefined, utterance: null };
     line.timer = setTimeout(() => safely(() => this.speak(line)), wait);
     this.line = line;
   }
@@ -114,6 +116,7 @@ export class Voice {
       if (this.line !== line) return;
       this.stop();
       line.failed?.();
+      line.over?.();
     });
     const within = (ms: number) => {
       clearTimeout(line.timer);
@@ -128,6 +131,7 @@ export class Voice {
       if (this.line !== line) return;
       clearTimeout(line.timer);
       this.line = null;
+      line.over?.();
     };
     utterance.onerror = ({ error }) => {
       if (error === 'not-allowed') this.unlocked = false;

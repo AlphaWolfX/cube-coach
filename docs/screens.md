@@ -18,6 +18,7 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 | Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
 | Solving | Cube, its step ring filling, and the time. Nothing else. Tapping the time shows "Stop" for a moment |
 | Cube lost | Nothing changes for 20 seconds while the app reconnects; then it's a DNF with the steps so far |
+| Stuck in the last layer | Only with the voice on, and only on a case they don't know well: after four seconds without a turn it says the name, which stays below the time, with "Help" at the bottom. Help, tapped or said, reads out the turns a few at a time, shows them below the name and the next one on the cube, and says how to undo a wrong one. A case solved like that doesn't count as known |
 | Just finished | The time, large; how much faster or slower than usual; each step's time beside its own part of the ring, the one that cost the most brighter; the one takeaway; "Review", and beside it "Retry", the same scramble once more. After three seconds the cube shows the first turn of the next scramble. Making it starts the scramble, no tap needed; any other turn is only fiddling and changes nothing |
 
 Tapping the time opens penalties and delete, with the averages of 5 and 12.
@@ -128,7 +129,7 @@ What takes more than a moment is worked out by `overview` in the worker.
 
 ## Settings
 
-Three groups without titles: solving (goal, inspection, how long today's session takes), what it says and hears (sounds, vibration, voice), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
+Three groups without titles: solving (goal, inspection, how long today's session takes), what it says and hears (sounds, vibration, voice, and with the voice on, listening for “help”), and what it keeps (cube, backup, import, export, deleted solves for 30 days). A setting appears once it does something. What a button did is said in its own row, not in a message elsewhere. Switching on a sound or the voice plays one.
 
 **Backup** takes three taps besides GitHub's own pages: one opens a new private repository, already named; one opens a new key, already filled in; "Paste the key" does the rest, and brings back what was there. The key is only ever kept on the phone. Where an app may not read what was copied, a field appears instead.
 

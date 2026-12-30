@@ -1,3 +1,4 @@
+import { Ear } from './ear';
 import { type Guide, InspectionCalls, ScrambleCalls } from './calls';
 import { Player } from './player';
 import { safely } from './safely';
@@ -23,6 +24,8 @@ export type Cue = Exclude<SoundName, 'metronome'> | 'start' | 'tap' | 'explain';
 const PRIORITY: Partial<Record<Cue, number>> = {
   'inspection-8': 4, 'inspection-12': 4, 'drill-wrong': 3, explain: 3, solved: 2, best: 2, scrambled: 2, 'drill-right': 2, step: 1,
 };
+/** Someone who's being walked through something waits for the next words. */
+const TALK = 5;
 const INSPECTION_WORDS: Partial<Record<Cue, string>> = {
   'inspection-8': '8 seconds.', 'inspection-12': '12 seconds.',
 };
@@ -33,6 +36,7 @@ const INSPECTION_WORDS: Partial<Record<Cue, string>> = {
 export class Cues {
   private readonly player = new Player();
   private readonly voice = new Voice();
+  private readonly ear = new Ear();
   private readonly scramble = new ScrambleCalls();
   private readonly countdown = new InspectionCalls();
   /** Words wait for this, so that sound and voice never overlap. */
@@ -59,6 +63,7 @@ export class Cues {
     this.current = { ...settings };
     if (!settings.sound) safely(() => this.player.rest());
     if (!settings.voice) safely(() => this.voice.stop());
+    if (!settings.voice || !settings.listen) this.ear.stop();
     this.wake();
   }
 
@@ -79,6 +84,25 @@ export class Cues {
       const wait = this.soundEnds - performance.now();
       if (priority) this.voice.say(line, priority, wait, instead ? () => this.sound(cue) : undefined);
     });
+  }
+
+  /** Says exactly this, turns too, so it has to be written for the ear. Without words it stops talking. `over`: it's quiet again, or it always was. */
+  talk(words: string, over?: () => void): void {
+    safely(() => {
+      if (!words) this.voice.stop();
+      else if (this.current.voice && this.voice.ready) this.voice.say(words, TALK, this.soundEnds - performance.now(), undefined, over);
+      else over?.();
+    });
+  }
+
+  /** Whether this phone or browser may be able to listen. Only trying shows whether it's allowed to. */
+  get canListen(): boolean { return Ear.exists; }
+  /** Asks for the microphone. Call it in a tap. */
+  askToListen(): Promise<boolean> { return this.ear.ask(); }
+  /** Waits for someone to say "help", once. Null stops listening. */
+  listen(heard: (() => void) | null): void {
+    if (heard && this.current.voice && this.current.listen) this.ear.listen(heard);
+    else this.ear.stop();
   }
 
   /** Call whenever a scramble or its guide may have changed. Works out the cue itself. */
@@ -102,6 +126,7 @@ export class Cues {
   hush(): void {
     safely(() => {
       this.voice.stop();
+      this.ear.stop();
       this.player.rest();
       this.soundEnds = 0;
     });

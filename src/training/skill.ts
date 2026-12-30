@@ -228,7 +228,7 @@ export function skillsOf(
 /** Cases met in real solves count as goes too. */
 export const fromSolves = (reports: readonly SolveReport[]): Attempt[] => reports.flatMap(({ at, steps }) => {
   const day = dayOf(at);
-  return steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns, alg, split, slip }): Attempt => ({
-    item, at, day, ok, turns, source: 'solve', mode: 'test', helped: false, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0, ...(alg && { alg }), ...(split && { split }), ...(slip && { slip }),
+  return steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns, alg, split, slip, helped = false }): Attempt => ({
+    item, at, day, ok, turns, source: 'solve', mode: 'test', helped, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0, ...(alg && { alg }), ...(split && { split }), ...(slip && { slip }),
   })));
 });

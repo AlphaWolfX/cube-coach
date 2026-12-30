@@ -5,6 +5,7 @@ import { useApp, useRouter } from './context';
 import type { Simulator } from './pretend';
 
 const TURNS = ['U', 'R', 'F', 'D', 'L', 'B', "U'", "R'", "F'", "D'", "L'", "B'"];
+const STUCK = 'Get stuck on a PLL';
 /** Beside the phone there's room for it. */
 const ROOMY = '(min-width: 1000px)';
 
@@ -13,7 +14,7 @@ const ROOMY = '(min-width: 1000px)';
  * first by itself. Closed, it's three dots at the top. On a keyboard, the letters turn the sides.
  */
 export function SimulatorPad({ simulator }: { simulator: Simulator }) {
-  const { link } = useApp();
+  const { link, settings } = useApp();
   const router = useRouter();
   const [open, setOpen] = useState(() => matchMedia(ROOMY).matches);
   const [more, setMore] = useState(false);
@@ -54,6 +55,11 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
             {button('Solve', solving(() => simulator.whole(15)))}
             {button('Clumsy solve', solving(() => simulator.whole(20, 'clumsily')))}
             {button('Solve with a slip', solving(() => simulator.whole(25, 'with a slip')))}
+            <button type="button" aria-pressed={simulator.doing.value === STUCK} onClick={() => {
+              // In the tap itself, or some phones wouldn't let it speak.
+              settings.cues.value = { ...settings.cues.peek(), voice: true };
+              press(STUCK, solving(() => simulator.getStuck()));
+            }}>{STUCK}</button>
             {button('Do what it asks', () => simulator.follow())}
             {plain('Add 60 solves', () => simulator.fill())}
             {plain('Use my real cube', () => location.assign(location.pathname))}

@@ -6,7 +6,7 @@ import { SOLVING_HOLD, algTurns } from '../cube/hold';
 import type { RawQuaternion } from '../cube/orientation';
 import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
 import { chooseNext, crossDone } from '../f2l';
-import { type CaseId, caseOf } from '../lastlayer';
+import { type CaseId, caseOf, recognise } from '../lastlayer';
 import type { Scrambler } from '../scramble/scrambler';
 import { type Recording, type SolveEntry, countTurns } from '../solve/solve';
 
@@ -143,6 +143,8 @@ export class Simulator {
   readonly savingFails = signal(false);
   private readonly solves = new Map<string, PretendSolve>();
   private angle = 0;
+  /** How the next scramble's OLL and PLL are done. */
+  private lastLayer: readonly Way[] | undefined;
   /** Which button's work is going on. */
   readonly doing = signal('');
   private stopping = new AbortController();
@@ -160,6 +162,7 @@ export class Simulator {
       turnsKnown(): readonly Turn[];
       add(entries: SolveEntry[]): Promise<void>;
       nextPart(): Promise<void>;
+      newScramble?(): void;
     },
     private readonly random: Random = Math.random,
   ) {}
@@ -168,7 +171,8 @@ export class Simulator {
   scrambler(real: Scrambler): Scrambler {
     return {
       scramble: async () => {
-        const solve = pretendSolve(50, this.random);
+        const solve = pretendSolve(50, this.random, false, this.lastLayer);
+        this.lastLayer = undefined;
         this.solves.set(solve.start, solve);
         return real.path(SOLVED, solve.start);
       },
@@ -204,6 +208,22 @@ export class Simulator {
     await this.wait(1_000);
     if (how === 'with a slip') return this.solveWithSlip(seconds);
     return how === 'clumsily' || !this.solves.has(this.cube.state) ? this.solveClumsily(seconds) : this.solve(seconds);
+  }
+
+  /** Solves as far as a PLL that few people know, and then does nothing. */
+  async getStuck(): Promise<void> {
+    this.lastLayer = [{ looks: 'OLL 27', times: 1 }, { looks: pick(['F', 'Ra', 'Ga', 'V'], this.random), times: 1 }];
+    this.app.newScramble!();
+    // The new one is on its way.
+    while (this.lastLayer) await this.wait(20);
+    await this.wait(200);
+    await this.scramble(60);
+    await this.wait(600);
+    const known = this.solves.get(this.cube.state)!;
+    let { state } = this.cube;
+    const upTo = known.turns.findIndex(({ turn }) => recognise(state = applyTurns(state, turn)).step === 'pll') + 1;
+    this.cube.tilt(YELLOW_UP);
+    await this.play(known.turns.slice(0, upTo), [], 10, Infinity);
   }
 
   /** Finds the pretend cube, or runs into the trouble that was asked for. */

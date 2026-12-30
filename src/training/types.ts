@@ -137,8 +137,8 @@ export interface StepReport {
   seeing: number;
   turning: number;
   turns: number;
-  /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. `split`: an OLL done edges first. `slip`: its algorithm went wrong. */
-  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string; split?: boolean; slip?: boolean }[];
+  /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. `split`: an OLL done edges first. `slip`: its algorithm went wrong. `helped`: the app showed the turns. */
+  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string; split?: boolean; slip?: boolean; helped?: boolean }[];
 }
 
 /** A finished solve, from the review. Leave out DNFs. */

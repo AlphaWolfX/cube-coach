@@ -52,7 +52,7 @@ States are 54 letters in the order U R F D L B (`src/cube/state.ts`). The cross 
 | `src/review` | Splitting a recorded solve into steps, and replaying it | the above |
 | `src/training` | What to practise next, and running drills | the above |
 | `src/progress` | Averages, trends, csTimer import | `solve`, `review` |
-| `src/cues` | Sound, vibration, voice, and controlling the app with the cube | `cube` |
+| `src/cues` | Sound, vibration, voice, and listening for one word | `cube` |
 | `src/view3d` | The realistic 3D cube | `cube` |
 | `src/ui` | Design system: tokens and components | nothing |
 | `src/app` | What every page shares: the router, the one cube on screen, and solving, solves, connection, settings and backup as signals | everything but `pages` |

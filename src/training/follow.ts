@@ -55,7 +55,10 @@ export class Follower {
   /** One algorithm was finished without reaching the goal, and then another was started. */
   private second = false;
 
-  constructor(private readonly item: ItemId, private readonly coach: Coach, private readonly start: string, private readonly goal: Goal) {
+  /** `front`: the side that faces the solver, if it matters. Of all the ways, it's best to show one that begins like that. */
+  constructor(
+    private readonly item: ItemId, private readonly coach: Coach, private readonly start: string, private readonly goal: Goal, private readonly front?: Face,
+  ) {
     this.state = start;
     this.lookFrom(start);
   }
@@ -83,7 +86,7 @@ export class Follower {
   lookFrom(state: string): boolean {
     const lines = linesFrom(state, this.coach.solutions(this.item, state), this.goal);
     if (!lines.length) return false;
-    [this.lines, this.line, this.done, this.off, this.from] = [lines, lines[0], [], null, state];
+    [this.lines, this.line, this.done, this.off, this.from] = [lines, this.best(lines), [], null, state];
     return true;
   }
 
@@ -105,10 +108,12 @@ export class Follower {
         this.off = null;
         // Trying the top one way and then the other is still looking.
       } else if (undone && withoutTop(before).length) this.slips++;
-      if (!this.line || !fitting.includes(this.line)) this.line = fitting[0];
+      if (!this.line || !fitting.includes(this.line)) this.line = this.best(fitting);
     } else if (!this.off) this.off = { mistake: this.wrongTurn(turn, before), undone: 0, at: quarterCount(before) };
     else if (undone) this.off.undone++;
   }
+
+  private best = (lines: readonly Line[]): Line => lines.find(({ alg, angle }) => alg === lines[0].alg && SIDES[angle].front === this.front) ?? lines[0];
 
   /** Looks back over the go once it's over. `reached`: the goal was. `helped`: turns were shown. */
   judge(reached: boolean, helped: boolean, state: string): Verdict {

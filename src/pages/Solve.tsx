@@ -12,7 +12,7 @@ import {
 import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
 import { useReviewed } from './review/reviewed';
-import { ConnectButton } from './coach/parts';
+import { ConnectButton, WalkTurns } from './coach/parts';
 import { SolveSheet } from './SolveSheet';
 
 /** How long the way to give up stays, once asked for. */
@@ -24,7 +24,7 @@ const HALF_MS = 500;
 
 /** One page for everything around a solve. What's on it follows what the cube does. */
 export function SolvePage() {
-  const { link, solving, library, settings, progress } = useApp();
+  const { link, solving, stuck, library, settings, progress } = useApp();
   const router = useRouter();
   const held = useHeld();
   const [sheet, setSheet] = useState<'solve' | 'scramble' | null>(null);
@@ -33,6 +33,7 @@ export function SolvePage() {
   useReviewed(solving.finished.value?.id);
   useCube(solving);
   useNextTurn(() => {
+    if (stuck.next.value) return { turn: stuck.next.value, wait: stuck.next.value.whole ? HALF_MS : 0 };
     const [turn] = solving.turns.value;
     return { turn, wait: solving.screen.value === 'finished' ? NEXT_AFTER_MS : turn?.whole ? HALF_MS : 0 };
   });
@@ -64,7 +65,10 @@ export function SolvePage() {
   const compares = progress.usual.value !== null || solving.difference.value?.than === 'last try';
 
   let action: ComponentChildren = null;
-  if (screen === 'solving') action = stopping && <Button kind="quiet" onPress={() => solving.stop()}>Stop</Button>;
+  if (screen === 'solving') {
+    action = stopping ? <Button kind="quiet" onPress={() => solving.stop()}>Stop</Button>
+      : stuck.name.value && !stuck.shown.value && <Button kind="quiet" onPress={() => stuck.help()}>Help</Button>;
+  }
   else if (status === 'on') {
     action = done && (
       <>
@@ -92,6 +96,7 @@ export function SolvePage() {
             <TurnStrip turns={turns} onPress={() => setSheet('scramble')} />
           </>
         )}
+        {screen === 'solving' && stuck.name.value && <WayOut />}
         {(done || !timed) && <Line onReview={() => review()} />}
       </div>
       <p class="sr" role="status">
@@ -116,6 +121,19 @@ function countdown(left: number | null, inspection: boolean): string {
   if (!inspection) return '0.0';
   const ms = left ?? INSPECTION_MS;
   return ms > 0 ? String(Math.ceil(ms / 1_000)) : '+2';
+}
+
+/** The case they're stuck on, and once they asked, every turn of it. */
+function WayOut() {
+  const { stuck } = useApp();
+  const held = useHeld();
+  const [shown, next] = [stuck.shown.value, stuck.next.value];
+  return (
+    <>
+      <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : stuck.name.value}</p>
+      {shown && <WalkTurns walk={shown.walk} at={shown.done} />}
+    </>
+  );
 }
 
 /** How much faster or slower it was than usual, or than the last try. Most solves have nothing else to say about them. */
