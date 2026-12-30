@@ -5,7 +5,7 @@
  * called `held` is named for the hold it was asked for. All answers are plain
  * data, so all of this can run in a worker.
  */
-export { type CrossPlan, type Hint, type Route, type TurnJob, crossHints, crossRoutes, planCross } from './coach';
+export { type CrossPlan, type Hint, type Route, type TurnJob, crossHints, crossRoutes, planCross, restText } from './coach';
 export { crossTurnsLeft, prepareCross } from './distance';
 export { CROSS_EDGES, type CrossEdge } from './edges';
 export { IDEA_KINDS, type Idea, type IdeaKind } from './ideas';

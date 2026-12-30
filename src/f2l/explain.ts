@@ -150,7 +150,7 @@ function explainPart(slot: number, from: Spot, part: Part, rest: readonly Part[]
 
   if (!rest.length) {
     const close: Line = ['insert', 'close', say.close()];
-    if (!together(slot, from)) return two(['pair', 'rule', say.rule(side)], close);
+    if (!together(slot, from)) return two(['pair', 'rule', say.rule(side, before !== null)], close);
     return before === null
       ? two(['insert', 'straight-in', say.straightIn(side, towardsYou)], close)
       : two(['insert', 'clear', say.clear(side)], close);

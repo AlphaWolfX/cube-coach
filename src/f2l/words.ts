@@ -29,7 +29,7 @@ export const say = {
     ? `${piece === 'corner' ? 'Edge' : 'Corner'} to the ${side} side: it ducks down as the ${piece} comes up.`
     : `Lift the ${piece} out while the ${other(piece)} ducks down.`),
   tip: (side: string, lined: boolean) => (lined
-    ? `White can’t go in facing up. Bring it round so ${side} tips it sideways.`
+    ? `White’s facing up. Bring it round so turning ${side} tips it sideways.`
     : `White can’t go in facing up: turning ${side} tips it to the side.`),
   tipAndLift: (side: string, set: boolean) => (set
     ? `Turn the corner into place: opening ${side} lifts the edge and tips white sideways.`
@@ -63,9 +63,9 @@ export const say = {
   slideAway: () => 'Slide them away, so closing doesn’t take them back down.',
   rise: (piece: Piece) => `The ${other(piece)} slides over; closing lifts the ${piece} to meet it.`,
   slideOver: () => 'The corner slides over its edge; closing lifts them together.',
-  swing: () => 'Closing swings the corner round to its edge.',
+  swing: () => 'Turn the top, then close: the corner swings round to its edge.',
   /** The most useful sentence there is: it holds for every last opening. */
-  rule: (side: string) => `Corner above its slot. The edge shows ${side}, so opening ${side} swings them together.`,
+  rule: (side: string, set: boolean) => `${set ? 'Put the corner' : 'The corner’s'} above its slot. The edge’s side is ${side}, so open ${side}.`,
 
   // Insert.
   clear: (side: string) => `They match. Move them clear, so opening ${side} doesn’t drag them along.`,

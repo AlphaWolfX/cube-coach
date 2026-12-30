@@ -123,7 +123,7 @@ const CHECKS: [RegExp, Check][] = [
 
   [/^White can’t go in facing up: turning (\w+) tips it to the side\.$/, (s, [side]) =>
     s.whiteUp(0) && opens(s, side) && s.lined === 0 && s.top('corner', s.end) && !s.whiteUp(s.end)],
-  [/^White can’t go in facing up\. Bring it round so (\w+) tips it sideways\.$/, (s, [side]) =>
+  [/^White’s facing up\. Bring it round so turning (\w+) tips it sideways\.$/, (s, [side]) =>
     s.lined === 1 && s.moves('corner', 0, 1) && s.whiteUp(1) && opens(s, side) && s.top('corner', s.end) && !s.whiteUp(s.end)],
   [/^Turning (\w+) lifts the edge out and tips white to the side\.$/, (s, [side]) =>
     opens(s, side) && s.lined === 0 && s.whiteUp(0) && !s.whiteUp(s.end) && liftsOut(s, 'edge')],
@@ -181,11 +181,11 @@ const CHECKS: [RegExp, Check][] = [
     s.end === 2 && setsOnly(s, slider as Piece) && !s.moves(slider as Piece, 1, 2) && !s.top(piece as Piece, 1) && !s.match(1) && s.together(2)],
   [/^The corner slides over its edge; closing lifts them together\.$/, (s) =>
     s.end === 2 && setsOnly(s, 'corner') && !s.match(0) && s.match(1) && !s.top('edge', 1) && s.together(2)],
-  [/^Closing swings the corner round to its edge\.$/, (s) =>
-    s.end === 2 && s.top('corner', 1) && s.moves('corner', 1, 2) && !s.moves('edge', 1, 2) && !s.match(1) && s.together(2)],
-  [/^Corner above its slot\. The edge shows (\w+), so opening (\w+) swings them together\.$/, (s, [shows, side]) => {
+  [/^Turn the top, then close: the corner swings round to its edge\.$/, (s) =>
+    s.end === 2 && s.turns[0].face === 'D' && s.top('corner', 1) && s.moves('corner', 1, 2) && !s.moves('edge', 1, 2) && !s.match(1) && s.together(2)],
+  [/^(Put the corner|The corner’s) above its slot\. The edge’s side is (\w+), so open (\w+)\.$/, (s, [how, shows, side]) => {
     const above = (['D', ...s.slot] as Face[]).every((face) => Object.values(s.shown('corner', s.lined)).includes(face));
-    return above && s.top('edge', s.lined) && s.shown('edge', s.lined)[faceOf(shows)] !== 'D' && shows === side && opens(s, side)
+    return above && (how === 'Put the corner') === (s.lined === 1) && s.top('edge', s.lined) && s.shown('edge', s.lined)[faceOf(shows)] !== 'D' && shows === side && opens(s, side)
       && !s.match(s.lined) && s.match(s.opened) && !s.moves('edge', s.lined, s.opened) && s.top('corner', s.opened);
   }],
 

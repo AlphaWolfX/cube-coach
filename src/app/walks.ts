@@ -1,11 +1,11 @@
-import { type CrossEdge, type Route, crossHints, mergedText, planCross, reviewCross } from '../cross';
+import { type CrossEdge, type Route, crossHints, mergedText, planCross, restText, reviewCross } from '../cross';
 import { type AlgStep, type Hold, SOLVING_HOLD, heldText, readAlg } from '../cube/hold';
 import { type Turn, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
-import { EXTRA_TURNS, SLOTS, type Slot, type Way, reviewPair, waysToSolve } from '../f2l';
+import { EXTRA_TURNS, SLOTS, type Slot, type Way, chooseNext, crossDone, pairName, pairSolved, reviewPair, waysToSolve } from '../f2l';
 import {
-  type Case, type Choice, type Written, afterTop, algorithms, caseOf, describe, lookCase, moving, nameOfWay, readChunks, readyState, recipe, recognise, suggestion, telling, twoLook,
+  type Case, type Choice, type Written, TWO_LOOK_OLL, TWO_LOOK_PLL, afterTop, algorithms, caseOf, describe, lookCase, mentions, moving, nameOfWay, readChunks, readyState, recipe, recognise, suggestion, telling, twoLook,
 } from '../lastlayer';
-import { type Attempt, type ItemId, type Made, type ShownWay, type UsualWay, kindOf, usualWay } from '../training';
+import { type Attempt, type ItemId, LOOK_FIRST, type Made, type ShownWay, type UsualWay, kindOf, usualWay } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, caseIn, itemOf, wanted } from './coaches';
 
@@ -86,8 +86,9 @@ export function litFor(item: ItemId, start: string): Highlight | null {
 export function planFor(item: ItemId, start: string, state: string, hold: Hold, preferred: Preferred): Plan | null {
   switch (kindOf(item)) {
     case 'cross': return crossPlan(state, hold);
-    case 'f2l': return pairPlan(state, wanted(item, start)[0], hold);
-    case 'look': return null;
+    // With another pair broken up on the way, only going back helps.
+    case 'f2l': return SLOTS.some((slot) => pairSolved(start, slot) && !pairSolved(state, slot)) ? null : pairPlan(state, wanted(item, start)[0], hold);
+    case 'look': return crossDone(state) ? nextPairPlan(state, hold) : item === LOOK_FIRST ? crossPlan(state, hold) : crossBack(state, hold);
     default: {
       const whole = wholeLook(state, hold, preferred);
       if (!whole) return null;
@@ -114,7 +115,7 @@ export function crossWalk(route: Route, hold: Hold, start: string, before: reado
   // The first hint only says where to look, for someone who wants to find it alone.
   const ideas = crossHints(route).slice(1).flatMap(({ text, edges, from, to }): Idea[] => {
     if (from === to) { opening = text!; return []; }
-    return [crossIdea(text ?? (from ? '' : opening), edges, written(hold, formatTurns(route.turns.slice(from, to))))];
+    return [crossIdea(text ?? ((from ? '' : opening) || restText(route, from, to)), edges, written(hold, formatTurns(route.turns.slice(from, to))))];
   });
   return { start, hold, before, ideas };
 }
@@ -185,6 +186,18 @@ export function pairPlan(state: string, slot: Slot, hold: Hold): Plan | null {
   if (!way) return null;
   const walk = pairWalk(way, state, hold);
   return { walk, hints: [walk.ideas[0]] };
+}
+
+/** For someone who got lost with a side open. */
+const crossBack = (state: string, hold: Hold): Plan => ({ walk: crossPlan(state, hold)!.walk, hints: [crossIdea('Bring the white cross back first.', [], [])] });
+
+/** The easiest pair to go on with, for someone who lost track: which one, and then how it begins. Null if all are in. */
+function nextPairPlan(state: string, hold: Hold): Plan | null {
+  const choice = chooseNext(state, hold);
+  if (!choice) return null;
+  const { slot, way } = choice;
+  const walk = pairWalk(way, state, hold);
+  return { walk, hints: [pairIdea(slot, `Go for the ${pairName(slot)} pair.`, []), walk.ideas[0]] };
 }
 
 /** Null if no pair went in. */
@@ -259,9 +272,13 @@ function seeing(it: Case, state: string, isReady = true): Hint {
   const name = it.name === it.id && !isPll ? '' : `${it.name}.`;
   return { text: `${name} ${isReady ? it.look : ''}`.trim(), lit: isPll ? { pieces: about } : { colour: 'D' }, about };
 }
-/** Why it works, if this is the algorithm that was written about, or else what it's made of. */
-function whyOf(it: Case, { key, chunks }: Pick<Choice, 'key' | 'chunks'>): string {
-  if (it.idea && key === it.algs[0].text) return it.idea;
+const BASICS: ReadonlySet<string> = new Set([...TWO_LOOK_OLL, ...TWO_LOOK_PLL]);
+/**
+ * Why it works, if this is the algorithm that was written about, or else what it's made of. Where nobody has looked at
+ * the case yet, `isMet` is false, and a comparison with another one they may not know says nothing.
+ */
+function whyOf(it: Case, { key, chunks }: Pick<Choice, 'key' | 'chunks'>, isMet = true): string {
+  if (it.idea && key === it.algs[0].text && (isMet || mentions(it).every((id) => BASICS.has(id)))) return it.idea;
   return chunks.some(({ name }) => name) ? `${recipe({ chunks: isTop(chunks[0].text) ? chunks.slice(1) : chunks })}.` : '';
 }
 
@@ -275,7 +292,7 @@ export function wholeLook(state: string, held: Hold, preferred: Preferred): Look
   const { case: it, hold, ways: [{ before }] } = reading;
   const item = itemOf(it.step, it.id);
   const [alg] = algorithms(it, preferred[item], state, hold);
-  return { item, walk: algorithmWalk(alg, state, hold, seeing(it, state, topOf(alg) === before), whyOf(it, alg), alg) };
+  return { item, walk: algorithmWalk(alg, state, hold, seeing(it, state, topOf(alg) === before), whyOf(it, alg, false), alg) };
 }
 
 /** The same in two looks, where one isn't known yet: the case for each, and how it goes. */
