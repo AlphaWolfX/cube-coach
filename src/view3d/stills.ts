@@ -23,7 +23,7 @@ export interface Still {
 
 const DEFAULT_SIZE = 96;
 const SHARPEST = 3;
-/** The oldest pictures are let go beyond this many. */
+/** The oldest pictures are forgotten beyond this many. */
 const KEEP = 300;
 /** The shared renderer is given back when no picture has been needed for this long. */
 const IDLE_MS = 8_000;
@@ -54,23 +54,26 @@ export function pictureOf({ state, hold, look, highlight, next }: Still): Pictur
   return director.picture(0);
 }
 
-async function draw(still: Still): Promise<string | null> {
-  const picture = pictureOf(still);
-  const size = still.size ?? DEFAULT_SIZE;
+async function draw(picture: Picture, size: number): Promise<string | null> {
   // A second try with a new renderer, in case the browser had taken the first one's graphics card away.
   for (let tries = 0; tries < 2; tries++) {
     const open = await openStage();
     open.resize(size, size, Math.min(devicePixelRatio, SHARPEST));
     open.draw(picture);
-    const blob = await new Promise<Blob | null>((ok) => open.canvas.toBlob(ok));
-    if (blob && !open.lost) return URL.createObjectURL(blob);
+    // The picture itself, not an address that would stop working once it's forgotten here.
+    const image = open.canvas.toDataURL();
+    if (!open.lost) {
+      // Lets the page draw a frame between two pictures.
+      await new Promise((ok) => setTimeout(ok));
+      return image;
+    }
     closeStage();
   }
   return null;
 }
 
-/** The address of a picture, for an <img>. The same picture is only drawn once. */
-export function still(options: Still): Promise<string> {
+/** A picture for the src of an <img>. The same one is only drawn once. It never expires. */
+export async function still(options: Still): Promise<string> {
   const key = JSON.stringify([options.state, options.hold, options.look, options.highlight, options.next, options.size]);
   const known = done.get(key);
   if (known) {
@@ -79,22 +82,19 @@ export function still(options: Still): Promise<string> {
     done.set(key, known);
     return known;
   }
+  const picture = pictureOf(options);
   // One at a time: they share a canvas.
-  const picture = queue.then(() => draw(options)).catch((error) => {
+  const image = queue.then(() => draw(picture, options.size ?? DEFAULT_SIZE)).catch((error) => {
     console.warn('Drawing a plain cube:', error);
     return null;
-  }).then((address) => {
-    if (address) return address;
+  }).then((drawn) => {
+    if (drawn) return drawn;
     // Not kept, so that the next time gets another chance.
     done.delete(key);
-    return `data:image/svg+xml,${encodeURIComponent(flatDrawing(pictureOf(options)))}`;
+    return `data:image/svg+xml,${encodeURIComponent(flatDrawing(picture))}`;
   });
-  queue = picture;
-  done.set(key, picture);
-  if (done.size > KEEP) {
-    const [oldest, address] = done.entries().next().value!;
-    done.delete(oldest);
-    void address.then((url) => URL.revokeObjectURL(url));
-  }
-  return picture;
+  queue = image;
+  done.set(key, image);
+  if (done.size > KEEP) done.delete(done.keys().next().value!);
+  return image;
 }

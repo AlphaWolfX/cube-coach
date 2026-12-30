@@ -6,7 +6,7 @@ import { FlatPainter } from './flat';
 import type { Look } from './look';
 import type { Painter } from './painter';
 import type { Quat } from './quat';
-import { Sharpness } from './sharpness';
+import { sharpness } from './sharpness';
 
 export interface CubeViewOptions extends DirectorOptions {
   /** Whether a finger can turn the cube to look around it. It springs back when let go. On by default. */
@@ -26,11 +26,11 @@ export class CubeView {
   readonly ready: Promise<void>;
   private readonly director: Director;
   private readonly canvas = document.createElement('canvas');
-  private readonly sharpness = new Sharpness(devicePixelRatio);
   private readonly stop = new AbortController();
   private readonly observers: { disconnect(): void }[] = [];
   private painter: Painter | null = null;
   private frameId = 0;
+  private ratio = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private onScreen = true;
   private label = '';
@@ -90,8 +90,9 @@ export class CubeView {
     return all;
   }
 
-  /** Swings round briefly to show hidden pieces, or the whole far side. Resolves when it swings back. */
+  /** Swings round briefly to show hidden pieces, or the whole far side. Resolves when it swings back, or is cut short. */
   peek(pieces: readonly string[] | null = null): Promise<void> {
+    if (this.stop.signal.aborted) return Promise.resolve();
     return new Promise((done) => {
       this.director.peek(pieces, performance.now(), done);
       this.after(true);
@@ -109,6 +110,7 @@ export class CubeView {
     this.painter?.dispose();
     this.painter = null;
     this.canvas.remove();
+    this.director.stop();
   }
 
   private async start(): Promise<void> {
@@ -140,24 +142,35 @@ export class CubeView {
   /** Asks for one frame. Nothing is drawn while nothing changes, or while the cube can't be seen. */
   private wake(): void {
     clearTimeout(this.timer);
-    if (!this.frameId && this.awake) this.frameId = requestAnimationFrame(() => this.frame());
+    if (!this.frameId && this.awake) this.frameId = requestAnimationFrame((time) => this.frame(time));
   }
 
-  private frame(): void {
+  private frame(time: number): void {
     this.frameId = 0;
     if (!this.awake) return;
-    const now = performance.now();
-    if (this.sharpness.frame(now)) this.fit();
-    this.painter!.draw(this.director.picture(now));
+    if (this.ratio !== sharpness.ratio) this.fit();
+    this.painter!.draw(this.director.picture(performance.now()));
+    sharpness.frame(time);
     const wait = this.director.wakeIn;
-    if (wait === 0) this.wake();
-    else if (wait !== null) this.timer = setTimeout(() => this.wake(), wait);
+    if (wait === 0) { this.wake(); return; }
+    if (wait !== null) this.timer = setTimeout(() => this.wake(), wait);
+    if (sharpness.unsure) this.rest();
+  }
+
+  /** Lets a few frames pass without drawing, to see how quick those are. */
+  private rest(): void {
+    requestAnimationFrame((time) => {
+      if (this.frameId || !this.awake) return;
+      sharpness.rest(time);
+      if (sharpness.unsure) this.rest();
+    });
   }
 
   private fit(): boolean {
     const { clientWidth: width, clientHeight: height } = this.host;
     if (!width || !height || !this.painter) return false;
-    this.painter.resize(width, height, this.sharpness.ratio);
+    this.ratio = sharpness.ratio;
+    this.painter.resize(width, height, this.ratio);
     return true;
   }
 
@@ -177,20 +190,21 @@ export class CubeView {
   private followFinger(): void {
     this.host.style.touchAction = 'pan-y';
     const { signal } = this.stop;
-    let from: { id: number; x: number; y: number } | null = null;
+    let from: PointerEvent | null = null;
     this.host.addEventListener('pointerdown', (event) => {
       if (from || !event.isPrimary) return;
-      from = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      from = event;
       this.host.setPointerCapture(event.pointerId);
     }, { signal });
     this.host.addEventListener('pointermove', (event) => {
-      if (event.pointerId !== from?.id) return;
+      if (event.pointerId !== from?.pointerId) return;
       const degrees = DRAG / Math.min(this.host.clientWidth, this.host.clientHeight);
-      this.after(this.director.drag((from.x - event.clientX) * degrees, (event.clientY - from.y) * degrees, performance.now()));
+      this.after(this.director.drag((from.clientX - event.clientX) * degrees, (event.clientY - from.clientY) * degrees, performance.now()));
+      from = event;
     }, { signal });
     for (const end of ['pointerup', 'pointercancel'] as const) {
       this.host.addEventListener(end, (event) => {
-        if (event.pointerId !== from?.id) return;
+        if (event.pointerId !== from?.pointerId) return;
         from = null;
         this.after(this.director.release(performance.now()));
       }, { signal });

@@ -7,7 +7,7 @@
  */
 import { NORMALS, SOLVED, type Face, type Turn, type Vec, applyTurn } from '../cube/state';
 import { type Pose, pieceIndex, posesOf } from './pieces';
-import { DEGREE, type Quat, STILL, angleBetween, around, between, multiply, rotate } from './quat';
+import { DEGREE, type Quat, STILL, angleBetween, around, between, multiply, normalise, rotate } from './quat';
 
 export type Axis = 0 | 1 | 2;
 
@@ -82,14 +82,24 @@ export class Motion {
   /** How the whole cube is turned. */
   get orientation(): Quat { return this.held; }
 
-  /** Jumps to a state. */
+  /** How it will be turned once it has stopped moving. */
+  get goal(): Quat { return this.newHold ?? this.lastHold ?? this.swing?.to ?? this.following ?? this.held; }
+
+  /** Whether a real turn is still being shown. */
+  get busy(): boolean { return !!this.active || !!this.waiting.length; }
+
+  /** Jumps to a state. A tilt that was asked for along with a waiting turn still happens. */
   show(state: string): boolean {
-    const idle = !this.active && !this.waiting.length && !this.scrub;
-    this.active = null;
-    this.waiting = [];
+    const idle = !this.busy && !this.scrub;
     this.scrub = null;
     if (idle && state === this.current) return false;
-    this.setState(state);
+    this.newHold ??= this.lastHold;
+    this.commit();
+    for (const { axis, quarters } of this.waiting.splice(0)) this.apply(axis, quarters);
+    // One turn away, for example after a replay moved a layer round: the centre comes along, and so does its logo.
+    const made = this.lastAdvance > -Infinity && this.turnTo(state);
+    if (made) this.apply(made.axis, made.quarters);
+    else this.setState(state);
     return true;
   }
 
@@ -130,20 +140,26 @@ export class Motion {
   }
 
   /** Follows the gyro. Small jitter is ignored. Returns whether there's anything new to draw. */
-  follow(to: Quat, now: number): boolean {
-    this.swing = null;
-    this.newHold = null;
+  follow(reading: Quat, now: number): boolean {
+    this.dropHolds();
+    // A copy, because whoever sent it may use the same object for the next one.
+    const to = normalise(reading);
     if (angleBetween(this.following ?? this.held, to) < JITTER) return false;
     if (!this.following || this.held === this.following) this.tiltedAt = now;
     this.following = to;
     return true;
   }
 
-  /** Turns the whole cube to a fixed hold. With turns made in the same moment, they move as one. */
-  holdAt(to: Quat, atOnce = false): void {
+  /**
+   * Turns the whole cube to a fixed hold. With turns made in the same moment, they move as one.
+   * Returns whether it has to move for that.
+   */
+  holdAt(to: Quat, atOnce = false): boolean {
     this.following = null;
-    this.newHold = null;
-    if (atOnce) { this.swing = null; this.held = to; } else this.newHold = to;
+    if (atOnce) this.dropHolds();
+    if (angleBetween(this.goal, to) < 1e-6) return false;
+    if (atOnce) this.held = to; else this.newHold = to;
+    return true;
   }
 
   /** Moves everything to where it should be now. Returns whether anything is still moving. */
@@ -179,9 +195,19 @@ export class Motion {
   settleAll(): void {
     this.commit();
     for (const step of this.waiting.splice(0)) { this.begin(step, 0); this.commit(); }
-    if (this.newHold) { this.held = this.newHold; this.newHold = null; }
-    if (this.swing) { this.held = this.swing.to; this.swing = null; }
-    if (this.following) this.held = this.following;
+    this.held = this.goal;
+    this.newHold = null;
+    this.swing = null;
+  }
+
+  /** The latest hold that a waiting turn will bring along. */
+  private get lastHold(): Quat | null { return this.waiting.findLast(({ hold }) => hold)?.hold ?? null; }
+
+  /** Forgets every tilt on its way or waiting for a turn. */
+  private dropHolds(): void {
+    this.swing = null;
+    this.newHold = null;
+    for (const step of this.waiting) step.hold = null;
   }
 
   private done(state: string, axis: Axis, quarters: readonly number[]): string {
@@ -200,11 +226,26 @@ export class Motion {
     }
   }
 
+  /** The turn of one or both layers on an axis that leads to a state, if that's all it takes. */
+  private turnTo(state: string): { axis: Axis; quarters: number[] } | null {
+    if (state === this.current) return null;
+    for (const axis of [0, 1, 2] as const) {
+      for (let both = 1; both < 16; both++) {
+        const quarters = [both & 3, both >> 2];
+        if (this.done(this.current, axis, quarters) === state) return { axis, quarters };
+      }
+    }
+    return null;
+  }
+
   private commit(): void {
     if (!this.active) return;
     const { axis, sweeps } = this.active;
     this.active = null;
-    const quarters = sweeps.map((sweep) => sweep?.to ?? 0);
+    this.apply(axis, sweeps.map((sweep) => sweep?.to ?? 0));
+  }
+
+  private apply(axis: Axis, quarters: readonly number[]): void {
     quarters.forEach((by, end) => {
       const face = faceAt(axis, end as 0 | 1);
       if (by) this.spun.set(face, ((this.spun.get(face) ?? 0) + by) % 4);

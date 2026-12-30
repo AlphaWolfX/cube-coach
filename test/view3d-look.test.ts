@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { HOLDS, SOLVING_HOLD, algTurns, cubeFace } from '../src/cube/hold';
 import { FACELETS, FACES, NORMALS, SOLVED, type Vec, applyTurn, applyTurns, formatTurns, invertTurns } from '../src/cube/state';
 import {
-  DISTANCE, REACH, USUAL_LOOK, arrowBand, clearerSide, facing, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers, readable,
+  DISTANCE, FIELD, REACH, USUAL_LOOK, arrowBand, clearerSide, facing, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers, readable,
+  rearSize,
 } from '../src/view3d/look';
 import { pieceIndex, posesOf, stickersOf } from '../src/view3d/pieces';
 import { DEGREE, multiply, rotate } from '../src/view3d/quat';
@@ -47,6 +48,35 @@ describe('what can be seen', () => {
       widest = Math.max(widest, (corner * Math.cos(a * DEGREE)) / (DISTANCE - z) / Math.tan(15 * DEGREE));
     }
     expect(widest).toBeCloseTo(REACH, 3);
+  });
+});
+
+describe('the small view from behind', () => {
+  const HALF = 1.4945;
+  const CORNERS = [-HALF, HALF].flatMap((x) => [-HALF, HALF].flatMap((y) => [-HALF, HALF].map((z): Vec => [x, y, z])));
+  /** The cube's corners in a picture of this size, from its top left. */
+  const corners = (look: typeof USUAL_LOOK, width: number, height: number) => CORNERS.map((corner) => {
+    const [x, y, z] = rotate(multiply(lookTurn(look), holdTurn(SOLVING_HOLD)), corner);
+    const scale = Math.min(width, height) / 2 / Math.tan((FIELD / 2) * DEGREE) / (DISTANCE - z);
+    return [width / 2 + x * scale, height / 2 - y * scale];
+  });
+
+  it('does not touch the cube, in a square, a tall or a wide picture', () => {
+    for (const [width, height] of [[400, 400], [402, 437], [400, 520], [400, 800], [500, 400]]) {
+      for (const turn of [30, -30]) {
+        const look = { ...USUAL_LOOK, turn };
+        const size = rearSize(width, height);
+        expect(size).toBeGreaterThan(Math.min(width, height) / 5);
+        const big = corners(look, width, height);
+        const small = corners(fromBehind(look), size, size).map(([x, y]) => [width - size + x, y]);
+        // Two outlines are apart if a straight line fits between them.
+        const gap = Math.max(...Array.from({ length: 360 }, (_, a) => {
+          const along = ([x, y]: number[]) => x * Math.cos(a * DEGREE) + y * Math.sin(a * DEGREE);
+          return Math.min(...small.map(along)) - Math.max(...big.map(along));
+        }));
+        expect(gap, `${width} x ${height}, ${turn}`).toBeGreaterThan(2);
+      }
+    }
   });
 });
 

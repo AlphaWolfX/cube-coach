@@ -18,8 +18,8 @@ export interface Picture {
   focus: number;
   /** How solid the black pieces are. */
   solid: number;
-  /** The next turn. */
-  arrow: { band: Band; wrong: boolean } | null;
+  /** The next turn, and how far its layer is turned already, for the arrow to go along with it. */
+  arrow: { band: Band; wrong: boolean; lean: Quat } | null;
 }
 
 /** Something that can draw the cube. The rest of the view doesn't know which one it has. */

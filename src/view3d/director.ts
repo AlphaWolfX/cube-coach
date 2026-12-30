@@ -9,10 +9,10 @@ import type { Face, Turn } from '../cube/state';
 import {
   type Band, type Look, USUAL_LOOK, arrowBand, clearerSide, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers, readable,
 } from './look';
-import { Motion, glide, settle } from './motion';
+import { Motion, axisOf, axisVector, glide, settle } from './motion';
 import type { Picture } from './painter';
-import { PIECES, type Pose, pieceIndex, stickersOf } from './pieces';
-import { type Quat, multiply } from './quat';
+import { PIECES, pieceIndex, posesOf, stickersOf } from './pieces';
+import { type Quat, STILL, around, multiply } from './quat';
 
 /** Which stickers keep their colour. */
 export interface Highlight {
@@ -74,6 +74,7 @@ export class Director {
   /** Added to the camera while dragging or peeking. */
   private aside: Look = ZERO;
   private asideGlide: Glide<Look> | null = null;
+  private dragged = false;
   private peeking: { until: number; back: () => void } | null = null;
 
   private lights = lightsFor(null);
@@ -93,8 +94,8 @@ export class Director {
 
   get state(): string { return this.motion.state; }
 
-  /** Which sides are up and in front, leaving out any drag or peek. */
-  get heldAs(): Hold { return nearestHold(this.motion.orientation); }
+  /** Which sides are up and in front, or will be in a moment. Leaves out any drag or peek. */
+  get heldAs(): Hold { return nearestHold(this.motion.goal); }
 
   show(state: string): boolean { return this.motion.show(state); }
 
@@ -112,8 +113,7 @@ export class Director {
   hold(orientation: Quat, now: number): boolean { return this.motion.follow(orientation, now); }
 
   setHold(hold: Hold, atOnce = this.calm): boolean {
-    this.motion.holdAt(holdTurn(hold), atOnce);
-    return true;
+    return this.motion.holdAt(holdTurn(hold), atOnce);
   }
 
   setLook(look: Look, now: number, atOnce = this.calm): boolean {
@@ -159,26 +159,35 @@ export class Director {
   peek(pieces: readonly string[] | null, now: number, back: () => void): boolean {
     this.endPeek(now);
     const from = this.lookGlide?.to ?? this.look;
-    const to = pieces ? peekLook(this.placed(pieces), this.motion.orientation, from) : fromBehind(from);
+    const to = pieces ? peekLook(this.placed(pieces), this.motion.goal, from) : fromBehind(from);
     const ms = this.calm ? 0 : PEEK_MS;
     this.moveAside({ turn: to.turn - from.turn, height: to.height - from.height }, now, ms, glide);
     this.peeking = { until: now + ms + PEEK_STAY_MS, back };
     return true;
   }
 
-  /** Follows a finger, in degrees from where the drag began. */
+  /** Follows a finger, in degrees since the last call. It goes on from wherever the cube is, also while that springs back. */
   drag(turn: number, height: number, now: number): boolean {
     this.endPeek(now);
     this.asideGlide = null;
+    this.dragged = true;
     const most = 80;
-    this.aside = { turn, height: Math.min(most, Math.max(-most, this.look.height + height)) - this.look.height };
+    this.aside = {
+      turn: this.aside.turn + turn,
+      height: Math.min(most, Math.max(-most, this.look.height + this.aside.height + height)) - this.look.height,
+    };
     return true;
   }
 
+  /** Lets go. A touch that didn't move anything changes nothing. */
   release(now: number): boolean {
+    if (!this.dragged) return false;
     this.moveAside(ZERO, now, this.calm ? 0 : SPRING_MS, settle);
     return true;
   }
+
+  /** Lets whoever waits for a peek carry on, because there'll be no more pictures. */
+  stop(): void { this.endPeek(0); }
 
   /** After a pause: skips to where everything would be by now. */
   settleAll(): void { this.motion.settleAll(); }
@@ -216,17 +225,20 @@ export class Director {
     const orientation = this.motion.orientation;
     const toCamera = multiply(lookTurn(look), orientation);
     let turning = this.motion.turning(now);
-    if (this.next) {
-      const { turn, since } = this.next;
-      this.band = arrowBand(turn, toCamera, this.band);
-      const still = !turning.angles[0] && !turning.angles[1];
+    let arrow: Picture['arrow'] = null;
+    // The arrow waits for the last turn to finish: until then its layer may not even be whole.
+    if (this.next && !this.motion.busy) {
+      const { turn, wrong, since } = this.next;
+      const band = this.band = arrowBand(turn, toCamera, this.band);
+      const axis = axisOf(turn.face);
+      const end = band.axis[axis] > 0 ? 1 : 0;
       const { lean, wait } = this.nudge(now - since);
       if (wait !== null) wake(wait);
-      if (lean && still) {
-        const [axis, end] = [this.band.axis.findIndex((v) => v !== 0) as 0 | 1 | 2, this.band.axis.some((v) => v > 0) ? 1 : 0];
+      if (lean && !turning.angles[0] && !turning.angles[1]) {
         const angle = (turn.quarters === 3 ? -1 : 1) * lean * (Math.PI / 2) * (end ? -1 : 1);
         turning = { axis, angles: end ? [0, angle] : [angle, 0] };
       }
+      arrow = { band, wrong, lean: turning.axis === axis ? around(axisVector(axis), turning.angles[end]) : STILL };
     }
     this.wakeAt = wakeAt;
     return {
@@ -237,7 +249,7 @@ export class Director {
       lit: this.lights.stickers,
       focus: this.lights.focus,
       solid: this.lights.solid,
-      arrow: this.next && this.band && { band: this.band, wrong: this.next.wrong },
+      arrow,
     };
   }
 
@@ -249,13 +261,15 @@ export class Director {
     return { lean: NUDGE * Math.sin((into / NUDGE_MS) * Math.PI) ** 2, wait: 0 };
   }
 
+  /** The stickers of these pieces, where they'll be once every turn has finished. */
   private placed(pieces: readonly string[], colour?: Face) {
     const wanted = new Set(pieces.map(pieceIndex));
-    const poses: readonly Pose[] = this.motion.pieces;
+    const poses = posesOf(this.motion.state);
     return placedStickers(stickersOf(poses), poses, (sticker) => wanted.has(sticker.piece) && (!colour || sticker.colour === colour));
   }
 
   private moveAside(to: Look, now: number, ms: number, ease: (p: number) => number): void {
+    this.dragged = false;
     this.asideGlide = { from: this.aside, to, start: now, ms, ease };
   }
 

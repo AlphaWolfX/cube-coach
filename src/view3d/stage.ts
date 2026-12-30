@@ -6,20 +6,18 @@ import {
 import { FACES } from '../cube/state';
 import { arrowGeometry, arrowMaterial } from './arrow';
 import { logoTexture } from './logo';
-import { type Band, DISTANCE, FIELD } from './look';
+import { type Band, DISTANCE, FIELD, rearSize } from './look';
 import { type PieceData, read } from './model/file';
 import modelUrl from './model/pieces.bin?url';
 import { axisVector, turnedPose } from './motion';
 import type { Painter, Picture } from './painter';
 import { PIECES, PIECE_GAPS, modelTurn } from './pieces';
-import { type Quat, around, rotate } from './quat';
+import { type Quat, rotate } from './quat';
 import { FRAGMENT, VERTEX } from './shader';
 
 const KIND_ORDER = ['corner', 'edge', 'centre'] as const;
 /** A layer has to turn this far, in radians, before the light stored for the closed gap is fully gone. */
 const OPEN_AT = 0.14;
-/** The small view from behind, as a share of the canvas. */
-const REAR = 0.3;
 const RED = new Vector3(1, 0.27, 0.227);
 const WHITE = new Vector3(1, 1, 1);
 /** Which pieces a pass draws. */
@@ -109,8 +107,10 @@ export class Stage implements Painter {
     this.renderer.clear();
     this.render(toCamera, solid < 1);
     if (behind) {
-      const size = Math.min(this.size.width, this.size.height) * REAR;
+      const size = rearSize(this.size.width, this.size.height);
       this.renderer.setViewport(this.size.width - size, this.size.height - size, size, size);
+      // It lies in front of the big cube wherever the two meet.
+      this.renderer.clearDepth();
       this.arrow.visible = false;
       const { aspect, fov } = this.camera;
       this.lens(1);
@@ -137,10 +137,10 @@ export class Stage implements Painter {
     pass(PASS.ghosts, true, true);
   }
 
-  private placeArrow({ arrow, turning }: Picture): void {
+  private placeArrow({ arrow }: Picture): void {
     this.arrow.visible = !!arrow;
     if (!arrow) return;
-    const { band, wrong } = arrow;
+    const { band, wrong, lean: { x, y, z, w } } = arrow;
     const { uniforms } = this.arrow.material;
     if (JSON.stringify(band) !== JSON.stringify(this.band)) {
       this.arrow.geometry.dispose();
@@ -150,8 +150,6 @@ export class Stage implements Painter {
     uniforms.uLength.value = this.arrow.geometry.userData.length;
     uniforms.uTwo.value = band.half ? 1 : 0;
     uniforms.uColour.value = wrong ? RED : WHITE;
-    // It leans with its layer.
-    const { x, y, z, w } = around(axisVector(turning.axis), turning.angles[band.axis.some((v) => v > 0) ? 1 : 0]);
     uniforms.uLean.value.set(x, y, z, w);
   }
 

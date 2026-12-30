@@ -75,6 +75,15 @@ export function peekLook(placed: readonly Placed[], orientation: Quat, from: Loo
 /** The view from exactly the other side: it shows every sticker the first one hides. */
 export const fromBehind = ({ turn, height }: Look): Look => ({ turn: turn + 180, height: -height });
 
+/**
+ * How wide the small view from behind is, in the top right corner. At the usual looks it stays clear of the
+ * cube, and it grows where a tall or wide picture leaves more room.
+ */
+export function rearSize(width: number, height: number): number {
+  const short = Math.min(width, height);
+  return Math.min(short * 0.3, short * 0.22 + Math.max((height - width) * 0.35, (width - height) * 0.15));
+}
+
 /** The way an arrow lies on a layer: along two neighbouring sides, over the edge they share. */
 export interface Band { axis: Vec; from: Vec; to: Vec; half: boolean }
 

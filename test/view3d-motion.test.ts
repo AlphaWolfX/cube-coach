@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { SOLVING_HOLD, readAlg } from '../src/cube/hold';
+import { SCRAMBLE_HOLD, SOLVING_HOLD, readAlg } from '../src/cube/hold';
 import { FACELETS, FACES, SOLVED, type Turn, applyTurn, applyTurns, parseTurn } from '../src/cube/state';
 import { holdTurn } from '../src/view3d/look';
 import { Motion, turnedPose } from '../src/view3d/motion';
-import { PIECES, type Pose, posesOf, stickersOf } from '../src/view3d/pieces';
+import { PIECES, type Pose, pieceIndex, posesOf, stickersOf } from '../src/view3d/pieces';
 import { DEGREE, angleBetween, around, multiply } from '../src/view3d/quat';
 
 let seed = 7;
@@ -175,7 +175,96 @@ describe('turning', () => {
   });
 });
 
+describe('the centres', () => {
+  const white = (motion: Motion, now: number) => turnedPose(motion.pieces[pieceIndex('U')], motion.turning(now)).turned;
+
+  it('stay as they are when a replay hands over from one turn to the next', () => {
+    const motion = new Motion();
+    let state = SOLVED;
+    let now = 0;
+    for (const text of ['U', 'R', "U'", 'U2', 'F', 'U']) {
+      const turn = parseTurn(text);
+      motion.setTurn(turn.face, turn.quarters === 3 ? -1 : turn.quarters, now);
+      motion.advance(now);
+      const before = white(motion, now);
+      state = applyTurn(state, turn);
+      motion.show(state);
+      motion.advance((now += 16));
+      expect(readBack(motion.pieces)).toBe(state);
+      expect(angleBetween(white(motion, now), before), text).toBeLessThan(1e-6);
+    }
+  });
+
+  it('count the turns that a corrected state cuts short', () => {
+    const motion = new Motion();
+    motion.advance(0);
+    for (const text of ['U', 'R', 'U']) motion.turn(parseTurn(text), 1);
+    motion.show(applyTurns(SOLVED, 'U R U'));
+    expect(angleBetween(white(motion, 2), around([0, 1, 0], Math.PI))).toBeLessThan(1e-6);
+  });
+
+  it('are upright in the first state shown', () => {
+    const motion = new Motion();
+    motion.show(applyTurns(SOLVED, 'U'));
+    expect(angleBetween(white(motion, 0), around([0, 1, 0], 0))).toBeLessThan(1e-6);
+  });
+});
+
 describe('tilting', () => {
+  const [solving, scrambling] = [holdTurn(SOLVING_HOLD), holdTurn(SCRAMBLE_HOLD)];
+  /** Two turns waiting, with a new hold joined to the last one. */
+  const waiting = () => {
+    const motion = new Motion();
+    motion.holdAt(scrambling, true);
+    motion.advance(0);
+    motion.turn(parseTurn('U'), 10);
+    motion.turn(parseTurn('R'), 12);
+    motion.holdAt(solving);
+    motion.advance(16);
+    expect(motion.goal).toBe(solving);
+    return motion;
+  };
+
+  it('keeps a hold that was waiting for a turn when the state is corrected', () => {
+    const motion = waiting();
+    motion.show(applyTurns(SOLVED, 'U R'));
+    run(motion, 20, 2_000);
+    expect(angleBetween(motion.orientation, solving)).toBeLessThan(1e-6);
+  });
+
+  it('ends in the latest hold or tilt, whatever was waiting', () => {
+    const atOnce = waiting();
+    expect(atOnce.holdAt(scrambling, true)).toBe(false);
+    run(atOnce, 20, 2_000);
+    expect(angleBetween(atOnce.orientation, scrambling)).toBeLessThan(1e-6);
+    const gyro = waiting();
+    const tilt = around([0, 1, 0], 1);
+    gyro.follow(tilt, 18);
+    run(gyro, 20, 2_000);
+    expect(angleBetween(gyro.orientation, tilt)).toBeLessThan(1e-6);
+  });
+
+  it('leaves the gyro for a fixed hold, also half way', () => {
+    const motion = new Motion();
+    motion.follow(solving, 0);
+    run(motion, 0, 48);
+    expect(motion.holdAt(solving)).toBe(true);
+    run(motion, 56, 1_000);
+    expect(angleBetween(motion.orientation, solving)).toBeLessThan(1e-6);
+    expect(motion.holdAt(solving)).toBe(false);
+  });
+
+  it('is not fooled by a gyro that sends the same object again', () => {
+    const motion = new Motion();
+    const reading = { ...around([1, 0, 0], 0.5) };
+    motion.follow(reading, 0);
+    run(motion, 0, 1_000);
+    Object.assign(reading, around([1, 0, 0], 1.5));
+    expect(motion.follow(reading, 1_010)).toBe(true);
+    run(motion, 1_016, 2_000);
+    expect(angleBetween(motion.orientation, around([1, 0, 0], 1.5))).toBeLessThan(1e-6);
+  });
+
   it('ignores jitter, follows real movement and then rests', () => {
     const motion = new Motion();
     const tilt = (degrees: number) => around([0, 1, 0], degrees * DEGREE);
