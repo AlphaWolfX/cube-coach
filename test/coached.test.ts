@@ -201,7 +201,7 @@ describe('a cross with a coach', () => {
 describe('an algorithm with a coach', () => {
   const tasks = (...list: Task[]): NextTask => () => list.shift() ?? null;
 
-  it('says what to see and why it works, then each pattern and what every turn does', async () => {
+  it('says what to see and what it’s like, then one thing to think for each bracket', async () => {
     const { coached, practice, hands } = await begin(tasks({ item: 'pll:T', mode: 'learn' }, { item: 'pll:T', mode: 'test' }));
     await hands.setUp();
     expect(coached.lit.value).toBeNull();
@@ -212,13 +212,9 @@ describe('an algorithm with a coach', () => {
       await hands.turn(practice.hint.value[0].text);
     }
     expect(said.slice(0, 5)).toEqual([
-      ['T. Headlights on the left, blocks touching them in front and at the back.', 'The sexy move takes the front-right pair out, the rest puts it back.'],
-      ["(R U R' U') sexy move", 'Top to the left: the front-right pair rides along on top.'],
-      ["(R U R' U') sexy move", 'Right side down: it goes back without the front-right pair.'],
-      ["(R U R' U') sexy move", 'Top to the right: the front-right pair rides along on top.'],
-      ["(R' F R2 U') down, front right, flip, right", 'The back-right and front-left pairs come out.'],
+      ...Array.from({ length: 4 }, () => ['T. Headlights on the left. A block touches each end.', "Starts with a sexy move. Ends with one too, but F' closes it."]),
+      ["Starts with a sexy move. Ends with one too, but F' closes it.", 'Sledgehammer, only begun.'],
     ]);
-    said.forEach(([, text], i) => expect(text).not.toBe(said[i - 1]?.[1]));
     expect([practice.phase.value, coached.shown.value!.done, coached.story.value]).toEqual(['done', 14, null]);
     await settle();
     expect([practice.phase.value, coached.shown.value]).toEqual(['setup', null]);

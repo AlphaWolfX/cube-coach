@@ -229,7 +229,7 @@ export class Training {
     this.due?.();
     // Pairs that take long to find aren't practised one at a time: that's what looking ahead is for.
     const aims = this.aimsOf(forOneRun(this.focus(step).filter(({ trouble }) => step !== 'f2l' || trouble !== 'seeing')));
-    return aims.length ? { aims, coached: this.practise({ next: focusRun(aims), preferred: easierOf(aims) }) } : null;
+    return aims.length ? { aims, coached: this.practise({ next: focusRun(aims, Math.random, this.knows.peek()), preferred: easierOf(aims) }) } : null;
   }
 
   /** What there is to say about each. */

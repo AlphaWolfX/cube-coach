@@ -1,13 +1,17 @@
 import './Case.css';
+import { Fragment } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import type { Coached } from '../../app/coached';
 import { useApp, useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
 import type { PageProps } from '../../app/router';
+import { bracketIn, firstLookOf, habitOf, itemOf, partFirst, withCorners } from '../../app/coaches';
+import type { Player } from '../../app/player';
 import type { Training } from '../../app/training';
-import { caseWalk, choicesFor } from '../../app/walks';
-import { type ItemId, kindOf } from '../../training';
-import { Button, Facts, Icon, IconButton, List, Row, Sheet, turnText } from '../../ui';
+import { type CaseNotes, caseNotes, caseWalk, choicesFor } from '../../app/walks';
+import { type CaseId, caseOf } from '../../lastlayer';
+import { type ItemId, NEW_GOES, kindOf } from '../../training';
+import { Button, Facts, Icon, IconButton, List, Patterns, Row, Sheet, turnText } from '../../ui';
 import { Trainer } from '../coach/Trainer';
 import { WalkPage } from '../coach/WalkPage';
 import { tenths } from '../numbers';
@@ -22,8 +26,20 @@ export function CasePage({ params }: PageProps) {
   const item = training?.catalogue.find(({ id }) => id === params.id)?.id;
   if (!training || !item) return <Page back>{null}</Page>;
   if (kindOf(item) === 'f2l') return <PairTrainer training={training} item={item} />;
-  return coached ? <Trainer coached={coached} corner={<Dots practice={coached.practice} item={item} />} onOver={() => setCoached(null)} />
-    : <CaseLesson training={training} item={item} onPractise={() => setCoached(training.learn(item))} onKnown={() => router.back()} />;
+  const now = coached?.practice.task.value?.item;
+  return coached ? <Trainer coached={coached} corner={<Dots practice={coached.practice} item={now && bracketIn(now) ? now : item} />} onOver={() => setCoached(null)} />
+    : <CaseLesson training={training} item={item} onPractise={() => setCoached(practiceOf(training, item))} onKnown={() => router.back()} />;
+}
+
+/** One case until it goes right, the part that keeps going wrong first. After the first of two looks, the corners it leaves come next. */
+function practiceOf(training: Training, item: ItemId): Coached {
+  const part = habitOf(item, training.goesAt(item), training.taught.peek())?.part;
+  if (!part && !firstLookOf(item)) return training.learn(item);
+  const goes = training.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '' });
+  // From the middle of an algorithm there's only one side it can go on from.
+  if (part) return training.practise({ next: partFirst(part, goes), coach: { straight: (one) => bracketIn(one) > 0 } });
+  const coached: Coached = training.practise({ next: withCorners(goes, () => coached.practice.made, (corners) => training.knows.peek().includes(corners)) });
+  return coached;
 }
 
 /** A last-layer case before it's practised: what to look for, and how it goes. */
@@ -32,10 +48,16 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
 }) {
   const { link } = useApp();
   const [preferred, taught] = [training.preferred.value[item], training.taught.value[item]];
-  const walks = useMemo(() => [caseWalk(item, taught)], [item, taught]);
+  const known = training.knows.value;
+  const skill = training.skills.value.get(item)!;
+  const [walks, notes] = useMemo(() => {
+    const knows = (id: CaseId) => known.includes(itemOf(caseOf(id).step as 'oll' | 'pll', id));
+    const all = caseNotes(item, taught, knows);
+    const habit = habitOf(item, training.goesAt(item), training.taught.peek());
+    return [[caseWalk(item, taught, knows)], habit ? { ...all, idea: habit.said } : all];
+  }, [item, taught, known, skill]);
   const [choosing, setChoosing] = useState(false);
   // Until the first go there's only their word for it.
-  const skill = training.skills.value.get(item)!;
   const { goes } = skill;
   const record = training.records.value.get(item);
   const isKnown = training.says.value.includes(item);
@@ -53,11 +75,11 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
   const { seeMs, turnMs } = record?.times ? record : skill;
   const facts = [
     ...(record?.times ? [{ name: 'Done', value: `${record.times}×` }, { name: 'Average', value: tenths(record.averageMs!) }] : []),
-    ...(seeMs !== null && turnMs !== null ? [{ name: 'Seeing', value: tenths(seeMs) }, { name: 'Turning', value: tenths(turnMs) }] : []),
+    ...(seeMs !== null && turnMs !== null ? [{ name: 'Looking', value: tenths(seeMs) }, { name: 'Turning', value: tenths(turnMs) }] : []),
     ...(record?.wrong ? [{ name: 'Wrong', value: `${record.wrong}×` }] : []),
   ];
   return (
-    <WalkPage walks={walks} waits action={<Button onPress={practise}>Practice</Button>} corner={(
+    <WalkPage walks={walks} lesson={(player) => <Notes notes={notes} player={player} />} action={<Button onPress={practise}>Practice</Button>} corner={(
       <div class="case-corner">
         {!goes && !skill.times && <Button kind="quiet" onPress={know}>{isKnown ? 'I don’t know it' : 'I know it'}</Button>}
         {all.length > 1 && <IconButton icon="more" label="Other algorithms" onPress={() => setChoosing(true)} />}
@@ -78,6 +100,35 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
         {better && theirs && <div class="case-keep"><Button kind="quiet" onPress={() => choose(theirs)}>Keep mine</Button></div>}
       </Sheet>
     </WalkPage>
+  );
+}
+
+/** A line ends where a sentence does, unless one is longer than a line. */
+function Sentences({ text }: { text: string }) {
+  const sentences = turnText(text).split(/(?<=\.) /);
+  if (sentences.some(({ length }) => length > 42)) return <span>{turnText(text)}</span>;
+  return <span>{sentences.map((sentence, i) => <Fragment key={i}><span class="case-sentence">{sentence}</span>{' '}</Fragment>)}</span>;
+}
+
+/** What to look for and what it's like, and the algorithm a bracket at a time. Tapping one plays it, and says all there is to think there. */
+function Notes({ notes: { name, see, idea, parts }, player }: { notes: CaseNotes; player: Player }) {
+  const at = player.at.value;
+  const starts = parts.map((_, i) => parts.slice(0, i).reduce((sum, { turns }) => sum + turns.length, 0));
+  const now = at < 0 ? -1 : starts.findLastIndex((start) => start <= at);
+  return (
+    <div class="case">
+      <h1 class="result">{name}</h1>
+      <p class="case-see body" role="status"><Sentences text={parts[now]?.thought || see} /></p>
+      {idea && <p class="case-idea second"><Sentences text={idea} /></p>}
+      <div class="case-parts" data-playing={now >= 0 || undefined}>
+        {parts.map(({ turns, thought }, i) => (
+          <button key={i} type="button" data-now={i === now || undefined} onClick={() => player.look(starts[i])}>
+            <Patterns groups={[turns]} size={24} />
+            <span class="case-thought second"><span>{turnText(thought)}</span></span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

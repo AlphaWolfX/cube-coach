@@ -35,7 +35,7 @@ export function planFor(item: ItemId, start: string, state: string, hold: Hold, 
     // With another pair broken up on the way, only going back helps.
     case 'f2l': return SLOTS.some((slot) => pairSolved(start, slot) && !pairSolved(state, slot)) ? null : pairLesson(state, wanted(item, start)[0], hold);
     case 'look': return crossDone(state) ? nextPairPlan(state, hold) : item === LOOK_FIRST ? crossPlan(state, hold) : crossBack(state, hold);
-    default: return lastLayerPlan(state, hold, preferred);
+    default: return lastLayerPlan(state, hold, preferred, item);
   }
 }
 

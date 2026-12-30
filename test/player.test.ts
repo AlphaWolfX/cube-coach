@@ -37,7 +37,8 @@ const after = (walk: Walk, count: number) => turnsIn(walk).slice(0, count).flatM
 describe('a case', () => {
   it('waits to be recognised, plays to the end, and comes back a moment later', async () => {
     const { player, shown, said, pass, toTheEnd } = start();
-    const [see, why] = T.ideas;
+    const [see, ...parts] = T.ideas;
+    const [first, last] = [parts[0], parts.at(-1)!];
     player.open(T);
     const rest = [T.start, see.lit, see.text, -1];
     const now = () => [shown.state, shown.lit, player.text.value, player.at.value];
@@ -45,19 +46,19 @@ describe('a case', () => {
     expect(now()).toEqual(rest);
     player.toggle();
     // They've read that already.
-    expect([player.text.value, player.at.value, player.playing.value]).toEqual([why.text, 0, true]);
+    expect([player.text.value, player.at.value, player.playing.value]).toEqual([first.text, 0, true]);
     await toTheEnd();
-    expect(now()).toEqual([SOLVED, why.lit, why.text, 14]);
+    expect(now()).toEqual([SOLVED, last.lit, last.text, 14]);
     await pass(2_000);
     expect(now()).toEqual(rest);
-    expect([vi.getTimerCount(), said]).toEqual([0, [see.text, why.text, see.text]]);
+    expect([vi.getTimerCount(), said]).toEqual([0, [see.text, ...parts.map(({ text }) => text), see.text]]);
   });
 
   it('plays one part from the right place, and goes on from there', async () => {
     const { player, shown, pass, toTheEnd } = start();
     player.open(T);
-    player.look(4);
-    expect(shown.state).toBe(after(T, 4));
+    player.look(6);
+    expect(shown.state).toBe(after(T, 6));
     await toTheEnd();
     expect(shown.state).toBe(after(T, 10));
     player.toggle();

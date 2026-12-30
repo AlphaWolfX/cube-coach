@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HOLDS, SCRAMBLE_HOLD, SOLVING_HOLD } from '../src/cube/hold';
-import { FACES, SOLVED, applyTurns, parseTurn } from '../src/cube/state';
-import { Director } from '../src/view3d/director';
+import { FACES, NORMALS, SOLVED, applyTurns, parseTurn } from '../src/cube/state';
+import { Director, type Highlight } from '../src/view3d/director';
 import { flatDrawing } from '../src/view3d/flat';
 import { ARROW_COLOURS } from '../src/view3d/painter';
 import { holdTurn, placedStickers, readable } from '../src/view3d/look';
@@ -169,8 +169,80 @@ describe('highlighting', () => {
     expect(lit(picture).map(({ colour }) => colour).join('')).toBe('D'.repeat(9));
   });
 
+  it('lights single stickers over a quiet yellow, and nothing else', () => {
+    const quiet = ['D', 'DF', 'DR', 'DB', 'DL', 'DFR', 'DRB', 'DBL', 'DLF'];
+    const stickers = [{ piece: 'FD', side: 'F' }, { piece: 'DLF', side: 'L' }] as const;
+    const picture = pictureOf({ state: applyTurns(SOLVED, "R U F' L2"), highlight: { pieces: [], colour: 'D', quiet, stickers } });
+    expect(lit(picture).map(({ piece, colour }) => [PIECES[piece].name, colour]).sort()).toEqual([[PIECES[pieceIndex('DF')].name, 'F'], [PIECES[pieceIndex('DLF')].name, 'L']].sort());
+    const rest = stickersOf(picture.pieces).filter(({ piece, axis }) => picture.lit[piece * 3 + axis] > 0 && picture.lit[piece * 3 + axis] < 1);
+    expect(rest.map(({ colour }) => colour).join('')).toBe('D'.repeat(9));
+  });
+
+  it('goes to the side where single stickers show, and never for the ones on top', () => {
+    const turnOf = (highlight: Highlight) => {
+      const director = new Director({ hold: SOLVING_HOLD });
+      director.picture(0);
+      director.highlight(highlight, 0);
+      // All there is to see is in colour, so nobody has to look behind the cube.
+      expect(director.bringIntoView([], 0)).toBe(true);
+      const { toCamera } = director.picture(5_000);
+      const of = (colour: string) => readable(placedStickers(stickersOf(director.picture(5_000).pieces), director.picture(5_000).pieces, (sticker) => sticker.colour === colour), toCamera).length;
+      return [of('R'), of('L')];
+    };
+    const base = { pieces: [], colour: 'D' } as const;
+    // Red is on the left while yellow is up and green in front.
+    expect(turnOf({ ...base, stickers: [{ piece: 'DR', side: 'R' }] })).toEqual([9, 0]);
+    expect(turnOf({ ...base, stickers: [{ piece: 'DL', side: 'L' }] })).toEqual([0, 9]);
+    expect(turnOf({ ...base, stickers: [{ piece: 'DRF', side: 'D' }] })).toEqual([0, 9]);
+  });
+
   it('refuses a piece that does not exist', () => {
     expect(() => new Director().highlight({ pieces: ['UD'] }, 0)).toThrow('UD');
+  });
+});
+
+describe('the outline of an empty place', () => {
+  /** Where it is now, as the middle of the piece it's on and the way it faces, before the turning layer. */
+  const at = (picture: Picture) => {
+    const { piece, axis } = picture.outline!;
+    return { at: picture.pieces[piece].at, normal: stickersOf(picture.pieces).find((sticker) => sticker.piece === piece && sticker.axis === axis)!.normal };
+  };
+  const facing = (normal: readonly number[]) => FACES.find((face) => NORMALS[face].every((v, k) => Math.abs(v - normal[k]) < 1e-6));
+
+  it('is on the side of whatever is there, the one of its own colour if it has that', () => {
+    for (const state of [SOLVED, applyTurns(SOLVED, "R U F' L2 B")]) for (const [place, colour, side] of [['UF', 'R', 'F'], ['UL', 'R', 'L'], ['RF', 'R', 'R'], ['UBR', 'R', 'R'], ['UBR', 'L', 'B']] as const) {
+      const director = new Director({ hold: SCRAMBLE_HOLD });
+      director.show(state);
+      director.highlight({ pieces: ['U'], gap: { place, colour } }, 0);
+      const picture = director.picture(1_000);
+      expect(picture.outline).toMatchObject({ colour, strength: 1 });
+      expect([place, at(picture).at, facing(at(picture).normal)]).toEqual([place, PIECES[pieceIndex(place)].home, side]);
+    }
+  });
+
+  it('goes along with a white turn, also halfway, and stays where it is for the others', () => {
+    const director = new Director({ hold: SOLVING_HOLD });
+    director.highlight({ pieces: ['U'], gap: { place: 'UF', colour: 'R' } }, 0);
+    const before = director.picture(1_000).outline!.piece;
+    director.turn(parseTurn('U'), 1_000);
+    const half = director.picture(1_040);
+    expect(half.turning.angles.some((angle) => Math.abs(angle) > 0.1)).toBe(true);
+    expect(half.outline!.piece).toBe(before);
+    expect(facing(at(director.picture(3_000)).normal)).toBe('L');
+    director.turn(parseTurn('L'), 3_000);
+    const after = director.picture(5_000);
+    expect([facing(at(after).normal), after.outline!.piece === before]).toEqual(['L', false]);
+    // Told again where it is, it goes there.
+    expect(director.highlight({ pieces: ['U'], gap: { place: 'UF', colour: 'R' } }, 5_000)).toBe(true);
+    expect(facing(at(director.picture(7_000)).normal)).toBe('F');
+    director.highlight({ pieces: ['U'] }, 7_000);
+    expect(director.picture(7_050).outline!.strength).toBeLessThan(1);
+    expect(director.picture(9_000).outline).toBeNull();
+  });
+
+  it('is empty in the plain drawing too', () => {
+    const drawing = flatDrawing(pictureOf({ state: SOLVED, hold: SOLVING_HOLD, highlight: { pieces: ['D'], gap: { place: 'FL', colour: 'B' } } }));
+    expect(drawing.match(/fill="none" stroke="#0063d8"/g)).toHaveLength(1);
   });
 });
 

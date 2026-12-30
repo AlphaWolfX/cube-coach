@@ -9,9 +9,9 @@
 
 /* On its way: the line it fills in the ring has begun. */
 .cases [data-stands='learning']::after { content: ''; width: 24px; height: 3px; border-radius: 2px; background: var(--tone); }
-/* At a glance: a tick is known. */
+/* At a glance: a tick is known, and a red dot keeps going wrong. */
 .cases-known { position: absolute; top: 0; right: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--base); background: var(--tone); }
 .cases-known path { stroke-width: 2.75; }
+.cases-wrong { position: absolute; top: 6px; right: 10px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
 /* Nothing left to do here. */
-.cases [data-done] { color: var(--text-2); }
-.cases [data-done] .still-cube[data-ready] { filter: grayscale(1); opacity: .28; }
+.cases [data-done] { opacity: .5; }

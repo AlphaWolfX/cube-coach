@@ -409,6 +409,7 @@ export class Drill {
     this.repeat = again ? { from: this.state, way: again } : null;
     this.remark = remark(attempt, this.options.earlier?.(item) ?? this.attempts.filter((a) => a.item === item), {
       again: again !== undefined, angle: this.options.coach(item).angle?.(item) ?? '',
+      apart: mistake?.item && this.options.coach(item).apart?.(item, mistake.item),
     });
     this.phase = 'done';
     this.lastAt = this.now();

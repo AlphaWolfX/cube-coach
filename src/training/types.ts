@@ -1,3 +1,4 @@
+import type { Turn } from '../cube/state';
 import type { Note } from '../solve/solve';
 
 export type Kind = 'cross' | 'f2l' | 'oll' | 'pll' | 'look';
@@ -16,11 +17,14 @@ export type Mode = 'learn' | 'help' | 'test' | 'blind';
 
 export interface Mistake {
   /**
-   * twin: did the mirror case's algorithm. angle: the right one from the wrong side.
+   * twin: did the mirror case's algorithm. other: the one of another case. angle: the right one from the wrong side.
    * long: solved, but with two algorithms instead of one, or far more turns than it takes.
    * turn: one turn went wrong.
    */
-  kind: 'twin' | 'angle' | 'long' | 'turn';
+  kind: 'twin' | 'other' | 'angle' | 'long' | 'turn';
+  /** For another case's: which one, and what it's called. */
+  item?: ItemId;
+  name?: string;
   /** For a wrong turn: how many steps of the algorithm came before it, what was due and what was done (held names). */
   step?: number;
   due?: string;
@@ -102,6 +106,10 @@ export interface Coach {
   over?: Goal;
   /** The case that's easily confused with this one, usually its mirror. */
   twin?(item: ItemId): ItemId | null;
+  /** The case whose algorithm these turns are, and what it's called. */
+  whose?(turns: readonly Turn[]): { item: ItemId; name: string } | null;
+  /** What to look for next time, after `other` was seen in this one. */
+  apart?(item: ItemId, other: ItemId): string;
   /** How to tell which way to hold it, such as "Headlights on the left." */
   angle?(item: ItemId): string;
   /** Its first look is the same from sides that end differently, so it always starts the way it's taught. */

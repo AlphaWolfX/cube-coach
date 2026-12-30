@@ -1,6 +1,6 @@
 import { caseOf } from '../lastlayer';
 import type { Attempt, CatalogueItem, Focus } from '../training';
-import { caseIn } from './coaches';
+import { caseIn, habitOf } from './coaches';
 import { choicesFor } from './walks';
 
 /** A case to work on, with what a teacher would say before it. */
@@ -29,7 +29,9 @@ export function aimOf(focus: Focus, { name }: CatalogueItem, preferred: string |
     // They have to learn it, so every turn is shown first and time comes later.
     return { ...focus, trouble: 'new', name, why: `An easier ${name}${it.step === 'pll' ? ' perm' : ''}: ${lower(about)}.`, choice: { alg: better, theirs } };
   }
-  const why = trouble === 'wrong' ? `${capital(called)}. Once slowly, then to time.`
+  const habit = trouble === 'wrong' && habitOf(item, goes, preferred ? { [item]: preferred } : {});
+  const why = habit ? habit.said
+    : trouble === 'wrong' ? `${capital(called)}. Once slowly, then to time.`
     : trouble === 'seeing' ? `${seconds(figure!.value)} to see ${called}. ${it.look}`
       : `${seconds(figure!.value)} to turn ${called}. Slower turns, but no stops.`;
   return { ...focus, name, why };

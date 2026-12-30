@@ -117,6 +117,49 @@ describe('a run', () => {
     const goes = [go('pll:T', 0, 0), go('pll:T', 0, 1, { turnMs: 8_000 }), go('pll:T', 0, 2), go('pll:Ja', 0, 3), go('pll:T', 0, 4)];
     expect([streak(goes, focus('pll:T')), streak(goes, focus('pll:T', 'new')), streak([], focus('pll:T'))]).toEqual([2, 3, 0]);
   });
+
+  describe('among cases they know', () => {
+    const mixed = (list: readonly Focus[], known: readonly ItemId[], more: (i: number, item: ItemId) => Partial<Attempt> = () => ({})) => {
+      const next = focusRun(list, () => 0, known);
+      const done: Attempt[] = [];
+      for (let task = next(done); task && done.length < 60; task = next(done)) done.push(go(task.item, 0, done.length, { mode: task.mode, helped: task.mode === 'learn', ...more(done.length, task.item) }));
+      return done.map(({ item, mode }) => `${item.slice(4)} ${mode}`).join(', ');
+    };
+
+    it('brings one that looks like it after every good go, or any other if there’s none', () => {
+      expect(mixed([focus('pll:T')], ['pll:T', 'pll:Ja', 'pll:Ra', 'oll:27'])).toBe('T test, Ra test, T test, Ra test, T test');
+      expect(mixed([focus('pll:T')], ['pll:Ra', 'pll:Rb'])).toBe('T test, Ra test, T test, Rb test, T test');
+      expect(mixed([focus('pll:T')], ['pll:H', 'oll:27'])).toBe('T test, H test, T test, H test, T test');
+      expect(mixed([focus('oll:26', 'new')], ['oll:27', 'oll:21'])).toBe('26 learn, 26 learn, 26 help, 27 test, 26 test, 27 test, 26 test');
+      // Pairs are looked for all the time anyway.
+      expect(mixed([focus(EASY)], [OTHER])).toMatch(/^(\S+ test, ){2}\S+ test$/);
+    });
+
+    it('doesn’t give away one that’s still to come', () => {
+      expect(mixed([focus('pll:T'), focus('pll:Ra')], ['pll:T', 'pll:Ra', 'pll:H'])).toMatch(/^T test, H test, T test, H test, T test, Ra test, T test, Ra test, T test, Ra test, /);
+    });
+
+    it('waits until it goes right alone, and goes on with it when the other is skipped', () => {
+      expect(mixed([focus('pll:T')], ['pll:Ra'], (i) => ({ ok: i > 0 }))).toBe('T test, T help, Ra test, T test, Ra test, T test');
+      const next = focusRun([focus('pll:T')], () => 0, ['pll:Ra']);
+      const done = [go('pll:T', 0, 0)];
+      expect([next(done), next(done, { item: 'pll:Ra', mode: 'test' })]).toMatchObject([{ item: 'pll:Ra' }, { item: 'pll:T' }]);
+    });
+
+    it('sets up the case it was taken for, and then the same one again without help', () => {
+      const took = (item: ItemId) => (i: number): Partial<Attempt> => (i === 0 ? { ok: false, mistake: { kind: 'other', item, name: item.slice(4) } } : {});
+      expect(mixed([focus('pll:Jb')], ['pll:Ja'], took('pll:Ja'))).toMatch(/^Jb test, Ja test, Jb test, /);
+      expect(mixed([focus('pll:Jb')], ['pll:H'], took('pll:Ja'))).toMatch(/^Jb test, Ja help, Jb test, /);
+    });
+
+    it('counts how long they looked only if they couldn’t know what was coming', () => {
+      const [t, ra] = [focus('pll:T'), go('pll:Ra', 0, 9)];
+      const [slow, again] = [1, 2].map((i) => go('pll:T', 0, i, { seeMs: 4_500, turnMs: 3_000 }));
+      expect([streak([slow, again], t), streak([slow, ra, again], t), streak([ra, slow, again], t)]).toEqual([1, 0, 1]);
+      // The turning has its own share of the target.
+      expect(streak([ra, go('pll:T', 0, 1, { seeMs: 500, turnMs: 4_400 }), go('pll:T', 0, 2, { seeMs: 500, turnMs: 4_400 })], t)).toBe(0);
+    });
+  });
 });
 
 describe('what’s said before a case', () => {

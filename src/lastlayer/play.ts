@@ -1,9 +1,11 @@
-import { SOLVING_HOLD, algTurns, cubeFace } from '../cube/hold';
-import { SOLVED } from '../cube/state';
+import { SOLVING_HOLD, algTurns } from '../cube/hold';
+import { type Face, SOLVED } from '../cube/state';
 import { type Written, readChunks } from './algs';
 import type { Case } from './cases';
-import { follow, readyState } from './effects';
-import { type Quarters, SIDES, f2lSolved, oriented, run, sideColours, stickers, topTurn } from './top';
+import { readyState } from './effects';
+import { HANDLES } from './handles';
+import { recognise } from './recognise';
+import { CORNERS, type Quarters, SIDES, type Side, f2lSolved, oriented, run, stickers, topTurn } from './top';
 
 const numbers = [0, 1, 2, 3] as const;
 
@@ -19,7 +21,9 @@ export function afterTop(alg: Written, top: number): Written {
 /** Nobody has said where these fall apart, but no one learns this many turns at once. */
 const LONG = 8;
 const BITE = 4;
-function inBites(alg: Written): Written {
+/** The pieces an algorithm is learned in: as written by hand for the first one of a case, otherwise its own brackets. */
+function bracketsOf(alg: Written, { id, algs }: Case): Written {
+  if (alg.text === algs[0].text) return { ...alg, chunks: HANDLES[id].parts.map(([text]) => ({ text, name: null })) };
   const chunks = alg.chunks.flatMap((chunk) => {
     const turns = chunk.text.split(' ');
     if (turns.length <= LONG) return [chunk];
@@ -56,13 +60,13 @@ export function algorithms(c: Case, first?: string, start = readyState(c), hold 
       return after === undefined ? [] : [{ top, after }];
     });
     const way = ways.find(({ top, after }) => !top || !after) ?? ways[0];
-    return way ? [{ ...afterTop(inBites(alg), way.top), key: alg.text, after: way.after }] : [];
+    return way ? [{ ...afterTop(bracketsOf(alg, c), way.top), key: alg.text, after: way.after }] : [];
   });
 }
 
 /** The last layer's pieces in this state by where they lie, numbered as in CORNERS and EDGES. */
-function piecesOnTop(state: string): { corners: string[]; edges: string[] } {
-  const { top, sides } = stickers(SOLVING_HOLD);
+function piecesOnTop(state: string, hold = SOLVING_HOLD): { corners: string[]; edges: string[] } {
+  const { top, sides } = stickers(hold);
   const named = (...places: number[]) => places.map((place) => state[place]).join('');
   return {
     corners: numbers.map((i) => named(top[[8, 2, 0, 6][i]], sides[i][2], sides[(i + 1) % 4][0])),
@@ -70,23 +74,21 @@ function piecesOnTop(state: string): { corners: string[]; edges: string[] } {
   };
 }
 
-/** The pieces to look at to know a PLL: its headlights, blocks and bars, or all of them when nothing matches. Named by their colours. */
-export function telling(state: string): string[] {
-  const { corners, edges } = piecesOnTop(state);
-  const found = sideColours(state, SOLVING_HOLD).flatMap(([left, middle, right], i) => {
-    const [first, last] = [corners[(i + 3) % 4], corners[i]];
-    return [...(left === right ? [first, last] : []), ...(left === middle ? [first, edges[i]] : []), ...(middle === right ? [edges[i], last] : [])];
-  });
-  return ['D', ...new Set(found.length ? found : [...corners, ...edges])];
-}
+/** A sticker by its piece and its colour. */
+export interface Mark { piece: string; side: Face }
 
-/** The pieces that move while it's done: the last layer, and the pairs that leave their slots. */
-export function moving(alg: Written, hold = SOLVING_HOLD): string[] {
-  const { corners, edges } = piecesOnTop(SOLVED);
-  const out = new Set(follow(alg).flatMap((step) => step.out));
-  const pairs = [...out].flatMap((i) => {
-    const sides = [SIDES[i], SIDES[(i + 1) % 4]].map((side) => cubeFace(hold, side)).join('');
-    return [`U${sides}`, sides];
+/** The stickers that decide which case this is, wherever the top is turned. None if its whole top does. */
+export function deciding(state: string, held = SOLVING_HOLD): Mark[] {
+  const reading = recognise(state, held);
+  if (!('case' in reading) || !reading.case.tells) return [];
+  const { case: { step, tells }, hold, ways: [{ before }] } = reading;
+  const ready = run(state, topTurn(before));
+  const { corners, edges } = piecesOnTop(ready, hold);
+  const words = tells.split(' ');
+  if (step === 'oll') return words.map((place) => ({ piece: corners[CORNERS.indexOf(place as (typeof CORNERS)[number])], side: hold.up }));
+  const { sides } = stickers(hold);
+  return words.flatMap(([side, ...places]) => {
+    const i = SIDES.indexOf(side as Side);
+    return places.map((place) => ({ piece: [corners[(i + 3) % 4], edges[i], corners[i]][+place - 1], side: ready[sides[i][+place - 1]] as Face }));
   });
-  return ['D', ...corners, ...edges, ...pairs];
 }

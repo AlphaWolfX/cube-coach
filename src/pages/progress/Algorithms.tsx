@@ -9,7 +9,7 @@ import { tenths } from '../numbers';
 import { StillCube } from '../StillCube';
 import { pictureOf } from '../train/Cases';
 
-const HEADINGS: Record<Standing, string> = { messy: 'Mess up', slow: 'Slow', learning: 'Learning', known: 'Known', good: 'Good', never: 'Never done in one look' };
+const HEADINGS: Record<Standing, string> = { messy: 'Mess up', slow: 'Slow', learning: 'Learning', known: 'Known', good: 'Good', never: 'Not learned yet' };
 
 /** How many of these cases they know. */
 const knownText = ({ catalogue, knows }: Training, of: (kind: string) => boolean = () => true): string => {

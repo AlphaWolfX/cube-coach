@@ -143,7 +143,7 @@ describe('what a teacher says about each step', () => {
     expect(text).toBe('Three looks: Line, then Sune, then Sune.');
     expect(better!.practice.items).toEqual(['oll:45', 'oll:22']);
     expect(oriented(after(better!)) && f2lSolved(after(better!))).toBe(true);
-    expect(better!.walks.map(({ ideas }) => ideas.map(({ text }) => text).filter(Boolean).at(-1))).toEqual(["F, sexy move, F'.", expect.any(String)]);
+    expect(better!.walks.map(({ ideas }) => ideas.map(({ text }) => text).filter(Boolean).at(-1))).toEqual(['Open the front, sexy move, close the front.', expect.any(String)]);
   });
 });
 

@@ -1,8 +1,11 @@
 import type { Training } from '../../app/training';
 import type { ItemId } from '../../training';
 
-/** Whether a case is known, being learned or new. Uses signals. */
-export function standing({ skills, knows }: Training, item: ItemId): 'new' | 'learning' | 'known' {
-  const { goes, hunch } = skills.value.get(item)!;
-  return knows.value.includes(item) ? 'known' : goes || hunch ? 'learning' : 'new';
+/**
+ * How a case stands, in the same words as Progress. new: never done in one look. wrong: it keeps going wrong. slow: known,
+ * and slower than the others. Uses signals.
+ */
+export function standing({ records }: Training, item: ItemId): 'new' | 'learning' | 'known' | 'slow' | 'wrong' {
+  const now = records.value.get(item)?.standing ?? 'never';
+  return now === 'never' ? 'new' : now === 'messy' ? 'wrong' : now === 'good' ? 'known' : now;
 }

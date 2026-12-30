@@ -49,7 +49,8 @@ interface Moment {
   isPassing: boolean;
 }
 
-function momentsOf(walk: Walk): Moment[] {
+/** `flows`: an algorithm as it's done, with a breath between its pieces. What there is to say about them can be read beside it. */
+function momentsOf(walk: Walk, flows = false): Moment[] {
   let made = walk.before.flatMap(({ turns }) => turns);
   let hold = walk.before.at(-1)?.hold ?? walk.hold;
   let at = walk.before.length;
@@ -57,7 +58,7 @@ function momentsOf(walk: Walk): Moment[] {
   return walk.ideas.flatMap((idea, i) => {
     text = idea.text || text;
     const isPassing = !idea.text && walk.ideas.slice(i + 1).some((later) => later.text);
-    const pace = isPassing ? PASSING_MS : idea.text && idea.turns.length <= FEW ? TURN_MS : FLOWING_MS;
+    const pace = isPassing ? PASSING_MS : !flows && idea.text && idea.turns.length <= FEW ? TURN_MS : FLOWING_MS;
     const moment = { walk, idea, text, ms: 0, isPassing };
     return [
       { ...moment, at, made, hold, isLast: !idea.turns.length },
@@ -116,7 +117,7 @@ export class Player {
   /** Plays these one after another. */
   play(walks: readonly Walk[]): void {
     this.returns = this.guides = false;
-    this.moments = walks.flatMap(momentsOf);
+    this.moments = walks.flatMap((walk) => momentsOf(walk));
     void this.go(0);
   }
 
@@ -128,7 +129,7 @@ export class Player {
     this.returns = false;
     this.guides = true;
     this.own = own;
-    this.moments = walks.flatMap(momentsOf);
+    this.moments = walks.flatMap((walk) => momentsOf(walk));
     this.opening = Math.max(0, this.moments.findIndex(({ step, idea }) => !step && idea.text));
     this.jump(this.moments[this.opening]);
     this.settle(this.opening);
@@ -148,7 +149,7 @@ export class Player {
   open(walk: Walk): void {
     this.guides = false;
     this.returns = true;
-    this.moments = momentsOf(walk);
+    this.moments = momentsOf(walk, true);
     this.rest();
   }
 
@@ -271,6 +272,7 @@ export class Player {
       this.at.value -= 0.5;
       this.cube.setTurn(instead.face, instead.quarters === 3 ? -BEGUN : BEGUN);
     }
+    if (this.returns) return this.wait(BREATH_MS);
     // When it waits anyway, there's time to read then.
     if (text || this.guides) await this.wait(this.guides ? AFTER_MS : readingMs(text) / 2 + AFTER_MS);
   }

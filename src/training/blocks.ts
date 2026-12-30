@@ -150,7 +150,7 @@ export function tasksFor({ part, items, goes, focus }: SessionPart, { now, skill
     return newCase(item, known, knows.has(item) || (skills.get(item)?.goes ?? 0) > 0, goes);
   }
   if (focus) {
-    const run = focusRun(focus);
+    const run = focusRun(focus, Math.random, [...knows]);
     return (done, skipped) => (done.length < goes ? run(done, skipped) : null);
   }
   const before = inOrder(attempts, now);

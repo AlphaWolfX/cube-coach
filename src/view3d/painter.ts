@@ -1,3 +1,4 @@
+import type { Face } from '../cube/state';
 import type { Turning } from './motion';
 import type { Pose } from './pieces';
 import type { Quat } from './quat';
@@ -30,6 +31,8 @@ export interface Picture {
   solid: number;
   /** The next turn. */
   arrow: Arrow | null;
+  /** An empty outline on one sticker, by its piece and that piece's own direction. It's in the colour that belongs there. */
+  outline: { piece: number; axis: number; colour: Face; strength: number } | null;
 }
 
 /** Something that can draw the cube. The rest of the view doesn't know which one it has. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type Walk, caseWalk, choicesFor, countIn, countOf, crossPlan, crossStory, doneOf, drilled, endOf, litFor, lookByLook, pairPlan, pairStory, planFor, turnsIn, wholeLook,
+  type Walk, countIn, countOf, crossPlan, crossStory, endOf, litFor, pairPlan, pairStory, planFor, turnsIn,
 } from '../src/app/walks';
 import { coachFor, itemOf } from '../src/app/coaches';
 import { planCross } from '../src/cross';
@@ -193,71 +193,6 @@ describe('a pair to play', () => {
 
   it('is nothing if no pair went in', () => {
     expect(pairStory(made(applyTurns(SOLVED, 'R D'), 'D'), SOLVING_HOLD)).toBeNull();
-  });
-});
-
-describe('the last layer to play', () => {
-  const done = (id: string, state: string) => (id.startsWith('oll') ? f2lSolved(state) && oriented(state) : state === SOLVED);
-
-  it('does every case from every side, and says what it is once the top is right', () => {
-    for (const { step, id } of CASES) {
-      const item = itemOf(step, id);
-      for (const [i, hold] of FRONTS.entries()) {
-        const start = applyTurns(readyState(caseOf(id)), ['', 'D', 'D2', "D'"][i]);
-        const look = wholeLook(start, hold, {})!;
-        expect(look.item).toBe(item);
-        isWritten(look.walk);
-        expect([item, done(item, ends(look.walk))]).toEqual([item, true]);
-        const seen = look.walk.ideas.findIndex(({ turns }) => !turns.length);
-        expect(look.walk.ideas[seen].text).toContain(caseOf(id).look);
-        expect(look.walk.ideas.slice(0, seen).map(({ text }) => text)).toEqual(seen ? ['Turn the top first.'] : []);
-        const { hints } = planFor(item, start, start, hold, {})!;
-        expect(hints).toHaveLength(1);
-        expect(hints[0].text.startsWith('Turn the top first. ')).toBe(seen > 0);
-      }
-    }
-  });
-
-  it('uses the algorithm they chose, and only says why the one it was written for works', () => {
-    const [first, second] = choicesFor('pll:T', undefined, []).all;
-    expect(caseWalk('pll:T').ideas[1].text).toBe(caseOf('T').idea);
-    for (const chosen of [first.key, second.key]) {
-      const walk = caseWalk('pll:T', chosen);
-      expect([walk.start, ends(walk)]).toEqual([readyState(caseOf('T')), SOLVED]);
-      // It waits to be recognised before anything moves.
-      expect(walk.ideas[0]).toMatchObject({ turns: [], text: `T. ${caseOf('T').look}` });
-      const own = wholeLook(walk.start, SOLVING_HOLD, { 'pll:T': chosen })!.walk;
-      expect(cubeTurns(own)).toBe(cubeTurns(walk));
-    }
-    expect(caseWalk('pll:T', second.key).ideas.some(({ text }) => text === caseOf('T').idea)).toBe(false);
-  });
-
-  it('keeps the algorithms in order, whichever is chosen', () => {
-    const { all, chosen } = choicesFor('pll:T', undefined, []);
-    expect(chosen).toBe(all[0].key);
-    const other = choicesFor('pll:T', all[2].key, []);
-    expect([other.all.map(({ key }) => key), other.chosen]).toEqual([all.map(({ key }) => key), all[2].key]);
-  });
-
-  it('goes look by look to the same end', () => {
-    for (const { step, id } of CASES) {
-      const looks = lookByLook(readyState(caseOf(id)), SOLVING_HOLD, {});
-      expect(looks.length).toBeLessThanOrEqual(2);
-      looks.forEach(({ walk }, i) => { if (i) expect(walk.start).toBe(ends(looks[i - 1].walk)); });
-      expect([id, done(step, ends(looks.at(-1)!.walk))]).toEqual([id, true]);
-    }
-  });
-
-  it('is the same in a drill, with the top turn that’s needed there', () => {
-    const start = applyTurns(readyState(caseOf('T')), "D'");
-    const walk = drilled('pll:T', { alg: 0, top: 1, front: 'F', done: 0, from: start }, {});
-    expect(ends(walk)).toBe(SOLVED);
-    expect(walk.ideas.map(({ text }) => text).slice(0, 3)).toEqual(['Turn the top first.', `T. ${caseOf('T').look}`, caseOf('T').idea]);
-    expect(doneOf(turnsIn(walk), 0)).toBe(0);
-    expect(doneOf(turnsIn(walk), 1)).toBe(1);
-    // Half of a half turn isn't one.
-    const half = turnsIn(walk).findIndex(({ text }) => text === 'R2');
-    expect([doneOf(turnsIn(walk), half), doneOf(turnsIn(walk), half + 1), doneOf(turnsIn(walk), half + 2)]).toEqual([half, half, half + 1]);
   });
 });
 

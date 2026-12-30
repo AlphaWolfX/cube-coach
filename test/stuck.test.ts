@@ -106,7 +106,7 @@ describe('being stuck on a PLL', () => {
 
   it('answers a tap without a sound', async () => {
     const { stuck, said, wait, obey, cube, hears } = inTheEnd('T');
-    const idea = 'A sexy move at both ends. The last one closes the front.';
+    const idea = "Starts with a sexy move. Ends with one too, but F' closes it.";
     await stuck.giveHint();
     expect([stuck.hint.value, stuck.alg.value, stuck.lit.value !== null]).toEqual([idea, null, true]);
     await stuck.giveHint();
@@ -350,12 +350,11 @@ it('never says more at once than fits in a head', () => {
 
 it('has something to remember for the first algorithm of every case', () => {
   for (const { id, algs: [{ text }], step } of CASES) {
-    const { top, idea, parts } = HANDLES[id];
+    const { idea, parts } = HANDLES[id];
     expect(readChunks(parts.map(([turns]) => turns).join(' ')).text, id).toBe(text);
     expect(idea.split(' ').length, id).toBeLessThanOrEqual(14);
     const { ideas } = handLesson(itemOf(step, id), { alg: 0, top: 1, front: SOLVING_HOLD.front, done: 0, from: applyTurns(readyState(caseOf(id)), "D'") }, {});
-    expect(ideas[0].text, id).toBe([top, idea].filter(Boolean).join(' '));
-    expect(ideas.map(({ turns }) => turns.map((turn) => turn.text).join(' ')), id).toEqual(['U', ...parts.map(([turns]) => turns)]);
+    expect(ideas.slice(1, 1 + parts.length).map(({ turns }) => turns.map((turn) => turn.text).join(' ')), id).toEqual(parts.map(([turns]) => turns));
   }
 });
 

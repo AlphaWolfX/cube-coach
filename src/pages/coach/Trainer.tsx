@@ -170,6 +170,8 @@ function Result({ coached, last, aim }: { coached: Coached; last: Attempt; aim?:
     return <Headline now={!ok ? 'Not finished.' : missed ? `${plural(missed, 'stop')}.` : 'No stops.'} before={wasTooFast(last) ? 'Slower next.' : 'Faster next.'} />;
   }
   if (!isLastLayer(last.item)) return null;
+  // The line below says whose algorithm it was.
+  if (last.mistake?.kind === 'other') return null;
   if (!last.ok) return <Headline now="Not yet." />;
   return <Headline now={`${tenths((last.seeMs ?? 0) + last.turnMs)} s.`} before={last.seeMs === null ? '' : `${tenths(last.seeMs)} to see it.`} />;
 }
