@@ -150,6 +150,40 @@ describe.skipIf(!playwright)('the traced cube, drawn', () => {
     expect(idle).toBe(0);
   }, 60_000);
 
+  it('ends on the same picture however awkwardly it got there, and draws no more', async () => {
+    const results = await page.evaluate(async ({ state }) => {
+      const { cube, still } = window;
+      const s = Math.SQRT1_2;
+      const pairs = [
+        [{ x: 1, y: 0, z: 0, w: 0 }, { x: 0, y: 1, z: 0, w: 0 }], [{ x: 0, y: 0, z: 1, w: 0 }, { x: 0, y: 0, z: 0, w: -1 }],
+        [{ x: s, y: s, z: 0, w: 0 }, { x: 0, y: 0, z: s, w: s }], [{ x: s, y: 0, z: 0, w: s }, { x: -s, y: 0, z: 0, w: s }],
+      ];
+      const out: { same: boolean; idle: number }[] = [];
+      for (const [from, to] of pairs) {
+        cube.show(state);
+        cube.hold(from);
+        await still();
+        cube.hold(to);
+        cube.turn({ face: 'R', quarters: 2 });
+        await new Promise(requestAnimationFrame);
+        cube.turn({ face: 'L', quarters: 2 });
+        cube.turn({ face: 'R', quarters: 2 });
+        cube.turn({ face: 'L', quarters: 2 });
+        const played = await still();
+        const { frames } = cube.stats();
+        await new Promise((r) => setTimeout(r, 100));
+        const idle = cube.stats().frames - frames;
+        cube.setHold({ up: 'F', front: 'R' });
+        await still();
+        cube.show(state);
+        cube.hold(to);
+        out.push({ same: played === await still(), idle });
+      }
+      return out;
+    }, POSE);
+    for (const result of results) expect(result).toEqual({ same: true, idle: 0 });
+  }, 120_000);
+
   it('draws only when something changes, and shows each change', async () => {
     const { idle, pictures } = await page.evaluate(async ({ state }) => {
       const { cube, still } = window;

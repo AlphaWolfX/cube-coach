@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FACELETS, FACES, SOLVED, applyTurn, applyTurns, isSolved, type Face } from '../src/cube/state';
 import { HOLDS, cubeFace } from '../src/cube/hold';
-import { holdRotation, whoIsWhere } from '../src/view3d/raytrace/index';
+import { whoIsWhere } from '../src/view3d/raytrace/index';
+import { holdRotation } from '../src/view3d/raytrace/motion';
 import {
   SceneData, about, apply, cellOf, compose, fitFlux, flux, fromQuaternion, kindOf, layers, seatOf, slotOf,
 } from '../src/view3d/raytrace/scene';
