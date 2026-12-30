@@ -209,13 +209,13 @@ describe('the outline of an empty place', () => {
   };
   const facing = (normal: readonly number[]) => FACES.find((face) => NORMALS[face].every((v, k) => Math.abs(v - normal[k]) < 1e-6));
 
-  it('is on the side of whatever is there, in the colour that belongs there', () => {
-    for (const state of [SOLVED, applyTurns(SOLVED, "R U F' L2 B")]) for (const [place, side] of [['UF', 'F'], ['UL', 'L'], ['RF', 'R'], ['UBR', 'B']] as const) {
+  it('is on the side of whatever is there, the one of its own colour if it has that', () => {
+    for (const state of [SOLVED, applyTurns(SOLVED, "R U F' L2 B")]) for (const [place, colour, side] of [['UF', 'R', 'F'], ['UL', 'R', 'L'], ['RF', 'R', 'R'], ['UBR', 'R', 'R'], ['UBR', 'L', 'B']] as const) {
       const director = new Director({ hold: SCRAMBLE_HOLD });
       director.show(state);
-      director.highlight({ pieces: ['U'], gap: { place, colour: 'R' } }, 0);
+      director.highlight({ pieces: ['U'], gap: { place, colour } }, 0);
       const picture = director.picture(1_000);
-      expect(picture.outline).toMatchObject({ colour: 'R', strength: 1 });
+      expect(picture.outline).toMatchObject({ colour, strength: 1 });
       expect([place, at(picture).at, facing(at(picture).normal)]).toEqual([place, PIECES[pieceIndex(place)].home, side]);
     }
   });
