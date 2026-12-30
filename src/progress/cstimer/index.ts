@@ -1,4 +1,5 @@
 import { type NoteEntry, type Solve, type SolveEntry, countTurns } from '../../solve/solve';
+import { UNDATED } from '../days';
 import { isWholeCube, readRecording } from './check';
 import { type Row, readCsv, readText } from './read';
 
@@ -64,11 +65,12 @@ export function readCsTimer(text: string, here: readonly Solve[] = []): Import {
   // Solves from before csTimer kept dates belong before everything else.
   const oldest = sessions.flatMap(({ rows }) => rows.flatMap((row) => row?.started || [])).reduce((a, b) => Math.min(a, b), Date.UTC(2015) / 1_000);
 
+  // Solves with neither a date nor a scramble can only be told apart by counting equal times.
+  const undated = new Map<string, number>();
   const result: Import = { sessions: [], known: 0, skipped: 0 };
   for (const { name, ordinary, rows } of sessions) {
     const session: ImportSession = { name, ordinary, entries: [], comments: [] };
     const started = startTimes(rows, oldest);
-    const undated = new Map<string, number>();
     rows.forEach((row, i) => {
       const turns = row?.scramble.split(/\s+/).filter(Boolean) ?? [];
       const isTurn = (turn: string) => /^[URFDLB][2']?$/.test(turn);
@@ -82,7 +84,7 @@ export function readCsTimer(text: string, here: readonly Solve[] = []): Import {
 
       const scramble = turns.join(' ');
       const mark = markOf({ time: row.time, scramble });
-      let id = `cstimer-${row.started}-${mark}`;
+      let id = `${row.started ? `cstimer-${row.started}-` : UNDATED}${mark}`;
       if (!row.started) {
         const nth = (undated.get(mark) ?? 0) + 1;
         undated.set(mark, nth);

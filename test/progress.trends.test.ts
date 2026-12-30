@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   Averages, type Reviewed, STEP_NAMES, type Step, type StepName, Summaries, type StepSummary, addsUp, afterSolve, formatDay,
-  practiceDays, stepChanges, stepChart, stepTargets, timeChange, timeChart, timeOf, towardsTarget, usualSteps, whatChanged,
+  practiceDays, stepChanges, stepChart, stepTargets, timeChanges, timeChart, timeOf, towardsTarget, usualSteps, whatChanged,
 } from '../src/progress';
 import { stretch } from '../src/progress/trends';
 import type { Solve } from '../src/solve/solve';
@@ -19,19 +19,24 @@ function dice(seed: number) {
 
 const USUAL: Record<StepName, [thinking: number, turning: number]> = { cross: [2, 5], f2l: [12, 15], oll: [3, 5], pll: [3, 5] };
 type Slopes = Partial<Record<StepName, [thinking: number, turning: number]>>;
+/** Seconds more or less than usual, that many days ago. */
+type Level = (ago: number) => number;
 
-/** A made-up solver with good and bad days. `slopes` is the real change, in seconds a month.
- *  Turns stay the same, so turning gets faster, unless `turnsASecond` is fixed. */
-function someone(seed: number, slopes: Slopes = {}, span = 80, turnsASecond: number | null = null): Reviewed[] {
+/** A made-up solver with good and bad days. `change` is what really changed: seconds a month
+ *  for parts of steps, or a level over time for all pauses in F2L. Turns stay the same, so
+ *  turning gets faster, unless `turnsASecond` is fixed. */
+function someone(seed: number, change: Slopes | Level = {}, span = 80, turnsASecond: number | null = null, rest: (ago: number) => boolean = () => false): Reviewed[] {
+  const extra = (name: StepName, p: 0 | 1, ago: number) =>
+    (typeof change !== 'function' ? -(change[name]?.[p] ?? 0) * ago / 30 : name === 'f2l' && p === 0 ? change(ago) : 0);
   const { next, normal } = dice(seed * 7919);
   const solves: Reviewed[] = [];
   for (let ago = span; ago >= 0; ago--) {
-    if (next() < 0.5) continue;
+    if (next() < 0.5 || rest(ago)) continue;
     const mood = normal() * 0.04;
     const moods = STEP_NAMES.map(() => mood + normal() * 0.04);
     for (let i = 0, count = 5 + Math.floor(next() * 20); i < count; i++) {
       const steps = Object.fromEntries(STEP_NAMES.map((name, s) => {
-        const part = (p: 0 | 1) => Math.round(1_000 * Math.max(0.2, USUAL[name][p] - (slopes[name]?.[p] ?? 0) * ago / 30) * Math.exp(moods[s] + normal() * 0.25));
+        const part = (p: 0 | 1) => Math.round(1_000 * Math.max(0.2, USUAL[name][p] + extra(name, p, ago)) * Math.exp(moods[s] + normal() * 0.25));
         const [thinking, turning] = [part(0), part(1)];
         return [name, { thinking, turning, turns: turnsASecond ? Math.round(turning * turnsASecond / 1_000) : 9 + Math.floor(next() * 3) }];
       })) as Record<StepName, Step>;
@@ -58,34 +63,92 @@ describe('what changed', () => {
   });
 
   it('is rarely claimed when nothing did', () => {
-    let claims = 0;
-    for (let seed = 1; seed <= 100; seed++) {
-      const remark = said(someone(seed, {}, 60));
-      if (remark && remark.kind !== 'usual') claims++;
-    }
-    // One in 20 is allowed. A line through every single solve claims one in five or so.
-    expect(claims).toBeLessThanOrEqual(9);
+    const claims = Array.from({ length: 60 }, (_, i) => said(someone(i + 1))).filter(Boolean);
+    // One in 20 is allowed, give or take. Looking at single solves instead of days claims one in five or so.
+    expect(claims.length).toBeLessThanOrEqual(5);
   }, 20_000);
 
   it('is found when it’s real, with its cause', () => {
     const texts = Array.from({ length: 20 }, (_, i) => said(someone(i + 1, { f2l: [-3, 0] }))?.text ?? '');
-    const right = texts.filter((text) => /^F2L is about (2|2\.5|3|3\.5|4|5) s faster than a month ago(, mostly from shorter pauses)?\.$/.test(text));
+    const right = texts.filter((text) => /^F2L is about [\d.]+ s faster than (a month|\d weeks|2 months) ago(, mostly from shorter pauses)?\.$/.test(text));
     expect(right.length).toBeGreaterThanOrEqual(18);
     expect(right.filter((text) => text.includes('shorter pauses')).length).toBeGreaterThanOrEqual(12);
   });
 
+  it('is true of the time it names, however the change came about', () => {
+    const levels: Record<string, Level> = {
+      'faster until 45 days ago, then flat': (ago) => Math.max(0, ago - 45) / 4.5,
+      'faster until 30 days ago, then flat': (ago) => Math.max(0, ago - 30) / 7.5,
+      'faster until 30 days ago, then 2 s slower': (ago) => (ago > 30 ? (ago - 30) / 6 : 2 - ago / 15),
+      'faster until 35 days ago, then 3 s slower': (ago) => (ago > 35 ? (ago - 35) / 4 : 3 - ago * 3 / 35),
+      'flat, then faster for 20 days': (ago) => Math.min(0, ago / 20 - 1) * 3,
+      'one jump, 50 days ago': (ago) => (ago > 50 ? 6 : 0),
+      'faster, and all lost again': (ago) => 3 * Math.cos(2 * Math.PI * ago / 88),
+    };
+    const DAYS: Record<string, number> = { 'a month': 30, '2 months': 61 };
+    for (const [name, level] of Object.entries(levels)) {
+      const around = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => level(from + i)).reduce((a, b) => a + b, 0) / (to - from + 1);
+      const wrong: string[] = [];
+      let steady = 0;
+      for (let seed = 1; seed <= 12; seed++) {
+        const text = said(someone(seed, level, 88))?.text ?? '';
+        if (/steady/i.test(text)) steady++;
+        const [, claim, way, when] = /about ([\d.]+) s (faster|slower) than (.+) ago/.exec(text) ?? [];
+        if (!claim) continue;
+        const days = DAYS[when] ?? 7 * parseInt(when, 10);
+        const truth = around(0, 13) - around(days - 10, days + 10);
+        if (way !== (truth < 0 ? 'faster' : 'slower') || Math.abs(Math.abs(truth) - Number(claim)) > 2.5) wrong.push(`${text} Really ${truth.toFixed(1)}.`);
+      }
+      expect({ name, steady, wrong: wrong.length > 1 ? wrong : [] }).toEqual({ name, steady: 0, wrong: [] });
+    }
+  }, 20_000);
+
+  it('never blames or praises a month without solves', () => {
+    const texts = Array.from({ length: 20 }, (_, i) => said(someone(i + 1, (ago) => (ago < 30 ? 8 : 0), 85, null, (ago) => ago > 9 && ago < 55))?.text ?? '');
+    expect(texts.filter((text) => /^F2L is about \d+ s slower than 2 months ago/.test(text)).length).toBeGreaterThanOrEqual(8);
+    expect(texts.filter((text) => /a month ago|weeks ago/.test(text))).toEqual([]);
+    // Stopped two weeks ago: there's no "now" to compare with.
+    expect(said(someone(1, { f2l: [-8, 0] }, 60, null, (ago) => ago < 12))).toBeNull();
+  });
+
+  it('isn’t good news about one step when the whole solve got slower', () => {
+    let slower = 0;
+    // Among these are some where F2L is certainly faster than a month ago, and the whole solve slower than two.
+    for (let seed = 36; seed <= 65; seed++) {
+      const reviewed = someone(seed, { cross: [0, 1.6], f2l: [-3, 0], oll: [0, 1.7], pll: [0, 1.9] });
+      const { month, twoMonths } = timeChanges(averagesOf(reviewed).solves, NOW);
+      if (![month, twoMonths].some((change) => change && change.by > Math.max(500, change.wideMargin))) continue;
+      slower++;
+      expect(said(reviewed)?.kind).toBe('slower');
+    }
+    expect(slower).toBeGreaterThanOrEqual(5);
+  });
+
+  it('isn’t old good news when things have been getting worse since', () => {
+    const texts = Array.from({ length: 30 }, (_, i) => said(someone(i + 1, (ago) => (ago > 35 ? (ago - 35) / 3 : 5 - ago / 7), 88))?.text ?? '');
+    // Still true, so it's fine when the last month was close, but it shouldn't be what's usually said.
+    expect(texts.filter((text) => text.includes('faster')).length).toBeLessThanOrEqual(8);
+  });
+
   it('says so when something got slower, and when everything got faster', () => {
-    expect(said(someone(3, { cross: [0, 2] }))?.text).toMatch(/^The cross is about [\d.]+ s slower than a month ago, mostly from turning slower\.$/);
-    expect(said(someone(3, { cross: [0, -2] }, 80, 2))?.text).toMatch(/^The cross is about [\d.]+ s faster than a month ago, mostly from fewer turns\.$/);
-    expect(said(someone(3, { cross: [-0.6, -0.6], f2l: [-1, -1], oll: [-0.8, -0.8], pll: [-0.8, -0.8] }))?.text)
-      .toMatch(/^About \d s faster than a month ago\.$/);
+    const most = (texts: (string | undefined)[], right: RegExp) => expect(texts.filter((text) => right.test(text ?? '')).length).toBeGreaterThanOrEqual(texts.length * 0.7);
+    const ten = (...rest: [Slopes, number?, number?]) => Array.from({ length: 10 }, (_, i) => said(someone(i + 1, ...rest))?.text);
+    most(ten({ cross: [0, 2] }), /^The cross is about [\d.]+ s slower than .+ ago, mostly from turning slower\.$/);
+    most(ten({ cross: [0, -2] }, 80, 2), /^The cross is about [\d.]+ s faster than .+ ago, mostly from fewer turns\.$/);
+    most(ten({ cross: [-0.6, -0.6], f2l: [-1, -1], oll: [-0.8, -0.8], pll: [-0.8, -0.8] }), /^About \d+ s faster than .+ ago\.$/);
   });
 
   it('is measured close to the truth', () => {
-    const changes = Array.from({ length: 30 }, (_, i) => timeChange(someone(i + 1, { f2l: [-2, -2] }).map(({ solve }) => solve), NOW)!);
-    const mean = changes.reduce((sum, { perMonth }) => sum + perMonth, 0) / changes.length;
-    expect(Math.abs(mean + 4_000)).toBeLessThan(500);
-    expect(changes.filter(({ perMonth, margin }) => Math.abs(perMonth + 4_000) <= margin).length).toBeGreaterThanOrEqual(25);
+    const changes = Array.from({ length: 30 }, (_, i) => timeChanges(someone(i + 1, { f2l: [-2, -2] }).map(({ solve }) => solve), NOW));
+    for (const [period, days] of [['month', 30], ['twoMonths', 61]] as const) {
+      // The last two weeks are a week ago on average.
+      const truth = -4_000 * (days - 6.5) / 30;
+      const found = changes.flatMap(({ [period]: change }) => change ?? []);
+      expect(found.length).toBeGreaterThanOrEqual(25);
+      expect(Math.abs(found.reduce((sum, { by }) => sum + by, 0) / found.length - truth)).toBeLessThan(700);
+      expect(found.filter(({ by, margin }) => Math.abs(by - truth) <= margin).length).toBeGreaterThanOrEqual(found.length * 0.85);
+      for (const { ago } of found) expect(Math.abs(ago - days)).toBeLessThan(10);
+    }
   });
 
   it('isn’t guessed from too little or from long ago', () => {
@@ -93,7 +156,20 @@ describe('what changed', () => {
     expect(said(reviewed.slice(-50))).toBeNull();
     expect(said([])).toBeNull();
     expect(whatChanged(averagesOf(reviewed), reviewed, new Date(2027, 0, 20))).toBeNull();
-    expect(said(someone(2, { f2l: [-8, 0] }, 25))?.text).toMatch(/3 weeks ago/);
+    // Two long days of practice a month ago aren't enough to go by.
+    const twoDays = someone(1, { f2l: [-6, 0] }).filter(({ solve: { at } }, i, { [i - 1]: before }) => at > '2026-12-15' || before?.solve.at.slice(0, 10) === at.slice(0, 10));
+    const days = [...new Set(twoDays.map(({ solve }) => solve.at.slice(0, 10)).filter((day) => day > '2026-11-19' && day < '2026-12-11'))];
+    const few = twoDays.filter(({ solve }) => !days.slice(2).includes(solve.at.slice(0, 10)));
+    expect(timeChanges(averagesOf(twoDays).solves, NOW).month).not.toBeNull();
+    expect(timeChanges(averagesOf(few).solves, NOW).month).toBeNull();
+    // Someone who started 26 days ago has no solves from a month ago.
+    expect(said(someone(6, { f2l: [-14, 0] }, 26))?.text).toMatch(/^F2L is about \d s faster than 3 weeks ago/);
+  });
+
+  it('leaves out imported solves without a date', () => {
+    const { solves } = averagesOf(someone(4));
+    const undated = Array.from({ length: 300 }, (_, i) => ({ ...solves.at(-20)!, id: `cstimer-0-${i}`, time: 90_000 }));
+    expect(timeChanges([...solves, ...undated], NOW)).toEqual(timeChanges(solves, NOW));
   });
 
   it('leaves out skipped steps, and isn’t thrown by one interrupted solve', () => {
@@ -104,8 +180,8 @@ describe('what changed', () => {
     const later = (id: string, change: Partial<StepSummary>, time = last.solve.time): Reviewed =>
       ({ solve: { ...last.solve, id, time }, steps: { ...last.steps, ...change } });
     expect(stepChanges([...reviewed, later('skip', { oll: none })], NOW).oll).toEqual(oll);
-    const [before, after] = [reviewed, [...reviewed, later('phone', {}, 600_000)]].map((list) => timeChange(averagesOf(list).solves, NOW)!);
-    expect(Math.abs(after.perMonth - before.perMonth)).toBeLessThan(500);
+    const [before, after] = [reviewed, [...reviewed, later('phone', {}, 600_000)]].map((list) => timeChanges(averagesOf(list).solves, NOW).month!);
+    expect(Math.abs(after.by - before.by)).toBeLessThan(500);
   });
 });
 
@@ -188,16 +264,67 @@ describe('after a solve', () => {
     expect(afterSolve(new Averages())).toBeNull();
   });
 
-  it('a slowly improving average of 100 is news once a day, not on every solve', () => {
-    const times = Array.from({ length: 260 }, (_, i) => 60_000 - i * 20 + (i % 7) * 900);
-    const all = plain(times, 0.05).solves;
-    const news = all.map((_, i) => afterSolve(new Averages(all.slice(0, i + 1)))?.text ?? '').filter((text) => text.includes('of 100'));
-    expect(news.length).toBeLessThanOrEqual(1);
+  it('an average of 100 is news once a day at most, and only once it’s clearly better than before that day', () => {
+    const times = Array.from({ length: 700 }, (_, i) => 60_000 - i * 15 + (i % 7) * 900);
+    // 40 solves a day.
+    const all = plain(times, 0.6).solves;
+    const averages = new Averages();
+    const news = all.flatMap((solve, i) => {
+      averages.update(all.slice(0, i + 1));
+      const [, by] = /of 100, by (.+)\.$/.exec(afterSolve(averages)?.text ?? '') ?? [];
+      if (!by) return [];
+      const day = new Date(solve.at).toDateString();
+      const before = averages.bests(100).filter(({ at }) => new Date(at).toDateString() !== day).at(-1)!;
+      expect(Number(by) * 1_000).toBe(before.value - averages.at(100)!);
+      return [{ day, by: Number(by) }];
+    });
+    expect(news.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(news.map(({ day }) => day)).size).toBe(news.length);
+    for (const { by } of news) expect(by).toBeGreaterThanOrEqual(0.3);
+  });
+
+  const DAY = 24;
+  /** A fast solve, then 40 slower ones, then one in between. */
+  const fastestIn = (days: number) => {
+    const at = (ago: number) => new Date(NOW.getTime() - ago * DAY * HOUR).toISOString();
+    const [base] = plain([1]).solves;
+    return afterSolve(new Averages([
+      { ...base, id: 'best', at: at(days + 9), time: 30_000 }, { ...base, id: 'fast', at: at(days + 1), time: 40_000 },
+      ...Array.from({ length: Math.max(40, Math.ceil(days / 7)) }, (_, i, { length } = { length: Math.max(40, Math.ceil(days / 7)) }) => ({ ...base, id: `s${i}`, at: at(days * (1 - i / length)), time: 50_000 + i % 7 })),
+      { ...base, id: 'new', at: at(0), time: 45_000 },
+    ]))?.text;
+  };
+
+  it('never makes a longer time sound shorter', () => {
+    expect([7, 13, 14, 59, 60, 61, 92, 729, 730, 731, 1_096].map(fastestIn)).toEqual([
+      'a week', 'a week', '2 weeks', '8 weeks', '8 weeks', '2 months', '3 months', '23 months', '23 months', '2 years', '3 years',
+    ].map((time) => `Your fastest in ${time}.`));
+  });
+
+  it('doesn’t count a break as time in which nothing was faster', () => {
+    const [base] = plain([1]).solves;
+    const at = (hours: number) => new Date(NOW.getTime() - hours * HOUR).toISOString();
+    const back = (days: number) => new Averages([
+      ...Array.from({ length: 100 }, (_, i) => ({ ...base, id: `a${i}`, at: at((days + 80) * DAY - i), time: 45_000 + ((i * 7 + 4) % 10) * 1_000 })),
+      ...Array.from({ length: 50 }, (_, i) => ({ ...base, id: `b${i}`, at: at(days * DAY * (1 - i / 50)), time: 56_000 + (i % 5) * 1_000 })),
+      { ...base, id: 'new', at: at(0), time: 50_500 },
+    ]);
+    // Half of the solves before the break were faster than this one, but not the very last.
+    expect(afterSolve(back(2))?.text).toBe('7.50 faster than usual');
+    expect(afterSolve(back(15))?.text).toBe('Your fastest in 2 weeks.');
   });
 
   it('counts how often the next target was already met', () => {
     expect(towardsTarget(plain([...wave(47), 44_000, 43_000, 46_000]))).toEqual({ target: 45_000, text: '2 of your last 50 were under 45.' });
     expect(towardsTarget(plain(wave(50)))).toBeNull();
+  });
+
+  it('aims for a target that isn’t behind already', () => {
+    const recent = Array.from({ length: 50 }, (_, i) => 42_000 + (i % 5) * 500);
+    expect(towardsTarget(plain([...wave(100).map((time) => time + 6_000), ...recent]))).toBeNull();
+    expect(towardsTarget(plain([...wave(100), ...recent.with(3, 39_000)]))).toEqual({ target: 40_000, text: '1 of your last 50 was under 40.' });
+    // With fewer solves, both go by the last 12.
+    expect(towardsTarget(plain([...wave(20).map((time) => time - 7_000), ...wave(12)]))).toBeNull();
   });
 });
 
@@ -234,6 +361,83 @@ describe('charts', () => {
     expect(Object.values(stepChart(someone(3))!.lines).every((line) => line.length === 200)).toBe(true);
   });
 
+  /** Solves that vary by 15%, on days that vary by 3%, around a level. */
+  const plain = (seed: number, count: number, days: number, level: (done: number) => number = () => 50_000) => {
+    const { normal } = dice(seed * 7919);
+    let mood = 1;
+    return new Averages(Array.from({ length: count }, (_, i) => {
+      if (i % 25 === 0) mood = Math.exp(normal() * 0.03);
+      const at = new Date(NOW.getTime() - days * (1 - (i + 1) / count) * 86_400_000).toISOString();
+      return { ...someoneElse, id: `p${i}`, at, time: Math.round(level(i / count) * mood * Math.exp(normal() * 0.15)) };
+    }));
+  };
+  const someoneElse = { penalty: '', scramble: '', turns: 0, thinking: 0, complete: false, updatedAt: 1, deletedAt: null } as const;
+  const middle = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1];
+
+  it('show dots as fast and as spread out as the solves, and a band around 8 in 10 of them', () => {
+    for (const count of [201, 300, 400, 600, 800, 1_200, 2_000]) {
+      const [off, held] = [[] as number[], [] as number[]];
+      for (let seed = 1; seed <= 6; seed++) {
+        const averages = plain(seed, count, 60);
+        const { points, band, y } = timeChart(averages)!;
+        const times = averages.solves.map((_, i) => averages.at(1, i)!);
+        off.push(middle(points.map((point) => point.y)) - middle([...times]));
+        // Each solve against the band at the nearest place.
+        held.push(times.filter((time, i) => {
+          const { low, high } = band[Math.min(199, Math.floor((i + 0.5) * 200 / count))];
+          return time >= low && time <= high;
+        }).length / count);
+        expect(band).toHaveLength(200);
+        for (const { low, high } of band) expect(low < high && high <= y.to).toBe(true);
+      }
+      const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+      expect(Math.abs(mean(off))).toBeLessThan(500);
+      expect(Math.abs(mean(held) - 0.8)).toBeLessThan(0.04);
+    }
+  });
+
+  it('draw a calm line for someone who isn’t changing, and still follow a beginner', () => {
+    for (const [count, last] of [[100, Infinity], [200, Infinity], [1_000, 100]]) {
+      const swings = Array.from({ length: 30 }, (_, i) => {
+        const line = timeChart(plain(i + 1, count, 60), { last })!.line.map(({ y }) => y);
+        expect(line).toHaveLength(Math.min(count, last));
+        return Math.max(...line) - Math.min(...line);
+      });
+      expect(middle(swings)).toBeLessThan(2_000);
+    }
+    const { line, band, y } = timeChart(plain(1, 3_000, 400, (done) => 45_000 + 75_000 * Math.exp(-4 * done)))!;
+    // The first solves were spread out beyond the scale.
+    expect(Math.max(...band.map(({ high }) => high))).toBe(y.to);
+    expect(Math.abs(line[0].y - 120_000)).toBeLessThan(8_000);
+    expect(Math.abs(line.at(-1)!.y - 46_400)).toBeLessThan(2_500);
+    expect(timeChart(plain(1, 99, 60))!.line).toEqual([]);
+  });
+
+  it('never show a month twice without the year in between', () => {
+    for (const days of [100, 370, 400, 450, 500, 549, 600, 900]) {
+      const { ticks } = timeChart(plain(1, 1_500, days), { locale: 'en-GB' })!.x;
+      expect(ticks.length).toBeGreaterThanOrEqual(2);
+      const seen = new Set<string>();
+      for (const { label } of ticks) {
+        if (/^\d{4}$/.test(label)) seen.clear();
+        expect(seen.has(label)).toBe(false);
+        seen.add(label);
+      }
+    }
+    // 2026 is marked at its first solve.
+    const averages = plain(1, 1_500, 400);
+    const year = timeChart(averages, { locale: 'en-GB' })!.x.ticks.find(({ label }) => label === '2026')!;
+    expect([averages.solves[year.at - 2], averages.solves[year.at - 1]].map(({ at }) => new Date(at).getFullYear())).toEqual([2025, 2026]);
+  });
+
+  it('have a line for every step from the start, even after a skipped PLL', () => {
+    const reviewed = someone(9).slice(-100);
+    const none = { thinking: 0, turning: 0, turns: 0 };
+    const { lines } = stepChart(reviewed.with(10, { ...reviewed[10], steps: { ...reviewed[10].steps, pll: none } }))!;
+    expect(STEP_NAMES.map((name) => lines[name].length)).toEqual([100, 100, 100, 99]);
+    expect(stepChart(reviewed.slice(1))).toBeNull();
+  });
+
   it('follow a straight line exactly', () => {
     const solves = averagesOf(someone(1)).solves.map((solve, i) => ({ ...solve, time: 60_000 - i * 10 }));
     const { line } = timeChart(new Averages(solves))!;
@@ -254,7 +458,7 @@ describe('days', () => {
       // 1 November 2026 has 25 hours there, and 8 March 23.
       expect(new Date(2026, 10, 2).getTime() - new Date(2026, 10, 1).getTime()).toBe(25 * 3_600_000);
       const now = new Date(2026, 10, 4, 12);
-      const times = [new Date(2026, 9, 31, 23, 30), new Date(2026, 10, 1, 23, 30), new Date(2026, 10, 2, 0, 5)].map((date) => date.toISOString());
+      const times = [new Date(2026, 9, 31, 23, 30), new Date(2026, 10, 1, 23, 30), new Date(2026, 10, 2, 0, 5)].map((date, i) => ({ id: String(i), at: date.toISOString() }));
       const weeks = practiceDays(times, now, { weeks: 40 });
       expect(weeks).toHaveLength(40);
       const days = weeks.flat();
@@ -268,7 +472,7 @@ describe('days', () => {
   });
 
   it('are shaded by a fixed amount of practice', () => {
-    const times = [1, 9, 10, 24, 25, 49, 50, 200].flatMap((count, i) => Array.from({ length: count }, () => new Date(2026, 11, 30 - i, 12).toISOString()));
+    const times = [1, 9, 10, 24, 25, 49, 50, 200].flatMap((count, i) => Array.from({ length: count }, (_, n) => ({ id: `${i}-${n}`, at: new Date(2026, 11, 30 - i, 12).toISOString() })));
     expect(practiceDays(times, NOW, { weeks: 2 }).flat().reverse().slice(0, 9).map(({ shade }) => shade)).toEqual([1, 1, 2, 2, 3, 3, 4, 4, 0]);
   });
 });

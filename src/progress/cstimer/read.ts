@@ -10,7 +10,7 @@ export interface Row {
   penalty: Penalty;
   scramble: string;
   comment: string;
-  /** Seconds since 1970, or 0 if unknown. */
+  /** Seconds since 1970, or 0 if unknown or impossible. */
   started: number;
   /** From a smart cube: R@0 U'@180, with milliseconds. */
   turns: string;
@@ -33,12 +33,12 @@ const parsed = (value: unknown): unknown => (typeof value === 'string' ? JSON.pa
 const objectOf = (value: unknown): Json => (typeof value === 'object' && value !== null ? value as Json : {});
 const textOf = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
+/** Dates outside this century are mistakes, and as good as none. */
+const sensible = (seconds: number): number =>
+  (seconds >= Date.UTC(2000) / 1_000 && seconds < Date.UTC(2100) / 1_000 ? Math.floor(seconds) : 0);
+
 /** Some apps that copy this format give milliseconds. */
-function secondsOf(value: unknown): number {
-  const started = Number(value);
-  if (!(started > 0)) return 0;
-  return Math.floor(started > 1e11 ? started / 1_000 : started);
-}
+const secondsOf = (value: unknown): number => sensible(Number(value) > 1e11 ? Number(value) / 1_000 : Number(value));
 
 /** `[[penalty, time, ...], scramble, comment, started, [turns, puzzle]]`. The penalty is 0, 2000 or -1. */
 function readSolve(value: unknown): Row | null {
@@ -101,18 +101,27 @@ function readLocalDate(text = ''): number {
   const match = /^(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)$/.exec(text.trim());
   if (!match) return 0;
   const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
-  return Math.floor(new Date(year, month - 1, day, hour, minute, second).getTime() / 1_000);
+  return sensible(new Date(year, month - 1, day, hour, minute, second).getTime() / 1_000);
 }
 
-/** Splits lines on semicolons. csTimer only puts quotes around text with a semicolon or line break in it. */
+/**
+ * Splits lines on semicolons. csTimer only puts quotes around text with a semicolon or line
+ * break in it. Other quotes are part of a comment, such as a lone " for "same as above".
+ */
 function readCells(text: string): string[][] {
-  const cell = /"([^"]*(?:""[^"]*)*)"(?=;|\r?\n|$)|[^;\r\n]*/y;
+  const quotedCell = /"([^"]*(?:""[^"]*)*)"(?=;|\r?\n|$)/y;
+  const plainCell = /[^;\r\n]*/y;
+  // Lines end in \r\n, and those within a comment in \n, unless another program changed that.
+  const nextSolve = text.includes('\r\n') ? /\r\n\d+;[^;\n]*;/ : /\n\d+;[^;\n]*;/;
   const lines: string[][] = [[]];
   for (let at = 0; at <= text.length; at++) {
-    cell.lastIndex = at;
-    const [all, quoted] = cell.exec(text)!;
-    lines[lines.length - 1].push(quoted !== undefined && /[;\n]/.test(quoted) ? quoted.replaceAll('""', '"') : all);
-    at += all.length;
+    quotedCell.lastIndex = plainCell.lastIndex = at;
+    const [all, quoted = ''] = quotedCell.exec(text) ?? [];
+    // Two lone quotes, solves apart, aren't one long comment.
+    const isQuoted = all !== undefined && /[;\n]/.test(quoted) && !nextSolve.test(quoted);
+    const cell = isQuoted ? all : plainCell.exec(text)![0];
+    lines[lines.length - 1].push(isQuoted ? quoted.replaceAll('""', '"') : cell);
+    at += cell.length;
     if (text[at] === ';') continue;
     if (text[at] === '\r') at++;
     lines.push([]);

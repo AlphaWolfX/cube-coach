@@ -27,13 +27,17 @@ export function isWholeCube(turns: readonly string[]): boolean {
   return ![...CROSSES, CORNERS].some((stickers) => stickers.every((i) => sideOf(from[i]) === sideOf(i)));
 }
 
+/** csTimer guesses when a lost turn happened, and can end up a little before the turn before it. Milliseconds. */
+const MOST_BACK = 1_000;
+
 /** The recording of a solve done with a smart cube, if its turns really solve the scramble. */
 export function readRecording(id: string, { scramble, turns, time }: Row): Recording | null {
   const steps: { turn: string; at: number }[] = [];
   for (const text of turns.split(/\s+/)) {
-    const [, face, kind, at] = /^([URFDLB])([2']?)@(\d+)$/.exec(text) ?? [];
-    if (!face || Number(at) < (steps[steps.length - 1]?.at ?? 0)) return null;
-    const step = { turn: kind === "'" ? `${face}'` : face, at: Number(at) };
+    const [, face, kind, at] = /^([URFDLB])([2']?)@(-?\d+)$/.exec(text) ?? [];
+    const before = steps[steps.length - 1]?.at ?? 0;
+    if (!face || Number(at) < before - MOST_BACK) return null;
+    const step = { turn: kind === "'" ? `${face}'` : face, at: Math.max(before, Number(at)) };
     steps.push(step, ...(kind === '2' ? [step] : []));
   }
   const last = steps.length - 1;

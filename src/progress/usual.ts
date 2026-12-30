@@ -35,24 +35,25 @@ export function usualSteps(reviewed: readonly Reviewed[]): UsualSteps | null {
   return { ...(Object.fromEntries(steps) as Record<StepName, Usual>), pairs };
 }
 
-/** The longest average there is, up to 100 solves: what this solver is worth right now. */
+/** How many of the latest solves `level` goes by. */
+export const levelSize = (averages: Averages): Size | undefined =>
+  ([50, 12, 5] satisfies Size[]).find((size) => (averages.at(size) ?? Infinity) < Infinity);
+
+/** The longest average there is, up to 50 solves: what this solver is worth right now. */
 export function level(averages: Averages): number | null {
-  for (const size of [100, 50, 12, 5] satisfies Size[]) {
-    const value = averages.at(size);
-    if (value !== null && value < Infinity) return value;
-  }
-  return null;
+  const size = levelSize(averages);
+  return size ? averages.at(size) : null;
 }
 
 /** The next goal: a multiple of five seconds, at least a second away. Null if there's none left. */
 export const nextTarget = (level: number): number | null => (level < 6_000 ? null : Math.floor((level - 1_000) / 5_000) * 5_000);
 
 /** How many of the latest solves already beat a time. */
-export function beaten(averages: Averages, target: number, last = 50): { count: number; of: number } {
-  const of = Math.min(last, averages.solves.length);
+export function beaten(averages: Averages, target: number, last: number): number {
+  const { length } = averages.solves;
   let count = 0;
-  for (let i = 1; i <= of; i++) if (averages.at(1, averages.solves.length - i)! < target) count++;
-  return { count, of };
+  for (let i = Math.max(0, length - last); i < length; i++) if (averages.at(1, i)! < target) count++;
+  return count;
 }
 
 export interface StepTarget { name: StepName; /** Average time now. */ now: number; target: number }

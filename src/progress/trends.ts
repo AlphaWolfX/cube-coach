@@ -1,25 +1,30 @@
 import type { Solve } from '../solve/solve';
-import { DAY_MS, dayOf } from './days';
+import { DAY_MS, dayOf, hasDate } from './days';
 import { type Reviewed, STEP_NAMES, type Step, type StepName, timeOf } from './steps';
 import { quantile } from './usual';
 
-/** How something has been changing lately: milliseconds, or turns. Below zero is going down. */
+/** How the last two weeks differ from some time before: milliseconds, or turns. */
 export interface Change {
-  /** The typical value over the whole time. */
-  average: number;
-  /** Change per 30 days. */
-  perMonth: number;
-  /** The real change is within this much of `perMonth`, 19 times out of 20. */
+  /** The average over the last two weeks. */
+  now: number;
+  /** How much higher that is than before. Below zero is down. */
+  by: number;
+  /** The real difference is within this much of `by`, 19 times out of 20. */
   margin: number;
-  /** The same, 99 times out of 100: for looking at several things at once. */
+  /** The same, 199 times out of 200: for looking at many things at once. */
   wideMargin: number;
-  /** Days from the first solve that counted to the last. */
-  span: number;
+  /** How many days ago it's compared with, on average. */
+  ago: number;
 }
+
+/** Compared with about a month ago, and with about two. Null if there's too little to go on. */
+export interface Changes { month: Change | null; twoMonths: Change | null }
 
 export interface DayValue { /** From `dayOf`. */ day: number; value: number }
 
-const [LAST_DAYS, MIN_DAYS, MIN_VALUES, MIN_SPAN, MAX_AGE] = [90, 8, 60, 21, 14];
+/** Days ago, first to last. */
+const [LATELY, MONTH_AGO, TWO_MONTHS_AGO] = [[0, 13], [20, 41], [46, 76]] as const;
+const [MIN_DAYS, MIN_VALUES] = [4, 20];
 /** A day's solves rise and fall together, so 100 solves in a day don't say much more than 30. */
 const DAY_NOISE = 15;
 
@@ -37,64 +42,66 @@ function calm(values: number[]): number[] {
 }
 
 /**
- * The change per month over the last 90 days: a straight line through the average of each
- * day. Null if there's too little to go on. A line through every single solve would see
- * changes that aren't there, because good and bad days would each count many times over.
+ * Compares the days around now with those around a month and two months ago, going by the
+ * average of each day: good and bad days would otherwise count many times over. A line
+ * through everything can't say this, because progress is rarely a straight line: it still
+ * goes down for someone who stopped improving weeks ago.
  */
-export function changeOf(points: readonly DayValue[], now: Date): Change | null {
+export function changesOf(points: readonly DayValue[], now: Date): Changes {
   const today = dayOf(now);
-  const recent = points.filter(({ day }) => day > today - LAST_DAYS && day <= today);
-  if (recent.length < MIN_VALUES) return null;
-
-  const days = new Map<number, number[]>();
+  const recent = points.filter(({ day }) => day <= today && day >= today - TWO_MONTHS_AGO[1]);
   const values = calm(recent.map(({ value }) => value));
+  const days = new Map<number, number[]>();
   recent.forEach(({ day }, i) => {
-    const list = days.get(day);
+    const list = days.get(today - day);
     if (list) list.push(values[i]);
-    else days.set(day, [values[i]]);
+    else days.set(today - day, [values[i]]);
   });
-  const [first, last] = [Math.min(...days.keys()), Math.max(...days.keys())];
-  if (days.size < MIN_DAYS || last - first < MIN_SPAN || today - last > MAX_AGE) return null;
 
-  const averages = [...days].map(([x, list]) =>
-    ({ x, y: list.reduce((a, b) => a + b, 0) / list.length, weight: list.length / (list.length + DAY_NOISE) }));
-  const sum = (of: (point: (typeof averages)[number]) => number) => averages.reduce((all, point) => all + point.weight * of(point), 0);
-  const [x, y] = [sum((p) => p.x) / sum(() => 1), sum((p) => p.y) / sum(() => 1)];
-  const width = sum((p) => (p.x - x) ** 2);
-  const slope = sum((p) => (p.x - x) * (p.y - y)) / width;
-  const freedom = days.size - 2;
-  const error = 30 * Math.sqrt(sum((p) => (p.y - y - slope * (p.x - x)) ** 2) / freedom / width);
-  return {
-    average: y, perMonth: 30 * slope, margin: stretch(1.96, freedom) * error, wideMargin: stretch(2.5758, freedom) * error, span: last - first,
+  // How much days differ within one stretch tells how much stretches differ by chance.
+  let [squares, freedom] = [0, 0];
+  const averageOf = ([from, to]: readonly [number, number]) => {
+    const inside = [...days].filter(([ago]) => ago >= from && ago <= to).map(([ago, list]) =>
+      ({ ago, value: list.reduce((a, b) => a + b, 0) / list.length, weight: list.length / (list.length + DAY_NOISE), count: list.length }));
+    const sum = (of: (day: (typeof inside)[number]) => number) => inside.reduce((all, day) => all + of(day), 0);
+    if (inside.length < MIN_DAYS || sum(({ count }) => count) < MIN_VALUES) return null;
+    const weight = sum((day) => day.weight);
+    const value = sum((day) => day.weight * day.value) / weight;
+    squares += sum((day) => day.weight * (day.value - value) ** 2);
+    freedom += inside.length - 1;
+    return { value, weight, ago: sum((day) => day.weight * day.ago) / weight };
   };
+  const [lately, ...before] = [LATELY, MONTH_AGO, TWO_MONTHS_AGO].map(averageOf);
+  const [month, twoMonths] = before.map((then): Change | null => {
+    if (!lately || !then) return null;
+    const error = Math.sqrt(squares / freedom * (1 / lately.weight + 1 / then.weight));
+    return {
+      now: lately.value, by: lately.value - then.value, ago: then.ago,
+      margin: stretch(1.96, freedom) * error, wideMargin: stretch(2.807, freedom) * error,
+    };
+  });
+  return { month, twoMonths };
 }
 
 /** Solves that may be recent enough to count, with their local day. */
 function lately<T>(list: readonly T[], solveOf: (item: T) => Solve, now: Date): { item: T; day: number }[] {
-  const from = new Date(now.getTime() - (LAST_DAYS + 1) * DAY_MS).toISOString();
-  return list.filter((item) => solveOf(item).at >= from && solveOf(item).penalty !== 'DNF')
+  const from = new Date(now.getTime() - (TWO_MONTHS_AGO[1] + 2) * DAY_MS).toISOString();
+  return list.filter((item) => solveOf(item).at >= from && solveOf(item).penalty !== 'DNF' && hasDate(solveOf(item)))
     .map((item) => ({ item, day: dayOf(new Date(solveOf(item).at)) }));
 }
 
 /** Plain solve times, because a +2 says nothing about speed. */
-export const timeChange = (solves: readonly Solve[], now: Date): Change | null =>
-  changeOf(lately(solves, (solve) => solve, now).map(({ item, day }) => ({ day, value: item.time })), now);
+export const timeChanges = (solves: readonly Solve[], now: Date): Changes =>
+  changesOf(lately(solves, (solve) => solve, now).map(({ item, day }) => ({ day, value: item.time })), now);
 
-export type StepChange = Record<'total' | 'thinking' | 'turning' | 'turns', Change | null>;
-export interface StepChanges extends Record<StepName, StepChange> { /** The four steps together. */ all: StepChange }
+export type StepChanges = Record<'total' | 'thinking' | 'turning' | 'turns', Changes>;
 
 /** Skipping OLL or PLL is luck, so those solves don't count for that step. */
-export function stepChanges(reviewed: readonly Reviewed[], now: Date): StepChanges {
+export function stepChanges(reviewed: readonly Reviewed[], now: Date): Record<StepName, StepChanges> {
   const recent = lately(reviewed, ({ solve }) => solve, now);
-  const change = (of: (reviewed: Reviewed) => Step): StepChange => {
-    const steps = recent.map(({ item, day }) => ({ day, step: of(item) })).filter(({ step }) => timeOf(step) > 0);
-    const part = (value: (step: Step) => number) => changeOf(steps.map(({ day, step }) => ({ day, value: value(step) })), now);
-    return { total: part(timeOf), thinking: part((step) => step.thinking), turning: part((step) => step.turning), turns: part((step) => step.turns) };
-  };
-  const whole = ({ steps }: Reviewed): Step => STEP_NAMES.map((name) => steps[name]).reduce((a, b) =>
-    ({ thinking: a.thinking + b.thinking, turning: a.turning + b.turning, turns: a.turns + b.turns }));
-  return {
-    all: change(whole),
-    ...(Object.fromEntries(STEP_NAMES.map((name) => [name, change(({ steps }) => steps[name])])) as Record<StepName, StepChange>),
-  };
+  return Object.fromEntries(STEP_NAMES.map((name) => {
+    const steps = recent.map(({ item, day }) => ({ day, step: item.steps[name] })).filter(({ step }) => timeOf(step) > 0);
+    const part = (of: (step: Step) => number) => changesOf(steps.map(({ day, step }) => ({ day, value: of(step) })), now);
+    return [name, { total: part(timeOf), thinking: part((step) => step.thinking), turning: part((step) => step.turning), turns: part((step) => step.turns) }];
+  })) as Record<StepName, StepChanges>;
 }

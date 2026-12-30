@@ -1,5 +1,5 @@
 import { formatResult, formatTime } from '../solve/stats';
-import { dayOf } from './days';
+import { type Dated, dayOf, hasDate } from './days';
 
 export { formatResult, formatTime };
 
@@ -26,8 +26,10 @@ export function formatRough(ms: number, margin: number): string {
 export const formatDate = (date: Date, options: Intl.DateTimeFormatOptions, locale?: string): string =>
   date.toLocaleDateString(locale, options);
 
-/** Today, Yesterday, Monday, 12 Dec, 12 Dec 2025. */
-export function formatDay(date: Date, now: Date, locale?: string): string {
+/** Today, Yesterday, Monday, 12 Dec, 12 Dec 2025. Nothing for an imported solve without a date. */
+export function formatDay(when: Date | Dated, now: Date, locale?: string): string {
+  if (!(when instanceof Date) && !hasDate(when)) return '';
+  const date = when instanceof Date ? when : new Date(when.at);
   const ago = dayOf(now) - dayOf(date);
   if (ago === 0) return 'Today';
   if (ago === 1) return 'Yesterday';

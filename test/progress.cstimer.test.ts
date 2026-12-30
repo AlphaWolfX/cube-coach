@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { HOLDS, algTurns } from '../src/cube/hold';
 import { SOLVED, applyTurns, formatTurn, invertTurns } from '../src/cube/state';
-import { Averages, ImportError, afterSolve, distribution, practiceDays, readCsTimer, timeChart, whatChanged } from '../src/progress';
+import { Averages, ImportError, afterSolve, distribution, formatDay, hasDate, practiceDays, readCsTimer, timeChart, whatChanged } from '../src/progress';
 import { isWholeCube } from '../src/progress/cstimer/check';
 import { countTurns } from '../src/solve/solve';
 import { Store } from '../src/storage/store';
@@ -76,6 +76,47 @@ describe('a csTimer export', () => {
     expect(short(table)).toEqual(short(text));
     expect(table.sessions[0].comments).toEqual(text.sessions[0].comments);
     expect(text.sessions[0].comments.map(({ note }) => (note.data as { text: string }).text)).toEqual(solves.map(([, , comment]) => comment).filter(Boolean));
+  });
+
+  it('never loses a solve to a stray quote in a comment', () => {
+    const said: Record<number, string> = { 2: '"', 6: '"', 9: '"pb', 13: 'so close"', 15: '""', 16: '"', 18: '"', 19: 'a "real; one', 21: '"two\nlines;"', 23: '"' };
+    const solves = Array.from({ length: 26 }, (_, i) => raw(i, { comment: said[i] ?? '' }));
+    const short = (text: string) => {
+      const { sessions: [{ entries, comments }], skipped } = readCsTimer(text);
+      return { skipped, ids: entries.map(({ solve }) => solve.id), comments: comments.map(({ note }) => note.data) };
+    };
+    const right = short(file({ 1: { solves } }));
+    expect(right.ids).toHaveLength(26);
+    expect(short(csv(solves))).toEqual(right);
+    // Some programs change the line endings.
+    expect(short(csv(solves).replaceAll('\r\n', '\n'))).toEqual(right);
+    expect(short(csv(solves).replaceAll(/\r?\n/g, '\r\n')).ids).toEqual(right.ids);
+  });
+
+  it('treats an impossible date as unknown, and still reads the rest', () => {
+    const dates = [1e18, 1.7e18, 1.7e15, -5, 86_400, NaN, 5e9];
+    const text = file({ 1: { solves: [raw(0), ...dates.map((started, i) => raw(i + 1, { started }))] } });
+    const solves = solvesIn(text);
+    expect(solves.map(hasDate)).toEqual([true, ...dates.map(() => false)]);
+    for (const { at, updatedAt } of solves) {
+      expect(at).toMatch(/^20\d\d-/);
+      expect(updatedAt).toBeGreaterThanOrEqual(0);
+    }
+    expect(readCsTimer(text, solves)).toEqual({ sessions: [], known: 8, skipped: 0 });
+    // Thousandths of a second are read as such.
+    expect(solvesIn(file({ 1: { solves: [raw(0, { started: START * 1_000 + 250 })] } }))[0].at).toBe(new Date(START * 1_000).toISOString());
+    for (const year of ['0000', '1899', '999999']) {
+      const [solve] = solvesIn(csv([raw(0)]).replace(/;\d{4}-/, `;${year}-`));
+      expect([hasDate(solve), solve.updatedAt]).toEqual([false, 0]);
+    }
+  });
+
+  it('keeps equal times without a date or scramble apart, also across sessions', () => {
+    const session = (from: number) => ({ solves: Array.from({ length: 200 }, (_, i) => raw(i, { time: 40_000 + (i + from) % 150 * 10, scramble: '', started: 0 })) });
+    const text = file({ 1: session(0), 2: session(70) });
+    const solves = solvesIn(text);
+    expect(new Set(solves.map(({ id }) => id)).size).toBe(400);
+    expect(readCsTimer(text, solves)).toEqual({ sessions: [], known: 400, skipped: 0 });
   });
 
   it('reads every way csTimer can write a time', () => {
@@ -203,6 +244,16 @@ describe('solves with a smart cube', () => {
     expect(recording).toEqual(readCsTimer(smart(timed)).sessions[0].entries[0].recording);
   });
 
+  it('keep their recording when a recovered turn seems to come a little before the last one', () => {
+    const at = solution.map((_, i) => i * 1_000);
+    [at[0], at[5], at[9]] = [-40, 3_980, 7_950];
+    const [{ entries: [{ recording }] }] = readCsTimer(smart(solution.map((turn, i) => `${turn}@${at[i]}`).join(' '))).sessions;
+    expect(applyTurns(recording!.start, recording!.turns)).toBe(SOLVED);
+    expect(recording!.times[0]).toBe(0);
+    expect(recording!.times.every((time, i, { [i - 1]: before = 0 }) => time >= before)).toBe(true);
+    expect(recording!.times.at(-1)).toBe(total);
+  });
+
   it('are kept without a recording if the turns don’t solve the scramble', () => {
     for (const text of [smart(timed.replace('R2@0', 'R@0')), smart(timed, total + 5_000), smart('x@1'), smart(timed.split(' ').reverse().join(' '))]) {
       expect(readCsTimer(text).sessions[0].entries).toMatchObject([{ recording: null, solve: { complete: false, turns: 0 } }]);
@@ -220,7 +271,28 @@ it('imported solves work everywhere without a recording', () => {
   expect(averages.best(1)!.value).toBe(45_000);
   expect(timeChart(averages)!.points).toHaveLength(200);
   expect(distribution(averages)!.bins.length).toBeGreaterThan(1);
-  expect(whatChanged(averages, [], now)!.text).toMatch(/slower than a month ago/);
+  expect(whatChanged(averages, [], now)!.text).toMatch(/slower than (a month|2 months) ago/);
   expect(afterSolve(averages)!.text).toMatch(/slower than usual|About usual/);
-  expect(practiceDays(averages.solves.map(({ at }) => at), now).flat().some(({ count }) => count > 0)).toBe(true);
+  expect(practiceDays(averages.solves, now).flat().some(({ count }) => count > 0)).toBe(true);
+});
+
+it('a made-up date is never shown or counted', () => {
+  const [undated, dated] = [
+    Array.from({ length: 300 }, (_, i) => raw(i, { started: 0, time: 45_000 + i * 10 })), Array.from({ length: 40 }, (_, i) => raw(400 + i, { time: 60_000 + i })),
+  ];
+  const averages = new Averages(solvesIn(file({ 1: { solves: [...undated, ...dated] } })));
+  const now = new Date(averages.solves.at(-1)!.at);
+  const { ticks } = timeChart(averages, { locale: 'en-GB' })!.x;
+  expect(ticks[0].at).toBe(301);
+  expect(practiceDays(averages.solves, now).flat().reduce((sum, { count }) => sum + count, 0)).toBe(40);
+  expect(formatDay(averages.best(1)!, now)).toBe('');
+  const { note } = readCsTimer(file({ 1: { solves: [raw(0, { started: 0, comment: 'nice' })] } })).sessions[0].comments[0];
+  expect(formatDay(note, now)).toBe('');
+  expect(formatDay(averages.solves.at(-1)!, now)).toBe('Today');
+  expect(timeChart(new Averages(averages.solves.slice(0, 300)))!.x.ticks).toEqual([]);
+
+  // The fastest since the solves without a date, though those were faster and look recent.
+  const next = { ...averages.solves.at(-1)!, id: 'new', time: 55_000, at: new Date(now.getTime() + 8 * 86_400_000).toISOString() };
+  expect(afterSolve(new Averages([...averages.solves, next]))?.text).toBe('Your fastest in a week.');
+  expect(whatChanged(new Averages(averages.solves.slice(0, 300)), [], now)).toBeNull();
 });

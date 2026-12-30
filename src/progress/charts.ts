@@ -1,11 +1,15 @@
 import type { Averages } from './averages';
-import { dayOf, startOf } from './days';
+import { type Dated, dayOf, hasDate, startOf } from './days';
 import { formatDate, formatSeconds } from './format';
 import { type Reviewed, STEP_NAMES, type StepName, timeOf } from './steps';
 import { quantile } from './usual';
 
 /** Drawing more than this many points shows nothing extra on a phone. */
 const PLACES = 200;
+/** With fewer solves than this, a smooth line would mostly show luck. */
+const LEAST_FOR_LINE = 100;
+/** How many solves the band goes by at each place, at least. */
+const BAND_SOLVES = 100;
 
 export interface Tick { at: number; label: string }
 export interface Point { x: number; y: number }
@@ -20,9 +24,13 @@ export interface TimeChart {
   y: Scale;
   /** Every solve up to 200; beyond that, the middle one of each group. */
   points: SolvePoint[];
-  /** Where most solves of each group fall: 8 in 10. Empty if every solve is shown. */
+  /** Where 8 in 10 solves around each place fall, cut off at the top of the scale. Empty if every solve is shown. */
   band: { x: number; low: number; high: number }[];
-  /** Runs smoothly through the points. Empty under 30 solves. */
+  /**
+   * Runs smoothly through the solves. It goes by at least 150, also ones before `last`, and
+   * by a quarter of those shown: a chart of fewer solves follows them more closely. Empty
+   * under 100 solves.
+   */
   line: Point[];
   /** Every best single within the chart, never left out. */
   bests: SolvePoint[];
@@ -40,55 +48,82 @@ export function timeScale(low: number, high: number): Scale {
   return { from, to, ticks };
 }
 
-/** Marks where days, months or years begin among solves, leaving out marks that would touch. */
-function dateScale(solves: readonly { x: number; at: string }[], locale?: string): Scale {
-  const [first, last] = [solves[0], solves[solves.length - 1]];
-  const days = dayOf(new Date(last.at)) - dayOf(new Date(first.at));
+/**
+ * Marks where days, months or years begin among solves, leaving out marks that would touch.
+ * Among months, the first of a new year is marked with the year. Solves without a date get no mark.
+ */
+function dateScale(solves: readonly (Dated & { x: number })[], locale?: string): Scale {
+  const [from, to] = [solves[0].x, solves[solves.length - 1].x];
+  const dated = solves.filter(hasDate);
+  if (!dated.length) return { from, to, ticks: [] };
+  const days = dayOf(new Date(dated[dated.length - 1].at)) - dayOf(new Date(dated[0].at));
   const by = days <= 60 ? 'day' : days <= 550 ? 'month' : 'year';
-  const label: Intl.DateTimeFormatOptions = by === 'year' ? { year: 'numeric' } : { month: 'short', ...(by === 'day' && { day: 'numeric' }) };
 
-  const room = (last.x - first.x) / 8;
-  const ticks: Tick[] = [];
-  for (let i = solves.length - 1; i >= 0; i--) {
-    const date = new Date(solves[i].at);
-    const start = new Date(date.getFullYear(), by === 'year' ? 0 : date.getMonth(), by === 'day' ? date.getDate() : 1);
+  const starts: { x: number; date: Date }[] = [];
+  for (let i = dated.length - 1; i >= 0; i--) {
+    const date = new Date(dated[i].at);
+    const start = new Date(date.getFullYear(), by === 'year' ? 0 : date.getMonth(), by === 'day' ? date.getDate() : 1).toISOString();
     // Skip to the first solve of this day, month or year.
-    const from = start.toISOString();
     let low = 0;
     while (low < i) {
       const middle = (low + i) >> 1;
-      if (solves[middle].at < from) low = middle + 1;
+      if (dated[middle].at < start) low = middle + 1;
       else i = middle;
     }
-    const { x } = solves[i];
-    if (!ticks.length || ticks[0].at - x >= room) ticks.unshift({ at: x, label: formatDate(date, label, locale) });
+    starts.push({ x: dated[i].x, date });
   }
-  return { from: first.x, to: last.x, ticks };
+
+  const isNewYear = ({ date }: { date: Date }, i: number) =>
+    by === 'month' && i + 1 < starts.length && starts[i + 1].date.getFullYear() !== date.getFullYear();
+  const labels: Record<typeof by, Intl.DateTimeFormatOptions> =
+    { day: { day: 'numeric', month: 'short' }, month: { month: 'short' }, year: { year: 'numeric' } };
+  const marks = starts.map((one, i) => {
+    const newYear = isNewYear(one, i);
+    return { at: one.x, newYear, label: formatDate(one.date, labels[newYear ? 'year' : by], locale) };
+  });
+  const room = (to - from) / 8;
+  const ticks: Tick[] = [];
+  // Years go first: without them, the same month could appear twice.
+  for (const { at, label } of [...marks.filter(({ newYear }) => newYear), ...marks.filter(({ newYear }) => !newYear)]) {
+    if (ticks.every((other) => Math.abs(other.at - at) >= room)) ticks.push({ at, label });
+  }
+  return { from, to, ticks: ticks.sort((a, b) => a.at - b.at) };
 }
 
-/** A smooth line through noisy values: at each place, a straight line fitted to the nearest quarter of them. */
-export function smooth(points: readonly Point[], places = PLACES): Point[] {
-  if (points.length < 30) return [];
-  const width = Math.min(points.length, Math.max(40, Math.round(points.length / 4)));
-  const count = Math.min(places, points.length);
+/**
+ * A smooth line through noisy values, from place `from` on: at each place, a straight line
+ * fitted to the values nearest to it. At the ends such lines swing with every lucky solve,
+ * so a slope only counts as far as it's certain: without one, that's a plain average.
+ */
+export function smooth(points: readonly Point[], from = 0): Point[] {
+  const shown = points.length - from;
+  const width = Math.min(points.length, Math.max(150, Math.round(shown / 4)));
+  const count = Math.min(PLACES, shown);
   let first = 0;
   return Array.from({ length: count }, (_, i) => {
-    const { x } = points[Math.round((i * (points.length - 1)) / (count - 1))];
+    const { x } = points[from + Math.round((i * (shown - 1)) / Math.max(1, count - 1))];
     while (first + width < points.length && points[first + width].x - x < x - points[first].x) first++;
     const reach = Math.max(x - points[first].x, points[first + width - 1].x - x) + 1;
-    let [weights, sumX, sumY, sumXX, sumXY] = [0, 0, 0, 0, 0];
+    let [weights, sumX, sumY, sumXX, sumXY, sumYY] = [0, 0, 0, 0, 0, 0];
     for (let j = first; j < first + width; j++) {
       const dx = points[j].x - x;
+      const { y } = points[j];
       const near = Math.abs(dx / reach);
       const rest = 1 - near * near * near;
       const weight = rest * rest * rest;
       weights += weight;
       sumX += weight * dx;
-      sumY += weight * points[j].y;
+      sumY += weight * y;
       sumXX += weight * dx * dx;
-      sumXY += weight * dx * points[j].y;
+      sumXY += weight * dx * y;
+      sumYY += weight * y * y;
     }
-    return { x, y: (sumY * sumXX - sumX * sumXY) / (weights * sumXX - sumX ** 2) };
+    const [middleX, middleY] = [sumX / weights, sumY / weights];
+    const slope = (sumXY - sumX * middleY) / (sumXX - sumX * middleX);
+    // What the slope explains, against what chance would: twice its standard error, squared.
+    const explained = slope * (sumXY - sumX * middleY);
+    const chance = 4 * Math.max(0, sumYY - sumY * middleY - explained) / weights;
+    return { x, y: explained > chance ? middleY - middleX * slope * (1 - chance / explained) : middleY };
   });
 }
 
@@ -99,7 +134,9 @@ export function timeChart(averages: Averages, { last = Infinity, locale }: { las
   const solves = all.filter(({ y }) => y < Infinity);
   if (!solves.length) return null;
 
-  const line = smooth(solves.map(({ x, solve }) => ({ x, y: solve.time })));
+  // Solves before the first one shown count for the line too, so that it starts in the right place.
+  const counted = averages.solves.flatMap(({ time, penalty }, i) => (penalty === 'DNF' ? [] : [{ x: i + 1, y: time }]));
+  const line = counted.length < LEAST_FOR_LINE ? [] : smooth(counted, counted.length - solves.length);
   const sorted = Float64Array.from(solves, ({ y }) => y).sort();
   // The slowest few may fall outside, or one long break in a solve would flatten everything else.
   const y = timeScale(sorted[0], Math.max(quantile(sorted, 0.975), ...line.map((point) => point.y)));
@@ -108,18 +145,24 @@ export function timeChart(averages: Averages, { last = Infinity, locale }: { las
   const points: SolvePoint[] = [];
   const band: TimeChart['band'] = [];
   const groups = Math.min(PLACES, solves.length);
+  let upper = 0;
   for (let g = 0; g < groups; g++) {
-    const group = solves.slice(Math.floor((g * solves.length) / groups), Math.floor(((g + 1) * solves.length) / groups));
+    const [from, to] = [Math.floor((g * solves.length) / groups), Math.floor(((g + 1) * solves.length) / groups)];
+    const group = solves.slice(from, to);
     const x = (group[0].x + group[group.length - 1].x) / 2;
     group.sort((a, b) => a.y - b.y);
-    const { y: middle, x: at, solve } = group[(group.length - 1) >> 1];
+    // An even group has two middle solves: take the faster and the slower one in turn.
+    const { y: middle, x: at, solve } = group[(group.length - 1 + (group.length % 2 ? 0 : upper++ % 2)) >> 1];
     points.push(pointOf(at, middle, solve.id));
-    const times = group.map((one) => one.y);
-    if (solves.length > PLACES) band.push({ x, low: quantile(times, 0.1), high: quantile(times, 0.9) });
+    if (solves.length <= PLACES) continue;
+    const around = Math.max(BAND_SOLVES, group.length);
+    const start = Math.min(solves.length - around, Math.max(0, Math.round((from + to - around) / 2)));
+    const times = solves.slice(start, start + around).map((one) => one.y).sort((a, b) => a - b);
+    band.push({ x, low: Math.min(y.to, quantile(times, 0.1)), high: Math.min(y.to, quantile(times, 0.9)) });
   }
 
   return {
-    x: dateScale(all.map(({ x, solve }) => ({ x, at: solve.at })), locale),
+    x: dateScale(all.map(({ x, solve: { id, at } }) => ({ x, id, at })), locale),
     y,
     points,
     band,
@@ -130,14 +173,14 @@ export function timeChart(averages: Averages, { last = Infinity, locale }: { las
 
 export interface StepChart { x: Scale; y: Scale; lines: Record<StepName, Point[]> }
 
-/** One smooth line for each step. Skipped steps are left out. Null under 30 solves. */
+/** One smooth line for each step. Skipped steps are left out. Null under 100 solves. */
 export function stepChart(reviewed: readonly Reviewed[], locale?: string): StepChart | null {
-  if (reviewed.length < 30) return null;
+  if (reviewed.length < LEAST_FOR_LINE) return null;
   const lines = Object.fromEntries(STEP_NAMES.map((name) => [name, smooth(reviewed
     .map(({ steps }, i) => ({ x: i + 1, y: timeOf(steps[name]) })).filter(({ y }) => y > 0))])) as Record<StepName, Point[]>;
   const heights = Object.values(lines).flatMap((line) => line.map(({ y }) => y));
   return {
-    x: dateScale(reviewed.map(({ solve }, i) => ({ x: i + 1, at: solve.at })), locale),
+    x: dateScale(reviewed.map(({ solve: { id, at } }, i) => ({ x: i + 1, id, at })), locale),
     y: timeScale(0, Math.max(...heights)),
     lines,
   };
@@ -178,17 +221,17 @@ export interface PracticeDay {
 const SHADES = [1, 10, 25, 50];
 
 /**
- * Practice by day, in weeks of seven, ending with this week. `times` holds when each
- * solve or drill happened. Days still to come are left out.
+ * Practice by day, in weeks of seven, ending with this week. `done` holds every solve, and
+ * anything else that counts as practice. Days still to come are left out.
  */
-export function practiceDays(times: Iterable<string>, now: Date, { weeks = 26, firstDay = 1 }: { weeks?: number; firstDay?: 0 | 1 } = {}): PracticeDay[][] {
+export function practiceDays(done: Iterable<Dated>, now: Date, { weeks = 26, firstDay = 1 }: { weeks?: number; firstDay?: 0 | 1 } = {}): PracticeDay[][] {
   const today = dayOf(now);
   const start = today - ((now.getDay() - firstDay + 7) % 7) - (weeks - 1) * 7;
   const from = startOf(start).toISOString();
   const counts = new Map<number, number>();
-  for (const at of times) {
-    if (at < from) continue;
-    const day = dayOf(new Date(at));
+  for (const one of done) {
+    if (one.at < from || !hasDate(one)) continue;
+    const day = dayOf(new Date(one.at));
     counts.set(day, (counts.get(day) ?? 0) + 1);
   }
   return Array.from({ length: weeks }, (_, week) => {
