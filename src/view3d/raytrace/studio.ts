@@ -86,7 +86,7 @@ export const STUDIO: Studio = {
   honeycomb: { cells: 7, line: 0.05, shade: 0.86 },
   core: { colour: '#3a3c40', roughness: 0.5 },
   black: { colour: '#232528', edge: '#2c2f33', roughness: 0.36, specular: 0.45, coat: 0.35, inner: '#17181b' },
-  flaws: { glow: 0.3, emboss: 0.35, tilt: 0.005, waves: 0.004, polish: 0.08 },
+  flaws: { glow: 0.38, emboss: 0.35, tilt: 0.005, waves: 0.004, polish: 0.08 },
 };
 
 /** sRGB hex to linear light. */

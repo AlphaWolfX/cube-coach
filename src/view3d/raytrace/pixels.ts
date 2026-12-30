@@ -89,7 +89,7 @@ float surface(int kind, vec3 q, bool pitted, out vec3 g) {
  */
 const REFLECTION = /* glsl */ `
 uniform sampler2D uShine;
-const float BLUR = 3.4, STRIP = 0.12;
+const float BLUR = 3.4, STRIP = 0.12, HAZE = 0.0166;
 
 // How much of a pixel, w wide and centred on x, lies within -1..1.
 vec2 within(vec2 x, vec2 w) { return clamp((min(x + 0.5 * w, 1.0) - max(x - 0.5 * w, -1.0)) / w, 0.0, 1.0); }
@@ -102,7 +102,7 @@ float patches(vec3 d, float blur) {
   return uPatchPower.w + dot(uPatchPower.xyz * (wide + 1.0) / (k + 1.0), pow(c, wide));
 }
 
-// A strip in the sharp coat, filtered to the pixel so a thin line never sparkles.
+// A strip in the coat, blurred by the coat's slight roughness and by the pixel, so a thin line never sparkles.
 // dx and dy are how far the reflection swings from one pixel to the next.
 float sharpStrip(int i, vec3 p, vec3 d, vec3 dx, vec3 dy) {
   vec3 c = uPanelAt[i].xyz - p, z = normalize(uPanelAt[i].xyz), u = uPanelU[i].xyz, v = uPanelV[i].xyz;
@@ -115,7 +115,7 @@ float sharpStrip(int i, vec3 p, vec3 d, vec3 dx, vec3 dy) {
   dx = (dx - d * (dot(dx, z) / down)) * k;
   dy = (dy - d * (dot(dy, z) / down)) * k;
   vec2 size = vec2(length(vec2(dot(dx, u), dot(dy, u))), length(vec2(dot(dx, v), dot(dy, v))));
-  vec2 w = within(vec2(dot(onto, u), dot(onto, v)), clamp(size * 1.3, 0.05, 40.0));
+  vec2 w = within(vec2(dot(onto, u), dot(onto, v)), min(sqrt(size * size * 1.7 + HAZE * HAZE * k * k * vec2(dot(u, u), dot(v, v))), 40.0));
   return w.x * w.y;
 }
 
@@ -338,7 +338,7 @@ void main() {
   if (slot != 13) {
     int side;
     float on = shell(kind, q, min(uEye.w / nv, 0.03), side);
-    vec3 colour = shellColour(slot, q, min(1.5 * uEye.w / nv, 0.04));
+    vec3 colour = shellColour(slot, q, min(uEye.w / nv, 0.02));
     black = uSide[slot * 3].w;
     inside = 1.0 - on;
     // Black pieces are a touch lighter where they curve, so their shape reads.
@@ -377,14 +377,15 @@ void main() {
   for (int i = 0; i < 4; i++) matt += seen[i] * uPanelAt[i].w * facing(flux[i], n);
 
   // Light that came in through the coloured sides spreads through the frosted plastic to its hidden walls,
-  // but not where the four pieces around a centre meet: that opening falls to dark.
+  // coloured most right beside them, but not where the four pieces around a centre meet: that opening falls to dark.
   float wall = inside * (kind == 2 ? step(0.482, abs(q.y)) : 1.0 - smoothstep(0.14, 0.34, -middle(q)));
   if (uAir.z > 0.0 && kind > 1 && wall > 0.0 && black < 0.5) {
     for (int i = 0; i < 3; i++) {
       if (kind == 2 && i == 1) continue;
       vec3 outer = clamp(q, -0.4, 0.4);
       outer[i] = H;
-      matt += wall * uAir.z * exp2(-2.0 * (H - q[i])) * mix(vec3(1), uSide[slot * 3 + i].rgb, 0.3) * lightOn(slot, outer);
+      float deep = H - q[i];
+      matt += wall * uAir.z * exp2(-1.4 * deep) * mix(vec3(1), uSide[slot * 3 + i].rgb, 0.15 + 0.7 * exp2(-9.0 * deep)) * lightOn(slot, outer);
     }
   }
 
