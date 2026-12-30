@@ -25,7 +25,11 @@ So by default, coach slower and smoother turning, planning the whole cross befor
 - Calm, exact and finished, like Apple's or Airbnb's own apps. One obvious action per screen. Details appear when asked for.
 - Coaching text is one short sentence at a time, tied to what the cube is showing.
 - **Dark only.** Build one theme, on near-black. No light theme, no theme switch, and don't spend effort on other backgrounds.
-- When coaching, every piece that doesn't matter right now goes black and only the ones that do keep their colour. The owner loves this: it shows exactly what's going on. Those black pieces must look like soft, matte black plastic: **no white light panel or bright patch reflected in them**, just a faint edge so their shape can be read. Coloured pieces keep their gloss, but no reflection may wash out a colour or make a side look white.
+- When coaching, every piece that doesn't matter right now goes black and only the ones that do keep their colour. The owner loves this: it shows exactly what's going on. They may be glossy or matte, whichever looks better, but **no large white light may be reflected in them**: at most a soft, dim sheen that shows their shape. Coloured pieces keep their gloss, but no reflection may wash out a colour or make a side look white.
+- **The cube should pass for a photograph.** That's the owner's biggest worry, so it's the bar for `src/view3d`. Two renderers share one API:
+  - *Live*: three.js, for anything that follows the gyro or a finger. Same model, light panels, material values and tone mapping (Khronos PBR Neutral) as the Blender scene, with the shading Blender works out and a phone can't (contact shadows in the gaps, light bouncing between pieces) baked in ahead of time.
+  - *Photo*: for fixed angles (scrambling, coaching, replays with a fixed view, case pictures, thumbnails). Blender's own lighting, rendered ahead of time for each frame of each turn, with the live colours filled in per sticker. This is Blender quality at almost no battery cost.
+  - Moving between the two must not be noticeable: same angle, size, light and colour.
 - The steps of a solve (cross, each pair, OLL, PLL) fill in **live** as the cube is solved, in a thin ring around the cube or a slim bar under it. So the current step has to be known on every turn, not only after the solve: `src/review` provides a live tracker (one turn in, current step and times out, cheap enough to run on each turn) that agrees with the full review afterwards.
 
 ## Names of turns
