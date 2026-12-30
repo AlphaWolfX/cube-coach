@@ -19,21 +19,20 @@ export const turnsYellowOnly = ({ turns }: Move): boolean => turns.length === 1 
 /** The two halves of a slice arrive this close together. To be checked against real solves. */
 const TOGETHER_MS = 120;
 /** Two quarter turns further apart than this were two separate turns, not a half turn. */
-const HALF_TURN_MS = 500;
+export const HALF_TURN_MS = 500;
 
 /**
  * Groups quarter turns into moves. Nothing is grouped across `cuts`, the places where one
  * step ends and the next starts, so every move belongs to exactly one step.
  */
-export function groupMoves(turns: readonly Turn[], times: readonly number[], cuts: readonly number[] = []): Move[] {
-  const cut = new Set(cuts);
+export function groupMoves(turns: readonly Turn[], times: readonly number[], cuts: ReadonlySet<number> = new Set()): Move[] {
   const move = (from: number, to: number, grouped: readonly Turn[]): Move =>
     ({ from, to, turns: grouped, start: times[from], end: times[to - 1] });
 
   const moves: Move[] = [];
   for (let i = 0; i < turns.length;) {
     let run = i + 1;
-    while (run < turns.length && !cut.has(run) && times[run] - times[run - 1] <= TOGETHER_MS
+    while (run < turns.length && !cuts.has(run) && times[run] - times[run - 1] <= TOGETHER_MS
       && (turns[run].face === turns[i].face || turns[run].face === OPPOSITE[turns[i].face])) run++;
     // A whole run first (R R L' L'), then just the next two (R L').
     const size = [run - i, 2].find((count) => i + count <= run && slice(turns.slice(i, i + count))) ?? 1;
@@ -44,7 +43,7 @@ export function groupMoves(turns: readonly Turn[], times: readonly number[], cut
   const joined: Move[] = [];
   for (const next of moves) {
     const last = joined[joined.length - 1];
-    if (last && !cut.has(next.from) && next.start - last.end <= HALF_TURN_MS && sameQuarter(last.turns, next.turns)) {
+    if (last && !cuts.has(next.from) && next.start - last.end <= HALF_TURN_MS && sameQuarter(last.turns, next.turns)) {
       joined[joined.length - 1] = move(last.from, next.to, last.turns.map(({ face }) => ({ face, quarters: 2 })));
     } else joined.push(next);
   }

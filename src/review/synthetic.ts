@@ -10,6 +10,7 @@ import {
 } from '../cube/state';
 import { type Recording, type Solve, countTurns } from '../solve/solve';
 import { TiltLog } from '../solve/tilt';
+import { crossDistance } from './cross';
 import { type Facts, SLOTS, factsOf, slotFaces } from './facts';
 import { holdRotation } from './tilt';
 
@@ -52,41 +53,6 @@ function shiftOf(turns: readonly Turn[]): Shift {
   for (let i = 0; i < 54; i++) shift[after.charCodeAt(i) - 256] = i;
   return shift;
 }
-
-/** The cross, from a table of how far every arrangement of the four white edges is from done. */
-const EDGE_STICKERS = EDGE_SLOTS.flat();
-const partner = (sticker: number) => EDGE_SLOTS.find((edge) => edge.includes(sticker))!.find((other) => other !== sticker)!;
-const whiteEdges = (state: string) => ['R', 'F', 'L', 'B'].map((side) =>
-  EDGE_STICKERS.findIndex((i) => state[i] === 'U' && state[partner(i)] === side));
-
-let crossTable: Uint8Array | null = null;
-const packed = (edges: readonly number[]) => edges.reduce((sum, edge) => sum * 24 + edge, 0);
-
-function crossDistances(): Uint8Array {
-  if (crossTable) return crossTable;
-  const shifts = TURNS.map((turn) => {
-    const shift = shiftOf([turn]);
-    return EDGE_STICKERS.map((sticker) => EDGE_STICKERS.indexOf(shift[sticker]));
-  });
-  const far = new Uint8Array(24 ** 4).fill(255);
-  let front = [packed(whiteEdges(SOLVED))];
-  far[front[0]] = 0;
-  for (let distance = 1; front.length; distance++) {
-    const next: number[] = [];
-    for (const at of front) {
-      const [a, b, c, d] = [Math.floor(at / 13_824), Math.floor(at / 576) % 24, Math.floor(at / 24) % 24, at % 24];
-      for (const shift of shifts) {
-        const to = ((shift[a] * 24 + shift[b]) * 24 + shift[c]) * 24 + shift[d];
-        if (far[to] === 255) { far[to] = distance; next.push(to); }
-      }
-    }
-    front = next;
-  }
-  return (crossTable = far);
-}
-
-/** Fewest turns to the white cross. */
-export const crossDistance = (state: string): number => crossDistances()[packed(whiteEdges(state))];
 
 /** A shortest cross, with up to `extra` turns that don't help first. */
 function crossTurns(start: string, extra: number, random: Random): Turn[] {
@@ -391,3 +357,29 @@ function tiltOf(
   return log.pack(0);
 }
 
+/**
+ * Turns in held names, a steady `gap` apart, with a longer stop before some of the quarter turns.
+ * The two sides of a slice arrive nearly together. No gyro.
+ */
+export function doing(alg: string, gap = 200, stops: Record<number, number> = {}, start = solvedBy(alg)): { solve: Solve; recording: Recording } {
+  const turns: Turn[] = [];
+  const times: number[] = [];
+  let now = -gap;
+  for (const step of readAlg(alg, SOLVING_HOLD)) {
+    for (let quarter = 0; quarter < (step.turns[0]?.quarters === 2 ? 2 : step.turns.length && 1); quarter++) {
+      now += gap + (stops[turns.length] ?? 0);
+      step.turns.forEach(({ face, quarters }, side) => {
+        times.push(now + 15 * side);
+        turns.push({ face, quarters: quarters !== 2 ? quarters : side ? 3 : 1 });
+      });
+    }
+  }
+  const text = formatTurns(turns);
+  return {
+    solve: {
+      id: 'made-up', at: '', time: times[times.length - 1], penalty: applyTurns(start, text) === SOLVED ? '' : 'DNF', scramble: '', turns: countTurns(text),
+      thinking: 8_000, complete: true, updatedAt: 0, deletedAt: null,
+    },
+    recording: { id: 'made-up', start, turns: text, times, tilt: [], cube: '' },
+  };
+}

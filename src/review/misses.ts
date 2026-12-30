@@ -43,6 +43,7 @@ export function findMisses(step: StepSpan, facts: readonly Facts[], moves: reado
     const now = progress(move.to);
     if (step.kind === 'pll' && now === 0 && !broke(last, move.to)) return;
     if (now <= progress(last)) {
+      if (finishedAsOne(step, facts, inside, last)) return;
       misses.push({ from: last, to: move.to, broke: now < progress(last), start: nextAlgorithm(last), end: nextAlgorithm(move.to) });
     }
     last = move.to;
@@ -50,6 +51,17 @@ export function findMisses(step: StepSpan, facts: readonly Facts[], moves: reado
   });
   return misses;
 }
+
+/** The longest usual OLL. 41 and 42 pass through whole layers in the middle, with nothing to show for it yet. */
+const LONGEST_OLL = 14;
+
+/**
+ * Whether a stop was only a stop: what came after it did all of OLL at once, and everything
+ * since `from` is no longer than one algorithm. A wrong one and then the right one nearly always are.
+ */
+const finishedAsOne = (step: StepSpan, facts: readonly Facts[], moves: readonly Move[], from: number): boolean =>
+  step.kind === 'oll' && step.looks.length === 1 && facts[from].yellowEdges < 4
+  && moves.filter((move) => move.from >= from).length <= LONGEST_OLL;
 
 /** Whether the solver stopped after a move, or after only turning the yellow side since. More has to come. */
 function stopsAfter(moves: readonly Move[], index: number, limit: number): boolean {

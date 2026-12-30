@@ -13,18 +13,29 @@ export interface StepSpan extends Span {
   done: boolean;
   /** Which pair; null for other steps, and for a pair that wasn't finished. */
   slot: Slot | null;
-  /** A pair solved by the same turn as the step before it, so it took no turns of its own. */
+  /** A pair that took no turns of its own: it was already home, or another step's turns finished it. */
   free: boolean;
-  /** This pair had been solved before, but was taken out again. */
+  /** This pair had been finished before, but came out again. */
   redone: boolean;
+  /**
+   * Pairs only: each time it was put in, in order. More than one means it came out in between.
+   * If another pair was finished before it went back, its earlier goes lie before `from`, and
+   * their turns are in no other step.
+   */
+  goes: Span[];
+  /** How many pairs its turns finished. For the cross, those built along with it. */
+  pairs: number;
   /** OLL and PLL only: one span, or two if half of it was right partway. Empty if it was skipped. */
   looks: Span[];
   /** PLL only: the yellow turns at the very end that line up the last layer. */
   lineUp: Span | null;
 }
 
+/** A step, and any earlier goes at it that lie before it. For all steps together, that's every turn once. */
+export const stretchesOf = <T extends Span>(step: T & { goes: readonly T[] }): T[] => [...step.goes.filter(({ from }) => from < step.from), step];
+
 const step = (kind: StepKind, from: number, to: number, more: Partial<StepSpan> = {}): StepSpan =>
-  ({ kind, from, to, done: true, slot: null, free: false, redone: false, looks: [], lineUp: null, ...more });
+  ({ kind, from, to, done: true, slot: null, free: false, redone: false, goes: [], pairs: 0, looks: [], lineUp: null, ...more });
 
 /**
  * Splits a solve into the cross, four pairs, OLL and PLL: always these seven, in the order
@@ -35,11 +46,11 @@ export function split(facts: readonly Facts[], turns: readonly Turn[]): StepSpan
   const end = turns.length;
   const cross = facts.findIndex((now) => now.cross);
   if (cross < 0) return [step('cross', 0, end, { done: false })];
-  const steps = [step('cross', 0, cross)];
-
   const twoLayers = facts.findIndex((now) => now.twoLayers);
-  steps.push(...splitPairs(facts, cross, twoLayers < 0 ? end : twoLayers));
-  if (twoLayers < 0) return [...steps, step('pair', steps[steps.length - 1].to, end, { done: false })];
+  const pairs = splitPairs(facts, cross, twoLayers < 0 ? end : twoLayers, twoLayers >= 0);
+  const along = pairs.filter(({ free, slot, to }) => free && to === cross && !facts[0].pairs[SLOTS.indexOf(slot!)]).length;
+  const steps = [step('cross', 0, cross, { pairs: along }), ...pairs];
+  if (twoLayers < 0) return steps;
 
   const yellow = facts.findIndex((now) => now.yellowDone);
   steps.push(step('oll', twoLayers, yellow < 0 ? end : yellow, {
@@ -65,27 +76,39 @@ function looks(facts: readonly Facts[], from: number, to: number, halfway: (now:
 }
 
 /**
- * Putting a pair in takes the cross apart for a moment, so pairs are judged only while the
- * cross is whole, and only when at least as many are home as ever before. A pair counts as
- * done from the first of those moments after which it's there in all the later ones.
+ * Putting a pair in takes the cross apart for a moment, so pairs are looked at only while the
+ * cross is whole. Every time one is home that wasn't before, its go ends, and the next begins.
  */
-function splitPairs(facts: readonly Facts[], cross: number, end: number): StepSpan[] {
-  const moments: number[] = [];
-  let most = 0;
+function splitPairs(facts: readonly Facts[], cross: number, end: number, finished: boolean): StepSpan[] {
+  const goes = SLOTS.map((): Span[] => []);
+  let home: readonly boolean[] = [false, false, false, false];
+  let last = cross;
   for (let i = cross; i <= end; i++) {
-    const count = facts[i].pairs.filter(Boolean).length;
-    if (!facts[i].cross || count < most) continue;
-    most = count;
-    moments.push(i);
+    if (!facts[i].cross) continue;
+    const { pairs } = facts[i];
+    const arrived = SLOTS.map((_, s) => s).filter((s) => pairs[s] && !home[s]);
+    const first = arrived.filter((s) => !goes[s].length);
+    // A pair that's back on the very turn that finishes a new one was only moved aside for it.
+    (first.length ? first : arrived).forEach((s, n) => goes[s].push({ from: n ? i : last, to: i }));
+    if (arrived.length) last = i;
+    home = pairs;
   }
-  const done = SLOTS.flatMap((slot, s) => {
-    let first = moments.length;
-    while (first > 0 && facts[moments[first - 1]].pairs[s]) first--;
-    if (first === moments.length) return [];
-    return [{ slot, at: moments[first], redone: moments.slice(0, first).some((i) => facts[i].pairs[s]) }];
-  }).sort((a, b) => a.at - b.at);
-  return done.map(({ slot, at, redone }, i) => {
-    const from = i ? done[i - 1].at : cross;
-    return step('pair', from, at, { slot, redone, free: from === at });
-  });
+
+  const ends = goes.map((own, s) => (home[s] ? own[own.length - 1].to : -1));
+  /** Goes that follow straight on from each other are one step, unless another pair was finished there. */
+  const pair = (own: Span[], more: Partial<StepSpan>): StepSpan => {
+    let first = own.length - 1;
+    while (first > 0 && own[first - 1].to === own[first].from && !ends.includes(own[first].from)) first--;
+    return step('pair', own[first].from, own[own.length - 1].to, { goes: own, redone: own.length > 1, ...more });
+  };
+  const steps = SLOTS.flatMap((slot, s) => (home[s] ? [pair(goes[s], { slot })] : []))
+    .sort((a, b) => a.to - b.to || a.from - b.from)
+    .map((one, _, all) => {
+      const free = one.from === one.to;
+      return { ...one, free, pairs: free ? 0 : all.filter(({ from, to }) => to === one.to && (from === to || from === one.from)).length };
+    });
+  if (finished) return steps;
+  // Any pair that's out now is part of what's still to be done.
+  const out = goes.filter((_, s) => !home[s]).flat().sort((a, b) => a.from - b.from || a.to - b.to);
+  return [...steps, pair([...out, { from: last, to: end }], { done: false })];
 }

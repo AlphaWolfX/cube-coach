@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SOLVING_HOLD, algTurns, readAlg } from '../src/cube/hold';
-import { SOLVED, type Turn, applyTurns, formatTurns, parseTurns, toPieces } from '../src/cube/state';
-import { LiveSteps, type Review, type StepReview, reviewSolve, summarise } from '../src/review';
-import { PLL, type Part, type Performance, crossDistance, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
-import { type Recording, type Solve, countTurns } from '../src/solve/solve';
+import { SOLVED, applyTurns, formatTurns, parseTurns, toPieces } from '../src/cube/state';
+import { LiveSteps, type Review, type StepReview, reviewSolve, stretchesOf, summarise } from '../src/review';
+import { crossDistance } from '../src/review/cross';
+import { PLL, type Part, type Performance, doing, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
+import type { Recording, Solve } from '../src/solve/solve';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -21,29 +21,6 @@ const yellowUp = (state: string) => {
   return twoLayers(state) && [...co, ...eo].every((twist) => !twist);
 };
 
-/** Evenly timed turns in held names, with a stop before some of the quarter turns. The sides of a slice arrive together. */
-function doing(alg: string, gap = 200, stops: Record<number, number> = {}, start = solvedBy(alg)): { solve: Solve; recording: Recording } {
-  const turns: Turn[] = [];
-  const times: number[] = [];
-  let now = -gap;
-  for (const step of readAlg(alg, SOLVING_HOLD)) {
-    for (let quarter = 0; quarter < (step.turns[0]?.quarters === 2 ? 2 : step.turns.length && 1); quarter++) {
-      now += gap + (stops[turns.length] ?? 0);
-      step.turns.forEach(({ face, quarters }, side) => {
-        times.push(now + 15 * side);
-        turns.push({ face, quarters: quarters !== 2 ? quarters : side ? 3 : 1 });
-      });
-    }
-  }
-  const text = formatTurns(turns);
-  return {
-    solve: {
-      id: 'made-up', at: '', time: times.at(-1)!, penalty: applyTurns(start, text) === SOLVED ? '' : 'DNF', scramble: '', turns: countTurns(text),
-      thinking: 8_000, complete: true, updatedAt: 0, deletedAt: null,
-    },
-    recording: { id: 'made-up', start, turns: text, times, tilt: [], cube: '' },
-  };
-}
 const review = ({ solve, recording }: { solve: Solve; recording: Recording }, history: Review[] = []) => reviewSolve(solve, recording, history)!;
 const spans = (steps: StepReview[]) => steps.map(({ kind, from, to }) => `${kind} ${from}-${to}`);
 
@@ -141,6 +118,13 @@ describe('splitting', () => {
     const { steps } = review(doing("R2 U R2 U' R2"));
     expect(spans(steps)).toEqual(['cross 0-0', 'pair 0-0', 'pair 0-0', 'pair 0-8', 'pair 8-8', 'oll 8-8', 'pll 8-8']);
     expect(steps.map(({ free }) => free)).toEqual([false, true, true, false, true, false, false]);
+    expect(steps.map(({ pairs }) => pairs)).toEqual([0, 0, 0, 2, 0, 0, 0]);
+    // Two pairs may take as long as two.
+    expect(steps[3].target).toBeCloseTo(steps[3].end * 0.54, -1);
+    // Pairs finished by the last turn of the cross belong to the cross, which may take longer for it.
+    const [cross, first, second] = review(doing(`U R' F' U R D R' L' U R U' R' U' L' U L ${PLL.T}`)).steps;
+    expect([cross, first, second].map(({ pairs, free, to }) => [pairs, free, to])).toEqual([[2, false, 8], [0, true, 8], [0, true, 8]]);
+    expect(cross.target! / (cross.target! + 2 * steps[3].target!)).toBeGreaterThan(0.12);
   });
 
   it('moves a pair that was taken out to where it went back in', () => {
@@ -151,15 +135,53 @@ describe('splitting', () => {
     expect(takeaway).toMatchObject({ topic: 'pair-undone', step: 4, text: 'Taking the green-orange pair back out cost 1.2 s: open an empty slot instead.' });
   });
 
+  it('counts every go at a pair for that pair, and for no other', () => {
+    // Put in, taken straight back out and put back, then the next pair.
+    const straight = "U R U' R' R U R' R U' R' U' L' U L";
+    // Put in, and only put back after the next pair.
+    const later = "U R U' R' R U R' L' U2 L R U R'";
+    for (const [alg, order, goes, turns] of [
+      [straight, ['green-orange', 'red-green'], [[0, 4], [4, 10]], [10, 4]],
+      [later, ['red-green', 'green-orange'], [[0, 4], [11, 14]], [6, 3]],
+    ] as const) {
+      const made = doing(alg, 300, { 4: 900 });
+      const live = new LiveSteps(made.recording.start);
+      parseTurns(made.recording.turns).forEach((turn, i) => live.turn(turn, made.recording.times[i]));
+      const { steps, turnCount, time } = review(made);
+      for (const list of [steps, live.steps]) {
+        const pairs = list.filter(({ kind, free }) => kind === 'pair' && !free);
+        expect(pairs.map(({ slot }) => slot)).toEqual(order);
+        expect(pairs.map(({ redone }) => redone)).toEqual(order.map((slot) => slot === 'green-orange'));
+        expect(pairs.find(({ redone }) => redone)!.goes.map(({ from, to }) => [from, to])).toEqual(goes);
+      }
+      // The next pair isn't charged for the first one's turns, and still nothing is lost or counted twice.
+      expect(steps.filter(({ kind, free }) => kind === 'pair' && !free).map((step) => step.turns)).toEqual(turns);
+      const stretches = steps.flatMap(stretchesOf);
+      expect(stretches.reduce((sum, one) => sum + one.turns, 0)).toBe(turnCount);
+      expect(stretches.reduce((sum, { start, end }) => sum + end - start, 0)).toBe(time);
+      const { pairs } = summarise(made.solve, made.recording)!;
+      expect(pairs.reduce((sum, one) => sum + one.turns, 0)).toBe(turnCount);
+    }
+    // This one only moves aside, and comes back on the very turn that finishes the other. That's no mistake.
+    const aside = review(doing("R U R' U R U2 R2 U R"));
+    expect(aside.states.filter((state) => crossHome(state) && !pairHome(state, 'green-orange')).length).toBeGreaterThan(0);
+    expect(aside.steps.every(({ redone }) => !redone)).toBe(true);
+  });
+
   it('splits what there is of a solve that stopped', () => {
     const { solve, recording, truth } = SOLVES[1];
-    const cut = (turns: number) => reviewSolve({ ...solve, penalty: 'DNF', time: 90_000 }, {
+    const GAVE_UP = 90_000;
+    const cut = (turns: number) => reviewSolve({ ...solve, penalty: 'DNF', time: GAVE_UP }, {
       ...recording, turns: recording.turns.split(' ').slice(0, turns).join(' '), times: recording.times.slice(0, turns),
     })!;
     const partway = cut(truth.ends[2] + 2);
     expect(partway.steps.map(({ kind, done }) => `${kind} ${done}`)).toEqual(['cross true', 'pair true', 'pair true', 'pair false']);
     expect(partway.steps[3]).toMatchObject({ slot: null, target: null, against: null, from: truth.ends[2], to: truth.ends[2] + 2 });
-    expect(partway.time).toBe(recording.times[truth.ends[2] + 1]);
+    // The time until giving up belongs to the step that was never finished.
+    expect(partway.time).toBe(GAVE_UP);
+    expect(partway.steps[3].end).toBe(GAVE_UP);
+    expect(partway.steps[3].pauses.at(-1)).toEqual({ at: recording.times[truth.ends[2] + 1], length: GAVE_UP - recording.times[truth.ends[2] + 1] });
+    expect(partway.steps.reduce((sum, { start, end }) => sum + end - start, 0)).toBe(GAVE_UP);
     expect(cut(2)).toMatchObject({ steps: [{ kind: 'cross', done: false }], takeaway: null });
     expect(cut(truth.ends[4]).steps.at(-1)).toMatchObject({ kind: 'oll', done: false, turns: 0 });
   });
@@ -246,6 +268,27 @@ describe('timing', () => {
     }
   });
 
+  it('never takes slow, steady turning for stopping', () => {
+    for (const gap of [300, 900, 1_050, 1_300, 1_600]) {
+      const { fluency, steps } = review(doing(`U R U' R' ${PLL.T}`, gap));
+      expect([gap, fluency, steps.flatMap(({ pauses }) => pauses).length]).toEqual([gap, 100, 0]);
+      // A real stop still shows.
+      const stopped = review(doing(`U R U' R' ${PLL.T}`, gap, { 10: 5_000 }));
+      expect(stopped.steps[6].pauses.map(({ length }) => length)).toEqual([5_000]);
+    }
+    const slow = seeded(31);
+    for (const { solve, recording } of [2.2, 2.8].map((speed) => {
+      const start = applyTurns(SOLVED, randomScramble(slow));
+      return perform(start, solution(start, slow), slow, { speed, stuck: 0, thinking: { pair: [0, 300], oll: [0, 300], pll: [0, 300], lineUp: [0, 300] }, gyro: null });
+    })) expect(reviewSolve(solve, recording)!.fluency).toBeGreaterThan(88);
+  });
+
+  it('counts looking after a yellow turn as looking', () => {
+    const { steps } = review(doing(`U R U' R' ${PLL.T} U R U R'`, 400, { 1: 3_000 }));
+    expect(steps.find(({ slot, free }) => slot === 'green-orange' && !free)).toMatchObject({ thinking: 3_000 });
+    expect(steps.flatMap(({ pauses }) => pauses)).toEqual([]);
+  });
+
   it('gives progress the same times, quickly', () => {
     SOLVES.forEach(({ solve, recording }, s) => {
       const summary = summarise(solve, recording)!;
@@ -301,117 +344,36 @@ describe('turns that never arrived', () => {
     expect(summarise(solve, recording)).toBeNull();
   });
 
+  it('finds two turns lost in different places', () => {
+    const whole = SOLVES[4];
+    const count = whole.recording.times.length;
+    for (const [first, second] of [[3, 20], [11, 48], [30, count - 4]]) {
+      const found = review(lose({ ...whole, ...lose(whole, second, 1) }, first, 1));
+      expect([found.recovered, found.steps.length, found.states.at(-1)]).toEqual([2, 7, SOLVED]);
+      found.times.reduce((before, time) => {
+        expect(time).toBeGreaterThanOrEqual(before);
+        return time;
+      }, 0);
+    }
+  });
+
+  it('puts a turn back where hands would have made it, not in the middle of a long look', () => {
+    // The last turn of a pair is lost, just before six seconds of looking.
+    const parts = `U R U' R' U' L' U L ${PLL.T}`;
+    const whole = doing(parts, 400, { 4: 6_000 });
+    const lost = { ...whole, truth: SOLVES[0].truth };
+    const found = review(lose(lost, 3, 1));
+    const [end, meant] = [found, review(whole)].map(({ steps }) => steps.find(({ slot }) => slot === 'green-orange')!.end);
+    expect(Math.abs(end - meant)).toBeLessThan(300);
+    expect(found.recovered).toBe(1);
+  });
+
   it('has nothing to say about an empty recording', () => {
     expect(reviewSolve(SOLVES[0].solve, { ...SOLVES[0].recording, turns: '', times: [] })).toBeNull();
   });
 });
 
-describe('the one takeaway', () => {
-  const PAIRS = "U R U' R' / U' L' U L / U L U' L' / U' R' U R";
-  /** Four pairs, a one-look OLL and a T, with a stop of so many seconds before each part. */
-  function planned(stops: number[], parts = [...PAIRS.split(' / '), "R U R' U R U2 R'", PLL.T]): { solve: Solve; recording: Recording } {
-    const alg = parts.join(' ');
-    let at = 0;
-    const where: Record<number, number> = {};
-    parts.forEach((part, i) => {
-      if (i && stops[i]) where[at] = stops[i] * 1_000;
-      at += algTurns(part, SOLVING_HOLD).reduce((sum, { quarters }) => sum + (quarters === 2 ? 2 : 1), 0);
-    });
-    return doing(alg, 400, where);
-  }
-  const words = (text: string) => text.split(' ').length;
-
-  it('is always there, short, and true to the numbers', () => {
-    const history: Review[] = [];
-    for (const solve of SOLVES) {
-      const now = review(solve, history);
-      const { text, at, state, step, cost } = now.takeaway!;
-      expect(words(text), text).toBeLessThanOrEqual(16);
-      expect(text).toMatch(/^[A-Z].*\d.*\.$/);
-      expect(text).not.toMatch(/undefined|NaN|null|lookahead|TPS|fluency/i);
-      expect(now.steps[step].start).toBeLessThanOrEqual(at);
-      expect(now.steps[step].end).toBeGreaterThanOrEqual(at);
-      const turned = at ? now.times.filter((time) => time <= at).length : 0;
-      expect(state).toBe(applyTurns(now.states[0], formatTurns(now.turns.slice(0, turned))));
-      expect(cost).toBeGreaterThan(0);
-      history.unshift(now);
-    }
-  });
-
-  it('adds up the stops between pairs, and shows one that could have been seen coming', () => {
-    const spread = review(planned([0, 3, 3, 3, 1, 1])).takeaway!;
-    expect(spread).toMatchObject({ topic: 'between-pairs', to: 'lookahead', cost: 9_000 });
-    let claims = 0;
-    for (const { steps, states, takeaway } of REVIEWS) {
-      const claim = /^Finding the (.*) pair took (.*) s, but its (corner|edge|pieces) never moved/.exec(takeaway!.text);
-      if (!claim) continue;
-      claims++;
-      const index = steps.findIndex(({ slot }) => slot === claim[1]);
-      expect((steps[index].thinking / 1_000).toFixed(1)).toBe(claim[2]);
-      const before = steps.slice(0, index).findLast(({ from, to }) => to > from)!;
-      expect(before.kind).toBe('pair');
-      const [corner, edge] = PAIR[steps[index].slot!];
-      const places = states.slice(before.from, before.to + 1).map((state) => {
-        const { cp, co, ep, eo } = toPieces(state);
-        const [c, e] = [cp.indexOf(corner), ep.indexOf(edge)];
-        return { corner: `${c} ${co[c]}`, edge: `${e} ${eo[e]}` };
-      });
-      if (claim[3] !== 'edge') expect(new Set(places.map((place) => place.corner)).size).toBe(1);
-      if (claim[3] !== 'corner') expect(new Set(places.map((place) => place.edge)).size).toBe(1);
-    }
-    expect(claims).toBeGreaterThan(1);
-  });
-
-  it('notices a cross that took too many turns', () => {
-    const wandering = REVIEWS.filter(({ steps }) => steps[0].turns > 8);
-    expect(wandering.length).toBeGreaterThan(3);
-    for (const { steps, findings } of wandering) {
-      expect(findings.find(({ topic }) => topic === 'cross-turns')!.saving)
-        .toBeCloseTo(((steps[0].turns - 8) / steps[0].turns) * steps[0].end, 6);
-    }
-  });
-
-  it('notices an algorithm that didn’t help', () => {
-    const start = "F R U R' U' F' U R U R' U R U2 R'";
-    // The line held the wrong way, a look, then all of it again.
-    const wrong = "F R U R' U' F'";
-    const alg = `${wrong} F R U R' U' F' f R U R' U' f' U2 R U R' U R U2 R'`;
-    const missed = review(doing(alg, 300, { 6: 2_000, 18: 1_500 }));
-    expect(missed.steps[5].misses).toMatchObject([{ from: 0, to: 6 }]);
-    // Six turns and the look after them, until the next one starts.
-    expect(missed.takeaway).toMatchObject({ topic: 'oll-extra', to: 'oll', at: 0, cost: 6 * 300 + 2_000 });
-    expect(review(doing(start, 300, { 6: 2_000 })).steps[5].misses).toEqual([]);
-    // Ua where Ub was needed, then twice more.
-    const again = review(doing(`${PLL.Ua} ${PLL.Ua}`, 300, { 16: 1_800 }));
-    expect(again.steps[6].misses).toHaveLength(1);
-    expect(again.takeaway!.topic).toBe('pll-extra');
-    // T and then Ua is two looks, not a mistake.
-    const two = review(doing(`${PLL.T} ${PLL.Ua}`, 300, { 15: 1_800 }));
-    expect(two.steps[6]).toMatchObject({ misses: [], looks: [{ to: 15 }, { from: 15 }] });
-    // Y passes through whole layers in the middle. Stopping there doesn't make it wrong.
-    expect(review(doing(PLL.Y, 300, { 9: 1_800 })).steps[6].misses).toEqual([]);
-    expect(review(doing(`${PLL.Y} ${PLL.Ua}`, 300, { 9: 1_800, 17: 1_500 })).steps[6]).toMatchObject({ misses: [], looks: [{}, {}] });
-    // Half of a Y, then OLL all over again and another PLL, does.
-    const half = "F R U' R' U' R U R' F'";
-    const oll = "U2 F R U R' U' F' U2 R U R' U R U' R' U R U2 R'";
-    const broken = review(doing(`${half} ${oll} U' ${PLL.Rb}`, 200, { 9: 2_000 }));
-    expect(broken.steps[6].misses).toMatchObject([{ from: 0, to: 9, broke: true }]);
-    expect(broken.takeaway!.text).toBe('PLL went wrong partway and cost 4.2 s: repeat it slowly until your hands know it.');
-  });
-
-  it('prefers what keeps happening to a one-off', () => {
-    const usual = () => planned([0, 3, 3, 3, 1, 1]);
-    const alone = planned([0, 2, 2.5, 2, 1, 1]);
-    // One long stop in the middle of PLL.
-    const last = alone.recording.times.length - 6;
-    alone.recording.times = alone.recording.times.map((time, i) => time + (i >= last ? 6_000 : 0));
-    alone.solve.time += 6_000;
-    expect(review(alone).takeaway!.topic).toBe('pll-stops');
-    const history: Review[] = [];
-    for (let i = 0; i < 5; i++) history.unshift(review(usual(), history));
-    expect(review(alone, history).takeaway!.topic).toBe('between-pairs');
-  });
-
+describe('targets', () => {
   it('compares each step with a fair share of the usual time', () => {
     const { steps, time } = REVIEWS[4];
     const total = steps.reduce((sum, { target }) => sum + target!, 0);

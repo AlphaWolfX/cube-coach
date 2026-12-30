@@ -1,5 +1,5 @@
 import { Quaternion } from 'three';
-import { HOLDS, type Hold, SOLVING_HOLD, heldFace } from '../cube/hold';
+import { HOLDS, type Hold, SCRAMBLE_HOLD, SOLVING_HOLD, heldFace } from '../cube/hold';
 import { FACES, type Face } from '../cube/state';
 import type { Move } from './moves';
 import { type Naming, namings, rotationText, sameHold } from './naming';
@@ -27,6 +27,11 @@ export interface Holds {
    * by colour, because the letters would be a guess.
    */
   sure: boolean;
+  /**
+   * How the cube was really held when the gyro was told it had white up and green in front. If
+   * it isn't that, the cube was never centred, or in the wrong hold. Null if that isn't sure.
+   */
+  centre: Hold | null;
   at(time: number): Hold;
   /** The cube's rotation as the solver saw it, from white up and green in front. */
   pose: Pose;
@@ -43,23 +48,24 @@ const MOST_LEAN = 75;
 const COST = { wide: 2.5, twoSidesAtOnce: 2, layerSlice: 2, rotation: 3.5, doubleRotation: 6, thenSameAxis: 3 };
 
 /**
- * Works out how the cube was held at every move.
+ * Works out how the cube was held at every move. `known` is the `centre` of an earlier solve:
+ * it stays the same until the cube is centred again or reconnects.
  *
  * Tilt alone would read `f` or `M` as turning the whole cube, because the gyro sits with the
  * centres. So holds and turns are read together: of all the ways the solve could have gone,
  * this picks the one that fits the tilt best with the fewest rotations.
  */
-export function readHolds(moves: readonly Move[], raw: Pose | null, afterCross: number): Holds {
+export function readHolds(moves: readonly Move[], raw: Pose | null, afterCross: number, known: Hold | null): Holds {
   if (!raw || !moves.length) {
     const path = mostLikely(moves, null);
-    return withPose(moves, path, null, false);
+    return withPose(moves, path, null, null);
   }
   const straight = straighten(raw, moves.map(({ end }) => end));
   const pose: Pose = (time) => straight(time).multiply(raw(time));
   const path = mostLikely(moves, pose);
-  const { turn, sure } = whichWayRound(path, straight(0), afterCross);
+  const { turn, centre } = whichWayRound(path, straight(0), afterCross, known);
   const turnedPath = turnHolds(path, turn);
-  return withPose(moves, turnedPath, (time) => turn.clone().multiply(pose(time)), sure);
+  return withPose(moves, turnedPath, (time) => turn.clone().multiply(pose(time)), centre);
 }
 
 interface Seen { turns: Move['turns']; before: Hold; naming: Naming }
@@ -155,25 +161,41 @@ const WRONG_WAY = 0.1;
 const USUAL_OFF = 20;
 /** The best way round has to be e³, about 20 times, likelier than the next one. */
 const SURE = 3;
+/** Few turns can mislead, so then it has to be further ahead: with this, after most of the pairs it can be sure. */
+const aheadBy = (turns: number) => Math.max(SURE, 16 - turns / 4);
+const SCRAMBLED = holdRotation(SCRAMBLE_HOLD);
 
 /**
  * Straightening leaves 24 ways round. The right one has yellow up after the cross, turns that
- * hands find natural, and is close to how the cube was centred, if that was done.
+ * hands find natural, and fits how the cube was centred, if that was done.
+ *
+ * Nothing says whether it was. So unless an earlier solve showed it, the turns have to point
+ * the same way on their own, and a solve that stopped early has too few of them.
  */
-function whichWayRound(path: readonly Seen[], correction: Quaternion, afterCross: number): { turn: Quaternion; sure: boolean } {
+function whichWayRound(
+  path: readonly Seen[], correction: Quaternion, afterCross: number, known: Hold | null,
+): { turn: Quaternion; centre: Hold | null } {
   const outer = path.filter(({ naming }) => naming.kind === 'outer');
   const later = path.slice(afterCross).filter(({ naming }) => naming.kind === 'outer');
   const telling = later.length >= 4 ? later : outer;
+  const likely = known && !sameHold(known, SCRAMBLE_HOLD) ? [holdRotation(known), SCRAMBLED] : [SCRAMBLED];
   const ways = HOLDS.map((hold) => {
     const turn = holdRotation(hold);
     const seen = turnHolds(telling, turn);
     const yellowUp = YELLOW_UP * seen.filter(({ before }) => before.up === 'D').length;
-    const off = turn.clone().multiply(correction).angleTo(new Quaternion()) * DEGREES;
-    const centred = Math.log((1 - WRONG_WAY) * Math.exp(-((off / USUAL_OFF) ** 2) / 2) + WRONG_WAY / HOLDS.length);
     const natural = seen.reduce((sum, { naming }) => sum + Math.log(SHARE[naming.text[0]]), 0);
-    return { turn, score: centred + yellowUp + TRUST * natural };
+    const zero = turn.clone().multiply(correction);
+    const near = likely.map((one) => Math.exp(-(((one.angleTo(zero) * DEGREES) / USUAL_OFF) ** 2) / 2));
+    const centred = Math.log(((1 - WRONG_WAY) * near.reduce((a, b) => a + b, 0)) / near.length + WRONG_WAY / HOLDS.length);
+    const centre = HOLDS.reduce((a, b) => (holdRotation(b).angleTo(zero) < holdRotation(a).angleTo(zero) ? b : a));
+    return { turn, centre, turns: yellowUp + TRUST * natural, score: centred + yellowUp + TRUST * natural };
   }).sort((a, b) => b.score - a.score);
-  return { turn: ways[0].turn, sure: ways[0].score - ways[1].score > SURE };
+  const [best, ...others] = ways;
+  const ahead = best.score - others[0].score;
+  const shown = known !== null && sameHold(best.centre, known);
+  const onTheirOwn = others.every(({ turns }) => turns < best.turns);
+  const sure = shown ? ahead > SURE : onTheirOwn && ahead > aheadBy(later.length);
+  return { turn: best.turn, centre: sure ? best.centre : null };
 }
 
 /** The same solve seen by someone sitting on another side. */
@@ -190,7 +212,7 @@ function turnHolds(path: readonly Seen[], turn: Quaternion): Seen[] {
   });
 }
 
-function withPose(moves: readonly Move[], path: readonly Seen[], pose: Pose | null, sure: boolean): Holds {
+function withPose(moves: readonly Move[], path: readonly Seen[], pose: Pose | null, centre: Hold | null): Holds {
   const held = path.map(({ before, naming }, m): HeldMove => {
     const last = path[m - 1]?.naming.after ?? before;
     return {
@@ -206,7 +228,7 @@ function withPose(moves: readonly Move[], path: readonly Seen[], pose: Pose | nu
     const { before, rotation } = held[next];
     return rotation && time < rotation.at ? held[next - 1].after : before;
   };
-  return { moves: held, sure, at, pose: pose ?? fromHolds(moves, held) };
+  return { moves: held, sure: centre !== null, centre, at, pose: pose ?? fromHolds(moves, held) };
 }
 
 /** The last moment before `end` when the cube was still closer to the hold it came from. */

@@ -10,7 +10,7 @@ export { type Frame, type Replay, advance, frameAt, makeReplay, moveStart, nextS
 export {
   REVIEW_VERSION, type Review, type ReviewedMove, type StepReview, type StepSummary, type StepTotals, type Stretch, reviewSolve, summarise,
 } from './review';
-export type { Span, StepKind } from './split';
+export { type Span, type StepKind, stretchesOf } from './split';
 export type { Destination, Finding, Takeaway, Topic } from './takeaway';
 export { type Against, against, targetFor } from './targets';
 export { holdRotation } from './tilt';

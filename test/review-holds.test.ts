@@ -1,9 +1,9 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { HOLDS, SOLVING_HOLD, cubeFace, rotateHold } from '../src/cube/hold';
+import { HOLDS, type Hold, SOLVING_HOLD, cubeFace, rotateHold } from '../src/cube/hold';
 import { Orientation } from '../src/cube/orientation';
 import { NORMALS, SOLVED, applyTurns } from '../src/cube/state';
-import { holdRotation, reviewSolve } from '../src/review';
+import { type Review, holdRotation, reviewSolve } from '../src/review';
 import { type Manner, type Part, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
 
 // Making up a solve takes a while on a busy machine.
@@ -26,6 +26,12 @@ function readBack(count: number, gyro: (random: () => number) => Gyro) {
       rotations: truth.rotations.reduce((a, b) => a + b, 0),
     };
   });
+}
+
+function wholeSolve(centred: Hold, random: () => number) {
+  const start = applyTurns(SOLVED, randomScramble(random));
+  const { solve, recording } = perform(start, solution(start, random), random, { gyro: { centred } });
+  return [solve, recording] as const;
 }
 
 describe('how the cube was held', () => {
@@ -84,6 +90,32 @@ describe('how the cube was held', () => {
     expect(solves.filter(({ review }) => review.holds.sure).length).toBeGreaterThan(5);
   });
 
+  it('is never sure and wrong about a solve that stopped early, whichever way the cube was centred', () => {
+    const random = seeded(4242);
+    const wrong = HOLDS.filter((hold) => hold.up !== 'U' || hold.front !== 'F');
+    /** The first parts of a solve, and what's made of them after the solves in `history`. */
+    const stopped = (centred: Hold, parts: number) => {
+      const start = applyTurns(SOLVED, randomScramble(random));
+      const { solve, recording, truth } = perform(start, solution(start, random).slice(0, parts), random, { gyro: { centred } });
+      return (history: Review[] = []) => {
+        const { holds } = reviewSolve(solve, recording, history)!;
+        return { holds, misled: holds.sure && holds.moves.some(({ text }, i) => text !== truth.steps[i].text) };
+      };
+    };
+    const solves = Array.from({ length: 48 }, (_, i) => stopped(wrong[(i * 5) % wrong.length], 2 + (i % 2)));
+    expect(solves.filter((read) => read().misled)).toEqual([]);
+    // Once a whole solve has shown how the cube was centred, a short one is enough.
+    const again = [0, 7, 11, 16, 20].flatMap((hold) => {
+      const whole = reviewSolve(...wholeSolve(wrong[hold], random))!;
+      if (!whole.holds.sure) return [];
+      expect(whole.holds.centre).toEqual(wrong[hold]);
+      return [stopped(wrong[hold], 4), stopped(wrong[hold], 4)].map((read) => read([whole]));
+    });
+    expect(again.length).toBeGreaterThan(5);
+    expect(again.filter(({ misled }) => misled)).toEqual([]);
+    expect(again.filter(({ holds }) => holds.sure).length / again.length).toBeGreaterThan(0.6);
+  });
+
   it('never takes a slice or a wide turn for turning the whole cube', () => {
     const parts: Part[] = [
       { kind: 'oll', alg: "f R U R' U' f'" }, { kind: 'oll', alg: "U r U R' U' r' F R F'" },
@@ -92,9 +124,9 @@ describe('how the cube was held', () => {
     const start = solvedBy(parts.map(({ alg }) => alg).join(' '));
     for (let seed = 1; seed < 9; seed++) {
       const { solve, recording } = perform(start, parts, seeded(seed));
-      const { rotations, moves, turnCount } = reviewSolve(solve, recording)!;
+      const { rotations, holds, turnCount } = reviewSolve(solve, recording)!;
       expect(rotations).toBe(0);
-      expect(moves.map(({ text }) => text).join(' ')).toBe(parts.map(({ alg }) => alg).join(' '));
+      expect(holds.moves.map(({ text }) => text).join(' ')).toBe(parts.map(({ alg }) => alg).join(' '));
       expect(turnCount).toBe(23);
     }
   });

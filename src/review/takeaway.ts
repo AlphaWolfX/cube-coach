@@ -1,12 +1,16 @@
 import type { Hold } from '../cube/hold';
-import { pairName, stillPieces } from './facts';
-import type { Review, StepReview } from './review';
-import { targetFor } from './targets';
-import { total } from './timing';
+import { crossDistance } from './cross';
+import { pairName, plainToSee, pllCase } from './facts';
+import { BEFORE_START_MS } from './replay';
+import type { Review, StepReview, Stretch } from './review';
+import { pairTarget, targetFor } from './targets';
+import type { Pause } from './timing';
+import { findWords } from './words';
 
 export type Topic =
   | 'cross-turns' | 'cross-stops' | 'after-cross' | 'between-pairs' | 'inside-pairs' | 'long-pair' | 'pair-undone' | 'rotations'
-  | 'oll-look' | 'oll-stops' | 'oll-extra' | 'pll-look' | 'pll-stops' | 'pll-extra' | 'pll-two-looks';
+  | 'oll-look' | 'oll-second-look' | 'oll-stops' | 'oll-extra'
+  | 'pll-look' | 'pll-stops' | 'pll-extra' | 'pll-two-looks' | 'pll-line-up' | 'unfinished';
 
 /** Where in the app to work on it. */
 export type Destination = 'cross' | 'pair' | 'oll' | 'pll' | 'lookahead';
@@ -25,7 +29,7 @@ export interface Takeaway extends Finding {
   /** One sentence of 16 words at most. */
   text: string;
   to: Destination;
-  /** Place in `Review.steps`, and the moment to open the replay at. */
+  /** Place in `Review.steps`, and the moment to open the replay at. Before 0 if it went wrong from the first turn. */
   step: number;
   at: number;
   /** The cube at that moment, and how it was held: a guess if `Holds.sure` is false. */
@@ -33,7 +37,15 @@ export interface Takeaway extends Finding {
   hold: Hold;
 }
 
-interface Candidate {
+/** Ways to say one thing, so that it doesn't sound the same solve after solve. */
+export interface Words {
+  /** What happened, if it can be compared with the last solve. */
+  what?: string;
+  /** The best way to say it, and perhaps another. */
+  say: string[];
+}
+
+interface Candidate extends Words {
   topic: Topic;
   to: Destination;
   cost: number;
@@ -41,148 +53,232 @@ interface Candidate {
   fair: number;
   /** How surely working on it gets the time back. */
   weight: number;
-  text: string;
   step: number;
   at: number;
 }
 
 /** Share of each step's target that may go to not turning. Filmed solvers stop for a third to a half of a solve. */
-const FAIR_STOPS = { beforePair: 0.25, insidePair: 0.1, cross: 0.2, look: 0.35, algorithm: 0.1 };
-/** No cross needs more: checked for all 190,080. */
-const MOST_CROSS_TURNS = 8;
+const FAIR_STOPS = { beforePair: 0.25, insidePair: 0.1, cross: 0.2, look: 0.35, algorithm: 0.1, lineUp: 0.05 };
+/** Nobody finds the very shortest cross every time. */
+const FAIR_CROSS_EXTRA = 1;
 const USUAL_PAIR_TURNS = 8;
 const LONG_PAIR_TURNS = 12;
 /** Not worth naming the pair for less. */
 const SLOW_SEARCH_MS = 2_000;
 const FAIR_ROTATIONS = 2;
 const ROTATION_MS = 600;
-
-const WORTH_SAYING_MS = 1_000;
-/** Less than this is no stop at all. */
-const NOTICEABLE_MS = 500;
 /** To see the case before the wrong algorithm starts. */
 const LOOK_BACK_MS = 1_000;
+
+/** Less than this share of a usual solve, or this long, isn't worth a sentence. */
+const WORTH_SAYING = { share: 0.02, least: 300 };
 const HISTORY = 12;
 const PATTERN = { of: 5, atLeast: 3, factor: 1.5, firstTime: 0.5 };
 /** Within this much of the best, stay with what was said last time. */
 const NEARLY_AS_GOOD = 0.9;
+/** Said this often in a row, it no longer gets a head start over anything else. */
+const SAID_ENOUGH = 3;
+/** Learning a case that was just suggested takes longer than a few solves. */
+const TWO_LOOKS = { rest: 3, factor: 0.5 };
 
 const seconds = (ms: number) => `${(ms / 1_000).toFixed(1)} s`;
+const some = (count: number, thing: string) => `${count} ${thing}${count === 1 ? '' : 's'}`;
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
+const most = <T>(list: readonly T[], size: (one: T) => number): T => list.reduce((a, b) => (size(b) > size(a) ? b : a));
+const ORDER = ['first', 'second', 'third', 'last'];
+
+type Parts = Omit<Review, 'takeaway' | 'findings'>;
+type Indexed = StepReview & { index: number };
+/** Something that took time at one moment of a step. */
+interface Stop { step: Indexed; at: number; length: number }
+
+/** The moment a stretch begins, which is before the first turn if that's where the solve starts. */
+const beginning = ({ from, start }: Stretch) => (from ? start : BEFORE_START_MS);
+/** Turns made in a step before a stop in it. */
+const turnsBefore = ({ moves }: Parts, { from, to }: Stretch, { at }: Pick<Pause, 'at'>) =>
+  moves.filter((move) => move.from >= from && move.to <= to && move.end <= at).length;
 
 /** The slowest search is worth showing if that pair could have been seen coming, or if it took most of the time. */
-function searchText({ states, steps }: Pick<Review, 'steps' | 'states'>, pairs: readonly StepReview[], cost: number): string {
-  const slowest = pairs.reduce((a, b) => (b.thinking > a.thinking ? b : a));
-  const before = steps.findLast((step) => step.to <= slowest.from && step.to > step.from);
-  const search = `Finding ${pairName(slowest.slot!)} took ${seconds(slowest.thinking)}`;
-  if (before?.kind === 'pair' && slowest.thinking >= SLOW_SEARCH_MS) {
-    const { corner, edge } = stillPieces(states.slice(before.from, before.to + 1), slowest.slot!);
-    const still = corner && edge ? 'pieces' : corner ? 'corner' : edge ? 'edge' : null;
-    if (still) return `${search}, but its ${still} never moved during the pair before.`;
-    if (slowest.thinking * 2 > cost) return `${search}: spot it while you finish the pair before.`;
-  }
-  return `You stopped for ${seconds(cost)} between pairs: turn slower and watch for the next one.`;
+function searchWords({ states, steps, moves, holds }: Parts, searches: readonly Stop[], cost: number): Words {
+  const { step, length } = most(searches, (one) => one.length);
+  const what = `You stopped for ${seconds(cost)} between pairs`;
+  const all = `${what}: turn slower and watch for the next one.`;
+  const before = steps.findLast(({ kind, done, from, to }) => kind === 'pair' && done && to <= step.from && to > from);
+  if (!before || length < SLOW_SEARCH_MS) return { what, say: [all] };
+  const found = `Finding ${pairName(step.slot!)} took ${seconds(length)}`;
+  const plain = holds.sure && plainToSee(states.slice(before.from, before.to + 1),
+    moves.filter(({ from, to }) => from >= before.from && to <= before.to).map((move) => move.before), step.slot!);
+  if (plain) return { what, say: [`${found}: look for its ${plain} while finishing the pair before.`, all] };
+  const one = `${found}: spot it while you finish the pair before.`;
+  return { what, say: length * 2 > cost ? [one, all] : [all, one] };
 }
 
 /** Everything that cost time in this solve. `level` is the time its targets are for. */
-function candidates(review: Pick<Review, 'steps' | 'states'>, level: number): Candidate[] {
+function candidates(review: Parts, level: number): Candidate[] {
   const found: Candidate[] = [];
-  const steps = review.steps.map((step, index) => ({ ...step, index })).filter(({ done }) => done);
-  type Indexed = (typeof steps)[number];
-  const cross = steps[0];
+  const all = review.steps.map((step, index): Indexed => ({ ...step, index }));
+  const steps = all.filter(({ done }) => done);
+  const cross = steps.find(({ kind }) => kind === 'cross');
   const pairs = steps.filter(({ kind, free }) => kind === 'pair' && !free);
-  const target = (kind: StepReview['kind']) => targetFor(kind, level, pairs.length);
+  const onePair = pairTarget(review.steps, level);
 
   /** Several stops of one kind, opened at the longest. */
-  const stops = (
-    topic: Topic, to: Destination, list: { step: Indexed; at: number; length: number }[],
-    fair: number, weight: number, text: (cost: number) => string,
-  ) => {
+  const stops = (topic: Topic, to: Destination, list: readonly Stop[], fair: number, weight: number, words: (cost: number, longest: Stop) => Words) => {
     if (!list.length) return;
     const cost = sum(list.map(({ length }) => length));
-    const longest = list.reduce((a, b) => (b.length > a.length ? b : a));
-    found.push({ topic, to, cost, fair, weight, text: text(cost), step: longest.step.index, at: longest.at });
+    const longest = most(list, ({ length }) => length);
+    found.push({ topic, to, cost, fair, weight, ...words(cost, longest), step: longest.step.index, at: longest.at });
   };
-  const thinkingOf = (step: Indexed) => ({ step, at: step.start, length: step.thinking });
-  const pausesOf = (list: Indexed[]) => list.flatMap((step) => step.pauses.map((pause) => ({ step, ...pause })));
+  const pausesOf = (step: Indexed, stretch: Stretch) => stretch.pauses.map((pause): Stop => ({ step, ...pause }));
 
-  if (cross) {
+  // A pair that was built along with the cross took turns too, so those can't be told apart.
+  if (cross?.turns && !cross.pairs) {
+    const needed = crossDistance(cross.state);
+    const each = (cross.end - cross.start) / cross.turns;
     found.push({
-      topic: 'cross-turns', to: 'cross', weight: 1, fair: 0, step: 0, at: 0,
-      cost: Math.max(0, cross.turns - MOST_CROSS_TURNS) * ((cross.end - cross.start) / Math.max(1, cross.turns)),
-      text: `Your cross took ${cross.turns} turns; every cross can be done in ${MOST_CROSS_TURNS} or fewer.`,
+      topic: 'cross-turns', to: 'cross', weight: 1, step: 0, at: BEFORE_START_MS,
+      cost: Math.max(0, cross.turns - needed) * each, fair: FAIR_CROSS_EXTRA * each,
+      say: [
+        `Your cross took ${some(cross.turns, 'turn')}; ${needed} ${needed === 1 ? 'was' : 'were'} enough.`,
+        `Your cross could take ${some(needed, 'turn')}, not ${cross.turns}: plan it to the end before starting.`,
+      ],
     });
-    stops('cross-stops', 'cross', pausesOf([cross]), FAIR_STOPS.cross * target('cross'), 1,
-      (cost) => `You stopped for ${seconds(cost)} during the cross: plan all four edges before your first turn.`);
+  }
+  if (cross) {
+    stops('cross-stops', 'cross', pausesOf(cross, cross), FAIR_STOPS.cross * targetFor('cross', level), 1, (cost, longest) => ({
+      what: `You stopped for ${seconds(cost)} during the cross`,
+      say: [
+        `You stopped for ${seconds(cost)} during the cross: plan all four edges before your first turn.`,
+        `You stopped for ${seconds(longest.length)} after ${some(turnsBefore(review, cross, longest), 'cross turn')}: plan past that point before you start.`,
+      ],
+    }));
   }
 
+  /** Every go at a pair, in the order they happened. Putting one back is only counted as that. */
+  const goes = pairs.flatMap((step) => {
+    const searches = step.goes.map((go, i) => ({ step, go, again: i > 0, straightAway: i > 0 && go.from === step.goes[i - 1].to }));
+    return searches.filter(({ go }) => go.to > go.from);
+  }).sort((a, b) => a.go.from - b.go.from);
+  // After a pair was put back straight away, the wait before it came out was a search for the next one.
+  const searches = goes.filter(({ again, straightAway }) => !again || straightAway)
+    .map(({ step, go }) => ({ step, at: go.start, length: go.thinking, first: go.from === cross?.to }));
   // Practice can start with the cross already done, and then nothing comes after it.
-  const [afterCross, others] = cross?.turns ? [pairs.slice(0, 1), pairs.slice(1)] : [[], pairs];
-  stops('after-cross', 'lookahead', afterCross.map(thinkingOf), FAIR_STOPS.beforePair * target('pair'), 1,
-    (cost) => `You stopped for ${seconds(cost)} after the cross: find a pair while you finish it.`);
-  stops('between-pairs', 'lookahead', others.map(thinkingOf), FAIR_STOPS.beforePair * target('pair') * others.length, 1,
-    (cost) => searchText(review, others, cost));
-  stops('inside-pairs', 'pair', pausesOf(pairs), FAIR_STOPS.insidePair * target('pair') * pairs.length, 1,
-    (cost) => `You stopped for ${seconds(cost)} in the middle of pairs: plan each one before starting it.`);
+  const [afterCross, others] = [true, false].map((first) => searches.filter((one) => Boolean(cross?.turns && one.first) === first));
+  stops('after-cross', 'lookahead', afterCross, FAIR_STOPS.beforePair * onePair, 1, (cost) => ({
+    what: `You stopped for ${seconds(cost)} after the cross`,
+    say: [
+      `You stopped for ${seconds(cost)} after the cross: find a pair while you finish it.`,
+      `Your first pair took ${seconds(cost)} to find: look for it during the last cross turns.`,
+    ],
+  }));
+  stops('between-pairs', 'lookahead', others, FAIR_STOPS.beforePair * onePair * others.length, 1, (cost) => searchWords(review, others, cost));
+  stops('inside-pairs', 'pair', goes.filter(({ again }) => !again).flatMap(({ step, go }) => pausesOf(step, go)),
+    FAIR_STOPS.insidePair * onePair * pairs.length, 1, (cost, { step, length }) => ({
+      what: `You stopped for ${seconds(cost)} in the middle of pairs`,
+      say: [
+        `You stopped for ${seconds(cost)} in the middle of pairs: plan each one before starting it.`,
+        `You stopped for ${seconds(length)} inside ${pairName(step.slot!)}: plan it through before you start.`,
+      ],
+    }));
 
   for (const step of pairs) {
-    const at = { step: step.index, at: step.start };
-    if (step.redone) {
+    const again = goes.filter((one) => one.step === step && one.again);
+    if (again.length) {
+      const cost = sum(again.map(({ go, straightAway }) => go.end - go.start - (straightAway ? go.thinking : 0)));
       found.push({
-        ...at, topic: 'pair-undone', to: 'pair', cost: step.end - step.start, fair: 0, weight: 1,
-        text: `Taking ${pairName(step.slot!)} back out cost ${seconds(step.end - step.start)}: open an empty slot instead.`,
+        topic: 'pair-undone', to: 'pair', cost, fair: 0, weight: 1, step: step.index, at: again[0].go.start,
+        say: [`Taking ${pairName(step.slot!)} back out cost ${seconds(cost)}: open an empty slot instead.`],
       });
-    } else if (step.turns >= LONG_PAIR_TURNS) {
+    }
+    // Only its first go: what came after is counted above.
+    const { go } = goes.find((one) => one.step === step)!;
+    if (go.turns >= LONG_PAIR_TURNS * step.pairs && !(again.length && again[0].go === go)) {
+      const usual = USUAL_PAIR_TURNS * step.pairs;
+      const which = step.pairs > 1 ? `Your ${step.pairs} pairs at once` : pairName(step.slot!).replace('the', 'The');
       found.push({
-        ...at, topic: 'long-pair', to: 'pair', fair: 0, weight: 0.8,
-        cost: (step.turns - USUAL_PAIR_TURNS) * (step.turning / step.turns),
-        text: `${pairName(step.slot!).replace('the', 'The')} took ${step.turns} turns; about ${USUAL_PAIR_TURNS} is usual.`,
+        topic: 'long-pair', to: 'pair', fair: 0, weight: 0.8, step: step.index, at: beginning(go),
+        cost: (go.turns - usual) * (go.turning / go.turns), say: [`${which} took ${go.turns} turns; about ${usual} is usual.`],
       });
     }
   }
   const rotations = sum(pairs.map((step) => step.rotations ?? 0));
-  if (rotations) {
-    const most = pairs.reduce((a, b) => ((b.rotations ?? 0) > (a.rotations ?? 0) ? b : a));
+  if (rotations > FAIR_ROTATIONS) {
+    const step = most(pairs, (one) => one.rotations ?? 0);
     found.push({
       topic: 'rotations', to: 'pair', cost: rotations * ROTATION_MS, fair: FAIR_ROTATIONS * ROTATION_MS, weight: 0.7,
-      text: `You turned the whole cube ${rotations} times during F2L: try filling back slots where they are.`,
-      step: most.index, at: most.start,
+      step: step.index, at: beginning(step),
+      say: [`You turned the whole cube ${rotations} times during F2L: try filling back slots where they are.`],
     });
   }
 
   for (const kind of ['oll', 'pll'] as const) {
     const step = steps.find((one) => one.kind === kind);
-    if (!step?.looks.length) continue;
+    if (!step?.turns) continue;
     const name = kind.toUpperCase();
+    const target = targetFor(kind, level);
     const [miss] = step.misses;
     if (miss) {
       const cost = sum(step.misses.map(({ start, end }) => end - start));
       found.push({
-        topic: `${kind}-extra`, to: kind, cost, fair: 0, weight: 1, step: step.index, at: Math.max(step.start, miss.start - LOOK_BACK_MS),
-        text: kind === 'oll' ? `An extra OLL algorithm cost ${seconds(cost)}: check which way the shape points before you start.`
+        topic: `${kind}-extra`, to: kind, cost, fair: 0, weight: 1, step: step.index, at: Math.max(beginning(step), miss.start - LOOK_BACK_MS),
+        say: [kind === 'oll' ? `An extra OLL algorithm cost ${seconds(cost)}: check which way the shape points before you start.`
           : miss.broke ? `PLL went wrong partway and cost ${seconds(cost)}: repeat it slowly until your hands know it.`
-            : `An extra PLL algorithm cost ${seconds(cost)}: match the side colours before you start.`,
+            : `An extra PLL algorithm cost ${seconds(cost)}: match the side colours before you start.`],
       });
     }
-    const looks = step.looks.map((look) => ({ step, at: look.start, length: look.thinking }));
-    stops(`${kind}-look`, kind, looks, FAIR_STOPS.look * target(kind), 0.9, (cost) => (kind === 'oll'
-      ? `You looked at OLL for ${seconds(cost)}: watch yellow as the last pair goes in.`
-      : `You looked at PLL for ${seconds(cost)}: two sides are enough to tell which it is.`));
+    const looks = step.looks.map((look): Stop => ({ step, at: look.start, length: look.thinking }));
+    if (kind === 'oll') {
+      // What there is to see before the second look only shows once the edges are done.
+      const fair = (FAIR_STOPS.look * target) / Math.max(1, looks.length);
+      stops('oll-look', kind, looks.slice(0, 1), fair, 0.9, (cost) => ({
+        what: `You looked at OLL for ${seconds(cost)}`, say: [`You looked at OLL for ${seconds(cost)}: watch yellow as the last pair goes in.`],
+      }));
+      stops('oll-second-look', kind, looks.slice(1), fair, 0.9, (cost) => ({
+        what: `You looked at the yellow corners for ${seconds(cost)}`,
+        say: [`You looked at the yellow corners for ${seconds(cost)}: watch them while finishing the edges.`],
+      }));
+    } else {
+      stops('pll-look', kind, looks, FAIR_STOPS.look * target, 0.9, (cost) => ({
+        what: `You looked at PLL for ${seconds(cost)}`, say: [`You looked at PLL for ${seconds(cost)}: two sides are enough to tell which it is.`],
+      }));
+    }
     // Stopping before the next try is part of what the last one cost.
-    const stuck = step.looks.flatMap(({ pauses }) => pauses)
-      .filter(({ at }) => !step.misses.some(({ start, end }) => at >= start && at < end));
-    stops(`${kind}-stops`, kind, stuck.map((pause) => ({ step, ...pause })),
-      FAIR_STOPS.algorithm * target(kind), 0.9,
-      (cost) => `You stopped for ${seconds(cost)} partway through ${name}: repeat it slowly until it flows.`);
+    const stuck = step.looks.flatMap((look) => pausesOf(step, look)).filter(({ at }) => !step.misses.some(({ start, end }) => at >= start && at < end));
+    stops(`${kind}-stops`, kind, stuck, FAIR_STOPS.algorithm * target, 0.9, (cost, longest) => ({
+      what: `You stopped for ${seconds(cost)} partway through ${name}`,
+      say: [
+        `You stopped for ${seconds(cost)} partway through ${name}: repeat it slowly until it flows.`,
+        `You stopped for ${seconds(longest.length)} after ${some(turnsBefore(review, step, longest), 'turn')} of ${name}: drill that spot slowly.`,
+      ],
+    }));
+    if (step.lineUp) {
+      stops('pll-line-up', kind, [{ step, at: step.lineUp.start, length: step.lineUp.thinking }], FAIR_STOPS.lineUp * target, 0.9, (cost) => ({
+        what: `You stopped for ${seconds(cost)} before the last turn`,
+        say: [`You stopped for ${seconds(cost)} before the last turn: follow one corner as PLL finishes.`],
+      }));
+    }
     if (kind === 'pll' && step.looks.length === 2 && !step.misses.length) {
-      const [, second] = step.looks;
-      const cost = second.end - second.start;
+      const cost = step.looks[1].end - step.looks[1].start;
       // Learning one case only helps when it comes up again, about one solve in 18.
       found.push({
-        topic: 'pll-two-looks', to: 'pll', cost, fair: 0, weight: 0.5, step: step.index, at: step.start,
-        text: `This PLL took two looks; learning it whole would save about ${seconds(cost)}.`,
+        topic: 'pll-two-looks', to: 'pll', cost, fair: 0, weight: 0.5, step: step.index, at: beginning(step),
+        say: [
+          `This PLL took two looks; learning it whole would save about ${seconds(cost)}.`,
+          `Another PLL in two looks: learning this one whole would save about ${seconds(cost)}.`,
+        ],
       });
     }
+  }
+
+  const last = all[all.length - 1];
+  if (last && !last.done && last.kind !== 'cross') {
+    const cost = last.end - last.start;
+    const where = last.kind === 'pair' ? `the ${ORDER[steps.filter(({ kind }) => kind === 'pair').length]} pair` : last.kind.toUpperCase();
+    found.push({
+      topic: 'unfinished', to: last.kind, cost, fair: last.kind === 'pair' ? onePair : targetFor(last.kind, level), weight: 1,
+      step: last.index, at: beginning(last),
+      say: [`This solve stopped at ${where} after ${seconds(cost)}: ${last.kind === 'pair' ? 'work that pair out' : 'go through that case'} slowly.`],
+    });
   }
   return found;
 }
@@ -193,46 +289,58 @@ function ownBest(topic: Topic, history: readonly Review[]): number | null {
   return costs.length < 5 ? null : costs.sort((a, b) => a - b)[Math.floor(costs.length / 3)];
 }
 
+/** How many solves in a row, up to the last one, were given this takeaway. */
+function saidInARow(topic: Topic, history: readonly Review[]): number {
+  const other = history.findIndex(({ takeaway }) => takeaway?.topic !== topic);
+  return other < 0 ? history.length : other;
+}
+
 /** 1.5 if it keeps happening, 0.5 if it hardly ever does. */
-function pattern(topic: Topic, history: readonly Review[]): number {
-  // A different case each time, so it isn't one habit.
-  if (topic === 'pll-two-looks') return 1;
+function pattern({ topic, step }: Candidate, { steps }: Parts, history: readonly Review[], bar: number): number {
+  if (topic === 'pll-two-looks') {
+    // A different case each time, so it isn't one habit. Once is enough for each, and not every solve.
+    const again = history.slice(0, HISTORY).some(({ takeaway }, i) => takeaway?.topic === topic
+      && (i < TWO_LOOKS.rest || pllCase(takeaway.state) === pllCase(steps[step].state)));
+    return again ? TWO_LOOKS.factor : 1;
+  }
   const recent = history.slice(0, PATTERN.of);
-  const often = recent.filter(({ findings }) => findings.some((one) => one.topic === topic && one.saving >= WORTH_SAYING_MS)).length;
-  if (often >= PATTERN.atLeast) return PATTERN.factor;
+  const often = recent.filter(({ findings }) => findings.some((one) => one.topic === topic && one.saving >= bar)).length;
+  if (often >= PATTERN.atLeast) return saidInARow(topic, history) < SAID_ENOUGH ? PATTERN.factor : 1;
   return recent.length === PATTERN.of && !often ? PATTERN.firstTime : 1;
 }
 
 /**
  * Chooses the one thing to say: where most time can be won back, compared with what's fair at
  * this level or what this solver often manages, whichever is quicker. Something that keeps
- * happening counts for more than something new. `history` is recent solves, newest first.
+ * happening counts for more than something new. A solve that was given up is about the step
+ * where that happened, if it took long. Null if nothing cost enough to be worth a sentence.
+ * `history` is recent solves, newest first.
  */
 export function findTakeaway(
-  review: Omit<Review, 'takeaway' | 'findings'>, level: number, history: readonly Review[],
+  review: Parts, level: number, history: readonly Review[],
 ): { takeaway: Takeaway | null; findings: Finding[] } {
   const all = candidates(review, level)
     .map((one) => ({ ...one, saving: one.cost - Math.min(one.fair, ownBest(one.topic, history) ?? Infinity) }));
   const findings = all.map(({ topic, cost, saving }) => ({ topic, cost, saving }));
-  if (review.steps.filter(({ done }) => done).length < 2) return { takeaway: null, findings };
 
-  const value = ({ topic, saving, weight }: (typeof all)[number]) => saving * weight * pattern(topic, history);
-  const best = (list: typeof all) => list.reduce<(typeof all)[number] | null>((a, b) => (a && value(a) >= value(b) ? a : b), null);
-  const worth = all.filter(({ saving }) => saving >= WORTH_SAYING_MS);
-  let chosen = best(worth);
-  const again = worth.find(({ topic }) => topic === history[0]?.takeaway?.topic);
-  if (chosen && again && value(again) >= NEARLY_AS_GOOD * value(chosen)) chosen = again;
-  if (!chosen) {
-    // Nothing stands out. Stopping between pairs is where most time goes at any level, unless it went well.
-    const noticeable = all.filter(({ cost }) => cost >= NOTICEABLE_MS).sort((a, b) => b.saving - a.saving);
-    chosen = noticeable.find(({ topic, saving }) => topic === 'between-pairs' && saving > 0) ?? noticeable[0] ?? null;
-  }
-  if (!chosen) return { takeaway: null, findings };
+  const bar = Math.max(WORTH_SAYING.least, WORTH_SAYING.share * level);
+  const enough = review.steps.filter(({ done }) => done).length >= 2;
+  const worth = all.filter(({ topic, saving }) => saving >= bar && (enough || topic === 'unfinished'));
+  if (!worth.length) return { takeaway: null, findings };
 
-  const { topic, cost, saving, text, to, step, at } = chosen;
-  const turned = review.times.filter((time) => time <= at).length;
+  const value = (one: (typeof all)[number]) => one.saving * one.weight * pattern(one, review, history, bar);
+  const last = history[0]?.takeaway;
+  let chosen = worth.find(({ topic }) => topic === 'unfinished') ?? most(worth, value);
+  const again = worth.find(({ topic }) => topic === last?.topic);
+  if (again && chosen.topic !== 'unfinished' && saidInARow(again.topic, history) < SAID_ENOUGH && value(again) >= NEARLY_AS_GOOD * value(chosen)) chosen = again;
+
+  const { topic, cost, saving, to, step, at } = chosen;
   return {
-    takeaway: { topic, cost, saving, text, to, step, at, state: review.states[at > 0 ? turned : 0], hold: review.holds.at(at) },
+    takeaway: {
+      topic, cost, saving, to, step, at,
+      text: findWords(chosen, cost, last?.topic === topic ? last : null, saidInARow(topic, history)),
+      state: review.states[review.times.filter((time) => time <= at).length], hold: review.holds.at(at),
+    },
     findings,
   };
 }

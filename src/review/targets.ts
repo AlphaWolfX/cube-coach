@@ -1,4 +1,4 @@
-import type { StepKind } from './split';
+import type { StepKind, StepSpan } from './split';
 
 /**
  * How a solve usually divides, as shares of its time. PLL includes lining up the last layer.
@@ -13,6 +13,13 @@ export const SHARES = { cross: 0.12, pairs: 0.54, oll: 0.16, pll: 0.18 } as cons
 /** What the four pairs, or any other step, would take in a solve of `time`. */
 export const targetFor = (kind: StepKind, time: number, pairsWorkedOn = 4): number =>
   Math.round(time * (kind === 'pair' ? SHARES.pairs / Math.max(1, pairsWorkedOn) : SHARES[kind]));
+
+/** A fair time for one pair. Any that were home from the start leave more time for the others. */
+export function pairTarget(steps: readonly Pick<StepSpan, 'kind' | 'done' | 'pairs'>[], time: number): number {
+  const home = steps.filter(({ kind, done }) => kind === 'pair' && done).length;
+  const finished = steps.reduce((sum, { pairs }) => sum + pairs, 0);
+  return targetFor('pair', time, 4 - (home - finished));
+}
 
 export type Against = 'ahead' | 'even' | 'behind';
 

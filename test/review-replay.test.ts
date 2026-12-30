@@ -5,7 +5,7 @@ import { SOLVED, applyTurn, applyTurns } from '../src/cube/state';
 import {
   type Replay, advance, frameAt, makeReplay, moveStart, nextStep, nextTurn, previousStep, previousTurn, reviewSolve,
 } from '../src/review';
-import { PLL, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
+import { PLL, doing, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
 
 const random = seeded(99);
 const replays: Replay[] = Array.from({ length: 3 }, () => {
@@ -98,6 +98,44 @@ describe('replaying a solve', () => {
       expect(previousStep(replay, replay.start)).toBe(replay.start);
       expect(moveStart(replay, review.moves[3])).toBeLessThan(review.moves[3].start);
     }
+  });
+
+  it('never jumps the wrong way, not even from just after the last turn', () => {
+    for (const replay of replays) {
+      const last = replay.review.time;
+      for (const time of [last - 1, last, last + 1, last + 250, replay.end]) {
+        expect(nextTurn(replay, time)).toBe(Math.max(time, last));
+        expect(nextStep(replay, time)).toBe(Math.max(time, last));
+      }
+      // Just after the last turn is as good as at it, so going back means the turn before.
+      for (const back of [previousTurn, previousStep]) expect(back(replay, replay.end)).toBe(back(replay, last));
+      expect(frameAt(replay, previousTurn(replay, replay.end)).done).toBe(replay.review.moves.at(-1)!.from);
+    }
+  });
+
+  it('shows a solve that was given up until that moment', () => {
+    const { solve, recording } = perform(solvedBy(PLL.T), [{ kind: 'pll', alg: PLL.T }], seeded(5), { gyro: null });
+    const turns = recording.turns.split(' ').slice(0, 9).join(' ');
+    const times = recording.times.slice(0, 9);
+    const review = reviewSolve({ ...solve, penalty: 'DNF', time: times[8] + 20_000 }, { ...recording, turns, times })!;
+    const replay = makeReplay(review);
+    expect(replay.end).toBeGreaterThan(times[8] + 20_000);
+    expect(frameAt(replay, replay.end)).toMatchObject({ state: review.states.at(-1), step: 6, done: 9 });
+    expect(review.steps[6]).toMatchObject({ kind: 'pll', done: false, end: times[8] + 20_000 });
+    expect(nextTurn(replay, times[8])).toBe(times[8] + 20_000);
+    expect(previousTurn(replay, replay.end)).toBe(times[8]);
+  });
+
+  it('knows whose turns they are when a pair is put back after another', () => {
+    const { solve, recording } = doing("U R U' R' R U R' L' U2 L R U R'");
+    const replay = makeReplay(reviewSolve(solve, recording)!);
+    const slots = replay.to.map((time) => replay.review.steps[frameAt(replay, time - 1).step].slot);
+    expect(slots).toEqual([...Array(4).fill('green-orange'), ...Array(7).fill('red-green'), ...Array(3).fill('green-orange')]);
+    // Every go ends somewhere to jump to.
+    let time = replay.start;
+    const stops: number[] = [];
+    while (nextStep(replay, time) > time) stops.push(time = nextStep(replay, time));
+    expect(stops.map((at) => frameAt(replay, at).done)).toEqual([4, 11, 14]);
   });
 
   it('runs at any speed, and stops at the ends', () => {

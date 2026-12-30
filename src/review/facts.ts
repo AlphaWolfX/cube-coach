@@ -1,5 +1,5 @@
-import { COLOUR } from '../cube/hold';
-import { CORNER_SLOTS, EDGE_SLOTS, SOLVED, type Face, applyTurn, isSolved } from '../cube/state';
+import { COLOUR, type Hold, cubeFace } from '../cube/hold';
+import { CORNER_SLOTS, EDGE_SLOTS, SOLVED, type Face, applyTurn, isSolved, toPieces } from '../cube/state';
 
 /** The place of a corner and edge that are solved together, named by its two colours. */
 export type Slot = 'red-green' | 'green-orange' | 'orange-blue' | 'blue-red';
@@ -62,17 +62,35 @@ export function factsOf(state: string): Facts {
   };
 }
 
-/** Where a piece is and how it's turned, as the places of its stickers. */
-function placeOf(state: string, faces: readonly Face[]): string {
+/** Where the stickers of a piece are. */
+function placesOf(state: string, faces: readonly Face[]): number[] {
   const slots = faces.length === 3 ? CORNER_SLOTS : EDGE_SLOTS;
   const stickers = slots.find((slot) => faces.every((face) => slot.some((i) => state[i] === face)))!;
-  return faces.map((face) => stickers.find((i) => state[i] === face)).join();
+  return faces.map((face) => stickers.find((i) => state[i] === face)!);
 }
 
-/** Which pieces of a pair stayed exactly where they were through all these states. */
-export function stillPieces(states: readonly string[], slot: Slot): { corner: boolean; edge: boolean } {
-  const still = (faces: readonly Face[]) => states.every((state) => placeOf(state, faces) === placeOf(states[0], faces));
-  return { corner: still(['U', ...SLOT_FACES[slot]]), edge: still(SLOT_FACES[slot]) };
+/**
+ * Which piece of a pair stayed exactly where it was through all these states while it could be
+ * seen: on top, in front or on the right in one of these holds. Null if neither did.
+ */
+export function plainToSee(states: readonly string[], holds: readonly Hold[], slot: Slot): 'corner' | 'edge' | 'pieces' | null {
+  const seen = new Set(holds.flatMap((hold) => (['U', 'F', 'R'] as const).map((side) => cubeFace(hold, side))));
+  const plain = (faces: readonly Face[]) => {
+    const places = placesOf(states[0], faces);
+    return places.some((i) => seen.has(SOLVED[i] as Face)) && states.every((state) => placesOf(state, faces).join() === places.join());
+  };
+  const [corner, edge] = [plain(['U', ...SLOT_FACES[slot]]), plain(SLOT_FACES[slot])];
+  return corner && edge ? 'pieces' : corner ? 'corner' : edge ? 'edge' : null;
+}
+
+/** The same for every cube with the same PLL, whichever way its last layer is turned. Only for cubes with nothing else left. */
+export function pllCase(state: string): string {
+  const { cp, ep } = toPieces(state);
+  // The four yellow corners and edges are numbered round the layer, so turning it adds the same to each.
+  const layer = [cp, ep].map((pieces) => pieces.slice(4, 8).map((piece) => piece - 4));
+  const turned = [0, 1, 2, 3].flatMap((before) => [0, 1, 2, 3].map((after) =>
+    layer.map((pieces) => pieces.map((_, i) => (pieces[(i + before) % 4] + after) % 4).join('')).join(' ')));
+  return turned.sort()[0];
 }
 
 /** How a pair is said in a sentence. */
