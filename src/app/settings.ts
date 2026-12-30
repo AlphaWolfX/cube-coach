@@ -8,13 +8,11 @@ const KIND = 'setting';
 interface Choice { key: string; value: unknown }
 interface Known { signal: Signal<unknown>; /** What's stored, or about to be. */ kept: unknown; check: (saved: unknown) => unknown }
 
-/** Whether there's a word about what comes next without being asked: never, just before it's time, or only after standing still for a while. */
-export interface Helper { on: boolean; when: 'next' | 'stuck' }
-const QUIET: Helper = { on: false, when: 'next' };
-const readHelper = (saved: unknown): Helper => {
-  const { on, when } = (typeof saved === 'object' && saved !== null ? saved : {}) as Partial<Helper>;
-  return { on: on === true, when: when === 'stuck' ? 'stuck' : 'next' };
-};
+/** How much the coach does: leads through every step, says what comes next just before it's time, or only helps after standing still for a while. */
+export type Coaching = 'every' | 'next' | 'stuck';
+/** Whether it does so without being asked. */
+export interface Helper { on: boolean; when: Coaching }
+const readCoaching = (saved: unknown): Coaching => (saved === 'next' || saved === 'stuck' ? saved : 'every');
 
 /** Everything someone can choose. Setting a signal's value saves it. */
 export class Settings {
@@ -26,8 +24,8 @@ export class Settings {
   readonly inspection: Signal<boolean>;
   /** How long today's training takes. */
   readonly minutes: Signal<number>;
-  /** In a solve. */
-  readonly helper: Signal<Readonly<Helper>>;
+  /** In a solve with the coach. Whether it's there is chosen on the solve page, every time anew. */
+  readonly coaching: Signal<Coaching>;
   /** Sound, touch, voice and control by the cube. Change it inside the tap: that's what allows sound to start. */
   readonly cues: Signal<Readonly<CueSettings>>;
 
@@ -35,7 +33,7 @@ export class Settings {
     this.notes = this.read();
     this.inspection = this.of('inspection', false);
     this.minutes = this.of('sessionMinutes', SESSION_MINUTES);
-    this.helper = this.of<Readonly<Helper>>('helper', QUIET, readHelper);
+    this.coaching = this.of<Coaching>('coaching', 'every', readCoaching);
     this.cues = this.of<Readonly<CueSettings>>('cues', CUE_SETTINGS, readCueSettings);
   }
 

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Aim } from '../../app/aim';
 import { type Coached, type Round, type Summary, patternsOf } from '../../app/coached';
-import { caseIn, open } from '../../app/coaches';
+import { caseIn, firstLookOf, open } from '../../app/coaches';
 import { useApp } from '../../app/context';
 import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../../app/hooks';
 import { Page } from '../../app/Pages';
@@ -12,7 +12,7 @@ import { type Story, countOf } from '../../app/walks';
 import { plural } from '../../app/words';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { SLOTS } from '../../f2l';
-import { caseOf, nameOf } from '../../lastlayer';
+import { caseOf, edgeLook, nameOf } from '../../lastlayer';
 import { type Attempt, type ItemId, howTo, isLastLayer, kindOf, wasTooFast } from '../../training';
 import { Button, CubeStage, IconButton, NumberDisplay, Patterns, TurnStrip, nextSpoken, turnSpoken, turnText } from '../../ui';
 import type { Highlight } from '../../view3d';
@@ -56,7 +56,9 @@ export function Trainer({ coached, corner, choice, always, why, aims, tip, used,
   const [idea, hinted] = [coached.idea.value, hint.value];
   useCube(coached);
   useNextTurn(() => coached.next.value);
-  useHighlight(practice.hidden.value ? HIDDEN : (coached.summary.value ?? idea ?? hinted ?? coached.missed.value)?.lit ?? coached.lit.value);
+  // On the way to a last layer case every color is there, so that it's seen how the cube is held.
+  const isSetUp = phase === 'setup' && !!practice.task.value && isLastLayer(practice.task.value.item);
+  useHighlight(practice.hidden.value ? HIDDEN : isSetUp ? null : (coached.summary.value ?? idea ?? hinted ?? coached.missed.value)?.lit ?? coached.lit.value);
   useImmersive(phase === 'turning');
   useEffect(() => { if (hinted) void showPieces(picture.live, hinted.about, hinted.lit.colour); }, [hinted]);
   useEffect(() => {
@@ -136,7 +138,8 @@ function Helpers({ coached }: { coached: Coached }) {
 }
 
 const nameIn = (item: ItemId) => (isLastLayer(item) ? `${nameOf(caseIn(item))}${kindOf(item) === 'pll' ? ' perm' : ''}` : '');
-const lookOf = (item: ItemId) => (isLastLayer(item) ? caseOf(caseIn(item)).look : '');
+/** The first of two looks has any corners, so only its edges can be told. */
+const lookOf = (item: ItemId) => (!isLastLayer(item) ? '' : firstLookOf(item) ? edgeLook(firstLookOf(item)!).see : caseOf(caseIn(item)).look);
 
 /** They were shown the turns: what to remember. An algorithm in its patterns, a pair in one breath, a cross by its turns. */
 function Learned({ summary: { item, walk }, used, isAlone }: { summary: Summary; used?: number; isAlone: boolean }) {
@@ -177,14 +180,18 @@ function Setup({ coached, why, aims }: { coached: Coached; why?: string; aims?: 
         : twice && turns[0]?.wrong ? <Words wrong>{`Undo with ${turns[0].text}`}</Words>
           : isAgain ? <Words headline={<Headline now={nameIn(summary.item) || `${plural(countOf(summary.walk), 'turn')}.`} />}>{hold || 'Set it up again, then alone.'}</Words>
             : last && !isNamed ? <Result coached={coached} last={last} aim={aimAt(last.item)} line={hold} />
-              : <Before coached={coached} why={why} aim={aimAt(task?.item)} line={hold || (twice ? timesLeft(twice) : learning ? 'Set it up first.' : '')} />}
+              : <Before coached={coached} why={why} aim={aimAt(task?.item)} line={twice ? hold || timesLeft(twice) : setUp(hold)} />}
       {isDone && !isLastLayer(task!.item) && !task!.bpm ? <Made turns={coached.made.value} needed={coached.needed.value} />
         : twice ? <Alg {...twice} />
-          : learning ? <div class="coach-alg" data-step><TurnStrip turns={turns} /><Patterns groups={learning} size={17} at={-1} /></div> : <TurnStrip turns={turns} />}
+          // The algorithm isn't beside these: they're other turns, and it would look as if it were wrong.
+          : learning ? <div class="coach-alg" data-step><TurnStrip turns={turns} /></div> : <TurnStrip turns={turns} />}
       {turns.length > 0 && <p class="sr" role="status">{nextSpoken(turns)}</p>}
     </>
   );
 }
+
+/** These turns aren't the algorithm yet. */
+const setUp = (hold: string) => (hold ? `Set it up: ${hold[0].toLowerCase()}${hold.slice(1)}` : 'Set it up first.');
 
 /** Done twice or three times, it brings the cube back. */
 const timesLeft = ({ left, of }: Round) => (left < of ? 'Once more.' : of === 2 ? 'Twice brings it back.' : 'Three times bring it back.');

@@ -133,6 +133,7 @@ export class Stuck {
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly options: StuckOptions) {
+    effect(() => { const { on, when } = options.helper.value; untracked(() => this.coachedAs(on ? when : null)); });
     // The letters are only right for how it's held.
     effect(() => { if (options.link.hold.value) untracked(() => { this.turnedRound(); if (this.at) this.show(); }); });
   }
@@ -145,6 +146,7 @@ export class Stuck {
     [this.state, this.hadCross, this.asked.value, this.coming.value, this.left] = [state, false, false, '', 4];
     [this.told, this.toldLeft] = ['', NONE];
     this.listen();
+    if (this.leads) this.lead();
   }
 
   /** One turn of a running solve, in cube names, and the cube after it. */
@@ -178,6 +180,35 @@ export class Stuck {
     this.state = state;
     if (crossDone(state)) this.hadCross = true;
     this.lookAtTop(state);
+    this.update();
+  }
+
+  private get leads(): boolean {
+    const { on, when } = this.options.helper.peek();
+    return on && when === 'every';
+  }
+  /** Through every step, from the first one on. */
+  private lead(): void {
+    if (this.helping.peek()) return;
+    const asked = this.asked.peek();
+    this.help(true);
+    // Nobody did.
+    this.asked.value = asked;
+  }
+
+  /** They chose another way to be coached, or none. */
+  private coachedAs(when: Helper['when'] | null): void {
+    if (!this.state) return;
+    if (when === 'every') return this.lead();
+    this.forget();
+    this.coming.value = '';
+    if (when) this.update();
+  }
+
+  /** The voice was switched on again. */
+  sayAgain(): void {
+    if (!this.helping.peek() || !this.at) return;
+    [this.isAloud, this.said] = [true, ''];
     this.update();
   }
 
@@ -398,7 +429,8 @@ export class Stuck {
       if (this.isAloud) this.say();
     } else if (this.name.peek()) this.show();
     else if (this.options.helper.peek().on) {
-      if (this.options.helper.peek().when === 'stuck') this.waitUntilStuck();
+      if (this.leads) this.lead();
+      else if (this.options.helper.peek().when === 'stuck') this.waitUntilStuck();
       else this.lookAhead();
     }
   }

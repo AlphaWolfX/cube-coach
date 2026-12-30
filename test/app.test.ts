@@ -1,3 +1,4 @@
+import { computed, signal } from '@preact/signals';
 import 'fake-indexeddb/auto';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CubeMove } from '../src/bluetooth/session';
@@ -77,8 +78,9 @@ function setUp() {
     add: async (entries) => { await store.merge(entries); await library.reload(); },
   }, repeatable(5));
   const scrambler = simulator.scrambler({ scramble: async () => 'R', path: async (from, to) => pathBetween(from, to) });
-  const stuck = new Stuck({ ask, cues, link, training: () => null, helper: settings.helper });
-  const solving: Solving = new Solving({ scrambler, library, settings, progress, reviews, cues, stuck, asAsked: (face) => link.turnedAsAsked(face) });
+  const isCoached = signal(false);
+  const stuck = new Stuck({ ask, cues, link, training: () => null, helper: computed(() => ({ on: isCoached.value, when: settings.coaching.value })) });
+  const solving: Solving = new Solving({ scrambler, library, settings, progress, reviews, cues, stuck, isCoached, asAsked: (face) => link.turnedAsAsked(face) });
   return { store, saved, library, settings, cube, picture: onScreen, view, shown, link, simulator, solving, stuck, progress, reviews, cues };
 }
 
@@ -226,6 +228,34 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(solving.steps.value.status).toBe('ready');
     stop();
     expect(solving.phase.value).toBe('no-cube');
+  });
+
+  it('with the coach, leads through every step and keeps nothing of the solve', async () => {
+    const { link, library, solving, simulator, store, stuck } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    solving.coach(true);
+    await simulator.scramble(0);
+    await until(() => solving.screen.value === 'ready' && stuck.helping.value && stuck.next.value !== undefined);
+    // Nobody asked: it's the coach who shows the way.
+    expect([stuck.asked.value, stuck.byIdea.value]).toEqual([false, true]);
+    for (let i = 0; i < 200 && !link.solved; i++) {
+      await until(() => stuck.next.value !== undefined);
+      const after = applyTurns(link.state.value, stuck.next.value!.text);
+      simulator.turn(stuck.next.value!.text);
+      await until(() => link.state.value === after);
+    }
+    await until(() => solving.coached.value === 1);
+    expect([solving.finished.value, solving.screen.value === 'finished', library.current.value, await store.all()]).toEqual([null, false, [], []]);
+    // One that's given up leaves nothing either, and with the clock back it counts again.
+    await simulator.scramble(0);
+    await until(() => solving.screen.value === 'ready');
+    await simulator.solve(0.3, 0.2);
+    solving.coach(false);
+    expect([solving.isCoached.value, solving.phase.value !== 'solving', stuck.helping.value]).toEqual([false, true, false]);
+    await simulator.connect();
+    await new Promise((done) => setTimeout(done, 50));
+    expect([library.current.value, library.deleted.value, await store.all()]).toEqual([[], [], []]);
   });
 
   it('writes a double turn the same until both halves are done, also one that undoes a mistake', async () => {

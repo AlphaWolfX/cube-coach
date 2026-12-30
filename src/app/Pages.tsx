@@ -117,6 +117,8 @@ export interface PageLayoutProps {
   children: ComponentChildren;
   /** Shows the back button, in the top left corner. */
   back?: boolean;
+  /** Small buttons beside the reset, top left, where the ring leaves room. */
+  beside?: ComponentChildren;
   /** In the top right corner. */
   corner?: ComponentChildren;
   /** For lists. Without it the page is exactly as tall as the screen and shares out the space. */
@@ -140,7 +142,7 @@ function Straighten() {
 }
 
 /** The bones every page shares: margins, corners, and one action at the bottom. */
-export function Page({ children, back, corner, scroll, action, tabs }: PageLayoutProps) {
+export function Page({ children, back, beside, corner, scroll, action, tabs }: PageLayoutProps) {
   const router = useRouter();
   const id = useContext(PageContext);
   const root = useRef<HTMLDivElement>(null);
@@ -158,6 +160,7 @@ export function Page({ children, back, corner, scroll, action, tabs }: PageLayou
       <div class="page-back">
         {back && <IconButton icon="back" label="Back" onPress={() => router.back()} />}
         {hasCube && <Straighten />}
+        {beside}
       </div>
       {corner && <div class="page-corner">{corner}</div>}
       <div ref={root} class="page-body" onScroll={scroll ? (event) => router.scrolled.set(path, event.currentTarget.scrollTop) : undefined}>
