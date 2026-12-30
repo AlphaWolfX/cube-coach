@@ -31,12 +31,13 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
   training: Training; item: ItemId; onPractise: () => void; /** They said they know it already. */ onKnown: () => void;
 }) {
   const { link } = useApp();
-  const preferred = training.preferred.value[item];
-  const walks = useMemo(() => [caseWalk(item, preferred)], [item, preferred]);
+  const [preferred, taught] = [training.preferred.value[item], training.taught.value[item]];
+  const walks = useMemo(() => [caseWalk(item, taught)], [item, taught]);
   const [choosing, setChoosing] = useState(false);
   // Until the first go there's only their word for it.
-  const { goes, seeMs, turnMs } = training.skills.value.get(item)!;
-  const isKnown = training.knows.value.includes(item);
+  const skill = training.skills.value.get(item)!;
+  const { goes, seeMs, turnMs } = skill;
+  const isKnown = training.says.value.includes(item);
   const know = () => {
     void training.know(item, !isKnown);
     if (!isKnown) onKnown();
@@ -45,7 +46,12 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
     onPractise();
     if (link.status.peek() === 'off') void link.connect();
   };
-  const { all, chosen } = useMemo(() => choicesFor(item, preferred, training.goesAt(item)), [item, preferred, goes]);
+  const { all, chosen, theirs, better, usual: { met, inOne } } = useMemo(() => choicesFor(item, preferred, training.goesAt(item), taught), [item, preferred, taught, skill]);
+  const choose = (key: string) => { void training.prefer(item, key); setChoosing(false); };
+  const facts = [
+    ...(met ? [{ name: 'In one look', value: `${inOne} of ${met}` }] : []),
+    ...(seeMs !== null && turnMs !== null ? [{ name: 'Seeing', value: tenths(seeMs) }, { name: 'Turning', value: tenths(turnMs) }] : []),
+  ];
   return (
     <WalkPage walks={walks} waits action={<Button onPress={practise}>Practise</Button>} corner={(
       <div class="case-corner">
@@ -53,17 +59,23 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
         {all.length > 1 && <IconButton icon="more" label="Other algorithms" onPress={() => setChoosing(true)} />}
       </div>
     )}>
-      {seeMs !== null && turnMs !== null && <Facts facts={[{ name: 'Seeing', value: tenths(seeMs) }, { name: 'Turning', value: tenths(turnMs) }]} />}
+      <Facts facts={facts} />
+      {better && <Button kind="quiet" onPress={() => setChoosing(true)}>{`Try another: ${firstOf(all[0].about)}`}</Button>}
       {/* The one with the tick is what's taught, here and in every session. */}
       <Sheet open={choosing} onClose={() => setChoosing(false)} label="Algorithms">
         <List>
-          {all.map(({ key, chunks }) => (
-            <Row key={key} after={key === chosen && <Icon name="check" />} onPress={() => { void training.prefer(item, key); setChoosing(false); }}>
+          {all.map(({ key, chunks, about }) => (
+            <Row key={key} detail={key === better ? <span class="case-better" data-step={kindOf(item)}>{about}</span> : about} onPress={() => choose(key)}
+              after={<span class="case-mark">{key === theirs && <span class="small second">Yours</span>}{key === chosen && <Icon name="check" />}</span>}>
               <span class="case-choice">{chunks.map(({ text }, i) => <span key={i}>{turnText(text)}</span>)}</span>
             </Row>
           ))}
         </List>
+        {better && theirs && <div class="case-keep"><Button kind="quiet" onPress={() => choose(theirs)}>Keep mine</Button></div>}
       </Sheet>
     </WalkPage>
   );
 }
+
+/** The best reason, in the middle of a sentence. */
+const firstOf = (reasons: string) => (reasons[0].toLowerCase() + reasons.slice(1)).split(',')[0];

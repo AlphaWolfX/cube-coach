@@ -1,7 +1,7 @@
 import { DAY_MS, dayOf } from './days';
 import { type Memory, review } from './fsrs';
 import { insert, itemTarget, median, middle } from './targets';
-import { type Attempt, type CatalogueItem, type ItemId, type SolveReport, kindOf } from './types';
+import { type Attempt, type CatalogueItem, type ItemId, type SolveReport, isLastLayer, kindOf } from './types';
 
 /**
  * new: never tried alone. learning: not solid yet. known: solid and quick enough.
@@ -25,7 +25,10 @@ export interface Skill {
   /** Usual times over the last few clean goes. */
   seeMs: number | null;
   turnMs: number | null;
+  /** Goes that say something about knowing it. */
   goes: number;
+  /** It went right in a solve, but not often enough yet to be sure it's known. */
+  hunch: boolean;
 }
 
 /** Solid: this many alone in a row on one day, then right first try the next day and again on day 3. */
@@ -37,6 +40,10 @@ const RECENT = 5;
 /** Below this many clean goes, times mean little. */
 const ENOUGH = 3;
 const SLOW_TO_SEE = 2;
+/** A last-layer case is known once it went right this often in the last few solves it came up in. Once may have been luck. */
+const SURE = { right: 2, of: 3 };
+/** Whoever takes longer than this to see it, or for each turn, is working it out or reading it somewhere. */
+const WORKED_OUT = { seeMs: 8_000, turnMs: 1_000 };
 
 /** Done alone and in one go. */
 export const isClean = ({ ok, helped, mode, mistake }: Attempt): boolean =>
@@ -88,10 +95,34 @@ function byDay(goes: readonly Attempt[]): Map<number, Attempt[]> {
   return group(goes, ({ at, day }) => (latest = Math.max(latest, day ?? dayOf(at))));
 }
 
-/** Everything about one item, worked out from every go at it, oldest first and none from the future. */
-export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: readonly Attempt[], goalMs = Infinity): Skill {
-  const started = attempts.findIndex((go) => go.source === 'drill' || go.ok);
-  // A case that came up in a solve before it was ever practised says nothing about forgetting.
+/** In a real solve, in one look, by heart. */
+const isSure = (go: Attempt): boolean => go.source === 'solve' && isClean(go) && (go.seeMs ?? 0) <= WORKED_OUT.seeMs && go.turnMs <= WORKED_OUT.turnMs * go.turns;
+
+/** The solves before this place show that it's known. Twice in one solve is once: the second time it was still in the hands. */
+function isShown(goes: readonly Attempt[], end: number): boolean {
+  let right = 0;
+  let last = '';
+  for (let i = end - 1, solves = 0; i >= 0 && solves < SURE.of; i--) {
+    const go = goes[i];
+    if (go.source !== 'solve' || go.at === last) continue;
+    last = go.at;
+    solves++;
+    if (isSure(go)) right++;
+    else if (solves === 1) return false;
+  }
+  return right >= SURE.right;
+}
+
+/**
+ * Everything about one item, worked out from every go at it, oldest first and none from the future.
+ * `isSaid`: they say they know it, so it's enough for it to go right once.
+ */
+export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: readonly Attempt[], goalMs = Infinity, isSaid = false): Skill {
+  const isLast = isLastLayer(info.id);
+  const isUnsure = isLast && !isSaid;
+  const shown = isUnsure ? attempts.findIndex((_, i) => isShown(attempts, i + 1)) : -1;
+  // A case that came up in a solve before it was ever practised says nothing about forgetting, and going right once says little.
+  const started = attempts.findIndex((go, i) => go.source === 'drill' || (go.ok && (!isUnsure || (i <= shown && isSure(go)))));
   const goes = started < 0 ? [] : attempts.slice(started);
   let memory: Memory | null = null;
   let lastDay: number | null = null;
@@ -103,8 +134,12 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
   /** Kept in order, because its middle is needed again every day. */
   const seen: number[] = [];
 
+  /** The goes up to the end of the day that's looked at. */
+  let sofar = 0;
+
   for (const [day, today] of byDay(goes)) {
     lastDay = day;
+    sofar += today.length;
     // Only the first go of a day tests memory, and not if the turns were just shown.
     const first = today[0].mode !== 'learn' ? today[0] : memory ? null : today.find(({ mode }) => mode !== 'learn');
     if (first) {
@@ -132,6 +167,11 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
       stage = 'first check';
       strongOn = day;
     }
+    // Real solves give nothing away, so doing it there again and again is as good as any check.
+    if (isLast && today.some(({ source }) => source === 'solve') && isShown(goes, sofar)) {
+      if (stage !== 'solid' && goes[0].source === 'drill') learnedOn = day;
+      [stage, failed] = ['solid', false];
+    }
     for (const go of today) if (isClean(go) && go.seeMs !== null) insert(seen, go.seeMs);
   }
 
@@ -157,21 +197,22 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
     check: stage === 'first check' ? 1 : stage === 'second check' ? 2 : null,
     slipped: lastAlone !== undefined && !isClean(lastAlone),
     goes: goes.length,
+    hunch: !goes.length && attempts.slice(-SURE.of).some(isClean),
   };
 }
 
-/** The skill for every item in the list. Attempts may be in any order. */
+/** The skill for every item in the list. Attempts may be in any order. `knows` are the ones they say they know. */
 export function skillsOf(
-  catalogue: readonly CatalogueItem[], attempts: readonly Attempt[], goalMs: number, now: string | number | Date,
+  catalogue: readonly CatalogueItem[], attempts: readonly Attempt[], goalMs: number, now: string | number | Date, knows?: ReadonlySet<ItemId>,
 ): Map<ItemId, Skill> {
   const byItem = group(inOrder(attempts, now), ({ item }) => item);
-  return new Map(catalogue.map((info) => [info.id, skillOf(info, byItem.get(info.id) ?? [], goalMs)]));
+  return new Map(catalogue.map((info) => [info.id, skillOf(info, byItem.get(info.id) ?? [], goalMs, knows?.has(info.id))]));
 }
 
 /** Cases met in real solves count as goes too. */
 export const fromSolves = (reports: readonly SolveReport[]): Attempt[] => reports.flatMap(({ at, steps }) => {
   const day = dayOf(at);
-  return steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns }): Attempt => ({
-    item, at, day, ok, turns, source: 'solve', mode: 'test', helped: false, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0,
+  return steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns, alg }): Attempt => ({
+    item, at, day, ok, turns, source: 'solve', mode: 'test', helped: false, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0, ...(alg && { alg }),
   })));
 });

@@ -122,10 +122,37 @@ describe('skill', () => {
 
   it('believes a first try that’s right: it was known before', () => {
     expect(skill([go('pll:T', 0)])).toMatchObject({ state: 'known', due: dayOf(at(2)), learnedOn: null });
-    expect(skill([go('pll:T', 0, 0, { source: 'solve' })])).toMatchObject({ state: 'known' });
     expect(skill([go('pll:T', 0, 0, { helped: true })])).toMatchObject({ state: 'learning' });
     // Two algorithms where one would do is solving it, not knowing it.
     expect(skill([go('pll:T', 0, 0, { mistake: { kind: 'long', turns: 14 } })])).toMatchObject({ state: 'learning' });
+  });
+
+  it('tells knowing from luck in a solve', () => {
+    const met = (day: number, more: Partial<Attempt> = {}) => go('pll:T', day, 0, { source: 'solve', seeMs: 1_500, turnMs: 5_000, turns: 14, ...more });
+    const known = { state: 'known', hunch: false };
+    // Once may have been luck, so it's checked. If they said so, it was the check.
+    expect(skill([met(0)])).toMatchObject({ state: 'new', goes: 0, hunch: true });
+    expect(skillOf(T, [met(0)], 45_000, true)).toMatchObject(known);
+    expect(skill([met(0), met(0)])).toMatchObject({ state: 'new', hunch: true });
+    expect(skill([met(0), met(3)])).toMatchObject({ ...known, goes: 2, learnedOn: null });
+    expect(skill([met(0), met(1, { ok: false }), met(2)])).toMatchObject(known);
+    expect(skill([met(0), met(1, { ok: false }), met(2, { ok: false })])).toMatchObject({ state: 'new', hunch: true });
+    // Read from somewhere: a long look, or a stop after every turn.
+    expect(skill([met(0, { seeMs: 12_000 }), met(1, { turnMs: 20_000 })])).toMatchObject({ state: 'new', hunch: true });
+    expect(skill([met(0, { ok: false }), met(1, { ok: false })])).toMatchObject({ state: 'new', hunch: false });
+    // The check goes right, or wrong.
+    expect(skill([met(0), go('pll:T', 1)])).toMatchObject(known);
+    expect(skill([met(0), go('pll:T', 1, 0, { ok: false })])).toMatchObject({ state: 'learning' });
+    // What was learned here is known as soon as it's done in solves.
+    expect(skill([go('pll:T', 0, 0, { ok: false }), met(1), met(1, { at: at(1, 30) })])).toMatchObject({ ...known, learnedOn: dayOf(at(1)) });
+    // And it's forgotten there in the same way, but not by one slip.
+    const sure = [met(0), met(1)];
+    expect(skill([...sure, met(2, { ok: false }), met(3)])).toMatchObject(known);
+    expect(skill([...sure, met(2, { ok: false }), met(3, { ok: false })])).toMatchObject({ state: 'learning' });
+  });
+
+  it('takes pairs as they come', () => {
+    expect(skillOf({ id: 'f2l:a' }, [go('f2l:a', 0, 0, { source: 'solve' })])).toMatchObject({ state: 'known' });
   });
 
   it('calls it forgotten only when a first try goes wrong, never because time passed', () => {

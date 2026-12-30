@@ -1,7 +1,7 @@
 import { SOLVING_HOLD } from '../cube/hold';
 import type { Turn } from '../cube/state';
 import { ELSEWHERE, type Slot as PairSlot, SLOTS, caseOf, waysToSolve } from '../f2l';
-import { type StepReview, lookCase, reviewLastLayer } from '../lastlayer';
+import { type StepReview, caseOf as lastLayerCase, lookCase, nameWay, reviewLastLayer } from '../lastlayer';
 import { type Slot, slotFaces } from './facts';
 import type { StepSpan } from './split';
 
@@ -19,6 +19,8 @@ export interface MetCase {
   thinking: number;
   turning: number;
   turns: number;
+  /** For OLL and PLL done in one look: the algorithm, as `src/lastlayer` lists it, or as those turns are best held. */
+  alg?: string;
 }
 
 /** This many turns more than it takes is still a good way to solve a pair. */
@@ -41,15 +43,21 @@ export function casesMet({ turns, times, states, spans }: Parts, totals: readonl
   });
 
   const { from } = spans[5];
-  const last = reviewLastLayer({ start: states[from], turns: turns.slice(from), times: times.slice(from), since: from ? times[from - 1] : 0 });
+  const after = turns.slice(from);
+  const last = reviewLastLayer({ start: states[from], turns: after, times: times.slice(from), since: from ? times[from - 1] : 0 });
   const looks = (step: number, review: StepReview | null | undefined): MetCase[] => {
     if (!review) return [];
-    const known = review.looks.flatMap(({ id, looking, turning, turns: count }): MetCase[] =>
-      (id ? [{ step, id: lookCase(id), ok: true, thinking: Math.max(0, looking!), turning: turning!, turns: count }] : []));
+    const known = review.looks.flatMap(({ id, alg, looking, turning, turns: count }): MetCase[] =>
+      // An OLL algorithm on the way through a PLL isn't a case they met.
+      (id && lastLayerCase(lookCase(id)).step === lastLayerCase(review.case).step ? [{ step, id: lookCase(id), ok: true, thinking: Math.max(0, looking!), turning: turning!, turns: count, alg: alg!.text }] : []));
     if (known.length === 1 && known[0].id === review.case) return known;
     // In more looks than one, its own case is one the solver didn't know this time.
-    const ok = review.looks.length === 1 && review.turns <= OWN_WAY * review.best.turns;
-    return [...known, { step, id: review.case, ok, ...totals[step] }];
+    const [look, second] = review.looks;
+    const ok = !second && review.turns <= OWN_WAY * review.best.turns;
+    // Timed like any other look, so that ways to do the same case can be compared.
+    return [...known, ok ? {
+      step, id: review.case, ok, thinking: Math.max(0, look.looking!), turning: look.turning!, turns: look.turns, alg: nameWay(after.slice(look.from, look.to)),
+    } : { step, id: review.case, ok, ...totals[step] }];
   };
   return [...pairs, ...looks(5, last?.oll), ...looks(6, last?.pll)];
 }

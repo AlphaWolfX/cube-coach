@@ -29,13 +29,16 @@ const all = (knows: readonly ItemId[] = []) => REVIEWS.flatMap((review) => lesso
 
 describe('what a teacher says about each step', () => {
   it('says what to try instead of what they did, where that was longer', () => {
-    for (const { lesson, step } of all()) {
+    const kinds = new Set<string>();
+    for (const { lesson, step } of all(EVERY_PLL)) {
       if (!lesson.instead) continue;
-      expect(step.kind).toMatch(/cross|pair/);
+      kinds.add(step.kind);
       expect(lesson.better).not.toBeNull();
       expect(lesson.instead).toMatch(/^[A-Z].*\.$/);
+      expect(lesson.instead.split(' ').length, lesson.instead).toBeLessThanOrEqual(22);
       expect(lesson.instead).not.toMatch(/undefined|null/);
     }
+    expect([...kinds].sort()).toEqual(['cross', 'oll', 'pair', 'pll']);
   });
 
   it('is one short sentence or two', () => {
@@ -93,8 +96,9 @@ describe('what a teacher says about each step', () => {
     // The T for the corners, then Ua for the edges.
     const { solve, recording } = doing("F R U' R' U' R U R' F' R U R' U' R' F R F' U M2 U M U2 M' U M2");
     const review = reviewSolve(solve, recording)!;
-    const { text, better } = lessonsOf(review, [], {}).at(-1) as Lesson;
-    expect(text).toMatch(/^Instead of two looks, try one: this is the \w+ perm\.$/);
+    const { text, instead, better } = lessonsOf(review, [], {}).at(-1) as Lesson;
+    expect(text).toBe('Two looks: Y, then Ua.');
+    expect(instead).toMatch(/^Instead of two looks, try one: this is the \w+ perm\.$/);
     expect(better!.walks[0].ideas[0].text).not.toBe('');
     expect(isSolved(after(better!))).toBe(true);
   });
