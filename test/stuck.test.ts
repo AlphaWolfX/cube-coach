@@ -358,7 +358,7 @@ describe('being stuck before the last layer', () => {
         expect([stuck.name.value, stuck.helping.value]).toEqual(['', false]);
       }
       expect(isOver()).toBe(true);
-      expect(names[0]).toMatch(/^White-(red|green|blue|orange)$/);
+      expect(names[0]).toMatch(/^(Red|Green|Blue|Orange) edge$/);
       expect(names.slice(1, 3).every((name) => / pair$/.test(name))).toBe(true);
       expect(stuck.helpedWith.slice(0, 2)).toEqual(['cross', 'f2l']);
     }
@@ -421,6 +421,6 @@ describe('being stuck before the last layer', () => {
     cube.state = scrambled(5);
     stuck.ready(cube.state);
     await wait(60_000);
-    expect([stuck.name.value, said, hears()]).toEqual([expect.stringMatching(/^White-/), [], false]);
+    expect([stuck.name.value, said, hears()]).toEqual([expect.stringMatching(/ edge$/), [], false]);
   });
 });

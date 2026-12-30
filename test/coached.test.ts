@@ -147,7 +147,7 @@ describe('a cross with a coach', () => {
     const said: string[] = [];
     while (practice.hint.value.length) {
       const { look, text } = coached.idea.value!;
-      expect(look).toMatch(/^Look at white-/);
+      expect(look).toMatch(/^Look at the /);
       expect(text).not.toBe('');
       said.push(text);
       // Something else first: that's taken back, and then it goes on where it was.

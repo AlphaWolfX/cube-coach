@@ -3,7 +3,7 @@ import type { Turn } from '../cube/state';
 import { Choices } from './choose';
 import { type Code, type Cross, CROSS_EDGES, type CrossEdge, TURNS, codeOf, codesText, readCross, turnAll } from './edges';
 import { explain } from './explain';
-import { type Idea, aboutFirst } from './ideas';
+import { type Gap, type Idea, aboutFirst, gapFor } from './ideas';
 import { type Reading, readRoute } from './reading';
 import { say } from './words';
 
@@ -79,13 +79,17 @@ function jobsOf(reading: Reading): TurnJob[] {
 function describe(cross: Cross, codes: readonly Code[], effort: number, hold: Hold): Route {
   const reading = readRoute(cross, codes);
   const jobs = jobsOf(reading);
+  const { opening, ...rest } = explain(reading);
+  // What the others go around doesn't move: that's not how to begin.
+  const isStill = opening?.kind === 'relative' && reading.placedAt[CROSS_EDGES.indexOf(opening.edges[0])] < 0;
   return {
     turns: codes.map((code) => TURNS[code]),
     text: codesText(codes),
     held: heldText(hold, codesText(codes)),
     jobs,
     order: jobs.flatMap(({ places }) => places ?? []),
-    ...explain(reading),
+    ...rest,
+    opening: isStill ? aboutFirst(reading) : opening,
     effort,
   };
 }
@@ -160,6 +164,8 @@ export interface TurnHint {
   /** What the turn does with them. */
   idea: string;
   edges: CrossEdge[];
+  /** Where the edge belongs that it's about. Null if it's about several. */
+  gap: Gap | null;
 }
 
 /** For someone who's being led through a route: before every turn, what it's about. `state` is where the route begins. */
@@ -167,9 +173,11 @@ export function turnHints(state: string, { turns, opening }: Route): TurnHint[] 
   const start = readCross(state);
   const codes = turns.map(codeOf);
   return codes.map((_, i) => {
-    // The same sentence as in the hints before it.
-    const { text, edges } = i || !opening ? aboutFirst(readRoute(turnAll(start, codes.slice(0, i)), codes.slice(i))) : opening;
-    return { look: say.look(edges.map((edge) => CROSS_EDGES.indexOf(edge))), idea: text, edges };
+    const reading = readRoute(turnAll(start, codes.slice(0, i)), codes.slice(i));
+    // The same sentence as in the hints before it, unless that's about several turns.
+    const about = i || !opening || opening.kind === 'chain' ? aboutFirst(reading) : opening;
+    const { text, edges } = about;
+    return { look: say.look(edges.map((edge) => CROSS_EDGES.indexOf(edge))), idea: text, edges, gap: gapFor(reading, about) };
   });
 }
 

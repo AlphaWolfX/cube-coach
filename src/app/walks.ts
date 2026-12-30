@@ -1,4 +1,4 @@
-import { type CrossEdge, type Route, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
+import { type CrossEdge, type Route, type TurnHint, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
 import { type AlgStep, COLOUR, type Hold, readAlg } from '../cube/hold';
 import { type Face, type Turn, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
 import { EXTRA_TURNS, SLOTS, type Slot, type Step, type Way, chooseNext, crossDone, pairName, pairSolved, recapOf, reviewPair, waysToSolve } from '../f2l';
@@ -46,6 +46,8 @@ export const storyOf = (item: ItemId, made: Made, hold: Hold): Story | null =>
 const about = (edges: readonly string[]) => edges.map((edge) => `U${edge}`);
 const crossLight = (edges: readonly string[]): Highlight =>
   (edges.length ? { pieces: [...CENTRES, ...about(edges)], quiet: CROSS_PIECES } : { pieces: CROSS_PIECES });
+/** Not only which edge, but also where it goes. */
+const withGap = (lit: Highlight, { gap }: TurnHint): Highlight => (gap ? { ...lit, gap } : lit);
 const crossIdea = (text: string, edges: readonly CrossEdge[], turns: readonly AlgStep[]): Idea => ({ text, turns, lit: crossLight(edges), about: about(edges) });
 
 /** `before` are turns that were already made from `start`. */
@@ -71,7 +73,9 @@ export function crossPlan(state: string, hold: Hold): Plan | null {
   if (!route.turns.length) return null;
   const [{ text, edges }] = crossHints(route);
   const walk = crossWalk(route, hold, state);
-  return { walk, hints: [crossIdea(text!, edges, []), walk.ideas[0]] };
+  const [first] = walk.ideas;
+  const [told] = turnHints(state, route);
+  return { walk, hints: [crossIdea(text!, edges, []), told.idea === first.text ? { ...first, lit: withGap(first.lit, told) } : first] };
 }
 
 /** The same for the cube in their hands: a hint and an idea for every turn, so that both change with each one they make. Turns that bring in an edge together are written together. */
@@ -83,7 +87,7 @@ function crossLesson(state: string, hold: Hold): Plan | null {
   const placing = route.jobs.map(({ places }) => !!places);
   const ideas = written(hold, formatTurns(route.turns)).map((turn, i): Idea => (
     // Lining the centers up at the end belongs to the last edge.
-    { ...crossIdea(told[i].idea, told[i].edges, [turn]), look: told[i].look, joins: i > 0 && (!placing[i - 1] || !placing.slice(i).some((places) => places)) }));
+    { ...crossIdea(told[i].idea, told[i].edges, [turn]), lit: withGap(crossLight(told[i].edges), told[i]), look: told[i].look, joins: i > 0 && (!placing[i - 1] || !placing.slice(i).some((places) => places)) }));
   return { ...plan, walk: { ...plan.walk, ideas } };
 }
 
@@ -167,7 +171,7 @@ function nextPairPlan(state: string, hold: Hold): Plan | null {
 /** What comes next in a solve, before the last layer: which pieces, and the way. */
 export interface NextUp {
   step: 'cross' | 'f2l';
-  /** What to look for: "White-red", "Green-red pair". */
+  /** What to look for: "Red edge", "Green-red pair". */
   name: string;
   walk: Walk;
 }
@@ -175,7 +179,7 @@ export interface NextUp {
 /** For someone who's stuck. `hadCross`: the white cross was done before, so if it isn't now, that's a side they opened for a pair. */
 export function nextUp(state: string, hold: Hold, hadCross: boolean): NextUp | null {
   const cross = crossLesson(state, hold)?.walk;
-  if (cross && !hadCross) return { step: 'cross', name: named(`white-${COLOUR[cross.ideas[0].about[0][1] as Face]}`), walk: cross };
+  if (cross && !hadCross) return { step: 'cross', name: named(`${COLOUR[cross.ideas[0].about[0][1] as Face]} edge`), walk: cross };
   const between = cross ? endOf(cross).state : state;
   const choice = chooseNext(between, hold);
   const pair = choice && pairLesson(between, choice.slot, hold);

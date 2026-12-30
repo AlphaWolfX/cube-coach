@@ -41,6 +41,36 @@ describe('the cross to play', () => {
     expect(crossPlan(SOLVED, SOLVING_HOLD)).toBeNull();
   });
 
+  it('shows where the edge goes that a turn is about, but only with a hint', () => {
+    let gaps = 0;
+    for (let i = 0; i < 40; i++) {
+      const start = crossed();
+      if (crossDone(start)) continue;
+      const { walk, hints } = planFor('cross:5', start, start, SOLVING_HOLD, {})!;
+      const turns = turnsIn(walk).flatMap((step) => step.turns);
+      let state = start;
+      walk.ideas.forEach(({ lit, about, text }, at) => {
+        const next = applyTurns(state, formatTurns([turns[at]]));
+        const { gap } = lit;
+        // Once every white turn that's still to come is made, that place is where the edge belongs.
+        const place = gap && turns.slice(at).filter(({ face }) => face === 'U').reduce((side, { quarters }) => 'FLBR'[('FLBR'.indexOf(side) + quarters) % 4], gap.place[1]);
+        if (gap) expect([place, about.includes(`U${gap.colour}`), gap.place[0]]).toEqual([gap.colour, true, 'U']);
+        // An edge that goes in always has one, and it's in there after the turn.
+        if (/(drops in|goes in)/.test(text)) {
+          gaps++;
+          const [top, side] = [gap!.place[0], gap!.place[1]];
+          expect(next[{ F: 7, L: 3, B: 1, R: 5 }[side as 'F']]).toBe(top);
+          expect(next[9 * 'URFDLB'.indexOf(side) + 1]).toBe(gap!.colour);
+        }
+        state = next;
+      });
+      expect(hints[0].lit.gap).toBeUndefined();
+      if (hints[1].lit.gap) expect(hints[1].lit.gap).toEqual(walk.ideas[0].lit.gap);
+    }
+    expect(gaps).toBeGreaterThan(60);
+    expect(litFor('cross:4', SOLVED)!.gap).toBeUndefined();
+  });
+
   it('has nothing to teach about the shortest way, or one more turn than that', () => {
     const start = applyTurns(SOLVED, "R U F2 L'");
     const { walk } = crossPlan(start, SOLVING_HOLD)!;

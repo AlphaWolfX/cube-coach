@@ -37,19 +37,11 @@ export function explain(reading: Reading): Explanation {
     if (!overlaps && picked.length < (idea.saves > 0 ? MOST_IDEAS : ENOUGH_IDEAS)) picked.push(idea);
   }
   picked.sort((a, b) => a.from - b.from);
-  const chosen = picked.map((idea) => (idea.kind === 'park' ? { ...idea, text: parkingAmong(reading, idea, picked) } : idea));
+  const isAgain = (idea: Idea) => picked.some(({ kind, from }) => kind === 'park' && from < idea.from);
+  const chosen = picked.map((idea) => (idea.kind === 'park' ? { ...idea, text: parkText(reading, idea.from, isAgain(idea)) } : idea));
   return {
     ideas: chosen,
     headline: [...chosen].sort(byWorth)[0] ?? null,
     opening: chosen[0]?.from === 0 ? chosen[0] : start,
   };
-}
-
-/** An edge is never put somewhere without saying why, either right away or when the turn that carries it comes. */
-function parkingAmong(reading: Reading, { from, edges }: Idea, picked: readonly Idea[]): string {
-  const { carriedBy } = reading.steps[from].parks!;
-  const told = picked.some(({ kind, ...other }) => (kind === 'double' || kind === 'swap' || kind === 'chain')
-    && other.from <= carriedBy && carriedBy < other.to && other.edges.includes(edges[1]));
-  const again = picked.some((other) => other.kind === 'park' && other.from < from);
-  return parkText(reading, from, { again, reason: !told });
 }
