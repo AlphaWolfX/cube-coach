@@ -263,9 +263,10 @@ describe('solves with a smart cube', () => {
 
 it('imported solves work everywhere without a recording', () => {
   const solves = Array.from({ length: 5_000 }, (_, i) => raw(i, { penalty: [0, 2_000, -1][i % 40] ?? 0, started: START + i * 9_000 }));
-  const started = performance.now();
+  // Processor time, because time on the clock depends on what else the machine is doing.
+  const started = process.cpuUsage();
   const averages = new Averages(solvesIn(file({ 1: { solves } })));
-  expect(performance.now() - started).toBeLessThan(1_500);
+  expect(process.cpuUsage(started).user / 1000).toBeLessThan(1_500);
   const now = new Date(averages.solves.at(-1)!.at);
   expect(averages.at(1000)).toBeGreaterThan(0);
   expect(averages.best(1)!.value).toBe(45_000);

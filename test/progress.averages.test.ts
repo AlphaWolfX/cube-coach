@@ -90,9 +90,10 @@ describe('averages', () => {
     const solves = someone(10_000);
     const averages = new Averages(solves);
     check(averages, solves, 997);
-    const started = performance.now();
+    // Processor time, because time on the clock depends on what else the machine is doing.
+    const started = process.cpuUsage();
     for (let i = 0; i < 5; i++) averages.update([...solves, solveOf(10_001 + i, 40_000)]);
-    expect((performance.now() - started) / 5).toBeLessThan(100);
+    expect(process.cpuUsage(started).user / 1000 / 5).toBeLessThan(100);
   });
 
   it('agree with the short version used on the solve page', () => {
