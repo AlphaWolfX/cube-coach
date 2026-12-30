@@ -15,6 +15,8 @@ final class CubeRenderer {
     static let storeSize = (width: 6 * texels, height: 27 * texels)
     static let sights = 24
     static let bounces = 2
+    /// On flat sides only one pixel in so many across and down looks at the lights. The depth maps are coarser than that anyway.
+    static func apart(_ size: Int) -> Int { size >= 900 ? 3 : size >= 450 ? 2 : 1 }
     private static let framesAtOnce = 3
     private static let hdr = MTLPixelFormat.rgba16Float
 
@@ -22,7 +24,7 @@ final class CubeRenderer {
     var studio = CubeStudio() { didSet { lightsChanged = true } }
 
     private let queue: MTLCommandQueue
-    private let shadow, front, main, edges, finish: MTLRenderPipelineState
+    private let shadow, front, soft, main, edges, finish: MTLRenderPipelineState
     private let direct, look, bounce: MTLComputePipelineState
     private let nearest: MTLDepthStencilState
     private var meshes: [Mesh] = []
@@ -41,7 +43,7 @@ final class CubeRenderer {
         fileprivate let direct, bounced, sentA, sentB: MTLTexture
         fileprivate let sights: MTLBuffer
         fileprivate var sightsFor: SIMD3<Float>?
-        fileprivate var front, depth, shaded, samples, sampleDepth, picture: MTLTexture?
+        fileprivate var front, depth, soft, sides, shaded, samples, sampleDepth, picture: MTLTexture?
         fileprivate let rows: [MTLBuffer], pieces: [MTLBuffer]
         fileprivate var turn = 0
         fileprivate let free = DispatchSemaphore(value: CubeRenderer.framesAtOnce)
@@ -79,16 +81,18 @@ final class CubeRenderer {
         s.depthAttachmentPixelFormat = .depth16Unorm
         shadow = try device.makeRenderPipelineState(descriptor: s)
 
-        func pipeline(_ vertex: String, _ fragment: String, _ colour: MTLPixelFormat, depth: Bool = false, samples: Int = 1) throws -> MTLRenderPipelineState {
+        func pipeline(_ vertex: String, _ fragment: String, _ colour: MTLPixelFormat, _ second: MTLPixelFormat = .invalid, depth: Bool = false, samples: Int = 1) throws -> MTLRenderPipelineState {
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = try function(vertex)
             d.fragmentFunction = try function(fragment)
             d.colorAttachments[0].pixelFormat = colour
+            d.colorAttachments[1].pixelFormat = second
             if depth { d.depthAttachmentPixelFormat = .depth32Float }
             d.rasterSampleCount = samples
             return try device.makeRenderPipelineState(descriptor: d)
         }
         front = try pipeline("cubeVertex", "frontFragment", .r8Uint, depth: true)
+        soft = try pipeline("screenVertex", "softFragment", Self.hdr, .r8Uint)
         main = try pipeline("screenVertex", "cubeFragment", Self.hdr)
         edges = try pipeline("cubeVertex", "edgeFragment", Self.hdr, depth: true, samples: 4)
         finish = try pipeline("screenVertex", "finishFragment", .bgra8Unorm)
@@ -146,7 +150,7 @@ final class CubeRenderer {
         if lightsChanged { try updateLights() }
         let size = target.width
         try prepare(work, size)
-        guard let maps = work.maps, let front = work.front, let depth = work.depth, let shaded = work.shaded,
+        guard let maps = work.maps, let front = work.front, let depth = work.depth, let soft = work.soft, let sides = work.sides, let shaded = work.shaded,
               let samples = work.samples, let sampleDepth = work.sampleDepth, let picture = work.picture, let commands = queue.makeCommandBuffer() else { throw Problem.noMetal }
         work.free.wait()
         commands.addCompletedHandler { [free = work.free] b in
@@ -155,7 +159,7 @@ final class CubeRenderer {
         }
         work.turn = (work.turn + 1) % Self.framesAtOnce
         let rows = work.rows[work.turn], pieces = work.pieces[work.turn]
-        let studioRows = studio.rows(pose, wideColour: wideColour, skipClear: skipClear), pieceRows = studio.pieces(pose)
+        let studioRows = studio.rows(pose, wideColour: wideColour, apart: Self.apart(size), skipClear: skipClear), pieceRows = studio.pieces(pose)
         studioRows.withUnsafeBytes { rows.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
         pieceRows.withUnsafeBytes { pieces.contents().copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
 
@@ -203,10 +207,13 @@ final class CubeRenderer {
         }
         c.endEncoding()
 
-        func pass(_ colour: MTLTexture, _ what: String, depth: MTLTexture? = nil, keepDepth: Bool = false, into picture: MTLTexture? = nil) throws -> MTLRenderCommandEncoder {
+        func pass(_ colour: MTLTexture, _ what: String, _ second: MTLTexture? = nil, depth: MTLTexture? = nil, keepDepth: Bool = false, into picture: MTLTexture? = nil) throws -> MTLRenderCommandEncoder {
             let d = MTLRenderPassDescriptor()
             d.colorAttachments[0].texture = colour
             d.colorAttachments[0].resolveTexture = picture
+            d.colorAttachments[1].texture = second
+            d.colorAttachments[1].loadAction = .dontCare
+            d.colorAttachments[1].storeAction = .store
             d.colorAttachments[0].loadAction = depth == nil ? .dontCare : .clear
             d.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
             d.colorAttachments[0].storeAction = picture == nil ? .store : .multisampleResolve
@@ -226,15 +233,21 @@ final class CubeRenderer {
             return e
         }
 
-        // 3. The picture: what's in front, then every pixel once, then smooth edges
+        // 3. The picture: what's in front, the light where it changes slowly, then every pixel once, then smooth edges
         let g = try pass(front, "front", depth: depth, keepDepth: true)
         g.setRenderPipelineState(self.front)
         drawPieces(g, simple: false, times: 1)
         g.endEncoding()
 
+        let l = try pass(soft, "soft light", sides)
+        l.setRenderPipelineState(self.soft)
+        l.setFragmentTextures([maps, work.direct, nil, nil, front, depth], range: 0..<6)
+        l.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        l.endEncoding()
+
         let r = try pass(shaded, "colours")
         r.setRenderPipelineState(main)
-        r.setFragmentTextures([maps, work.direct, work.bounced, mark, front, depth], range: 0..<6)
+        r.setFragmentTextures([maps, work.direct, work.bounced, mark, front, depth, soft, sides], range: 0..<8)
         r.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         r.endEncoding()
 
@@ -316,7 +329,8 @@ final class CubeRenderer {
             work.maps = device.makeTexture(descriptor: d)
         }
         guard work.picture?.width != size else { return }
-        func texture(_ format: MTLPixelFormat, samples: Int) -> MTLTexture? {
+        func texture(_ format: MTLPixelFormat, _ other: Int? = nil, samples: Int = 1) -> MTLTexture? {
+            let size = other ?? size
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size, height: size, mipmapped: false)
             d.usage = samples > 1 ? .renderTarget : [.renderTarget, .shaderRead]
             d.storageMode = .private
@@ -330,12 +344,15 @@ final class CubeRenderer {
             }
             return device.makeTexture(descriptor: d)
         }
-        work.front = texture(.r8Uint, samples: 1)
-        work.depth = texture(.depth32Float, samples: 1)
-        work.shaded = texture(Self.hdr, samples: 1)
+        work.front = texture(.r8Uint)
+        work.depth = texture(.depth32Float)
+        // One more on each side, for the pixels beyond the last one that looked.
+        work.soft = texture(Self.hdr, size / Self.apart(size) + 2)
+        work.sides = texture(.r8Uint, size / Self.apart(size) + 2)
+        work.shaded = texture(Self.hdr)
         work.samples = texture(Self.hdr, samples: 4)
         work.sampleDepth = texture(.depth32Float, samples: 4)
-        work.picture = texture(Self.hdr, samples: 1)
+        work.picture = texture(Self.hdr)
     }
 
     /// The mark on the white centre, as a mask covering one piece.

@@ -191,7 +191,7 @@ extension CubeStudio {
         simd_float4x4(SIMD4(r.columns.0, 0), SIMD4(r.columns.1, 0), SIMD4(r.columns.2, 0), SIMD4(t, 1))
     }
 
-    func rows(_ pose: CubePose, wideColour: Bool, skipClear: Bool = true) -> [SIMD4<Float>] {
+    func rows(_ pose: CubePose, wideColour: Bool, apart: Int = 1, skipClear: Bool = true) -> [SIMD4<Float>] {
         let up = elevation * .pi / 180, (distance, field) = (pose.camera.distance, pose.camera.field)
         let eye = SIMD3<Float>(0, sin(up), cos(up)) * distance
         let view = Self.lens(2 * distance / field, near: distance - 3, far: distance + 3) * Self.view(from: eye)
@@ -221,7 +221,7 @@ extension CubeStudio {
             [inner.coat, inner.reflected, blackShine, blackMirror],
             [frost.tint, frost.lines, frost.relief, frost.through],
             SIMD4(Self.linear(mark), 0),
-            [exposure, wideColour ? 1 : 0, 0, softness],
+            [exposure, wideColour ? 1 : 0, Float(apart), softness],
         ]
         return rows
     }

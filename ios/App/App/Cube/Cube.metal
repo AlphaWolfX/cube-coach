@@ -105,6 +105,30 @@ static float3 slope(int kind, float3 q) {
   return normalize(float3(a - b - c + d, c + d - a - b, b + d - a - c));
 }
 
+/// Whether `q` is on one of the slightly domed outer sides, well away from its edges and dimples, and if so which one.
+static bool onDome(int kind, float3 q, thread float3 &side) {
+  // The width of the rounded edges and a little more, so that the pixels next to this one are on the same dome.
+  const float edge = 0.055;
+  if (kind == 3) return false;
+  float3 s = q * q, u = q - H + 0.014f * float3(s.y + s.z, s.x + s.z, s.x + s.y) + edge;
+  if (kind == 2) {
+    side = float3(0, 0, 1);
+    return u.z > 0 && squircle(abs(q.x) - 0.4895f, abs(q.y) - 0.4895f, 0.40, 2.25) < -edge - 0.01f && length(abs(q.xy) - DIMPLE.x) > DIMPLE.y + 0.02f;
+  }
+  if (kind == 1) {
+    float y = abs(q.y) - H;
+    u.y = max(squircle(-q.x - H, y, 0.39, 2.4), squircle(-q.z - H, y, 0.39, 2.4)) + edge;
+    if (u.y > 0) return false;
+  }
+  side = float3(u.x > 0 ? 1 : 0, u.y > 0 ? 1 : 0, u.z > 0 ? 1 : 0);
+  return side.x + side.y + side.z == 1 && min3(q.x, q.y, q.z) > edge - H;
+}
+
+/// The same as `slope`, but much quicker.
+static float3 domed(int kind, float3 q, float3 side) {
+  return normalize(side + (kind == 2 ? 0.09f : 0.028f) * q * (1 - side));
+}
+
 static int kindOf(int3 cell) { return 3 - int(cell.x != 0) - int(cell.y != 0) - int(cell.z != 0); }
 static int indexOf(int3 cell) { return (cell.x + 1) * 9 + (cell.y + 1) * 3 + cell.z + 1; }
 
@@ -156,11 +180,21 @@ static Hit follow(constant Studio &s, float3 from, float3 towards, int own, int 
     float3 q = p - near;
     // Where the ray leaves this cell, if there's another one that way.
     float ahead = 1e9;
+    bool beside = false;
     for (int a = 0; a < 3; a++) {
       if (abs(d[a]) < 1e-6f) continue;
       float side = d[a] > 0 ? 1 : -1;
       if (near[a] * side < 0.5f) ahead = min(ahead, (side * 0.5f - q[a]) / d[a]);
-      else if (q[a] * side > 0.53f && !turned) return hit;
+      else if (q[a] * side > 0.53f) {
+        if (!turned || axis[a] > 0) return hit;
+        beside = true;
+      }
+    }
+    // Out through the side of its layer: there's nothing more until the next one.
+    if (beside) {
+      if (abs(climb) < 1e-6f || float(k) * climb > 0) return hit;
+      t = max(t, (float(k) + (climb > 0 ? 0.5f : -0.5f) - rise) / climb) + 0.0015f;
+      continue;
     }
     if (dot(p, d) > 0 && dot(p, p) > 6.9f) return hit;
     int3 cell = int3(near);
@@ -566,9 +600,10 @@ static float3 through(constant Piece &piece, texture2d<float> direct, uint index
 
 /// The light that leaves `p` towards the camera. `nx` and `ny` are how much the normal turns across this pixel and `bend` how
 /// far its average is from `n`, for where a flat side starts to curve. `w` is the size of the pixel on the piece.
+/// `shared` is the light that's already known for this pixel, or null.
 static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *lights, depth2d<float> maps,
                     texture2d<float> direct, texture2d<float> bounced,
-                    uint index, float3 p, float3 n, float3 q, float3 qn, float3 nx, float3 ny, float3 bend, float w, float mark) {
+                    uint index, float3 p, float3 n, float3 q, float3 qn, float3 nx, float3 ny, float3 bend, float w, float mark, thread const Lit *shared) {
   constant Piece &piece = pieces[index];
   float black = piece.look.y;
   float3 v = normalize(s.eye.xyz - p);
@@ -592,7 +627,8 @@ static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *
   float alpha = sqrt(m.alpha * m.alpha + min(0.5f * (dot(nx, nx) + dot(ny, ny)), 0.18f));
   float open;
   float3 near = stored(direct, index, q, open);
-  Lit lit = gatherLight(s, lights, maps, p, n, v, alpha, m.ior, float2(a, b), dent, piece.place[2].xyz, open > 0.999f && s.count.w > 0);
+  Lit lit = shared ? *shared
+    : gatherLight(s, lights, maps, p, n, v, alpha, m.ior, float2(a, b), dent, piece.place[2].xyz, open > 0.999f && s.count.w > 0);
   float3 soft = stored(bounced, index, q);
   if (dent.w > 0) {
     // Light bouncing around inside a dimple: a hollow ball that is 47% wall as seen from any point in it.
@@ -664,10 +700,68 @@ vertex ScreenOut screenVertex(uint id [[vertex_id]]) {
   return o;
 }
 
+/// On the domed sides light changes slowly, even at the edge of a shadow. There only every so many pixels across and down
+/// look at all the lights, and the others take what's between the nearest four.
+static uint apart(constant Studio &s) { return uint(s.finish.z); }
+
+struct SoftOut {
+  float4 light [[color(0)]];  // light, gloss and both strips
+  uint side [[color(1)]];     // which side of which piece, or 0
+};
+
+static uint nameOf(uint piece, float3 side) { return piece * 3 + (side.x > 0 ? 1 : side.y > 0 ? 2 : 3); }
+
+fragment SoftOut softFragment(ScreenOut in [[stage_in]], constant Studio &s [[buffer(5)]], constant Piece *pieces [[buffer(1)]],
+                              constant Light *lights [[buffer(2)]], depth2d<float> maps [[texture(0)]],
+                              texture2d<float> direct [[texture(1)]], texture2d<uint> front [[texture(4)]], depth2d<float> depths [[texture(5)]]) {
+  SoftOut o;
+  o.light = float4(0);
+  o.side = 0;
+  uint2 at = uint2(in.at.xy) * apart(s);
+  if (s.count.w == 0 || at.x >= front.get_width() || at.y >= front.get_height()) return o;
+  uint shown = front.read(at).x;
+  if (shown == 0) return o;
+  constant Piece &piece = pieces[shown - 1];
+  int kind = int(piece.look.x);
+  float2 size = float2(float(front.get_width()), float(front.get_height()));
+  float4 e = s.back * float4((float(at.x) + 0.5f) / size.x * 2 - 1, 1 - (float(at.y) + 0.5f) / size.y * 2, depths.read(at), 1);
+  float3 p = e.xyz / e.w, q = inside(piece, p), side;
+  if (!onDome(kind, q, side)) return o;
+  float3 qn = domed(kind, q, side), n = (piece.place * float4(qn, 0)).xyz, v = normalize(s.eye.xyz - p), r = 2 * dot(n, v) * n - v;
+  Plastic m = plastic(s, piece, q, qn, 0.005, 0);
+  float a, b, open;
+  inStrip(s, 0, p, r, float3(0), float3(0), 0.012, a);
+  inStrip(s, 1, p, r, float3(0), float3(0), 0.012, b);
+  stored(direct, shown - 1, q, open);
+  Lit lit = gatherLight(s, lights, maps, p, n, v, m.alpha, m.ior, float2(a, b), float4(0), float3(0), open > 0.999f);
+  o.light = float4(float2(lit.light, lit.gloss), lit.strips);
+  o.side = nameOf(shown - 1, side);
+  return o;
+}
+
+/// The light between the nearest four, if they're all on this side of this piece.
+static bool share(texture2d<float> soft, texture2d<uint> sides, uint2 at, uint apart, uint side, thread Lit &lit) {
+  uint2 first = at / apart;
+  float2 between = float2(at - first * apart) / float(apart);
+  float4 sum = float4(0);
+  for (uint i = 0; i < 4; i++) {
+    uint2 one = uint2(i % 2, i / 2);
+    float share = (one.x == 1 ? between.x : 1 - between.x) * (one.y == 1 ? between.y : 1 - between.y);
+    if (share == 0) continue;
+    if (sides.read(first + one).x != side) return false;
+    sum += share * soft.read(first + one);
+  }
+  lit.light = sum.x;
+  lit.gloss = sum.y;
+  lit.strips = sum.zw;
+  return true;
+}
+
 fragment float4 cubeFragment(ScreenOut in [[stage_in]], constant Studio &s [[buffer(5)]], constant Piece *pieces [[buffer(1)]],
                              constant Light *lights [[buffer(2)]], depth2d<float> maps [[texture(0)]],
                              texture2d<float> direct [[texture(1)]], texture2d<float> bounced [[texture(2)]],
-                             texture2d<float> mark [[texture(3)]], texture2d<uint> front [[texture(4)]], depth2d<float> depths [[texture(5)]]) {
+                             texture2d<float> mark [[texture(3)]], texture2d<uint> front [[texture(4)]], depth2d<float> depths [[texture(5)]],
+                             texture2d<float> soft [[texture(6)]], texture2d<uint> sides [[texture(7)]]) {
   uint2 at = uint2(in.at.xy);
   uint shown = front.read(at).x;
   if (shown == 0) return float4(0);
@@ -676,11 +770,18 @@ fragment float4 cubeFragment(ScreenOut in [[stage_in]], constant Studio &s [[buf
   float2 size = float2(float(front.get_width()), float(front.get_height()));
   float depth = depths.read(at);
   float4 e = s.back * float4(in.at.x / size.x * 2 - 1, 1 - in.at.y / size.y * 2, depth, 1);
-  float3 p = e.xyz / e.w, q = inside(piece, p), qn = slope(kind, q), n = (piece.place * float4(qn, 0)).xyz;
+  float3 p = e.xyz / e.w, q = inside(piece, p), side;
+  bool dome = onDome(kind, q, side);
+  float3 qn = dome ? domed(kind, q, side) : slope(kind, q), n = (piece.place * float4(qn, 0)).xyz;
   // The surface one pixel to the side and one below, for how fast it curves, and where it does also on the other two sides.
   float3 qx = inside(piece, besides(s, in.at.xy + float2(1, 0), size, depth, p, n)), qy = inside(piece, besides(s, in.at.xy + float2(0, 1), size, depth, p, n));
-  float3 nx = slope(kind, qx) - qn, ny = slope(kind, qy) - qn, bend = float3(0);
-  if (dot(nx, nx) + dot(ny, ny) > 1e-4f) {
+  float3 sx, sy;
+  if (dome && !(onDome(kind, qx, sx) && onDome(kind, qy, sy) && dot(sx, side) + dot(sy, side) == 2)) {
+    dome = false;
+    qn = slope(kind, q);
+  }
+  float3 nx = (dome ? domed(kind, qx, side) : slope(kind, qx)) - qn, ny = (dome ? domed(kind, qy, side) : slope(kind, qy)) - qn, bend = float3(0);
+  if (!dome && dot(nx, nx) + dot(ny, ny) > 1e-4f) {
     float3 mx = slope(kind, 2 * q - qx) - qn, my = slope(kind, 2 * q - qy) - qn;
     bend = (nx + mx + ny + my) / 4;
     nx = (nx - mx) / 2;
@@ -691,7 +792,9 @@ fragment float4 cubeFragment(ScreenOut in [[stage_in]], constant Studio &s [[buf
   qy -= q;
   float w = max(length(qx), length(qy));
   float ink = piece.look.z > 0 ? mark.sample(sharp, float2(q.x, -q.y) + 0.5f, gradient2d(float2(qx.x, -qx.y), float2(qy.x, -qy.y))).x : 0;
-  return float4(shade(s, pieces, lights, maps, direct, bounced, shown - 1, p, n, q, qn, turned * nx, turned * ny, turned * bend, w, ink), 1);
+  Lit lit;
+  bool known = dome && s.count.w > 0 && share(soft, sides, at, apart(s), nameOf(shown - 1, side), lit);
+  return float4(shade(s, pieces, lights, maps, direct, bounced, shown - 1, p, n, q, qn, turned * nx, turned * ny, turned * bend, w, ink, known ? &lit : nullptr), 1);
 }
 
 /// Smooth edges: each sample takes the colour of its own piece from this pixel, or else from the nearest one that shows it.
