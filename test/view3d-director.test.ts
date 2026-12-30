@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { planFor } from '../src/app/walks';
-import { HOLDS, SCRAMBLE_HOLD, SOLVING_HOLD, readAlg } from '../src/cube/hold';
+import { HOLDS, WHITE_UP, SOLVING_HOLD, readAlg } from '../src/cube/hold';
 import { FACES, NORMALS, SOLVED, applyTurn, applyTurns, formatTurn, parseTurn } from '../src/cube/state';
 import { Director, type Highlight } from '../src/view3d/director';
 import { flatDrawing } from '../src/view3d/flat';
@@ -52,8 +52,8 @@ describe('drawing only when needed', () => {
     expect(director.release(0)).toBe(false);
     expect(director.setHold(SOLVING_HOLD)).toBe(false);
     expect(play(director, 0, 1_000)).toBe(1);
-    expect(director.setHold(SCRAMBLE_HOLD)).toBe(true);
-    expect(director.setHold(SCRAMBLE_HOLD)).toBe(false);
+    expect(director.setHold(WHITE_UP)).toBe(true);
+    expect(director.setHold(WHITE_UP)).toBe(false);
   });
 });
 
@@ -130,7 +130,7 @@ describe('the next turn', () => {
 
   it('nudges the middle layer with the rest of the cube, while both sides stay where they are', () => {
     for (const [text, sides] of [['M', "R L'"], ["M'", "R' L"], ['E', "U D'"], ['S', "F' B"]] as const) {
-      const { middle, turns } = readAlg(text, SCRAMBLE_HOLD)[0];
+      const { middle, turns } = readAlg(text, WHITE_UP)[0];
       expect(turns.map(formatTurn).join(' ')).toBe(sides);
       const [nudge, turn] = [new Director(), new Director()];
       nudge.showNext({ ...middle!, middle: true }, 0);
@@ -412,7 +412,7 @@ describe('looking around', () => {
       return (name: string) => readable(placedStickers(stickersOf(last.pieces), last.pieces, ({ piece }) => piece === pieceIndex(name)), last.toCamera).length > 0;
     };
     for (const { name } of PIECES) {
-      const held = new Director({ hold: SCRAMBLE_HOLD });
+      const held = new Director({ hold: WHITE_UP });
       held.picture(0);
       held.setHold(SOLVING_HOLD);
       expect(held.heldAs).toEqual(SOLVING_HOLD);
@@ -482,11 +482,11 @@ describe('looking around', () => {
   });
 
   it('springs back after a drag, and a hold does not change under it', () => {
-    const director = new Director({ hold: SCRAMBLE_HOLD });
+    const director = new Director({ hold: WHITE_UP });
     const start = director.picture(0).toCamera;
     director.drag(70, 20, 0);
     expect(angleBetween(director.picture(16).toCamera, start)).toBeGreaterThan(1);
-    expect(director.heldAs).toEqual(SCRAMBLE_HOLD);
+    expect(director.heldAs).toEqual(WHITE_UP);
     director.release(20);
     play(director, 20, 1_000);
     expect(angleBetween(director.picture(1_000).toCamera, start)).toBeLessThan(1e-9);

@@ -1,4 +1,4 @@
-import { HOLDS, SCRAMBLE_HOLD, cubeFace } from '../../cube/hold';
+import { HOLDS, WHITE_UP, cubeFace } from '../../cube/hold';
 import { FACES, type Face, SOLVED, applyTurn, applyTurns, isSolved, parseTurn } from '../../cube/state';
 import type { Recording } from '../../solve/solve';
 import type { Row } from './read';
@@ -45,7 +45,7 @@ export function readRecording(id: string, { scramble, turns, time }: Row): Recor
 
   const start = applyTurns(SOLVED, scramble);
   // csTimer can be set to name turns by position, so find the way of holding the cube that makes them right.
-  for (const hold of [SCRAMBLE_HOLD, ...HOLDS]) {
+  for (const hold of [WHITE_UP, ...HOLDS]) {
     const named = steps.map(({ turn }) => cubeFace(hold, turn[0] as Face) + turn.slice(1)).join(' ');
     if (!isSolved(applyTurns(start, named))) continue;
     const times = steps.map(({ at }, i) => (i === 0 ? 0 : i === last ? time : Math.min(at, time)));
