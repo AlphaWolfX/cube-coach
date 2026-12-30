@@ -15,12 +15,14 @@ export interface ButtonProps {
   busy?: boolean;
   /** Said aloud instead of the text. */
   label?: string;
+  /** For one that stands for something switched on or off. */
+  pressed?: boolean;
 }
 
-export function Button({ children, onPress, kind = 'primary', danger, disabled, busy, label }: ButtonProps) {
+export function Button({ children, onPress, kind = 'primary', danger, disabled, busy, label, pressed }: ButtonProps) {
   return (
     <button type="button" class={classes('button', `button-${kind}`, danger && 'red')} disabled={disabled || busy}
-      aria-busy={busy || undefined} aria-label={label} onClick={onPress}>
+      aria-busy={busy || undefined} aria-label={label} aria-pressed={pressed} onClick={onPress}>
       <span>{children}</span>
     </button>
   );

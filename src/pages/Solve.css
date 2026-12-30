@@ -41,3 +41,7 @@ button.solve-line:active, .solve-line button:active { opacity: .5; }
 .solve-scramble [data-turn='next'][data-prime] { color: var(--prime); }
 .solve > .turn-strip + .solve-line { position: absolute; inset: auto 0 0; }
 @keyframes solve-in { from { opacity: 0; } }
+
+/* The coach's choices, one under the other. */
+.coach-choices { display: grid; gap: var(--4); padding-bottom: var(--2); }
+.coach-choices .segmented { justify-self: stretch; }
