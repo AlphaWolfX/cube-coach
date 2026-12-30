@@ -86,6 +86,11 @@ struct CubeMotion {
         isStill = false
     }
 
+    mutating func look(from camera: CubeCamera) {
+        pose.camera = camera
+        isStill = false
+    }
+
     // MARK: Time
 
     /// Call before moving again after a rest, so the rest itself doesn't count as time.

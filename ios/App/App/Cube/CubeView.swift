@@ -77,6 +77,8 @@ final class CubeView: UIView {
         if superview !== slot { slot.addSubview(self) }
         let place = CGRect(origin: .zero, size: slot.bounds.size)
         if frame != place { frame = place }
+        // The page may ask for the picture's size right away.
+        layoutIfNeeded()
     }
 
     override func layoutSubviews() {
@@ -176,7 +178,7 @@ final class CubeMeter {
         return [
             "fps": Double(recent.count),
             "worst": (recent.map(\.gap).max() ?? 0) * 1000,
-            "ms": times.isEmpty ? 0 : times[times.count / 2],
+            "ms": times.isEmpty ? 0 : times.reduce(0, +) / Double(times.count),
             "worstMs": times.last ?? 0,
         ]
     }

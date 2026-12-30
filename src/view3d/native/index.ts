@@ -13,10 +13,10 @@ interface Quaternion { x: number; y: number; z: number; w: number }
 
 type Step =
   | ['show', string] | ['turn', Face, number] | ['setTurn', Face, number] | ['hold', number, number, number, number]
-  | ['setHold', Face, Face] | ['highlight', readonly string[] | null];
+  | ['setHold', Face, Face] | ['highlight', readonly string[] | null] | ['camera', number, number];
 
 export interface Stats {
-  /** Over the last second: frames shown, the longest time between two of them, and milliseconds of graphics work. */
+  /** Over the last second: frames shown, the longest time between two of them, and average milliseconds of graphics work. */
   fps: number;
   worst: number;
   ms: number;
@@ -36,6 +36,14 @@ interface CubePlugin {
 }
 
 const plugin = registerPlugin<CubePlugin>('Cube');
+
+/** Where the cube is seen from. The picture is as tall as it is wide. */
+export interface Camera {
+  /** How far away, in pieces. */
+  distance: number;
+  /** How much fits across the picture at the cube's centre, in pieces. */
+  field: number;
+}
 
 export interface Cube {
   /** Jump to a state. */
@@ -70,7 +78,7 @@ function boxOver(canvas: HTMLCanvasElement, id: number): HTMLElement {
   const box = document.createElement('div');
   box.setAttribute('aria-hidden', 'true');
   box.style.cssText = `position: absolute; position-anchor: ${name}; top: anchor(top); left: anchor(left);
-    width: anchor-size(width); height: anchor-size(height); overflow: scroll; scrollbar-width: none; pointer-events: none`;
+    width: anchor-size(width); height: anchor-size(height); overflow: scroll; scrollbar-width: none; pointer-events: none; transition: visibility 1ms`;
   const contents = document.createElement('div');
   contents.style.cssText = `width: calc(100% + ${across(id)}px); height: calc(100% + ${DOWN}px)`;
   box.append(contents);
@@ -79,7 +87,7 @@ function boxOver(canvas: HTMLCanvasElement, id: number): HTMLElement {
 }
 
 /** Fails if the app can't draw the cube, so that the page can fall back to another one. */
-export async function create(canvas: HTMLCanvasElement): Promise<Cube> {
+export async function create(canvas: HTMLCanvasElement, { camera }: { camera?: Camera } = {}): Promise<Cube> {
   if (!CSS.supports('anchor-name', '--cube')) throw new Error('The native cube needs iOS 26 or later');
   const id = ++made;
   const box = boxOver(canvas, id);
@@ -94,8 +102,12 @@ export async function create(canvas: HTMLCanvasElement): Promise<Cube> {
       steps = [];
     });
   };
+  const isShown = () => box.offsetWidth > 0 && getComputedStyle(box).visibility === 'visible';
   // A page that's hidden and shown again gets a new box from iOS. A new size has to be passed on.
-  const seen = new ResizeObserver(() => { if (box.offsetWidth > 0) place().catch(console.error); });
+  const placeAgain = () => { if (isShown()) place().catch(console.error); };
+  const seen = new ResizeObserver(placeAgain);
+  // The box has a very short transition, only to hear when something around it is made visible.
+  box.addEventListener('transitionend', placeAgain);
   const dispose = () => {
     seen.disconnect();
     box.remove();
@@ -103,18 +115,20 @@ export async function create(canvas: HTMLCanvasElement): Promise<Cube> {
     void plugin.remove({ id });
   };
 
-  // A box on a hidden page has no size yet; it's placed when it gets one.
-  if (box.offsetWidth > 0) {
+  let stats: Stats = { fps: 0, worst: 0, ms: 0, worstMs: 0, width: 0, height: 0, thermalState: '' };
+  // On a hidden page it's placed once the page is shown.
+  if (isShown()) {
     // iOS only makes the box when the page is next drawn.
     for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
     await place().catch((error: unknown) => {
       dispose();
       throw error;
     });
+    stats = await plugin.stats({ id });
   }
   seen.observe(box);
+  if (camera) send(['camera', camera.distance, camera.field]);
 
-  let stats: Stats = { fps: 0, worst: 0, ms: 0, worstMs: 0, width: 0, height: 0, thermalState: '' };
   let asking = false;
   return {
     show: (state) => send(['show', state]),
@@ -144,6 +158,7 @@ export interface Still {
   turn?: { face: Face; progress: number };
   /** Width and height in CSS pixels. */
   size?: number;
+  camera?: Camera;
 }
 
 /** The oldest pictures are let go beyond this many. */
@@ -151,11 +166,12 @@ const KEEP = 300;
 const stills = new Map<string, Promise<string>>();
 
 /** The address of a picture for an <img>, drawn just like the live cube. The same picture is only drawn once. */
-export function still({ state, hold, highlight, turn, size = 96 }: Still): Promise<string> {
+export function still({ state, hold, highlight, turn, size = 96, camera }: Still): Promise<string> {
   const steps: Step[] = [['show', state]];
   if (hold) steps.push(['setHold', hold.up, hold.front]);
   if (highlight) steps.push(['highlight', highlight]);
   if (turn) steps.push(['setTurn', turn.face, turn.progress]);
+  if (camera) steps.push(['camera', camera.distance, camera.field]);
   const pixels = Math.round(size * devicePixelRatio);
   const key = JSON.stringify([steps, pixels]);
   const picture = stills.get(key) ?? plugin.picture({ steps, size: pixels }).then(({ data }) => `data:image/png;base64,${data}`);

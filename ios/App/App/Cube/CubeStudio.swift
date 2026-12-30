@@ -7,10 +7,7 @@ struct CubeStudio {
     /// A soft glow that only reflections see: never a panel with an edge.
     struct Patch { var towards: SIMD3<Float>; var strength: Float; var tightness: Float }
 
-    var distance: Float = 17
     var elevation: Float = 32
-    /// How much of the world fits across a square picture, at the cube's centre.
-    var field: Float = 5.55
     var yaw: Float = -40
 
     var panels = [
@@ -195,7 +192,7 @@ extension CubeStudio {
     }
 
     func rows(_ pose: CubePose, wideColour: Bool, skipClear: Bool = true) -> [SIMD4<Float>] {
-        let up = elevation * .pi / 180
+        let up = elevation * .pi / 180, (distance, field) = (pose.camera.distance, pose.camera.field)
         let eye = SIMD3<Float>(0, sin(up), cos(up)) * distance
         let view = Self.lens(2 * distance / field, near: distance - 3, far: distance + 3) * Self.view(from: eye)
         let back = view.inverse

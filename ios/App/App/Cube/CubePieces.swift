@@ -99,6 +99,12 @@ enum CubeSlots {
     }
 }
 
+/// How far away the cube is seen from, and how much fits across a square picture at its centre, both in pieces.
+struct CubeCamera: Equatable {
+    var distance: Float = 17
+    var field: Float = 5.55
+}
+
 /// One moment: everything that decides what the cube looks like.
 struct CubePose: Equatable {
     var state = CubeState.solved
@@ -112,6 +118,7 @@ struct CubePose: Equatable {
     var high: Float = 0
     /// How black each piece is, by name. Missing means not at all.
     var black: [String: Float] = [:]
+    var camera = CubeCamera()
 
     var isTurning: Bool { low != 0 || high != 0 }
 

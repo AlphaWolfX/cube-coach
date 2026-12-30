@@ -156,6 +156,7 @@ final class CubePlugin: CAPPlugin, CAPBridgedPlugin {
         case "setTurn": motion.place(face(1), progress: number(2))
         case "hold": motion.hold(simd_quatf(ix: Float(number(1)), iy: Float(number(2)), iz: Float(number(3)), r: Float(number(4))))
         case "setHold": if let q = CubePose.held(up: face(1), front: face(2)) { motion.setHold(q) }
+        case "camera": if number(1) > 4, number(2) > 0 { motion.look(from: CubeCamera(distance: Float(number(1)), field: Float(number(2)))) }
         case "highlight": motion.highlight(step.last as? [String])
         default: break
         }

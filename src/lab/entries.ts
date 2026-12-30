@@ -3,6 +3,7 @@ import type { Quaternion } from 'three';
 import type { Hold } from '../cube/hold';
 import type { Face, Turn } from '../cube/state';
 import type { CubeView } from '../view3d';
+import { DISTANCE, FIELD } from '../view3d/look';
 
 /** What an entry may report about itself. All optional: the page measures web entries on its own. */
 export interface EntryStats {
@@ -39,7 +40,8 @@ export type EntryName = 'A' | 'B' | 'C' | 'D';
 export const ENTRY_NAMES: readonly EntryName[] = ['A', 'B', 'C', 'D'];
 
 type Module = Record<string, unknown>;
-type Create = (canvas: HTMLCanvasElement, options?: { files: string }) => CubeEntry | Promise<CubeEntry>;
+interface Options { files?: string; camera?: { distance: number; field: number } }
+type Create = (canvas: HTMLCanvasElement, options?: Options) => CubeEntry | Promise<CubeEntry>;
 
 /** Missing files are simply not in here, so the page builds and runs before the entries are finished. */
 const FILES = import.meta.glob<Module>([
@@ -52,9 +54,16 @@ const PATHS: Record<EntryName, string> = {
   D: '../view3d/native/index.ts',
 };
 
-/** D is drawn by the phone itself, behind the page. */
+/** D is drawn by the phone itself, inside the page. */
 export const isNative = (name: EntryName): boolean => name === 'D';
 export const isAvailable = (name: EntryName): boolean => PATHS[name] in FILES && (!isNative(name) || Capacitor.isNativePlatform());
+
+const OPTIONS: Partial<Record<EntryName, Options>> = {
+  // The stored light sits beside the main page, one folder up from this one.
+  A: { files: '../photo/' },
+  // C's own camera, so that switching between the two moves nothing.
+  D: { camera: { distance: DISTANCE, field: 2 * DISTANCE * Math.tan((FIELD * Math.PI) / 360) } },
+};
 
 export interface Loaded { entry: CubeEntry; canvas: HTMLCanvasElement; native: boolean }
 
@@ -66,8 +75,7 @@ export async function load(name: EntryName, box: HTMLElement): Promise<Loaded> {
   if (!create) throw new Error('it isn’t in this build');
   const canvas = document.createElement('canvas');
   box.append(canvas);
-  // A's stored light sits beside the main page, one folder up from this one.
-  const entry = await create(canvas, name === 'A' ? { files: '../photo/' } : undefined);
+  const entry = await create(canvas, OPTIONS[name]);
   await entry.ready;
   return { entry: forgiving(entry), canvas, native: isNative(name) };
 }

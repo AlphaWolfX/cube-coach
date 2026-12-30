@@ -2,8 +2,6 @@
 [hidden] { display: none !important; }
 :root { --back: #0b0c0e; --text: #f2f2f0; --quiet: #8d9096; --panel: #1a1b1f; --line: #2a2c31; }
 html, body { background: var(--back); }
-/* D is drawn by the phone behind the page, so the page has to let it through. */
-.see-through, .see-through body { background: transparent; }
 body {
   display: flex;
   flex-direction: column;
@@ -30,6 +28,9 @@ body {
 .view, .view canvas, #reference { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .view { visibility: hidden; }
 .view.shown { visibility: visible; }
+/* iOS puts away what's hidden, and D would appear a moment late. */
+.view.native { visibility: visible; opacity: 0; }
+.view.native.shown { opacity: 1; }
 #reference { object-fit: contain; background: var(--back); -webkit-user-drag: none; -webkit-touch-callout: none; }
 main { flex: none; padding: 0 16px; touch-action: pan-y; }
 p { margin: 0; min-height: 20px; font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
