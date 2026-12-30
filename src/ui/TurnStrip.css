@@ -1,5 +1,5 @@
-/* One line. The next turn stays in the middle whatever comes after it. */
-.turn-strip { position: relative; display: block; width: 100%; height: var(--size-turn); font-size: var(--size-turn); line-height: var(--size-turn); letter-spacing: -.03em; }
+/* One line. The next turn stays in the middle whatever comes after it. As wide as the page, so the last one fades before its edge. */
+.turn-strip { position: relative; left: calc(-1 * var(--6)); display: block; width: calc(100% + 2 * var(--6)); mask: linear-gradient(90deg, #000 88%, transparent); height: var(--size-turn); font-size: var(--size-turn); line-height: var(--size-turn); letter-spacing: -.03em; }
 .turn-strip span {
   position: absolute;
   top: 0;
@@ -15,11 +15,11 @@
 .turn-strip [data-prime] { color: var(--prime); }
 .turn-strip [data-wrong] { color: var(--red); }
 .turn-strip [data-place='gone'] { --x: -92px; --size: .3; transition-duration: .2s; }
-.turn-strip [data-place='0'] { --size: 1; opacity: 1; }
-.turn-strip [data-place='1'] { --x: 88px; --size: .31; opacity: .78; }
-.turn-strip [data-place='2'] { --x: 134px; --size: .27; opacity: .58; }
-.turn-strip [data-place='3'] { --x: 174px; --size: .23; opacity: .42; }
-.turn-strip [data-place='4'] { --x: 206px; }
+/* Where each stands and how large it is comes from TurnStrip.tsx. */
+.turn-strip [data-place='0'] { opacity: 1; }
+.turn-strip [data-place='1'] { opacity: .78; }
+.turn-strip [data-place='2'] { opacity: .58; }
+.turn-strip [data-place='3'] { opacity: .42; }
 button.turn-strip { transition: opacity var(--fade); }
 button.turn-strip:active { opacity: .5; }
 /* A mistake appears right where it has to be dealt with. */
