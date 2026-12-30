@@ -1,4 +1,4 @@
-import { type Code, type Cross, TURNS, axisOf, sameCross, turnCross } from './edges';
+import { type Code, type Cross, TURNS, axisOf, isSide, sameCross, turnCross } from './edges';
 import { crossDistance } from './distance';
 
 /** One order for two sides that don't affect each other, so R L and L R aren't both listed. */
@@ -28,4 +28,13 @@ export function routesWithin(start: Cross, max: number): Code[][] {
   };
   search(start, max);
   return routes;
+}
+
+/** Whether some shortest way to finish leaves an edge where it is, apart from turning white with it. */
+export function canStay(cross: Cross, edge: number): boolean {
+  const left = crossDistance(cross);
+  return left === 0 || TURNS.some((_, code) => {
+    const next = turnCross(cross, code);
+    return crossDistance(next) < left && !(isSide(code) && next[edge] !== cross[edge]) && canStay(next, edge);
+  });
 }

@@ -54,8 +54,8 @@ export function sideTurnsAlone(spot: number): 0 | 1 | 2 {
   return slot < SLOTS_ON_WHITE ? 0 : 1;
 }
 
-/** Where an edge belongs while `offset` quarter turns of white are still to come. */
-export const targetOf = (edge: number, offset: number): number => ((edge - offset + 4) % 4) * 2;
+/** Where an edge belongs while `offset` quarter turns of white are still to come. Any whole number will do. */
+export const targetOf = (edge: number, offset: number): number => ((((edge - offset) % 4) + 4) % 4) * 2;
 export const isOneTurnAway = (spot: number, target: number): boolean => ONE_SIDE_TURN[spot * SPOTS + target] === 1;
 
 /** Whether an edge is right around the others before turn i, whatever the centres say. */

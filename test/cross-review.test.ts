@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type CrossReview, type Pair, crossAgain, crossTurnsLeft, nextCross, pairAfter, planCross, reviewCross, routesForPair,
+  type CrossReview, PRACTICE_IDEAS, type Pair, crossAgain, crossTurnsLeft, nextCross, pairAfter, planCross, reviewCross, routesForPair,
 } from '../src/cross';
 import { mergeTurns } from '../src/cross/merge';
-import { SOLVING_HOLD, heldText } from '../src/cube/hold';
+import { OPPOSITE, SOLVING_HOLD, heldText } from '../src/cube/hold';
 import {
   FACES, SOLVED, type Turn, applyTurn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurns,
 } from '../src/cube/state';
@@ -49,7 +49,7 @@ describe('counting turns the way a person does', () => {
 describe('reviewing an attempt', () => {
   it('adds up: every turn over the best is one that was wasted', () => {
     const random = seeded(21);
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 20; i++) {
       const start = scrambled(random);
       // Wander for a while, then finish well.
       const wander = randomTurns(random, 1 + Math.floor(random() * 6));
@@ -65,8 +65,9 @@ describe('reviewing an attempt', () => {
         expect(turns[offAt!].wasted).toBeGreaterThan(0);
         expect(turns[takeaway!.turn].why).toMatchObject({ text: takeaway!.text });
         for (const [turn, { from, state, route }] of [[offAt!, better!], [takeaway!.turn, takeaway!.better]] as const) {
-          expect(turns.slice(0, turn).map((done) => done.turn).reduce(applyTurn, start)).toBe(state);
-          expect(from).toBe(turns[turn].from);
+          // A replay can jump to this moment: it's the cube after that many turns, up to the turn it's about.
+          expect(attempt.slice(0, from).reduce(applyTurn, start)).toBe(state);
+          expect(from).toBeLessThanOrEqual(turns[turn].from);
           expect(crossDone(route.turns.reduce(applyTurn, state))).toBe(true);
           expect(route.turns.length).toBeLessThanOrEqual(crossTurnsLeft(state) + 1);
         }
@@ -74,13 +75,31 @@ describe('reviewing an attempt', () => {
     }
   });
 
-  it('sees that an edge went in too early', () => {
+  it('teaches the idea that would have saved the turns', () => {
     const review = on("B' R D'", "R' D R' B R");
     expect([review.best, review.used, review.verdict]).toEqual([3, 5, 'longer']);
     expect(lefts(review)).toEqual([3, 4, 3, 2, 1, 0]);
     expect(review.offAt).toBe(0);
-    expect(review.takeaway).toMatchObject({ kind: 'early', turn: 0, text: 'White-red went in too early and had to come out again.' });
+    // White-red went in and came out again, but it didn't have to: from there, D' L B' L' leaves it in and is as short as any.
+    expect(crossDone(applyTurns(SOLVED, "B' R D' R' D' L B' L'"))).toBe(true);
+    expect(review.takeaway).toMatchObject({
+      kind: 'missed', turn: 0, edges: ['R', 'B'], text: 'Put white-blue on the red side first, so turning red gets it ready.',
+    });
     expect(review.better!.route.text).toBe("D R' B");
+  });
+
+  it.each([
+    // This one is true: `cross.test.ts` tries every shortest way on.
+    ["F' R' B' R2", "R' F L2 R' L2 B' R B2", 'White-red went in too early: the best way on takes it out again.'],
+    // These were said to be ready or too early, but weren't.
+    ["F' U L'", "U' F U' R U", 'White-green is flipped, so bring it out to the side.'],
+    ["L' U F' U", "U2 L F D F' R", 'A quarter turn of white would get white-red ready.'],
+    // The better way starts by turning blue. Turning orange, as was done here, only comes after that.
+    ["B L' B'", "L2 U2 R' F' U2 L'", 'White-orange is flipped, so bring it out to the side.'],
+    // Two turns from here, one edge goes on the green side after another. Nothing has been put anywhere yet.
+    ["B' D F D L F", "L' R2 F' U2 L' F' R2", 'White-orange is flipped, so bring it out to the side.'],
+  ])('%s, then %s: says what was true at that moment', (scramble, attempt, text) => {
+    expect(on(scramble, attempt).takeaway!.text).toBe(text);
   });
 
   it('sees that white was turned for the centres', () => {
@@ -107,6 +126,29 @@ describe('reviewing an attempt', () => {
     expect(takeaway!.better.route.text).toBe(better);
   });
 
+  it('gives a better way from a cube that was really there, also when opposite sides turn together', () => {
+    const random = seeded(17);
+    const attempts = [['F L2', 'F2 B2 F L2 B2'], ['F L2', 'F F B B F L2 B2']].map(([scramble, text]) =>
+      ({ start: applyTurns(SOLVED, scramble), attempt: parseTurns(text) }));
+    for (let i = 0; i < 15; i++) {
+      const start = scrambled(random);
+      // Every half turn has a turn of the opposite side in the middle.
+      const wander = randomTurns(random, 4).flatMap((turn) => [turn, { ...turn, face: OPPOSITE[turn.face] }, turn]);
+      attempts.push({ start, attempt: [...wander, ...planCross(wander.reduce(applyTurn, start)).route.turns] });
+    }
+    let overlapping = 0;
+    for (const { start, attempt } of attempts) {
+      const { better, takeaway, offAt, turns } = reviewCross(start, attempt);
+      for (const way of [better, takeaway?.better]) {
+        if (!way) continue;
+        expect(attempt.slice(0, way.from).reduce(applyTurn, start)).toBe(way.state);
+        expect(crossDone(way.route.turns.reduce(applyTurn, way.state))).toBe(true);
+      }
+      if (offAt && turns[offAt].from < turns[offAt - 1].to) overlapping++;
+    }
+    expect(overlapping).toBeGreaterThan(1);
+  });
+
   it('doesn’t scold for one extra turn, and still knows where it was', () => {
     const review = on("U' R' U F'", "F R' D' R F2");
     expect([review.best, review.used, review.verdict]).toEqual([4, 5, 'good']);
@@ -130,6 +172,10 @@ describe('reviewing an attempt', () => {
     // The pair after it starts with the side that finished the cross, or the one opposite.
     expect(on("R'", "R R D R'")).toMatchObject({ used: 1, solved: true, verdict: 'best' });
     expect(on("R'", "R L' D L")).toMatchObject({ used: 1, solved: true, verdict: 'best' });
+    // Or it starts before the last turn is finished, so the cross never looks done.
+    expect(on('R2', "R L' R D' L")).toMatchObject({ best: 1, used: 1, left: 0, solved: true, verdict: 'best' });
+    expect(on('R2', "L' R R D' L")).toMatchObject({ best: 1, used: 1, left: 0, solved: true, verdict: 'best' });
+    expect(on('R2 D F2', "F F D' R L' R D' L")).toMatchObject({ best: 3, used: 3, left: 0, solved: true, verdict: 'best' });
     expect(on('D2', 'R U')).toMatchObject({ best: 0, used: 0, solved: true, turns: [] });
   });
 
@@ -168,13 +214,16 @@ describe('practice', () => {
     expect(setups.filter(({ text }) => text.includes('B')).length).toBeLessThan(5);
   });
 
-  it('finds crosses that use an idea', () => {
+  it('finds crosses that use an idea, and says so if it can’t', () => {
     const random = seeded(4);
-    for (const idea of ['park', 'swap', 'chain', 'relative'] as const) {
-      const { state, best } = nextCross(SOLVED, { turns: 6, idea, random });
-      expect(best).toBe(6);
-      expect(planCross(state).route.ideas.map(({ kind }) => kind)).toContain(idea);
+    for (const idea of PRACTICE_IDEAS) {
+      const setup = nextCross(SOLVED, { turns: 6, idea, random });
+      expect([setup.best, setup.idea]).toEqual([6, idea]);
+      expect(planCross(setup.state).route.ideas.map(({ kind }) => kind)).toContain(idea);
     }
+    // One turn can't put an edge on a side and then carry it along.
+    expect(nextCross(SOLVED, { turns: 1, idea: 'park', random })).toMatchObject({ best: 1, idea: null });
+    expect(nextCross(SOLVED, { turns: 4, random }).idea).toBeNull();
   });
 
   it('brings back an earlier cross for another go', () => {

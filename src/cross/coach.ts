@@ -39,9 +39,9 @@ export interface Route {
   ideas: Idea[];
   /** The idea that saves most. Null if there's nothing worth saying, or the cross is done. */
   headline: Idea | null;
-  /** How to begin: about the first turn if anything can be said about it. Often one of `ideas`. */
+  /** How to begin: always about the first turn. Often one of `ideas`. Null if there's nothing simple to say about it. */
   opening: Idea | null;
-  /** How hard it is to see and turn, in turns. Only useful for comparing. */
+  /** How hard it is to see and turn. Only useful for comparing. */
   effort: number;
 }
 
@@ -92,7 +92,7 @@ function describe(cross: Cross, codes: readonly Code[], effort: number, hold: Ho
 
 /** Only the easiest route. Empty if the cross is done. */
 export function easiestRoute(cross: Cross, hold: Hold): Route {
-  const pick = new Choices(cross).ranked(hold.front)[0];
+  const pick = new Choices(cross).easiest(hold.front);
   return describe(cross, pick.route, pick.cost, hold);
 }
 
@@ -100,8 +100,7 @@ export function easiestRoute(cross: Cross, hold: Hold): Route {
 export function planCross(state: string, hold: Hold = SOLVING_HOLD): CrossPlan {
   const cross = readCross(state);
   const choices = new Choices(cross);
-  const ranked = choices.ranked(hold.front);
-  const [pick] = ranked;
+  const pick = choices.easiest(hold.front);
   const route = describe(cross, pick.route, pick.cost, hold);
 
   const others: Route[] = [];
@@ -110,17 +109,17 @@ export function planCross(state: string, hold: Hold = SOLVING_HOLD): CrossPlan {
     firstTurn(known) !== firstTurn(other)
     && (known.order[0] !== other.order[0] || known.headline?.kind !== other.headline?.kind));
   if (pick.route.length > choices.best) {
-    const shortest = ranked.find((other) => other.route.length === choices.best)!;
+    const shortest = choices.easiest(hold.front, choices.best);
     others.push(describe(cross, shortest.route, shortest.cost, hold));
   }
-  for (const other of ranked.slice(1)) {
+  for (const other of choices.ranked(hold.front)) {
     if (others.length >= MOST_OTHERS || other.cost > pick.cost + TOO_HARD) break;
     const described = describe(cross, other.route, other.cost, hold);
     if (isNew(described)) others.push(described);
   }
 
   const fronts = CROSS_EDGES.filter((front) => front !== hold.front)
-    .map((front) => ({ front, cost: choices.leastCost(front) }))
+    .map((front) => ({ front, cost: choices.easiest(front).cost }))
     .sort((a, b) => a.cost - b.cost);
   const canTurn = hold.up === 'U' || hold.up === 'D';
   const easier = canTurn && fronts[0].cost <= pick.cost - CLEARLY_EASIER;
@@ -130,7 +129,12 @@ export function planCross(state: string, hold: Hold = SOLVING_HOLD): CrossPlan {
 /** Every route worth listing, easiest first: no more than a turn over the best. */
 export function crossRoutes(state: string, limit = 10, hold: Hold = SOLVING_HOLD): Route[] {
   const cross = readCross(state);
-  return new Choices(cross).ranked(hold.front).slice(0, limit).map(({ route, cost }) => describe(cross, route, cost, hold));
+  const routes: Route[] = [];
+  for (const { route, cost } of new Choices(cross).ranked(hold.front)) {
+    if (routes.length >= limit) break;
+    routes.push(describe(cross, route, cost, hold));
+  }
+  return routes;
 }
 
 /** Help that gives away a little more each time it's asked for. */
@@ -143,17 +147,26 @@ export interface Hint {
   to: number;
 }
 
-/** First which edges to look at, then how to begin, then those turns, then the rest, idea by idea. */
-export function crossHints({ turns, ideas, opening }: Route): Hint[] {
-  if (!opening) return [];
-  const { text, edges, to } = opening;
-  const hints: Hint[] = [
-    { text: say.look(edges.map((edge) => CROSS_EDGES.indexOf(edge))), edges, from: 0, to: 0 },
-    { text, edges, from: 0, to: 0 },
-    { text: null, edges, from: 0, to },
-  ];
-  const later = ideas.filter((idea) => idea.from >= to);
-  later.forEach((idea, i) => hints.push({ text: idea.text, edges: idea.edges, from: hints.at(-1)!.to, to: later[i + 1] ? idea.to : turns.length }));
-  if (hints.at(-1)!.to < turns.length) hints.push({ text: null, edges: [...CROSS_EDGES], from: to, to: turns.length });
+/** First which edges to look at, then how to begin, then those turns, then the rest, one idea at a time. */
+export function crossHints({ turns, jobs, ideas, opening }: Route): Hint[] {
+  if (!turns.length) return [];
+  const moved = (from: number, to: number) =>
+    CROSS_EDGES.filter((edge) => jobs.slice(from, to).some(({ moves }) => moves.includes(edge)));
+  const edges = opening?.edges ?? moved(0, 1);
+  const hints: Hint[] = [{ text: say.look(edges.map((edge) => CROSS_EDGES.indexOf(edge))), edges, from: 0, to: 0 }];
+  let shown = 0;
+  const show = (to: number, text: string | null = null, about = moved(shown, to)) => {
+    if (to > shown) hints.push({ text, edges: about, from: shown, to });
+    shown = to;
+  };
+  if (opening) hints.push({ text: opening.text, edges, from: 0, to: 0 });
+  show(opening?.to ?? 1, null, edges);
+  for (const idea of ideas) {
+    if (idea.from < shown) continue;
+    // A sentence is only true for its own turns, so any before them are shown without words.
+    show(idea.from);
+    show(idea.to, idea.text, idea.edges);
+  }
+  show(turns.length);
   return hints;
 }

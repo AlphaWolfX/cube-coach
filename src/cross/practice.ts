@@ -19,13 +19,23 @@ export interface Setup {
   state: string;
   /** The fewest turns that finish the cross then. */
   best: number;
+  /** The idea that was asked for, if the easiest route uses it. Null if none was, or if no such cross turned up. */
+  idea: PracticeIdea | null;
 }
+
+/** Ideas that turn up often enough to practise on purpose. The others are in fewer than one cross in 50. */
+export const PRACTICE_IDEAS = ['chain', 'swap', 'park', 'relative', 'double', 'two', 'flip', 'gap'] as const satisfies readonly IdeaKind[];
+export type PracticeIdea = (typeof PRACTICE_IDEAS)[number];
 
 export interface PracticeOptions {
   /** The fewest turns the cross should need, 1 to 8. Left out, any cross is as likely as in a real scramble. */
   turns?: number;
-  /** An idea its easiest route should use. Some are rare, so this is dropped if none turns up quickly. */
-  idea?: IdeaKind;
+  /**
+   * An idea its easiest route should use. Some need more turns than others, so
+   * check `idea` in the answer. Looking for one can take hundreds of
+   * milliseconds at seven turns, so ask for it in a worker.
+   */
+  idea?: PracticeIdea;
   hold?: Hold;
   /** From 0 up to 1. */
   random?: () => number;
@@ -44,20 +54,19 @@ export function nextCross(state: string, { turns, idea, hold = SOLVING_HOLD, ran
   const all = solvedDistances();
   const now = readCross(state);
   const [from, to] = turns === undefined ? [1, CROSS_COUNT] : all.ring(Math.min(8, Math.max(1, Math.round(turns))));
-  let goal: Cross;
   for (let tries = 1; ; tries++) {
-    goal = all.nth(from + Math.floor(random() * (to - from)));
+    const goal = all.nth(from + Math.floor(random() * (to - from)));
     if (sameCross(goal, now)) continue;
-    if (!idea || tries >= IDEA_TRIES || easiestRoute(goal, hold).ideas.some(({ kind }) => kind === idea)) break;
+    const found = idea && easiestRoute(goal, hold).ideas.some(({ kind }) => kind === idea) ? idea : null;
+    if (found || !idea || tries >= IDEA_TRIES) return { ...setupTo(state, goal, hold, random), idea: found };
   }
-  return setupTo(state, goal, hold, random);
 }
 
 /** Turns that bring back the cross of an earlier cube, for another go at it. The other pieces can end up anywhere. */
 export const crossAgain = (state: string, earlier: string, { hold = SOLVING_HOLD, random = Math.random }: Omit<PracticeOptions, 'turns' | 'idea'> = {}): Setup =>
-  setupTo(state, readCross(earlier), hold, random);
+  ({ ...setupTo(state, readCross(earlier), hold, random), idea: null });
 
-function setupTo(state: string, goal: Cross, hold: Hold, random: () => number): Setup {
+function setupTo(state: string, goal: Cross, hold: Hold, random: () => number): Omit<Setup, 'idea'> {
   const start = readCross(state);
   const best = crossDistance(goal);
   const codes = sameCross(start, goal) ? [] : wander(start, goal, best + HIDDEN_TURNS, OPPOSITE[hold.front], random);

@@ -1,14 +1,14 @@
 import type { Turn } from '../cube/state';
 import { type Cross, CROSS_EDGES, type CrossEdge, codeOf, faceOf, isSide, turnCross } from './edges';
 import { crossDistance } from './distance';
-import { type Reading, isInPlace, targetOf } from './reading';
-import { type Landing, say } from './words';
+import { type Reading, type Step, isInPlace, targetOf } from './reading';
+import { type Help, type Landing, say } from './words';
 
 /** What a sentence is about. For the same turn, and saving as much, the earlier kind is said. */
 export const IDEA_KINDS = [
   /** Several side turns in a row that each drop one edge in and ready the next. */
   'chain',
-  /** One edge sits where another belongs, and one turn exchanges them. */
+  /** One edge sits where another belongs, and the turn that drops that one in leaves it ready. */
   'swap',
   /** An edge is put on a side, so the next edge to go in there carries it along. */
   'park',
@@ -22,11 +22,11 @@ export const IDEA_KINDS = [
   'fits',
   /** The first edge goes straight in. Only said when nothing more useful can be. */
   'start',
-  /** An edge that's in comes out to make room, and goes back. */
+  /** An edge that's in comes out to help another, and goes back. */
   'aside',
   /** A flipped edge has to come out to the side. */
   'flip',
-  /** A turn brings an edge and its gap together. */
+  /** A turn leaves one edge ready, usually by bringing it and its gap together. */
   'gap',
   /** White is matched to the centres before anything goes in. */
   'match',
@@ -41,7 +41,7 @@ export interface Idea {
   from: number;
   to: number;
   edges: CrossEdge[];
-  /** Turns it saves, compared with not doing it. */
+  /** Turns it saves, compared with not doing it. Below 0 if it's only there to explain how to begin. */
   saves: number;
 }
 
@@ -51,7 +51,7 @@ function idea(kind: IdeaKind, text: string, [from, to]: readonly [number, number
 const turn = (i: number) => [i, i + 1] as const;
 
 /** An edge that a turn helps while it drops another in. */
-interface Carry { edge: number; ready: boolean; saves: number }
+interface Carry extends Help { saves: number }
 
 /** Everything that could be said about a route, in no particular order. */
 export function findIdeas(reading: Reading): Idea[] {
@@ -63,7 +63,7 @@ export function findIdeas(reading: Reading): Idea[] {
   return [
     ...chains,
     ...steps.flatMap((_, i) => (inChain(i) ? [] : doubleJob(reading, i, carries[i]))),
-    ...findParking(reading, carries),
+    ...findParking(reading),
     ...findRelative(reading),
     ...steps.flatMap((_, i) => preparation(reading, i)),
   ];
@@ -74,7 +74,7 @@ const parkedAt = ({ steps }: Reading, edge: number, i: number): number =>
   steps.findIndex(({ parks }) => parks?.edge === edge && parks.carriedBy === i);
 
 /** The edge that turn i helps most while dropping another in. */
-function carriedBy(reading: Reading, i: number): Carry | null {
+export function carriedBy(reading: Reading, i: number): Carry | null {
   const { places, readies, tipsOut } = reading.steps[i];
   if (places === null) return null;
   const carries = [...new Set([...readies, ...tipsOut])]
@@ -120,26 +120,32 @@ function doubleJob(reading: Reading, i: number, carry: Carry | null): Idea[] {
     return [idea('swap', say.swap(face, placed, carry.edge), turn(i), edges, carry.saves)];
   }
   const landing = landingOf(reading, placed, i + 1);
-  return [idea('double', say.double(face, placed, landing, carry.edge, carry.ready), turn(i), edges, carry.saves)];
+  return [idea('double', say.double(face, placed, landing, carry), turn(i), [...edges, ...edgeNear(landing)], carry.saves)];
 }
 
 /** How to say where an edge is, once it's in. */
-function landingOf(reading: Reading, edge: number, i: number): Landing {
+export function landingOf(reading: Reading, edge: number, i: number): Landing {
   if (!reading.offsets[i]) return 'home';
   const away = [1, 3, 2].find((places) => isInPlace(reading, (edge + places) % 4, i));
   return away ? { edge: (edge + away) % 4, where: away === 2 ? 'opposite' : 'beside' } : 'first';
 }
 
-function findParking({ steps }: Reading, carries: readonly (Carry | null)[]): Idea[] {
-  const parking: Idea[] = [];
-  steps.forEach(({ parks }, i) => {
-    const carry = parks && carries[parks.carriedBy];
-    if (!carry || carry.edge !== parks.edge) return;
-    const { code, places } = steps[parks.carriedBy];
-    const text = say.park(faceOf(code), parks.edge, parking.length > 0);
-    parking.push(idea('park', text, turn(i), [places!, parks.edge], carry.saves));
+/** The edge that's used to say where another lands. */
+export const edgeNear = (landing: Landing): number[] => (typeof landing === 'string' ? [] : [landing.edge]);
+
+function findParking(reading: Reading): Idea[] {
+  return reading.steps.flatMap(({ parks }, i) => {
+    if (!parks) return [];
+    const { edge, carriedBy: next } = parks;
+    const text = parkText(reading, i, { again: false, reason: true });
+    return [idea('park', text, turn(i), [reading.steps[next].places!, edge], savedByCarrying(reading, edge, next))];
   });
-  return parking;
+}
+
+/** What to say about the edge that turn i parks. It depends on what's said before and after. */
+export function parkText({ steps }: Reading, i: number, said: { again: boolean; reason: boolean }): string {
+  const { edge, carriedBy: next } = steps[i].parks!;
+  return say.park(faceOf(steps[next].code), { edge, ready: steps[next].readies.includes(edge) }, said);
 }
 
 /** The first edge that goes in while white is off its centres, and what the others go around. */
@@ -158,19 +164,33 @@ function findRelative({ steps, crosses, offsets, placedAt }: Reading): Idea[] {
   return [idea('relative', say.relative(anchor, lastTurnFixes), turn(i), [anchor], saves)];
 }
 
-/** What a turn does for later ones, if it drops nothing in, and which edges it takes out for a moment. */
+/** What a turn does for later ones, if it drops nothing in, and which edge it takes out for a moment. */
 function preparation(reading: Reading, i: number): Idea[] {
-  const { steps, offsets } = reading;
+  const { steps, crosses, offsets } = reading;
   const { code, places, readies, tipsOut, lifts } = steps[i];
-  // Lifting an edge is hard to follow, so a route that does it has something to gain.
-  const ideas = lifts.map((edge) => idea('aside', say.aside(edge), turn(i), [edge], 1));
-  if (places !== null) return ideas;
-  if (readies.length > 1) ideas.push(idea('two', say.two(faceOf(code), readies), turn(i), readies, readies.length - 1));
-  else if (tipsOut.length && isSide(code)) ideas.push(idea('flip', say.flip(tipsOut[0]), turn(i), [tipsOut[0]]));
-  else if (readies.length) ideas.push(idea('gap', say.gap(faceOf(code), readies[0]), turn(i), readies));
-  else if (faceOf(code) === 'U' && !offsets[i + 1]) {
+  if (places !== null) return [];
+  const face = faceOf(code);
+  // Lifting an edge is hard to follow, so a route that does it has something to gain: right away, or when it goes back.
+  const ideas = lifts.flatMap((edge) => {
+    const [now, later] = [helpedBy(steps[i]), helpedBy(steps[reading.placedAt[edge]])];
+    if (now) return idea('aside', say.aside(edge, now), turn(i), [now.edge, edge], 1);
+    return later ? idea('aside', say.asideAndBack(edge, later), turn(i), [later.edge, edge], 1) : [];
+  });
+  const hasGap = (edge: number) => crosses[i + 1].every((spot) => spot >> 1 !== targetOf(edge, offsets[i + 1]) >> 1);
+  const lineUp = !isSide(code) && readies.every(hasGap);
+  if (readies.length > 1) {
+    ideas.push(idea('two', (lineUp ? say.linesUp : say.two)(face, readies), turn(i), readies, readies.length - 1));
+  } else if (tipsOut.length && isSide(code)) ideas.push(idea('flip', say.flip(tipsOut[0]), turn(i), [tipsOut[0]]));
+  else if (readies.length) {
+    ideas.push(idea('gap', hasGap(readies[0]) ? say.gap(face, readies[0]) : say.two(face, readies), turn(i), readies));
+  } else if (face === 'U' && !offsets[i + 1] && i < steps.length - 1 && steps.slice(0, i).every((step) => step.places === null)) {
     const matched = [0, 1, 2, 3].filter((edge) => isInPlace(reading, edge, i));
-    if (matched.length && i < steps.length - 1) ideas.push(idea('match', say.match(matched), turn(i), matched));
+    if (matched.length) ideas.push(idea('match', say.match(matched), turn(i), matched));
   }
   return ideas;
+}
+
+/** The edge that a turn leaves ready, or at least unflips. */
+export function helpedBy({ readies: [ready], tipsOut: [tipped] }: Step): Help | null {
+  return ready !== undefined ? { edge: ready, ready: true } : tipped !== undefined ? { edge: tipped, ready: false } : null;
 }

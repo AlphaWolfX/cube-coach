@@ -2,17 +2,18 @@ import { OPPOSITE } from '../cube/hold';
 import type { Face } from '../cube/state';
 import { type Code, type Cross, faceOf, isSide, quartersOf } from './edges';
 import { crossDistance } from './distance';
+import { explain } from './explain';
 import { readRoute } from './reading';
 import { routesWithin } from './routes';
 
 /**
- * How hard a route is to see and to turn, in turns. A route that costs less is
- * easier, even if it's a turn longer. The numbers are a judgement: they make a
- * longer route win for about one cross in 17.
+ * How hard a route is to see and to turn. A route that costs less is easier, even
+ * if it's a turn longer. The numbers are a judgement: they make a longer route
+ * win for about one cross in 40.
  */
 const COST = {
-  /** A little over 1, so a longer route has to be clearly easier to win. */
-  turn: 1.25,
+  /** High enough that a longer route has to be clearly easier to win. */
+  turn: 2,
   halfTurn: 0.2,
   /** Turning the side facing you, or the one facing away. */
   front: 0.3,
@@ -31,10 +32,13 @@ const COST = {
   spinAgain: 0.5,
   /** Dropping one edge in while helping another. */
   twoJobs: -0.4,
+  /** A turn that drops nothing in, with nothing said about it. More if it's the first, where help is needed most. */
+  unexplained: 0.5,
+  opensUnexplained: 1,
 };
 
-/** What a route costs held one way, and what it costs whichever side faces you. */
-interface Cost { route: Code[]; base: number }
+/** What a route costs whichever side faces you: at first without what can't be explained, which takes longer to work out. */
+interface Cost { route: Code[]; base: number; unexplained?: number }
 
 function baseCost(start: Cross, route: readonly Code[]): number {
   const { steps } = readRoute(start, route);
@@ -64,6 +68,14 @@ function baseCost(start: Cross, route: readonly Code[]): number {
 const holdCost = (route: readonly Code[], front: Face): number => route.reduce((cost, code) =>
   cost + (faceOf(code) === front ? COST.front : faceOf(code) === OPPOSITE[front] ? COST.back : 0), 0);
 
+function unexplainedCost(start: Cross, route: readonly Code[]): number {
+  const reading = readRoute(start, route);
+  const { ideas, opening } = explain(reading);
+  const silent = reading.steps.slice(0, -1).filter(({ places }, i) =>
+    places === null && !ideas.some(({ from, to }) => from <= i && i < to));
+  return COST.unexplained * silent.length + (opening || !route.length ? 0 : COST.opensUnexplained);
+}
+
 export interface Ranked { route: Code[]; cost: number }
 
 /** Routes worth considering for one cross, which can be ranked for any side in front. */
@@ -71,22 +83,34 @@ export class Choices {
   readonly best: number;
   private readonly costs: Cost[];
 
-  constructor(start: Cross) {
+  constructor(private readonly start: Cross) {
     this.best = crossDistance(start);
     // Two turns longer was easier for fewer than one cross in a thousand, and one longer never was from eight.
     const longest = this.best < 8 ? this.best + 1 : this.best;
     this.costs = routesWithin(start, longest).map((route) => ({ route, base: baseCost(start, route) }));
   }
 
-  /** The cost of the easiest route with this side in front. */
-  leastCost(front: Face): number {
-    return Math.min(...this.costs.map(({ route, base }) => base + holdCost(route, front)));
+  /** Easiest first, with this side of the cube in front. */
+  *ranked(front: Face): Generator<Ranked, void> {
+    const byCost = (a: Ranked, b: Ranked) => a.cost - b.cost || a.route.length - b.route.length;
+    const waiting = this.costs.map((of) => ({ of, route: of.route, cost: of.base + holdCost(of.route, front), done: false })).sort(byCost);
+    // Whether a route can be explained only adds to its cost, so it can wait until the route comes first.
+    for (let next; (next = waiting.shift());) {
+      if (next.done) {
+        yield { route: next.route, cost: next.cost };
+        continue;
+      }
+      next.of.unexplained ??= unexplainedCost(this.start, next.route);
+      next.cost += next.of.unexplained;
+      next.done = true;
+      const place = waiting.findIndex((other) => byCost(next!, other) <= 0);
+      waiting.splice(place < 0 ? waiting.length : place, 0, next);
+    }
   }
 
-  /** Easiest first, with this side of the cube in front. */
-  ranked(front: Face): Ranked[] {
-    return this.costs
-      .map(({ route, base }) => ({ route, cost: base + holdCost(route, front) }))
-      .sort((a, b) => a.cost - b.cost || a.route.length - b.route.length);
+  /** The easiest route with this side in front, or the easiest of the shortest ones. */
+  easiest(front: Face, longest = Infinity): Ranked {
+    for (const ranked of this.ranked(front)) if (ranked.route.length <= longest) return ranked;
+    throw new Error('Every cross can be finished');
   }
 }
