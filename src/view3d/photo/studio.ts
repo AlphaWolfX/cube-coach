@@ -36,7 +36,7 @@ export const PANELS: readonly Panel[] = studio.light.panels.map(({ at, size, wat
 });
 
 /** Points spread over the panels that stand in for them when lighting matte surfaces, with the strength of each. */
-export const LAMPS: readonly { at: Triple; facing: Triple; strength: number }[] = PANELS.flatMap((panel) => {
+export const LAMPS: readonly { at: Triple; facing: Triple; strength: number; panel: Panel }[] = PANELS.flatMap((panel) => {
   const [w, h] = panel.size;
   const columns = w < 3 ? 1 : 2;
   const rows = w < 3 ? 4 : 2;
@@ -48,6 +48,7 @@ export const LAMPS: readonly { at: Triple; facing: Triple; strength: number }[] 
       facing: panel.facing,
       // Divided by pi here once, so light times colour is what leaves a matte surface.
       strength: panel.radiance * w * h / (columns * rows) / Math.PI,
+      panel,
     };
   });
 });

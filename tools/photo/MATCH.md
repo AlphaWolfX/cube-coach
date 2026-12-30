@@ -1,6 +1,6 @@
 # What a renderer has to match
 
-**30 December 2026, 06:20 UTC. Changed: weaker patches in the reflections, so the top face keeps its colour. One studio for everything: black pieces no longer change the light. Darker inner plastic, which reflections see as near black. Coloured pieces keep their inner plastic when others go black. New pictures in `reference/`, as .webp too; one without a .webp beside it is still the old light.**
+**30 December 2026, 06:50 UTC. All eight pictures below are new. Changed: weaker patches in the reflections, so the top face keeps its colour. One studio for everything: black pieces no longer change the light. Darker inner plastic, which reflections see as near black. Coloured pieces keep their inner plastic when others go black. Every picture in `reference/` is there as .webp too.**
 
 The scene every renderer of the cube is compared against. `studio.json` holds the numbers, `scene.py` builds the same thing in Blender, `shots.json` lists the test pictures, `shape.py` is the exact shape of the pieces. Read lights and colours from `studio.json` rather than baking them in: they may still move a little.
 
@@ -53,7 +53,7 @@ Blender's Principled BSDF: clear coat over specular over diffuse, GGX. Colours a
 
 ## Tone mapping
 
-Khronos PBR Neutral at exposure 0 (compression starts at 0.76, desaturation 0.15, the same as three.js `NeutralToneMapping` at exposure 1), then the sRGB curve. Edges are averaged in linear light before tone mapping.
+Khronos PBR Neutral at exposure 0 (compression starts at 0.76, desaturation 0.15, the same as three.js `NeutralToneMapping` at exposure 1), then the sRGB curve. Edges are averaged in linear light before tone mapping. Blender works this out from a table, so the darkest channel of its .png can be up to 5 of 255 off; the .exr has the exact light.
 
 ## Test pictures
 

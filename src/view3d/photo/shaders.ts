@@ -32,6 +32,7 @@ centroid out vec3 vNormal;
 out vec3 vEven;
 centroid out vec3 vLight;
 centroid out vec4 vMirror;
+centroid out vec3 vClear;
 flat out vec4 vColours[3];
 flat out vec4 vMark;
 flat out int vKind;
@@ -57,6 +58,7 @@ void main() {
     ivec2(more.xy) + gl_VertexID, ivec2(row * 2, row * 2 + 1), between);
   vLight = s.light;
   vMirror = vec4(s.blocked, s.open);
+  vClear = vec3(s.around, s.panels);
   gl_Position = toScreen * vec4(vPlace, 1.0);
 }
 `;
@@ -81,6 +83,7 @@ centroid in vec3 vNormal;
 in vec3 vEven;
 centroid in vec3 vLight;
 centroid in vec4 vMirror;
+centroid in vec3 vClear;
 flat in vec4 vColours[3];
 flat in vec4 vMark;
 flat in int vKind;
@@ -152,26 +155,34 @@ void main() {
   if (vKind == 3) { base = ${vector(linear(core.colour))}; coat = 0.0; gloss = share.z; rough = ${number(core.roughness)}; }
 
   float alpha = rough * rough;
-  vec2 strip = strips(vPlace, bounce, fwidth(reflect(look, normalize(vEven))), vec2(${number(2 * shell.coatRoughness ** 2)}, 2.0 * alpha));
-  float open = clamp(vMirror.a, 0.0, 1.0);
-  vec3 hidden = vMirror.rgb * (1.0 - open);
-  vec3 sharpHidden = hidden;
-  float sharpOpen = open;
+  vec2 strip = strips(vPlace, bounce, fwidth(reflect(look, normalize(vEven))), vec2(${number(2 * shell.coatRoughness ** 2)}, 2.0 * alpha), clamp(vClear.yz, 0.0, 1.0));
+  vec2 clear = clamp(vec2(vMirror.a, vClear.x), 0.0, 1.0);         // for the sharp reflection and the blurred one
+  vec3 hiddenSharp = vMirror.rgb * (1.0 - clear.x);
+  vec3 hiddenSoft = vMirror.rgb * (1.0 - clear.y);
   if (turning && vKind != 3) {
     bool moves = (vWays & 2) == 2;
-    vec3 ownAt = (moves ? toLayer : toCube) * vPlace;
-    vec3 ownFacing = (moves ? toLayer : toCube) * n;
-    float outside = smoothstep(1.45, 1.475, dot(ownAt, ownFacing));
+    float outside = smoothstep(1.45, 1.475, dot((moves ? toLayer : toCube) * vPlace, (moves ? toLayer : toCube) * n));
     mat3 other = moves ? toCube : toLayer;
     int first = moves ? 0 : 2;
     int sticker;
-    float hit = neighbour(other * vPlace, other * bounce, blocks[first], blocks[first + 1], sticker);
+    bvec3 side;
+    float far;
+    vec3 way = other * bounce;
+    vec2 hit = neighbour(other * vPlace, way, blocks[first], blocks[first + 1], 8.0 * alpha, sticker, side, far);
     vec3 seen = sticker < 0 ? vec3(0.012) : texelFetch(sourceGlow, ivec2(sticker, textureSize(sourceGlow, 0).y - 1), 0).rgb;
-    sharpOpen = mix(open, 1.0 - hit, outside);
-    sharpHidden = mix(hidden, seen * hit, outside);
+    // A hidden side's coloured rim is too thin to matter in the blurred reflection.
+    vec3 seenSoft = dot(abs(other * vPlace + way * far), vec3(side)) < 1.4 ? vec3(0.012) : seen;
+    // What's mirrored is glossy too.
+    vec4 again = shineAt(abs(dot(way, vec3(side))));
+    vec3 onwards = way * mix(vec3(1.0), vec3(-1.0), side) * other;
+    vec2 light = surroundings(onwards, 0.0) + strips(vPlace + bounce * far, onwards, vec3(0.0), vec2(0.01, 0.24), vec2(1.0));
+    float shine2 = again.x * 0.35 * light.x + again.w * light.y;
+    hiddenSharp = mix(hiddenSharp, (seen + shine2) * hit.x, outside);
+    hiddenSoft = mix(hiddenSoft, (seenSoft + shine2) * hit.y, outside);
+    clear = mix(clear, 1.0 - hit, outside);
   }
-  vec3 sharp = sharpHidden + sharpOpen * (surroundings(bounce, 0.0) + strip.x);
-  vec3 soft = hidden + open * (surroundings(bounce, 2.0 * alpha * alpha * max(slant, 0.1)) + strip.y);
+  vec3 sharp = hiddenSharp + clear.x * (surroundings(bounce, 0.0) + strip.x);
+  vec3 soft = hiddenSoft + clear.y * (surroundings(bounce, 2.0 * alpha * alpha * max(slant, 0.1))) + strip.y;
   colour = vec4(coat * sharp + (1.0 - coat) * (gloss * soft + (1.0 - gloss) * base * vLight), 1.0);
 }
 `;

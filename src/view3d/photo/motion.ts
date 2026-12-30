@@ -35,7 +35,8 @@ export class Motion {
   private scrub: { face: Face; progress: number } | null = null;
   private held = STILL;
   private target = STILL;
-  private last = -Infinity;
+  /** When things last moved, or null after a rest. */
+  private last: number | null = null;
 
   /** `markTurns` is how far the white centre has twisted, if known. A state alone doesn't say. */
   show(state: string, markTurns = this.markTurns): void {
@@ -76,13 +77,15 @@ export class Motion {
         this.playing = { face, quarters: quarters === 3 ? -1 : quarters, started };
       }
     }
-    const gone = Math.min(100, Math.max(0, now - this.last));
-    this.last = now;
+    // After a rest there's no telling how long ago the new angle came in, so start gently.
+    const gone = this.last === null ? 8 : Math.min(100, Math.max(0, now - this.last));
     if (this.held !== this.target) {
       this.held = between(this.held, this.target, 1 - Math.exp(-gone / FOLLOW_MS));
       if (apart(this.held, this.target) < 1e-8) this.held = this.target;
     }
-    return !!this.playing || this.held !== this.target;
+    const moving = !!this.playing || this.held !== this.target;
+    this.last = moving ? now : null;
+    return moving;
   }
 
   pose(now: number): Pose {

@@ -9,13 +9,16 @@
 import { type Arrangement, CORE, INNER, SOURCES } from './arrange';
 import { type Light, RECORD } from './files';
 import { type Matrix, type Triple, apply, times } from './matrix';
-import { LAMPS, STUDIO, openLight } from './studio';
+import { LAMPS, PANELS, STUDIO, openLight } from './studio';
 import { FACELETS } from '../../cube/state';
 
 const PER_ROW = 256;
 /** Share of the light on a glossy sticker that gets past its gloss, both ways, and on to its neighbours. */
 const PASSED_ON = 0.83;
 const LAMP_COUNT = LAMPS.length;
+/** Which of the panels that show in reflections a lamp is part of, or -1. */
+const MIRRORED = LAMPS.map(({ panel }) => PANELS.filter((p) => p.reflected).indexOf(panel));
+if (MIRRORED.filter((k) => k >= 0).length !== 8 || Math.max(...MIRRORED) !== 1) throw new Error('The shaders expect two mirrored panels');
 const number = (v: number) => (Number.isInteger(v) ? `${v}.0` : `${v}`);
 const vector = (v: readonly number[]) => `vec${v.length}(${v.map(number).join(', ')})`;
 
@@ -27,11 +30,14 @@ uniform sampler2D sourceGlow;
 
 const vec4 LAMP_AT[${LAMP_COUNT}] = vec4[](${LAMPS.map((l) => vector([...l.at, l.strength])).join(', ')});
 const vec3 LAMP_FACING[${LAMP_COUNT}] = vec3[](${LAMPS.map((l) => vector(l.facing)).join(', ')});
+const int MIRRORED[${LAMP_COUNT}] = int[](${MIRRORED.join(', ')});
 const float AMBIENT = ${number(STUDIO.light.ambient)};
 
 struct SoftLight {
   vec3 light;      // on a matte surface, colour from neighbours included
   float open;      // how much of the mirror direction is clear
+  float around;    // the same for the directions around it, for a blurred reflection
+  vec2 panels;     // how clear the way to each of the two panels is that show in reflections
   vec3 blocked;    // what stands in the mirror direction otherwise, as light coming from it
 };
 
@@ -111,9 +117,16 @@ SoftLight fromRecord(int number, int glowRow, vec4 lamps[${LAMP_COUNT}], vec2 mi
     passedOn += (1.0 - clear / 12.0) * lit * lit * (glow.a > 0.0 ? glow.rgb * inside : glow.rgb);
   }
   float direct = AMBIENT * sky / 768.0;
-  for (int i = 0; i < ${LAMP_COUNT}; i++) if (lamps[i].z > 0.0) direct += lamps[i].z * skyTowards(r, lamps[i].xy);
+  s.panels = vec2(0.0);
+  for (int i = 0; i < ${LAMP_COUNT}; i++) if (lamps[i].z > 0.0) {
+    float clear = skyTowards(r, lamps[i].xy);
+    direct += lamps[i].z * clear;
+    if (MIRRORED[i] >= 0) s.panels[MIRRORED[i]] += clear * 0.25;
+  }
   s.light = passedOn / 64.0 + direct;
   s.open = skyTowards(r, mirror);
+  s.around = 0.2 * (s.open + skyTowards(r, mirror + vec2(0.1, 0.0)) + skyTowards(r, mirror - vec2(0.1, 0.0))
+    + skyTowards(r, mirror + vec2(0.0, 0.1)) + skyTowards(r, mirror - vec2(0.0, 0.1)));
   s.blocked = thingTowards(r, mirror, glowRow, inside);
   return s;
 }
@@ -147,6 +160,8 @@ SoftLight softLight(vec3 place, vec3 normal, mat3 turned, vec3 own, vec3 mirrore
     s.light = mix(s.light, t.light, between);
     s.blocked = mix(s.blocked, t.blocked, between);
     s.open = mix(s.open, t.open, between);
+    s.around = mix(s.around, t.around, between);
+    s.panels = mix(s.panels, t.panels, between);
   }
   return s;
 }

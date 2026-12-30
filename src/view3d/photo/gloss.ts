@@ -37,41 +37,58 @@ const vec3 STRIP_UP[${mirrored.length}] = vec3[](${mirrored.map((p) => vector(p.
 const vec3 STRIP_FACING[${mirrored.length}] = vec3[](${mirrored.map((p) => vector(p.facing)).join(', ')});
 const vec3 STRIP_SIZE[${mirrored.length}] = vec3[](${mirrored.map((p) => vector([p.size[0] / 2, p.size[1] / 2, p.radiance])).join(', ')});
 
+/** The same numbers as FACELETS in cube/state.ts. */
+int stickerAt(int face, float row, float column) { return face * 9 + int(row + 1.5) * 3 + int(column + 1.5); }
+int stickerOn(vec3 at, bvec3 side) {
+  vec3 c = clamp(floor(at + 0.5), -1.0, 1.0);
+  if (side.y) return at.y > 0.0 ? stickerAt(0, c.z, c.x) : stickerAt(3, -c.z, c.x);
+  if (side.x) return at.x > 0.0 ? stickerAt(1, -c.y, -c.z) : stickerAt(4, -c.y, c.z);
+  return at.z > 0.0 ? stickerAt(2, -c.y, c.x) : stickerAt(5, -c.y, -c.x);
+}
+
 /**
  * A layer part-way through a turn sticks out past its neighbours, and the flat sides beside it mirror it sharply. Stored
  * light is too coarse for that, so this looks where the reflection goes. Turning layer and still part count as two blocks.
- * from, d: in the axes the other block was in before the turn. low, high: its corners. Gives how much of the pixel hits it, and
- * where in glow the thing hit is: a sticker number, or -1 for a hidden side.
+ * from, d: in the axes the other block was in before the turn. low, high: its corners. rough: how far a blurred reflection
+ * fans out. Gives how much of a sharp and of a blurred reflection the block fills, the sticker hit, or -1 for a hidden side,
+ * the side that was hit, and how far away it is.
  */
-float neighbour(vec3 from, vec3 d, vec3 low, vec3 high, out int sticker) {
+vec2 neighbour(vec3 from, vec3 d, vec3 low, vec3 high, float rough, out int sticker, out bvec3 side, out float far) {
   vec3 inverse = 1.0 / (d + vec3(equal(d, vec3(0.0))) * 1e-6);
   vec3 a = (low - from) * inverse;
   vec3 b = (high - from) * inverse;
   vec3 near = min(a, b);
-  vec3 far = max(a, b);
+  vec3 beyond = max(a, b);
   float enter = max(max(near.x, near.y), near.z);
-  float leave = min(min(far.x, far.y), far.z);
+  float leave = min(min(beyond.x, beyond.y), beyond.z);
+  far = enter;
   float through = leave - max(enter, 0.0);
-  float hit = clamp(through / max(fwidth(through), 1e-4) + 0.5, 0.0, 1.0);
+  vec2 blur = vec2(max(fwidth(through), 1e-4), max(enter, 0.0) * rough + 0.02);
+  vec2 hit = smoothstep(0.0, 1.0, clamp(through / blur + 0.5, 0.0, 1.0));
   vec3 at = from + d * enter;
-  vec3 c = clamp(floor(at + 0.5), -1.0, 1.0);
-  vec2 rowColumn;
-  int face;
-  float height;
-  if (enter == near.y) { face = d.y < 0.0 ? 0 : 3; rowColumn = vec2(d.y < 0.0 ? c.z : -c.z, c.x); height = abs(at.y); }
-  else if (enter == near.x) { face = d.x < 0.0 ? 1 : 4; rowColumn = vec2(-c.y, d.x < 0.0 ? -c.z : c.z); height = abs(at.x); }
-  else { face = d.z < 0.0 ? 2 : 5; rowColumn = vec2(-c.y, d.z < 0.0 ? c.x : -c.x); height = abs(at.z); }
-  sticker = height > 1.4 ? face * 9 + int(rowColumn.x + 1.0) * 3 + int(rowColumn.y + 1.0) : -1;
-  return enter > 0.0 || through > 0.0 ? hit : 0.0;
+  side = equal(vec3(enter), near);
+  sticker = -1;
+  if (abs(dot(at, vec3(side))) < 1.4) {
+    // A hidden side: only its rim has the colour of the stickers around it.
+    vec3 rim = abs(at) * vec3(not(side));
+    float most = max(max(rim.x, rim.y), rim.z);
+    if (most < 1.486) return hit;
+    bvec3 next = equal(rim, vec3(most));
+    sticker = stickerOn(at, next);
+    return hit;
+  }
+  sticker = stickerOn(at, side);
+  return hit;
 }
 
 vec2 upTo(vec2 x) { return x / sqrt(1.0 + x * x); }
 
 /**
  * The slim lights that rounded edges catch, seen in direction d. change: how much d differs from one pixel to the next.
- * spread: how far the reflection fans out, for a mirror and for the rough layer.
+ * spread: how far the reflection fans out, for a mirror and for the rough layer. clear: how much of each light the rough
+ * layer can see; what blocks the mirror's single direction is up to the caller.
  */
-vec2 strips(vec3 place, vec3 d, vec3 change, vec2 spread) {
+vec2 strips(vec3 place, vec3 d, vec3 change, vec2 spread, vec2 clear) {
   vec2 sum = vec2(0.0);
   for (int i = 0; i < ${mirrored.length}; i++) {
     float towards = -dot(d, STRIP_FACING[i]);
@@ -87,7 +104,7 @@ vec2 strips(vec3 place, vec3 d, vec3 change, vec2 spread) {
     vec2 share = clamp((min(at + wide * 0.5, size) - max(at - wide * 0.5, -size)) / wide, 0.0, 1.0);
     vec2 soft = sqrt(pixel * pixel * 0.25 + pow(spread.y * far, 2.0));
     vec2 rough = 0.5 * (upTo((at + size) / soft) - upTo((at - size) / soft));
-    sum += STRIP_SIZE[i].z * vec2(share.x * share.y, rough.x * rough.y);
+    sum += STRIP_SIZE[i].z * vec2(share.x * share.y, rough.x * rough.y * clear[i]);
   }
   return sum;
 }

@@ -159,26 +159,22 @@ class Scene:
         thing = np.where(seen, best | (level << 6), SKY).astype(np.uint8).reshape(n, 64)
         packed = (sky[:, 0::4] | sky[:, 1::4] << 2 | sky[:, 2::4] << 4 | sky[:, 3::4] << 6).astype(np.uint8)
         out = np.concatenate([packed, thing], 1)
-        return out if self.degrees == 0 else self.uncover(r, hit, at, out)
+        return out if self.degrees == 0 else self.uncover(i, out)
 
-    def uncover(self, r, hit, at, record):
+    def uncover(self, i, record):
         """A flat side that slides under the next layer is dark there and light beside it, with nothing in between. Spread
         over the triangle at the border that would look like spikes, so hidden points take on the light of the nearest open one."""
+        r = self.rows(i)
         v, n = self.v[r], self.n[r]
-        flat = np.abs(n[:, 1]) > .995
-        near = np.zeros(len(v), bool)
-        tri = self.f[hit]
-        a, b = at[..., 0, None], at[..., 1, None]
-        place = self.v[tri[..., 0]] * (1 - a - b) + self.v[tri[..., 1]] * a + self.v[tri[..., 2]] * b
-        close = (hit >= 0) & (np.linalg.norm(place - v[:, None], axis=2) < .06)
-        near = flat & (close.mean(1) > .5)
+        moves = self.pieces[i][1][1] == 1 and self.pieces[i][0] != 'core'
+        # Seen from the other side of the cut: anything inside its square outline is hidden.
+        over = v if moves else v @ cube.turn_matrix(AXIS, self.degrees)
+        hidden = np.abs(over[:, [0, 2]]).max(1) < 1.4995
+        flat = (n[:, 1] * (-1 if moves else 1) > .995) & (np.abs(v[:, 1] - .5) < .03)
+        open_, under = np.where(flat & ~hidden)[0], np.where(flat & hidden)[0]
         out = record.copy()
-        for side in (1, -1):
-            here = flat & (n[:, 1] * side > 0)
-            open_, hidden = np.where(here & ~near)[0], np.where(here & near)[0]
-            if len(open_) and len(hidden):
-                far = np.linalg.norm(v[hidden, None] - v[None, open_], axis=2)
-                out[hidden] = record[open_[far.argmin(1)]]
+        if len(open_) and len(under):
+            out[under] = record[open_[np.linalg.norm(v[under, None] - v[None, open_], axis=2).argmin(1)]]
         return out
 
 
