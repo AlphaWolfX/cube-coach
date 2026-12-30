@@ -97,6 +97,8 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
               {button('Next part', () => simulator.nextPart())}
               {button('Solve in 50 s', solving(() => simulator.whole(50)))}
               {button('Stop halfway', solving(async () => { await simulator.scramble(90); await simulator.solve(15, 7); }))}
+              {button('My own scramble', solving(() => simulator.ownScramble()))}
+              {button('Solve it as it is', solving(() => simulator.asItIs()))}
               {button('Tilt', () => simulator.tilt())}
               {button('Drop out', () => simulator.dropOut())}
               {button('Drop for 3 s', () => simulator.dropOut(3_000))}

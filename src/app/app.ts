@@ -132,7 +132,7 @@ export function createApp({ simulate = false } = {}): App {
   const stuck = new Stuck({ ask, cues, link, training: () => training.peek(), helper: settings.helper });
   const solving: Solving = new Solving({
     scrambler: simulator?.scrambler(real) ?? real,
-    library, settings, progress, reviews, cues, stuck, asAsked,
+    library, settings, progress, reviews, cues, stuck, asAsked, side: () => { const { grip, hold } = link; return grip.peek() && { up: grip.peek()!.up, sure: hold.peek() !== null }; },
   });
 
   const training = signal<Training | null>(null);

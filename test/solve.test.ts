@@ -115,7 +115,8 @@ describe('a solve', () => {
   });
 
   it('finds a new way after many wrong turns', async () => {
-    await turn("F L U B D' R F U");
+    // The right letters, with the cube held yellow up instead of white.
+    await turn("L D2 F' R U2 B'");
     await settle();
     expect(flow.phase).toBe('scrambling');
     expect(flow.guide.wrong).toBeLessThan(6);
