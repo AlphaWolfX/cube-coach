@@ -1,8 +1,9 @@
 import { computed, signal } from '@preact/signals';
 import { type SolveSteps, onFrame } from '../../ui';
 import { type PretendSolve, pretendSolve, repeatable } from '../pretend';
-import { FIRST_PACE, timesOf } from '../solving';
-import { startTracker } from '../tracker';
+import { parseTurn } from '../../cube/state';
+import { LiveSteps } from '../../review';
+import { FIRST_PACE, timesOf } from '../steps';
 
 export type Story = 'usual' | 'ahead' | 'behind' | 'skip' | 'dnf';
 const SECONDS: Record<Story, number> = { usual: 50, ahead: 43, behind: 59, skip: 44, dnf: 52 };
@@ -10,7 +11,7 @@ const DNF_AT = 31_000;
 
 export interface Moment { status: SolveSteps['status']; ends: readonly number[]; at: number }
 
-/** Plays a pretend solve through the real tracker, at any speed, as often as you like. */
+/** Plays a pretend solve through the real steps, at any speed, as often as you like. */
 export class Playback {
   readonly story = signal<Story>('usual');
   readonly speed = signal(1);
@@ -24,8 +25,7 @@ export class Playback {
   restarted: (start: string) => void = () => {};
 
   private next = 0;
-  private tracker = startTracker(this.solve.peek().start);
-  private ends: readonly number[] = [];
+  private live = new LiveSteps(this.solve.peek().start);
   private stop: (() => void) | null = null;
 
   constructor() {
@@ -35,8 +35,7 @@ export class Playback {
   reset(): void {
     this.pause();
     this.at = this.next = 0;
-    this.ends = [];
-    this.tracker = startTracker(this.solve.peek().start);
+    this.live = new LiveSteps(this.solve.peek().start);
     this.steps.value = stepsAt({ status: 'ready', ends: [], at: 0 });
     this.restarted(this.solve.peek().start);
   }
@@ -65,10 +64,11 @@ export class Playback {
   private advance(ms: number): void {
     this.at += ms;
     const { turns } = this.solve.peek();
-    const before = this.ends.length;
+    const done = () => this.live.steps.filter((step) => step.done).length;
+    const before = done();
     while (turns[this.next] && turns[this.next].at <= this.at) {
       const { turn, at } = turns[this.next++];
-      this.ends = [...this.tracker.turn(turn, at)];
+      this.live.turn(parseTurn(turn), at);
       this.turned(turn);
     }
     const over = this.next === turns.length;
@@ -77,13 +77,15 @@ export class Playback {
     if (over || stopped) {
       this.pause();
       this.show(over ? 'done' : 'stopped');
-    } else if (this.ends.length !== before) this.show('solving');
+    } else if (done() !== before) this.show('solving');
   }
 
   private show(status: SolveSteps['status']): void {
-    this.steps.value = { status, steps: timesOf(this.ends, FIRST_PACE), elapsed: () => this.at };
+    this.steps.value = { status, steps: timesOf(this.live.steps, FIRST_PACE), elapsed: () => this.at };
   }
 }
 
 /** One moment of a solve, standing still. */
-export const stepsAt = ({ status, ends, at }: Moment): SolveSteps => ({ status, steps: timesOf(ends, FIRST_PACE), elapsed: () => at });
+export const stepsAt = ({ status, ends, at }: Moment): SolveSteps => ({
+  status, steps: timesOf(ends.map((end, i) => ({ time: end - (ends[i - 1] ?? 0) })), FIRST_PACE), elapsed: () => at,
+});

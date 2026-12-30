@@ -5,11 +5,11 @@ import type { BorrowedPicture } from '../app/picture';
 import type { PageProps } from '../app/router';
 import { useApp, useRouter } from '../app/context';
 import { usePicture } from '../app/hooks';
+import { stepsOf } from '../app/steps';
 import { Page } from '../app/Pages';
 import { SOLVING_HOLD } from '../cube/hold';
 import { drawnAs } from '../cube/orientation';
-import { type Turn, applyTurn, parseTurn } from '../cube/state';
-import type { Recording } from '../solve/solve';
+import type { Review } from '../review';
 import { formatTime } from '../solve/stats';
 import {
   Button, CubeStage, Facts, GROUP_NAMES, IconButton, NumberDisplay, StepBar, type SolveSteps, type StepGroup, groupOf, inGroup, onFrame,
@@ -24,21 +24,20 @@ const chosenBy = (steps: SolveSteps, asked: string): number[] =>
 
 /** One solve again, on the cube. It opens on what's worth looking at. */
 export function ReviewPage({ params }: PageProps) {
-  const { library, solving } = useApp();
+  const { library, reviews, progress } = useApp();
   const router = useRouter();
   const [id, asked] = params.solve.split(':');
   const solve = library.find(id);
   /** Undefined until it's known. */
-  const [recording, setRecording] = useState<Recording | null>();
+  const [review, setReview] = useState<Review | null>();
   /** The steps being looked at. Null is the whole solve. */
   const [chosen, setChosen] = useState<readonly number[] | null>(null);
   const [playing, setPlaying] = useState(false);
   const [editing, setEditing] = useState(false);
   const position = useMemo(() => signal(0), []);
 
-  useEffect(() => { library.recording(id).then(setRecording, () => setRecording(null)); }, [id]);
-  const seen = useMemo(() => (solve && recording ? solving.look(solve, recording) : null), [recording, solve?.id]);
-  const steps = seen?.steps;
+  useEffect(() => { if (solve) void reviews.of(solve).then(setReview); }, [solve?.id]);
+  const steps = useMemo(() => (review ? stepsOf(review, progress.pace.peek()) : null), [review]);
 
   const look = (next: readonly number[] | null) => {
     setPlaying(false);
@@ -46,7 +45,7 @@ export function ReviewPage({ params }: PageProps) {
     position.value = next ? stepStart(steps!, next[0]) : 0;
   };
   useEffect(() => {
-    if (steps) look(asked ? chosenBy(steps, asked) : seen!.takeaway ? [seen!.takeaway.step] : null);
+    if (steps) look(asked ? chosenBy(steps, asked) : review!.takeaway ? [review!.takeaway.step] : null);
   }, [steps]);
 
   // From where it is to the end of what's being looked at, as fast as it was.
@@ -61,13 +60,13 @@ export function ReviewPage({ params }: PageProps) {
     });
   }, [playing]);
 
-  usePicture((picture) => (recording ? position.subscribe(replay(recording, picture)) : undefined), [recording]);
+  usePicture((picture) => (review ? position.subscribe(replay(review, picture)) : undefined), [review]);
 
   if (!solve) return <Page back>{null}</Page>;
   const step = chosen && steps && steps.steps[chosen[0]];
   const time = step ? formatTime(chosen.reduce((sum, i) => sum + (steps.steps[i].time ?? 0), 0)).slice(0, -1) : resultText(solve);
   const name = !step ? when(solve.at) : chosen.length > 1 ? GROUP_NAMES[groupOf(step.kind)] : stepName(steps.steps, chosen[0]);
-  const { takeaway } = seen ?? {};
+  const takeaway = review?.takeaway;
   return (
     <Page back corner={<IconButton icon="more" label="Change or delete" onPress={() => setEditing(true)} />}
       action={steps && <Button onPress={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</Button>}>
@@ -78,7 +77,7 @@ export function ReviewPage({ params }: PageProps) {
         <NumberDisplay size="result" read={() => time} note={!step && solve.penalty === '+2' && '+2'} />
         <p class="body review-name" data-step={step ? step.kind : undefined}>{name}</p>
         {takeaway && (!chosen || chosen.includes(takeaway.step)) && <p class="body review-line">{takeaway.text}</p>}
-        {recording !== undefined && !steps && <p class="body second review-line">Some of its turns are missing, so it can’t be played.</p>}
+        {review === null && <p class="body second review-line">Some of its turns are missing, so it can’t be played.</p>}
       </div>
       <SolveSheet solve={solve} open={editing} onClose={() => setEditing(false)} onDeleted={() => router.back()}>
         <p class="body second centre">{whenExactly(solve.at)}</p>
@@ -94,18 +93,15 @@ export function ReviewPage({ params }: PageProps) {
 }
 
 /** Shows the solve as it was at any moment. The next turn is made, anything further away is just shown. */
-function replay({ start, turns, times }: Recording, picture: BorrowedPicture): (ms: number) => void {
-  const list: Turn[] = turns.split(' ').filter(Boolean).map(parseTurn);
-  const states = [start];
-  for (const turn of list) states.push(applyTurn(states[states.length - 1], turn));
+function replay({ states, turns, times }: Review, picture: BorrowedPicture): (ms: number) => void {
   let shown = -1;
   picture.hold(drawnAs(SOLVING_HOLD));
   return (ms) => {
     let done = 0;
     // The first turn is at 0, where the solve still waits for it.
-    while (done < list.length && times[done] <= ms && ms > 0) done++;
+    while (done < turns.length && times[done] <= ms && ms > 0) done++;
     if (done === shown) return;
-    if (done === shown + 1 && shown >= 0) picture.turn(list[shown]);
+    if (done === shown + 1 && shown >= 0) picture.turn(turns[shown]);
     else picture.show(states[done]);
     shown = done;
   };

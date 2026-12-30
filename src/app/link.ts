@@ -32,6 +32,8 @@ export interface LinkOptions {
   keepScreenOn?: () => void;
   /** How long a cube that dropped out may take to come back, in milliseconds. */
   patience?: number;
+  /** Hears everything the cube does, whoever follows it. */
+  always?: CubeListener;
 }
 
 /** Long enough for a weak moment in the connection, or to wake the cube with a turn. */
@@ -64,6 +66,8 @@ export class CubeLink {
   readonly counts = signal({ read: 0, recovered: 0, corrections: 0 });
   /** How often the cube has said how it's held. Not a signal: it changes many times a second. */
   tilts = 0;
+  /** Counts up whenever the cube may count its tilt from another start than before. */
+  tiltStart = 0;
   /** Set while the person has to type the cube's address. */
   readonly asking = signal<{ answer: (address: string | null) => void } | null>(null);
 
@@ -101,6 +105,11 @@ export class CubeLink {
   }
 
   private get listener(): CubeListener | undefined { return this.listeners[this.listeners.length - 1]; }
+
+  private tell(what: (listener: CubeListener) => void): void {
+    if (this.options.always) what(this.options.always);
+    if (this.listener) what(this.listener);
+  }
 
   async connect(): Promise<void> {
     const { open } = this.options;
@@ -156,7 +165,7 @@ export class CubeLink {
         this.state.value = state;
         if (reason === 'corrected') this.count('corrections');
         // Until it's fully open, `follow` isn't given it either.
-        if (this.session) this.listener?.cubeState(state, transport.name);
+        if (this.session) this.tell((listener) => listener.cubeState(state, transport.name));
       },
       move: (move) => batch(() => {
         picture.turn(parseTurn(move.turn));
@@ -164,12 +173,12 @@ export class CubeLink {
         this.turns.value = [...this.turns.peek(), move.turn].slice(-12);
         this.count('read');
         if (move.cubeTime === null) this.count('recovered');
-        if (this.session) this.listener?.cubeTurn(move);
+        if (this.session) this.tell((listener) => listener.cubeTurn(move));
       }),
       gyro: (quaternion) => {
         this.tilts++;
         const held = this.orientation.update(quaternion);
-        this.listener?.cubeTilt(held);
+        this.tell((listener) => listener.cubeTilt(held));
         this.showHold();
       },
       battery: (percent) => { this.battery.value = percent; },
@@ -183,14 +192,14 @@ export class CubeLink {
     if (gone) return;
     this.session = session;
     this.status.value = 'on';
-    this.listener?.cubeState(session.state, transport.name);
+    this.tell((listener) => listener.cubeState(session.state, transport.name));
     this.options.keepScreenOn?.();
   }
 
   /** It dropped out. That's often only for a moment, so it's looked for before anyone hears of it. */
   private async comeBack(transport: CubeTransport): Promise<void> {
     const waiting = !this.left && this.listener?.waits?.();
-    if (!waiting) this.listener?.cubeGone();
+    if (!waiting) this.tell((listener) => listener.cubeGone());
     // The cube may count its tilt from another start by the time it's back.
     this.forgetHold();
     const until = Date.now() + (this.options.patience ?? PATIENCE_MS);
@@ -204,12 +213,13 @@ export class CubeLink {
     }
     this.status.value = 'off';
     if (!this.left) this.problem.value = 'The cube disconnected. Turn a side to wake it, then connect.';
-    if (waiting) this.listener?.cubeGone();
+    if (waiting) this.tell((listener) => listener.cubeGone());
   }
 
   /** Call while the cube is held white up, green in front. */
   recentre(): void {
     this.centred = true;
+    this.tiltStart++;
     this.orientation.recentre();
     this.showHold();
     this.hold.value = this.grip.peek() && SCRAMBLE_HOLD;
@@ -240,6 +250,7 @@ export class CubeLink {
 
   private forgetHold(): void {
     this.centred = false;
+    this.tiltStart++;
     this.turnedRight = null;
     clearTimeout(this.holding);
     this.hold.value = null;

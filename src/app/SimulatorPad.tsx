@@ -2,13 +2,12 @@ import './SimulatorPad.css';
 import { useState } from 'preact/hooks';
 import { useApp } from './context';
 import type { Simulator } from './pretend';
-import { pretendTraining } from './pretendTraining';
 
 const TURNS = ['U', "U'", 'R', "R'", 'F', "F'", 'D', "D'", 'L', "L'", 'B', "B'"];
 
 /** A drawer of buttons that stand in for a real cube, only with `?simulate`. Closed, it's three dots at the top. */
 export function SimulatorPad({ simulator }: { simulator: Simulator }) {
-  const { link, training } = useApp();
+  const { link } = useApp();
   const [open, setOpen] = useState(false);
   const button = (text: string, action: () => unknown) => <button key={text} type="button" onClick={() => void action()}>{text}</button>;
   return (
@@ -34,7 +33,6 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
             {button('Low battery', () => { simulator.cube.battery = 9; simulator.cube.sendBattery(); })}
             {button('Lose next turn', () => { simulator.cube.dropNext = 1; })}
             {button('Tilt', () => simulator.tilt())}
-            {button('Train', () => { training.value = training.peek() ? null : pretendTraining(); })}
           </div>
           <div class="simulator-turns">{TURNS.map((turn) => button(turn, () => simulator.turn(turn)))}</div>
         </div>

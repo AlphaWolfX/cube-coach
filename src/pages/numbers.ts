@@ -1,5 +1,11 @@
+import { STEP_ORDER } from '../app/steps';
 import type { Solve } from '../solve/solve';
 import { average, formatTime, result } from '../solve/stats';
+import { type StepGroup, groupOf } from '../ui';
+
+/** How long the solver usually takes for a step, or for all four pairs. */
+export const usualFor = (pace: readonly number[], group: StepGroup): number =>
+  pace.reduce((sum, time, i) => (groupOf(STEP_ORDER[i]) === group ? sum + time : sum), 0);
 
 /** Averages of these sizes, for those there are enough solves for. */
 export const averages = (solves: readonly Solve[], sizes: readonly number[]): { name: string; value: string }[] => sizes.flatMap((size) => {

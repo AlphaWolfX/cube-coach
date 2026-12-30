@@ -1,0 +1,149 @@
+import { batch, computed, signal } from '@preact/signals';
+import type { CubeMove } from '../bluetooth/session';
+import type { Cues } from '../cues';
+import { formatTurn } from '../cube/state';
+import type { Scrambler } from '../scramble/scrambler';
+import { type Attempt, type Coach, Drill, type DrillOptions, type DrillPhase, type ItemId, type Task, isClean, isLastLayer } from '../training';
+import type { StripTurn } from '../ui';
+import type { AskCoach } from './answers';
+import { coachFor } from './coaches';
+import type { CubeListener } from './link';
+import { stripOf } from './solving';
+
+export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'earlier'> {
+  ask: AskCoach;
+  path: Scrambler['path'];
+  cues?: Cues;
+  /** Set things up or judge them another way than usual. */
+  coach?: Partial<Coach>;
+  now?: () => number;
+}
+
+/** The coach for one thing, with everything slow asked of the worker beforehand. */
+function coachIn(ask: AskCoach, item: ItemId, own: Partial<Coach>): Coach {
+  const direct = coachFor(item);
+  const ways = new Map<string, readonly string[]>();
+  return {
+    ...direct,
+    setups: (one, state) => ask('setups', one, state),
+    start: (one) => ask('start', one),
+    ...(!isLastLayer(item) && {
+      solutions: (_, state) => ways.get(state) ?? [],
+      prepare: async (one, state) => { if (!ways.has(state)) ways.set(state, await ask('solutions', one, state)); },
+    }),
+    ...own,
+  };
+}
+
+/** Runs one go after another on the cube, and makes visible what's happening. The rules are in Drill. Give it to `useCube`. */
+export class Practice implements CubeListener {
+  readonly phase = signal<DrillPhase>('no-cube');
+  readonly task = signal<Task | null>(null);
+  /** The way to the next start, in cube names. */
+  readonly setup = signal<readonly StripTurn[]>([]);
+  /** Turns shown as help, in cube names. */
+  readonly hint = signal<readonly StripTurn[]>([]);
+  /** The turn to show on the cube, for `useNextTurn`. */
+  readonly next = computed<StripTurn | undefined>(() => this.hint.value[0] ?? this.setup.value[0]);
+  /** The cube on screen should be hidden: it's a blind one. */
+  readonly hidden = signal(false);
+  /** The last finished go, and one sentence about it, usually empty. Both stay until the next go ends. */
+  readonly last = signal<Attempt | null>(null);
+  readonly remark = signal('');
+  readonly problem = signal('');
+  /** How many goes are done. */
+  readonly goes = signal(0);
+  /** Shows more about the last go, for someone who asks for it with the cube. Set by the page that can. */
+  more: ((last: Attempt) => void) | null = null;
+
+  private readonly drill: Drill;
+  private readonly coaches = new Map<ItemId, Coach>();
+  private readonly now: () => number;
+  private state = '';
+  /** The metronome's tempo, if it's on. */
+  private beat: number | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private readonly options: PracticeOptions) {
+    this.now = options.now ?? (() => performance.now());
+    this.drill = new Drill({
+      next: options.next, path: options.path, save: options.save, earlier: options.earlier, now: this.now,
+      coach: (item) => this.coach(item),
+      changed: () => this.sync(),
+    });
+  }
+
+  /** The last one again, from the same start. */
+  again(): void { this.drill.again(); }
+  /** On to the next one. */
+  skip(): void { this.drill.skip(); }
+  /** Shows the turns. */
+  async show(): Promise<void> {
+    await this.prepare();
+    this.drill.show();
+  }
+
+  cubeState(state: string): void { this.state = state; this.drill.cubeState(state); }
+  cubeTurn(move: CubeMove): void { this.state = move.state; this.drill.cubeTurn(move); }
+  cubeTilt(): void {}
+  cubeGone(): void {
+    this.drill.cubeGone();
+    this.options.cues?.closeControl();
+  }
+
+  private coach(item: ItemId): Coach {
+    let coach = this.coaches.get(item);
+    if (!coach) this.coaches.set(item, coach = coachIn(this.options.ask, item, this.options.coach ?? {}));
+    return coach;
+  }
+
+  /** Help may be about to be shown, for the cube as it is now. */
+  private async prepare(): Promise<void> {
+    const { task } = this.drill;
+    let state: string;
+    do {
+      state = this.state;
+      if (task) await this.coach(task.item).prepare?.(task.item, state).catch(console.error);
+    } while (state !== this.state);
+  }
+
+  private sync(): void {
+    const { drill } = this;
+    const isNew = drill.last !== this.last.peek();
+    batch(() => {
+      this.phase.value = drill.phase;
+      this.task.value = drill.task;
+      this.setup.value = drill.phase === 'setup' ? stripOf(drill.guide) : [];
+      const { hint, wrong } = drill;
+      this.hint.value = hint.map((turn, i) => ({ id: `hint ${hint.length - i}`, text: formatTurn(turn), wrong: wrong && i === 0 }));
+      this.hidden.value = drill.hidden;
+      this.last.value = drill.last;
+      this.remark.value = drill.remark;
+      this.problem.value = drill.problem;
+      this.goes.value = drill.attempts.length;
+    });
+    this.cue(isNew);
+    clearTimeout(this.timer);
+    const { wakeAt } = drill;
+    if (wakeAt !== null) this.timer = setTimeout(() => void this.wake(), Math.max(0, wakeAt - this.now()));
+  }
+
+  private async wake(): Promise<void> {
+    await this.prepare();
+    this.drill.tick();
+    // It was turned in the meantime, so it isn't due yet.
+    this.sync();
+  }
+
+  private cue(isNew: boolean): void {
+    const { drill, options: { cues } } = this;
+    if (!cues) return;
+    if (drill.phase === 'setup' || drill.phase === 'ready') cues.follow(drill.guide);
+    const bpm = drill.phase === 'ready' || drill.phase === 'turning' ? drill.task!.bpm ?? null : null;
+    if (bpm !== this.beat) cues.metronome(this.beat = bpm);
+    const { last } = drill;
+    if (!isNew || !last) return;
+    cues.cue(isClean(last) || (last.ok && last.mode === 'learn') ? 'drill-right' : 'drill-wrong', drill.remark || undefined);
+    cues.openControl(this.state, { again: () => this.again(), ...(this.more && { more: () => this.more?.(last) }) });
+  }
+}

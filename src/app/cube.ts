@@ -11,8 +11,17 @@ function draw(host: HTMLElement): DrawnCube {
   return {
     show: (state) => view.show(state),
     turn: (turn) => view.turn(turn),
+    setTurn: (face, progress) => view.setTurn(face, progress),
     hold: (orientation) => view.hold(orientation),
+    setHold: (hold) => view.setHold(hold),
     next: (turn, wrong) => view.showNext(turn, { wrong }),
+    highlight: (highlight) => view.highlight(highlight),
+    lookAt(pieces, colour) {
+      if (pieces) return view.bringIntoView(pieces, colour);
+      view.setLook(LOOK);
+      return true;
+    },
+    peek: (pieces) => view.peek(pieces),
     rest: (resting) => view.rest(resting),
   };
 }

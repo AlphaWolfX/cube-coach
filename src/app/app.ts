@@ -1,22 +1,27 @@
 import { Capacitor } from '@capacitor/core';
-import { type Signal, signal } from '@preact/signals';
+import { type Signal, effect, signal } from '@preact/signals';
 import { openKnownCube, openNativeCube } from '../bluetooth/native';
 import { SimulatedCube } from '../bluetooth/simulated';
 import { openWebCube, webBluetoothAvailable } from '../bluetooth/web';
-import { startScrambler } from '../scramble/scrambler';
+import { askWorker } from '../background';
+import { Cues } from '../cues';
+import { type Scrambler, startScrambler } from '../scramble/scrambler';
 import { Backup } from '../storage/backup';
 import { FilesBackup } from '../storage/files';
 import { Store } from '../storage/store';
+import type { AskCoach, answers } from './answers';
 import { OnlineBackup } from './backup';
 import { createPicture } from './cube';
 import { Library } from './library';
 import { CubeLink } from './link';
 import type { Picture } from './picture';
 import { Simulator } from './pretend';
+import { Progress } from './progress';
+import { Reviews } from './reviews';
 import { Settings } from './settings';
 import { shareFile } from './share';
 import { Solving } from './solving';
-import type { Training } from './training';
+import { Training } from './training';
 
 /** Everything the app knows and can do. Pages read its signals and call its methods. */
 export interface App {
@@ -28,6 +33,16 @@ export interface App {
   solving: Solving;
   library: Library;
   settings: Settings;
+  /** Averages, the steps of every solve and what's usual. */
+  progress: Progress;
+  /** Any stored solve, taken apart: `reviews.of(solve)`. */
+  reviews: Reviews;
+  /** The coaches' slow questions, in the background: `ask('planCross', state)`. All of them are in `answers.ts`. */
+  ask: AskCoach;
+  /** Turns from one cube to another, in the background. About 20 of them, so a coach's own short set-up is better if there is one. */
+  path: Scrambler['path'];
+  /** Sound, touch and voice. It already hears the cube. */
+  cues: Cues;
   /** Null with a pretend cube, whose solves aren't worth keeping. */
   backup: OnlineBackup | null;
   /** For notes: `store.saveNote(kind, data)`. */
@@ -45,15 +60,23 @@ export function createApp({ simulate = false } = {}): App {
   const store = new Store(simulate ? 'cube-coach-simulated' : 'cube-coach', native ? ['github', 'files'] : ['github']);
   const files = native ? new Backup(store, new FilesBackup()) : null;
 
-  const library = new Library(store, () => {
+  const saved = () => {
     files?.run().catch(console.error);
     backup?.saved();
+  };
+  const library = new Library(store, () => {
+    saved();
     // Storing works again, so the earlier solves may be readable too.
     if (library.problem.peek()) void open();
   });
   const backup = simulate ? null : new OnlineBackup(store, library, shareFile);
   const settings = new Settings(store);
   const picture = createPicture();
+  const ask = askWorker<typeof answers>(new Worker(new URL('./answers.worker.ts', import.meta.url), { type: 'module' }));
+  const progress = new Progress(library, store, ask);
+  const reviews = new Reviews({ ask, library, store, tiltStart: () => link.tiltStart });
+  const cues = new Cues();
+  effect(() => { cues.settings = settings.cues.value; });
 
   const cube = simulate ? new SimulatedCube() : null;
   const link: CubeLink = new CubeLink({
@@ -61,6 +84,7 @@ export function createApp({ simulate = false } = {}): App {
     known: native && !cube ? openKnownCube : undefined,
     picture: picture.live,
     keepScreenOn: () => keepScreenOn(),
+    always: cues,
   });
   const simulator: Simulator | null = cube && new Simulator(cube, {
     connect: () => link.connect(),
@@ -68,7 +92,6 @@ export function createApp({ simulate = false } = {}): App {
     add: async (entries) => {
       await store.merge(entries);
       await library.reload();
-      await solving.learnPace();
     },
   });
   if (simulator) {
@@ -78,8 +101,7 @@ export function createApp({ simulate = false } = {}): App {
   const real = startScrambler();
   const solving: Solving = new Solving({
     scrambler: simulator?.scrambler(real) ?? real,
-    library,
-    settings,
+    library, settings, progress, reviews, cues,
     asAsked: (face) => link.turnedAsAsked(face),
   });
 
@@ -106,15 +128,25 @@ export function createApp({ simulate = false } = {}): App {
       },
       () => library.recoverUnfinished(),
       () => files?.run(),
-      () => solving.learnPace(),
+      () => reviews.warmUp(),
       () => store.clearOldDeleted(),
       () => backup?.start(),
     ];
     for (const step of rest) await Promise.resolve().then(step).catch(console.error);
   }
+  const training = signal<Training | null>(null);
+  /** Also after a backup was restored, because it may have brought more practice. */
+  let opening = Promise.resolve();
+  effect(() => {
+    if (!library.reloads.value) return;
+    opening = opening.then(async () => {
+      if (training.peek()) return training.peek()!.reload();
+      training.value = await Training.open({ ask, path: real.path, settings, progress, notes: store, cues, saved });
+    }).catch(console.error);
+  });
   // Asks the browser not to clear this app's data when space runs low.
   void navigator.storage?.persist?.().catch(() => {});
   void open();
 
-  return { link, picture, solving, library, settings, backup, store, simulator, training: signal(null), open };
+  return { link, picture, solving, library, settings, progress, reviews, ask, path: real.path, cues, backup, store, simulator, training, open };
 }

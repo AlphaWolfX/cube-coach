@@ -11,6 +11,8 @@ interface Waiting { solve: Solve; recording: Recording; failed: boolean }
 export class Library {
   /** False until the stored solves have been read. */
   readonly loaded = signal(false);
+  /** How often everything was read again, for example after a backup was restored. */
+  readonly reloads = signal(0);
   /** Why they couldn't be. Solves made in the meantime are here and are stored if possible. */
   readonly problem = signal('');
   readonly solves = signal<readonly Solve[]>([]);
@@ -48,6 +50,7 @@ export class Library {
     const waiting = this.waiting.map(({ solve }) => solve);
     this.solves.value = [...waiting.filter((solve) => !stored.some(({ id }) => id === solve.id)), ...stored];
     this.loaded.value = true;
+    this.reloads.value++;
     this.problem.value = '';
   }
 

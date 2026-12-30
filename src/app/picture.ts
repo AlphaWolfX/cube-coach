@@ -1,16 +1,28 @@
 import type { Quaternion } from 'three';
-import { SOLVED, type Turn, applyTurn } from '../cube/state';
+import type { Hold } from '../cube/hold';
+import { type Face, SOLVED, type Turn, applyTurn } from '../cube/state';
 import type { StageCube } from '../ui';
+import type { Highlight } from '../view3d';
 
-/** What the 3D cube can be told. Turns and states are in cube names. */
+/** What the 3D cube can be told. Turns and states are in cube names. Pieces are named as in src/view3d: `UB` is the white-blue edge. */
 export interface CubePicture {
   /** Jump straight to a state. */
   show(state: string): void;
   turn(turn: Turn): void;
+  /** Holds a layer part of the way through a turn: 1 is a clockwise quarter. 0, `show` and `turn` put it back. */
+  setTurn(face: Face, progress: number): void;
   /** How the cube is held, as Orientation gives it. */
   hold(orientation: Quaternion): void;
+  /** Turns the whole cube so that these sides are up and in front, for an example that no one is holding. */
+  setHold(hold: Hold): void;
   /** Shows which turn to make next, or none. `wrong` if it only undoes a mistake. Call it again after each turn. */
   next(turn: Turn | null, wrong?: boolean): void;
+  /** Keeps these pieces in colour and turns all others black. Null brings every colour back. */
+  highlight(highlight: Highlight | null): void;
+  /** Looks from whichever side shows these pieces better, or from the usual one with null. False if some stay hidden: then `peek`. */
+  lookAt(pieces: readonly string[] | null, colour?: Face): boolean;
+  /** Swings round for a moment to show hidden pieces, or the whole far side. Resolves once it's back, or cut short. */
+  peek(pieces?: readonly string[]): Promise<void>;
 }
 
 /** What draws the cube. `rest` stops it while it can't be seen. */
@@ -18,20 +30,41 @@ export interface DrawnCube extends CubePicture { rest?(resting: boolean): void }
 
 /** Remembers what it was told, so it can be shown again after someone else had the picture. */
 class Remembered implements CubePicture {
-  private state = SOLVED;
-  private held: Quaternion | null = null;
+  private part: { face: Face; progress: number } | null = null;
   private coming: Turn | null = null;
   private wrong = false;
-  constructor(private readonly view: () => CubePicture | null) {}
+  private lit: Highlight | null = null;
+  private looking: { pieces: readonly string[] | null; colour?: Face } = { pieces: null };
+  constructor(private readonly view: () => CubePicture | null, private state = SOLVED, private held: Quaternion | Hold | null = null) {}
 
-  show(state: string): void { this.state = state; this.view()?.show(state); }
-  turn(turn: Turn): void { this.state = applyTurn(this.state, turn); this.view()?.turn(turn); }
-  next(turn: Turn | null, wrong = false): void { this.coming = turn; this.wrong = wrong; this.view()?.next(turn, wrong); }
+  show(state: string): void { this.state = state; this.part = null; this.view()?.show(state); }
+  turn(turn: Turn): void { this.state = applyTurn(this.state, turn); this.part = null; this.view()?.turn(turn); }
+  setTurn(face: Face, progress: number): void { this.part = { face, progress }; this.view()?.setTurn(face, progress); }
   hold(orientation: Quaternion): void { this.held = orientation; this.view()?.hold(orientation); }
-  again(): void {
-    this.view()?.show(this.state);
-    if (this.held) this.view()?.hold(this.held);
-    this.view()?.next(this.coming, this.wrong);
+  setHold(hold: Hold): void { this.held = hold; this.view()?.setHold(hold); }
+  next(turn: Turn | null, wrong = false): void { this.coming = turn; this.wrong = wrong; this.view()?.next(turn, wrong); }
+  highlight(highlight: Highlight | null): void { this.lit = highlight; this.view()?.highlight(highlight); }
+  lookAt(pieces: readonly string[] | null, colour?: Face): boolean {
+    this.looking = { pieces, colour };
+    return this.view()?.lookAt(pieces, colour) ?? true;
+  }
+  peek(pieces?: readonly string[]): Promise<void> { return this.view()?.peek(pieces) ?? Promise.resolve(); }
+
+  /** Shows the same cube as this, held the same way, with nothing marked on it. */
+  another(view: () => CubePicture | null): Remembered { return new Remembered(view, this.state, this.held); }
+
+  /** Shows it all again. A page that has only just got the picture goes on with the cube that's there. */
+  again(cube = true): void {
+    const view = this.view();
+    if (!view) return;
+    if (cube) {
+      view.show(this.state);
+      if (this.part) view.setTurn(this.part.face, this.part.progress);
+      if (this.held) 'up' in this.held ? view.setHold(this.held) : view.hold(this.held);
+    }
+    view.next(this.coming, this.wrong);
+    view.highlight(this.lit);
+    view.lookAt(this.looking.pieces, this.looking.colour);
   }
 }
 
@@ -40,7 +73,8 @@ export interface BorrowedPicture extends CubePicture { release(): void }
 
 /**
  * The one 3D cube on screen. It shows the real cube, unless a page borrows it to show
- * something else, such as a replay or an example.
+ * something else, such as a replay or an example. A borrower starts with the cube as it is
+ * and nothing marked, and whatever it changed is gone once it's released.
  */
 export class Picture implements StageCube {
   /** What the real cube does. */
@@ -50,7 +84,7 @@ export class Picture implements StageCube {
 
   /** `reach` says how far the cube comes in its square: see StageCube. */
   constructor(private readonly draw: (host: HTMLElement) => DrawnCube, readonly reach: number) {
-    this.live = this.add();
+    this.live = this.add((view) => new Remembered(view));
   }
 
   attach(host: HTMLElement): void {
@@ -61,7 +95,9 @@ export class Picture implements StageCube {
   rest(resting: boolean): void { this.view?.rest?.(resting); }
 
   borrow(): BorrowedPicture {
-    const user = this.add();
+    const below = this.top;
+    const user = this.add((view) => below.another(view));
+    user.again(false);
     return Object.assign(user, {
       release: () => {
         const wasTop = this.top === user;
@@ -73,8 +109,8 @@ export class Picture implements StageCube {
 
   private get top(): Remembered { return this.users[this.users.length - 1]; }
 
-  private add(): Remembered {
-    const user: Remembered = new Remembered(() => (this.top === user ? this.view : null));
+  private add(make: (view: () => CubePicture | null) => Remembered): Remembered {
+    const user: Remembered = make(() => (this.top === user ? this.view : null));
     this.users.push(user);
     return user;
   }

@@ -1,11 +1,9 @@
 import './Solve.css';
-import { effect } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
-import { useActive, useCube, useHeld, useImmersive } from '../app/hooks';
+import { useCube, useHeld, useImmersive, useNextTurn } from '../app/hooks';
 import { Page } from '../app/Pages';
-import { parseTurn } from '../cube/state';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
@@ -24,16 +22,20 @@ const NEXT_AFTER_MS = 3_000;
 
 /** One page for everything around a solve. What's on it follows what the cube does. */
 export function SolvePage() {
-  const { link, solving, library, settings } = useApp();
+  const { link, solving, library, settings, progress } = useApp();
   const router = useRouter();
   const held = useHeld();
   const [sheet, setSheet] = useState<'solve' | 'scramble' | null>(null);
   const [stopping, setStopping] = useState(false);
   useCube(solving);
-  useNextTurnOnCube();
+  useNextTurn(() => ({ turn: solving.turns.value[0], wait: solving.screen.value === 'finished' ? NEXT_AFTER_MS : 0 }));
   const { steps } = solving;
   const screen = solving.screen.value;
   useImmersive(screen === 'solving');
+  useEffect(() => {
+    solving.review = ({ id }) => router.go(`review/${id}`);
+    return () => { solving.review = null; };
+  }, [solving, router]);
 
   useEffect(() => {
     if (!stopping) return;
@@ -79,7 +81,7 @@ export function SolvePage() {
         {done && (
           <div class="solve-after">
             <Difference />
-            <StepTimes data={steps} compare={solving.learned.value} onStep={open} />
+            <StepTimes data={steps} compare={progress.usual.value !== null} onStep={open} />
           </div>
         )}
         {screen === 'scrambling' && (
@@ -157,23 +159,4 @@ function Line({ onStep }: { onStep: (step: number) => void }) {
   }
   if (screen !== 'finished' || !takeaway) return null;
   return <button type="button" class="solve-line solve-takeaway body centre" onClick={() => onStep(takeaway.step)}>{takeaway.text}</button>;
-}
-
-/** Shows the scramble's next turn on the cube itself. */
-function useNextTurnOnCube(): void {
-  const { solving, picture } = useApp();
-  const active = useActive().value;
-  useEffect(() => {
-    if (!active) return;
-    const stop = effect(() => {
-      const [next] = solving.turns.value;
-      const later = solving.screen.value === 'finished';
-      const show = () => picture.live.next(next ? parseTurn(next.text) : null, next?.wrong);
-      if (!later) return show();
-      picture.live.next(null);
-      const timer = setTimeout(show, NEXT_AFTER_MS);
-      return () => clearTimeout(timer);
-    });
-    return () => { stop(); picture.live.next(null); };
-  }, [active, solving, picture]);
 }

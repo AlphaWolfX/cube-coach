@@ -5,10 +5,10 @@ import { useApp, useRouter } from '../app/context';
 import { Page } from '../app/Pages';
 import type { Solve } from '../solve/solve';
 import { average, best, formatTime } from '../solve/stats';
-import { Button, CubeStage, Facts, GROUP_NAMES, LongList, NumberDisplay, Row, Sheet, SplitChart, type StepGroup, TrendChart, inGroup } from '../ui';
+import { Button, CubeStage, Facts, GROUP_NAMES, LongList, NumberDisplay, Row, Sheet, SplitChart, type StepGroup, TrendChart } from '../ui';
 import { remove } from './changes';
 import { CubeSign } from './CubeSign';
-import { averages, resultSpoken, resultText, when } from './numbers';
+import { averages, resultSpoken, resultText, usualFor, when } from './numbers';
 
 /** The longest average there are enough solves for is the one that counts. */
 const SIZES = [50, 12, 5];
@@ -52,7 +52,7 @@ function Result({ solve }: { solve: Solve }) {
 
 /** Simple numbers from the solves themselves, until src/progress brings better ones. */
 function Overview({ solves }: { solves: readonly Solve[] }) {
-  const { steps } = useApp().solving.usualSteps.value;
+  const pace = useApp().progress.pace.value;
   const [open, setOpen] = useState(false);
   const size = SIZES.find((n) => solves.length >= n);
   const now = size ? average(solves, size) : null;
@@ -65,7 +65,7 @@ function Overview({ solves }: { solves: readonly Solve[] }) {
     })).filter(({ value }) => Number.isFinite(value)).reverse();
   }, [solves, size]);
   const split = useMemo(() => (Object.keys(GROUP_NAMES) as StepGroup[]).map((kind) =>
-    ({ kind, time: inGroup(steps, kind).reduce((sum, i) => sum + steps[i].usual, 0) })), [steps]);
+    ({ kind, time: usualFor(pace, kind) })), [pace]);
 
   // Too few for an average: the list says it all.
   if (now === null) return <div class="progress-few" />;

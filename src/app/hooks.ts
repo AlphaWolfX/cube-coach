@@ -1,7 +1,9 @@
-import { type ReadonlySignal, computed } from '@preact/signals';
+import { type ReadonlySignal, computed, effect } from '@preact/signals';
 import { useContext, useEffect, useMemo } from 'preact/hooks';
 import { SCRAMBLE_HOLD, heldText } from '../cube/hold';
-import { PageContext } from '../ui';
+import { parseTurn } from '../cube/state';
+import { PageContext, type StripTurn } from '../ui';
+import type { Highlight } from '../view3d';
 import { useApp, useRouter } from './context';
 import type { CubeListener } from './link';
 import type { BorrowedPicture } from './picture';
@@ -39,6 +41,39 @@ export function usePicture(show: (picture: BorrowedPicture) => void | (() => voi
     const over = show(borrowed);
     return () => { over?.(); borrowed.release(); };
   }, [active, ...inputs]);
+}
+
+/**
+ * Shows the next turn on the real cube while this page is the one being looked at. `read` uses signals, and is
+ * asked again when they change. `wait` puts it off by that many milliseconds.
+ */
+export function useNextTurn(read: () => { turn?: Pick<StripTurn, 'text' | 'wrong'>; wait?: number }): void {
+  const { live } = useApp().picture;
+  const active = useActive().value;
+  useEffect(() => {
+    if (!active) return;
+    const stop = effect(() => {
+      const { turn, wait = 0 } = read();
+      const show = () => live.next(turn ? parseTurn(turn.text) : null, turn?.wrong);
+      if (!wait) return show();
+      live.next(null);
+      const timer = setTimeout(show, wait);
+      return () => clearTimeout(timer);
+    });
+    return () => { stop(); live.next(null); };
+  }, [active, live]);
+}
+
+/** Turns everything but these pieces of the real cube black, and looks from where they show, while this page is the one being looked at. */
+export function useHighlight(highlight: Highlight | null): void {
+  const { live } = useApp().picture;
+  const active = useActive().value;
+  useEffect(() => {
+    if (!active || !highlight) return;
+    live.highlight(highlight);
+    live.lookAt(highlight.pieces ?? null, highlight.colour);
+    return () => { live.highlight(null); live.lookAt(null); };
+  }, [active, live, JSON.stringify(highlight)]);
 }
 
 /** Hides the tabs and the way back while `on`, so nothing distracts from a solve or drill. */
