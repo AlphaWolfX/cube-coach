@@ -9,7 +9,7 @@ import { formatTime } from '../../solve/stats';
 import {
   Battery, Button, CubeLayer, CubeStage, Facts, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, RingTimes, Row, Segmented, Sheet,
   SpeedSlider, SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTabs, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
-  TurnRow, TurnStrip, stepAt, toast,
+  PatternRow, Patterns, TurnRow, TurnStrip, stepAt, toast,
 } from '../../ui';
 import { createPicture } from '../cube';
 import { repeatable } from '../pretend';
@@ -173,6 +173,7 @@ function Scrubber() {
   );
 }
 
+const T_PERM = ["R U R' U'", "R' F", "R2 U' R' U'", "R U R' F'"].map((text) => text.split(' '));
 const SCRAMBLE = "R U' F2 D L' B2 R' U2 F D'".split(' ').map((text, id): StripTurn => ({ id, text }));
 
 function Turns() {
@@ -187,7 +188,10 @@ function Turns() {
       </div>
       <TurnStrip turns={[{ id: 'undo', text: 'B2', wrong: true }, ...SCRAMBLE.slice(4)]} />
       <TurnRow chunks={[['U'], ["L'", 'B']]} current={current} onTurn={setCurrent} />
-      <TurnRow chunks={["R U R' U'", "R' F R2", "U' R' U'", "R U R' F'"].map((text) => text.split(' '))} current={5} />
+      <TurnRow chunks={T_PERM} current={5} />
+      <PatternRow turns={T_PERM[0]} done={1} />
+      <Patterns groups={T_PERM} size={24} at={5} />
+      <Patterns groups={T_PERM} size={17} marks={T_PERM.flat().map((_, i) => ({ mark: i === 6 ? 'wrong' : i > 6 ? 'wasted' : undefined, dot: i % 4 === 3 ? 'var(--cube-red, #e33)' : undefined }))} />
     </Section>
   );
 }

@@ -22,6 +22,10 @@ export interface Highlight {
   colour?: Face;
   /** These keep some of their colour: they belong to it, but it's about the others now. */
   quiet?: readonly string[];
+  /** Single stickers that keep all of it, whatever else is said: the side of a piece, both by name. */
+  stickers?: readonly { piece: string; side: Face }[];
+  /** An empty outline in a side's colour, on that side of whatever is at this place now: where a piece belongs. */
+  gap?: { place: string; colour: Face };
   /** What happens to the rest. Ghosts let you see pieces behind them. */
   others?: 'black' | 'ghost';
 }

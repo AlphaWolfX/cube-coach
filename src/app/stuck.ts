@@ -8,11 +8,12 @@ import { Follower, type Goal, type ItemId, isMastered, kindOf } from '../trainin
 import type { StripTurn } from '../ui';
 import type { Highlight } from '../view3d';
 import type { AskCoach } from './answers';
+import { type Bite, bitesFor, hintIn, spokenText, spokenTurn, spokenTurns } from './bites';
 import { coachFor, itemOf, open } from './coaches';
 import type { CubeLink } from './link';
 import { halfOf } from './solving';
 import type { Training } from './training';
-import { type Idea, type NextUp, type Walk, doneOf, endOf, handLesson, lastTurn, turnsIn } from './walks';
+import { type NextUp, type Walk, doneOf, endOf, handLesson, lastTurn, turnsIn } from './walks';
 
 export interface StuckOptions {
   ask: AskCoach;
@@ -31,10 +32,6 @@ const MOST_TIMES = 3;
 const WRONG_MS = 500;
 /** More quarter turns than this that fit no way, and they're doing something else. Before the last layer there's a way on from anywhere. */
 const ASTRAY = { early: 2, last: 4 };
-/** What someone can keep in mind while turning. */
-const MOST_AT_ONCE = 5;
-const BITE = 4;
-const MOST_EDGE_TURNS = 3;
 
 type Step = 'cross' | 'f2l' | 'oll' | 'pll';
 /** What they're at. */
@@ -53,8 +50,6 @@ interface Met {
   item?: ItemId;
 }
 
-/** From this turn of a walk up to that one. */
-export interface Bite { from: number; to: number }
 interface LastCase { item: ItemId; name: string; spoken: string; goal: Goal }
 
 /**
@@ -218,7 +213,7 @@ export class Stuck {
       if (made?.key !== key) made = { key, walk: handLesson(item, way, training()?.taught.peek() ?? {}) };
       return made.walk;
     };
-    return { step: kindOf(item) as Step, item, name, spoken, isDone: goal, follower, walk, bites: () => bitesOf(walk()) };
+    return { step: kindOf(item) as Step, item, name, spoken, isDone: goal, follower, walk, bites: () => bitesFor(kindOf(item) as Step, walk()) };
   }
 
   private meet(met: Met): void {
@@ -278,7 +273,7 @@ export class Stuck {
     const end = endOf(walk).state;
     const text = heldText(SOLVING_HOLD, formatTurns(turnsIn(walk).flatMap(({ turns }) => turns)));
     const coach = { goal: () => () => false, solutions: () => [text], setups: () => [], start: () => start };
-    const bites = { f2l: insertsOf, cross: edgesOf }[kindOf(item) as 'f2l' | 'cross']?.(walk) ?? bitesOf(walk);
+    const bites = bitesFor(kindOf(item) as Step, walk);
     return { walk: () => walk, bites: () => bites, follower: new Follower(item, coach, start, (state) => state === end) };
   }
 
@@ -419,87 +414,3 @@ export class Stuck {
 }
 
 const isEarly = ({ item }: Met): boolean => !item;
-
-/** Four turns that everyone knows by one name. */
-const SEXY = ["R", 'U', "R'", "U'"];
-/** What there is to keep in mind: turns, and names for a few at once. */
-function wordsFor(texts: readonly string[]): string[] {
-  const at = texts.findIndex((_, i) => SEXY.every((text, k) => texts[i + k] === text));
-  return at < 0 ? texts.map(spokenTurn) : [...texts.slice(0, at).map(spokenTurn), 'sexy move', ...wordsFor(texts.slice(at + SEXY.length))];
-}
-/** Turns as they're read out: "F, sexy move, F prime". */
-export const spokenTurns = (texts: readonly string[]): string => wordsFor(texts).join(', ');
-
-/** The turns of a walk, a pattern at a time, as places in all of them. */
-export function bitesOf(walk: Walk): Bite[] {
-  const patterns: AlgStep[][] = [];
-  for (const { turns, joins } of walk.ideas) {
-    if (joins && patterns.length) patterns.at(-1)!.push(...turns);
-    else if (turns.length) patterns.push([...turns]);
-  }
-  const isShort = (...parts: AlgStep[][]) => wordsFor(parts.flat().map(({ text }) => text)).length <= MOST_AT_ONCE;
-  // Turning the top or the whole cube first isn't worth a stop.
-  while (patterns.length > 1 && patterns[0].length === 1 && isShort(patterns[0], patterns[1])) patterns.splice(0, 2, [...patterns[0], ...patterns[1]]);
-  let from = walk.before.length;
-  return patterns.flatMap((pattern) => {
-    const { length } = pattern;
-    const parts = isShort(pattern) ? 1 : Math.ceil(length / BITE);
-    return Array.from({ length: parts }, (_, i) => Math.round(((i + 1) * length) / parts) - Math.round((i * length) / parts));
-  }).map((length) => ({ from, to: (from += length) }));
-}
-
-/** For the cross: one edge at a time, or two if that's quick. */
-function edgesOf(walk: Walk): Bite[] {
-  return bitesOf(walk).reduce<Bite[]>((all, bite) => {
-    const last = all.at(-1);
-    return last && bite.to - last.from <= MOST_EDGE_TURNS ? [...all.slice(0, -1), { from: last.from, to: bite.to }] : [...all, bite];
-  }, []);
-}
-
-/** For a pair: the hand opens a side and closes it again in one go, with the turn of the top before it. */
-function insertsOf(walk: Walk): Bite[] {
-  const steps = turnsIn(walk);
-  const bites: Bite[] = [];
-  let [state, from] = [walk.start, 0];
-  steps.forEach(({ text, turns }, i) => {
-    state = applyTurns(state, formatTurns(turns));
-    const isOver = i === steps.length - 1 || (crossDone(state) && !/^[Uxyz]/.test(text));
-    if (isOver || wordsFor(steps.slice(from, i + 1).map((step) => step.text)).length === MOST_AT_ONCE) {
-      bites.push({ from, to: i + 1 });
-      from = i + 1;
-    }
-  });
-  return bites;
-}
-
-/** The idea behind the pattern that's due after this many turns. */
-export function hintIn({ ideas, before }: Walk, done: number): Pick<Idea, 'text' | 'lit'> {
-  let [count, idea] = [before.length, ideas[0]];
-  for (const one of ideas) {
-    if (count > done && idea.text) break;
-    // Lining up the top, or turning the whole cube, isn't one.
-    if (one.text && one.look && !one.joins) idea = one;
-    count += one.turns.length;
-  }
-  return idea;
-}
-
-/** Turning the whole cube. */
-const WHOLE: Record<string, string> = {
-  x: 'roll it away', "x'": 'roll it toward you', x2: 'roll it over',
-  y: 'right side to the front', "y'": 'left side to the front', y2: 'back to the front',
-  z: 'tip it to the right', "z'": 'tip it to the left', z2: 'turn it upside down',
-};
-
-/** A turn as it's said: R prime, wide R, U two. */
-export function spokenTurn(text: AlgStep['text']): string {
-  const [turn, half, prime] = [text.replace(/w/, ''), text.includes('2'), /['′]/.test(text)];
-  const letter = turn[0];
-  if (/[xyz]/.test(letter)) return WHOLE[`${letter}${half ? '2' : prime ? "'" : ''}`];
-  const isWide = text.includes('w') || /[rludfb]/.test(letter);
-  return `${isWide ? 'wide ' : ''}${letter.toUpperCase()}${half ? ' two' : prime ? ' prime' : ''}`;
-}
-
-/** A sentence for the ear: turns as they're said, and nothing that's only for the eye. */
-export const spokenText = (text: string): string =>
-  text.replaceAll(/[()]/g, '').replaceAll(/\b([A-Z])([a-d]) perm/g, (_, one: string, two: string) => `${one} ${two.toUpperCase()} perm`).replaceAll(/(\p{L})-(?=\p{L})/gu, '$1 ').replaceAll(/\b[URFDLBMrlfb]w?(?:2['′]?|['′])(?![\p{L}])/gu, spokenTurn);

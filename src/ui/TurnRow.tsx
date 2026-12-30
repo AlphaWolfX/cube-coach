@@ -15,17 +15,6 @@ const [BESIDE, APART, BETWEEN] = [34, 46, 14];
 /** How large the one in the middle is. As in TurnRow.css. */
 const LARGE = 72;
 
-/** A few turns that go in one breath. They stand still and light up one after the other, until the next few take their place. */
-export function PatternRow({ turns, done }: { turns: readonly string[]; done: number }) {
-  return (
-    <p key={turns.join(' ')} class="pattern-row number" data-long={turns.length > 5 || undefined} role="status" aria-label={turns.map(turnSpoken).join(', ')}>
-      {turns.map((text, at) => (
-        <span key={at} aria-hidden data-turn={at < done ? 'done' : at === done ? 'next' : undefined} data-prime={isPrime(text) || undefined}>{turnText(text)}</span>
-      ))}
-    </p>
-  );
-}
-
 /** A route or an algorithm on one line, like the scramble: this turn in the middle, what's next to its right, what's done to its left. */
 export function TurnRow({ chunks, current, onTurn }: TurnRowProps) {
   const turns = chunks.flatMap((chunk) => chunk.map((text, at) => ({ text, begins: at === 0 })));
