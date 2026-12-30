@@ -57,6 +57,8 @@ export interface PairReview {
   pace: number;
   /** What cost clearly more than it needed to, biggest first. */
   costs: Cost[];
+  /** For each of those what happened, and what to do there, if there's more to say than that. */
+  told: (readonly [what: string, then?: string])[];
   /** A smoother way from the same start. Null when theirs was about as good. */
   better: Way | null;
   /** One takeaway, about the biggest cost. */
@@ -154,22 +156,23 @@ export function reviewPair(attempt: PairAttempt): PairReview | null {
     time,
     pace,
     costs: fine ? [] : sorted,
+    told: fine ? [] : sorted.map(tell),
     better,
-    say: fine ? 'Clean.' : takeaway(sorted[0]),
+    say: fine ? 'Clean.' : tell(sorted[0]).join(' '),
     instead: done.length === 1 && !loops.length && count - (better ?? best).count >= LONGER ? insteadOf(attempt.start, codes, better ?? best) : null,
   };
 
-  function takeaway(cost: Cost): string {
+  function tell(cost: Cost): PairReview['told'][number] {
     switch (cost.kind) {
-      case 'search': return `Finding this pair took ${seconds(gap(0))}. Look for it ${
-        SLOTS.some((_, other) => isHome(spots[0], other)) ? 'while the last one closes' : 'while you finish the cross'}.`;
-      case 'pause': return `Stopping partway cost ${seconds(cost.ms)}. ${hint(cost.from)}`;
+      case 'search': return [`Finding this pair took ${seconds(gap(0))}.`, `Look for it ${
+        SLOTS.some((_, other) => isHome(spots[0], other)) ? 'while the last one closes' : 'while you finish the cross'}.`];
+      case 'pause': return [`Stopping partway cost ${seconds(cost.ms)}.`, hint(cost.from)];
       case 'loop':
-        return `${turnsMade(codes.slice(cost.from, cost.to))} turns brought the pair back to where it was. ${hint(cost.from, codes.slice(cost.from, cost.to))}`;
-      case 'rotation': return `No need to turn the cube: ${isBack(SLOTS[slot], hold) ? 'this pair drops in at the back'
-        : `this pair goes in by opening ${COLOUR[lastOpening(still!)]}`}.`;
-      case 'turns': return `A good way takes ${best.count} turns, not ${count}. ${hint(0)}`;
-      case 'slow': return `${count} turns took ${seconds(time)}. Plan the whole way first, then turn without stopping.`;
+        return [`${turnsMade(codes.slice(cost.from, cost.to))} turns brought the pair back to where it was.`, hint(cost.from, codes.slice(cost.from, cost.to))];
+      case 'rotation': return [`No need to turn the cube: ${isBack(SLOTS[slot], hold) ? 'this pair drops in at the back'
+        : `this pair goes in by opening ${COLOUR[lastOpening(still!)]}`}.`];
+      case 'turns': return [`A good way takes ${best.count} turns, not ${count}.`, hint(0)];
+      case 'slow': return [`${count} turns took ${seconds(time)}.`, 'Plan the whole way first, then turn without stopping.'];
     }
   }
 

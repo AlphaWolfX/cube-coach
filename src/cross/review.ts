@@ -43,6 +43,8 @@ export interface ReviewedTurn {
   left: number;
   /** Turns it cost: 0 on the best line, 1 for standing still, 2 for going backwards. */
   wasted: number;
+  /** The edge it drops in for good, if it does that. */
+  places: CrossEdge | null;
   /** Only given if the attempt was clearly longer than it had to be. */
   why: Reason | null;
 }
@@ -102,8 +104,12 @@ export function reviewCross(start: string, done: string | readonly Turn[], hold:
   const used = merged.length;
   const leftAtEnd = left.at(-1)!;
   const finish = leftAtEnd > 0 ? easiestRoute(crosses.at(-1)!, hold) : null;
-  const turns = merged.map(({ code, from, to }, i): ReviewedTurn =>
-    ({ turn: TURNS[code], from, to, left: left[i + 1], wasted: 1 + left[i + 1] - left[i], why: null }));
+  // Read as a whole route, finished the best way if it wasn't.
+  const reading = readRoute(first, [...codes, ...(finish?.turns.map(codeOf) ?? [])]);
+  const turns = merged.map(({ code, from, to }, i): ReviewedTurn => {
+    const { places } = reading.steps[i];
+    return { turn: TURNS[code], from, to, left: left[i + 1], wasted: 1 + left[i + 1] - left[i], places: places === null ? null : CROSS_EDGES[places], why: null };
+  });
 
   const review: CrossReview = {
     best, used, solved: leftAtEnd === 0, left: leftAtEnd, turns, verdict: 'best', offAt: null, better: null, takeaway: null, finish,
@@ -113,8 +119,6 @@ export function reviewCross(start: string, done: string | readonly Turn[], hold:
   review.verdict = 'good';
   if (wasted <= FINE || used + leftAtEnd <= easiestRoute(first, hold).turns.length) return review;
 
-  // Read the attempt as a whole route, finished the best way if it wasn't.
-  const reading = readRoute(first, [...codes, ...(finish?.turns.map(codeOf) ?? [])]);
   const betters = turns.map((turn, i): Better | null => {
     if (!turn.wasted) return null;
     const { at, from, state } = momentBefore(start, raw, turns, i);

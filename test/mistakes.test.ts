@@ -166,7 +166,7 @@ describe('a mistake', () => {
       found++;
       expect(mistake.from).toBe(made.truth.ends[2]);
       expect(mistake.mistake).toMatchObject({ during: 'pair', redone: { cross: true } });
-      expect(lessonsOf(now, [], {})[now.steps.indexOf(mistake)].text).toMatch(/^The cross came apart\. Redoing (it|the cross and (a pair|2 pairs)) cost [\d.]+ s\.$/);
+      expect(lessonsOf(now, [], {})[now.steps.indexOf(mistake)].line).toMatch(/^The cross came apart\. It cost [\d.]+ s\.$/);
       expect(now.steps.filter(({ kind }) => kind !== 'mistake')).toHaveLength(7);
     }
     expect(found).toBeGreaterThan(5);

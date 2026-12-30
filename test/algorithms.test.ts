@@ -168,8 +168,10 @@ describe('what the review says about it', () => {
   it('suggests the easier one, plays it from the cube as it was, and says what to choose', () => {
     const { pll } = lessonIn(solveWith(1, [SUNE], [LEFT_JA]));
     expect(pll).toMatchObject({
-      text: 'One look, 13 turns.',
-      instead: 'Instead of your 13-turn Ja perm, try this one: 3 turns shorter, mostly R and U.',
+      yours: { name: 'Ja', count: 13 },
+      // With the top lined up before and after.
+      best: { count: 12 },
+      line: 'Try this Ja perm: mostly R and U.',
       better: { headline: ['10 turns.', 'Yours has 13.'], practice: { items: ['pll:Ja'] }, choice: { item: 'pll:Ja', alg: JA, theirs: LEFT_JA, why: '3 turns shorter, mostly R and U' } },
     });
     expect(isSolved(endOf(pll.better!.walks[0]).state)).toBe(true);
@@ -177,23 +179,23 @@ describe('what the review says about it', () => {
 
   it('leaves it alone once they’ve chosen, whichever it was', () => {
     const solve = solveWith(1, [SUNE], [LEFT_JA]);
-    expect(lessonIn(solve, { 'pll:Ja': LEFT_JA }).pll).toEqual({ text: 'One look, 13 turns.', better: null });
+    expect(lessonIn(solve, { 'pll:Ja': LEFT_JA }).pll).toMatchObject({ yours: { count: 13 }, fine: true, best: null, better: null });
     const taken = lessonIn(solve, { 'pll:Ja': JA }).pll;
-    expect(taken.instead).toBeUndefined();
+    expect(taken.better!.choice).toBeUndefined();
     // They can still see the one they're changing to.
     expect(readAlgText(taken)).toContain("L' U2 R");
-    expect(lessonIn(solveWith(1, [SUNE], [JA]), { 'pll:Ja': JA }).pll).toEqual({ text: 'One look, 10 turns.', better: null });
+    expect(lessonIn(solveWith(1, [SUNE], [JA]), { 'pll:Ja': JA }).pll).toMatchObject({ yours: { count: 10 }, fine: true, best: null, better: null });
   });
 
   it('has nothing to say about a good one', () => {
-    for (const pll of [T, "M2 U M U2 M' U M2"]) expect(lessonIn(solveWith(4, [SUNE], [pll])).pll).toEqual({ text: expect.stringMatching(/^One look, \d+ turns\.$/), better: null });
+    for (const pll of [T, "M2 U M U2 M' U M2"]) expect(lessonIn(solveWith(4, [SUNE], [pll])).pll).toMatchObject({ fine: true, best: null, better: null });
   });
 
   it('knows the second look of an OLL too', () => {
     const three = "F R U R' U' R U R' U' R U R' U' F'";
     const { oll } = lessonIn(solveWith(5, ["F R U R' U' F' U", three], [T]));
-    expect(oll.text).toBe('Two looks: Line, then H corners.');
-    expect(oll.instead).toMatch(/^Instead of your 14-turn H corners, try this one: 3 turns shorter/);
+    expect(oll.yours!.name).toBe('Line, then H corners');
+    expect(oll.line).toMatch(/^Try this H corners(: .+)?\.$/);
     const { better } = oll;
     expect(better!.practice.items).toEqual(['oll:21']);
     const { state } = endOf(better!.walks[0]);

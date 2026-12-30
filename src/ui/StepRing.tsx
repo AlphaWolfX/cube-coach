@@ -29,7 +29,7 @@ export interface StepRingProps {
 /**
  * The steps of a solve as a thin ring, starting at the top, and always a whole circle. While solving there are two
  * small marks: a dot at the end of what's filled, and a tick where the usual pace would be. When it's over, each
- * part is as long as that step took.
+ * part is as long as that step took, pale for as much of it as nothing was turned.
  */
 export function StepRing({ data, onStep, hidden }: StepRingProps) {
   const end = useRef<SVGGElement>(null);
@@ -42,7 +42,7 @@ export function StepRing({ data, onStep, hidden }: StepRingProps) {
   return (
     <>
       <svg class="step-ring" data-hidden={hidden || undefined} viewBox={`0 0 ${SIZE} ${SIZE}`} role={onStep ? 'group' : 'img'} aria-label={describe(value)}>
-        <StepTrack data={value.status === 'stopped' ? cut : data} fit={isOver ? 'own' : 'pace'} track={TRACK} path={arc} onStep={onStep} onMarks={(filled, usual) => {
+        <StepTrack data={value.status === 'stopped' ? cut : data} fit={isOver ? 'own' : 'pace'} detail={isOver} track={TRACK} path={arc} onStep={onStep} onMarks={(filled, usual) => {
           end.current!.setAttribute('transform', turned(filled));
           pace.current!.setAttribute('transform', turned(usual));
         }} />

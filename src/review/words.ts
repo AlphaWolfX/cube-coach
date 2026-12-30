@@ -1,51 +1,56 @@
-import { trackName } from '../lastlayer';
-import { pairName } from './facts';
+import { pairName } from '../f2l';
+import { type CaseId, caseOf, trackName } from '../lastlayer';
+import { pairSlot } from './cases';
 import type { Mistake } from './mistakes';
 import type { StepReview } from './review';
 import type { Takeaway, Words } from './takeaway';
 
-/** The same sentence with other numbers and colours still sounds the same. */
-const sound = (text: string) => text.replace(/\d+(\.\d+)?/g, '0').replace(/(red|green|orange|blue)-(red|green|orange|blue)/, '');
+/** Seconds, cut like every time on screen, so that all of them say the same. */
+export const seconds = (ms: number): string => `${(Math.floor(ms / 100) / 10).toFixed(1)} s`;
 
-/** Less than this is no real change. Tenths of a second, as shown. */
-const SAME = 3;
+/** Less than this is no real change. */
+const REAL_CHANGE_MS = 2_000;
 
-/** How this solve compares with the one before, when that was about the same thing. */
-function change(what: string, cost: number, last: number): string {
-  const tenths = Math.round(cost / 100) - Math.round(last / 100);
-  if (Math.abs(tenths) < SAME) return `${what}, about the same as last time.`;
-  return `${what}, ${(Math.abs(tenths) / 10).toFixed(1)} s ${tenths > 0 ? 'more' : 'less'} than last time.`;
+/** Only good news is worth comparing: how this went the `last` time it was what a solve was about. */
+export const compared = ({ say, short }: Words, cost: number, last: Takeaway | null): string =>
+  (short && last && last.cost - cost >= REAL_CHANGE_MS ? `${seconds(cost)} ${short}. Last time it was ${seconds(last.cost).replace(' s', '')}.` : say);
+
+/** What happened, and what to do about it. */
+export interface Told { fact: string; line?: string }
+export const inFull = ({ fact, line }: Told): string => (line ? `${fact} ${line}` : fact);
+/** A takeaway as what happened and what to do about it. */
+export function apart(text: string): Told {
+  const [fact, line] = text.split(/(?<=\.) (?=[A-Z])/);
+  return { fact, line };
 }
 
-/**
- * Picks the words. The first time that's the best way to say it. When the solves just before
- * were told the same (`last`, and so many `inARow`), it goes round the others, so that it never
- * sounds the same twice running if there's another way.
- */
-export function findWords({ what, say: [best, ...others] }: Words, cost: number, last: Takeaway | null, inARow: number): string {
-  if (!last) return best;
-  const ways = [best, ...(what ? [change(what, cost, last.cost)] : []), ...others];
-  const turn = inARow % ways.length;
-  return [...ways.slice(turn), ...ways.slice(0, turn)].find((text) => sound(text) !== sound(last.text)) ?? best;
+/** `before` is which pair went in before this one: none after the cross. `plain`: what could be seen all that time. */
+export const lookWords = (name: string, ms: number, before: number, plain: 'corner' | 'edge' | 'pieces' | null): Told => ({
+  fact: `${name[0].toUpperCase()}${name.slice(1)} took ${seconds(ms)} to find.`,
+  line: !before ? 'Find it while you finish the cross.'
+    : plain ? `Its ${plain} never moved while pair ${before} went in.` : `Find it while pair ${before} goes in.`,
+});
+
+/** An OLL in two looks: the first, and the second. */
+export const ollLookWords = (look: number, ms: number): Told => (look
+  ? { fact: `The corners took ${seconds(ms)} to see.`, line: 'Watch them while you finish the edges.' }
+  : { fact: `You looked at OLL for ${seconds(ms)}.`, line: 'Watch yellow as the last pair goes in.' });
+
+/** For a last-layer case where the app showed the turns. One without a name is told by its shape. */
+export function helpWords(id: CaseId): string {
+  const { name, shape, step } = caseOf(id);
+  const which = step === 'pll' ? `the ${name} perm` : name === id ? `the ${shape.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase())} shape` : name;
+  return `You needed help with ${which}. Practice it while it’s fresh.`;
 }
 
-const written = (turn: string) => turn.replace("'", '′');
-const listed = (things: readonly string[]) => [things.slice(0, -1).join(', '), ...things.slice(-1)].filter(Boolean).join(' and ');
+export const typed = (turns: string) => turns.replaceAll("'", '′');
 
-function happened({ during, alg, redone: { cross, pairs } }: Mistake): string {
-  if (during === 'pair') return cross || !pairs.length ? 'The cross came apart.' : pairs.length > 1 ? `${pairs.length} pairs came out.` : `T${pairName(pairs[0]).slice(1)} came out.`;
+/** What a mistake was and what it cost. */
+export function mistakeWords({ mistake: { during, alg, redone: { cross, pairs } }, done, start, end }: Pick<StepReview, 'done' | 'start' | 'end'> & { mistake: Mistake }): string {
+  const isPair = during === 'pair' && !cross && pairs.length > 0;
   const name = alg ? trackName(alg.id) : during.toUpperCase();
-  if (alg?.turned && alg.should) return `You turned ${written(alg.turned)}, not ${written(alg.should)}, in ${name}.`;
-  return `${name[0].toUpperCase()}${name.slice(1)} went wrong.`;
-}
-
-/** What a mistake was and what it cost. Its time is cut like every time on screen, so that both say the same. */
-export function mistakeWords({ mistake, done, start, end }: Pick<StepReview, 'done' | 'start' | 'end'> & { mistake: Mistake }): string {
-  const what = happened(mistake);
-  if (!done) return `${what} That ended the solve.`;
-  const { cross, pairs, oll } = mistake.redone;
-  const cost = `cost ${(Math.floor((end - start) / 100) / 10).toFixed(1)} s.`;
-  if (mistake.during === 'pair' && !(cross && pairs.length)) return `${what} Redoing ${pairs.length > 1 ? 'them' : 'it'} ${cost}`;
-  const again = [cross && 'the cross', pairs.length && (pairs.length > 1 ? `${pairs.length} pairs` : 'a pair'), oll && 'OLL'].filter((one) => one) as string[];
-  return `${what} ${again.length ? `Redoing ${listed(again)}` : 'It'} ${cost}`;
+  const what = isPair ? (pairs.length > 1 ? `${pairs.length} pairs came out.` : `The ${pairName(pairSlot(pairs[0]))} pair came out.`)
+    : during === 'pair' ? 'The cross came apart.'
+      : alg?.turned && alg.should ? `${typed(alg.should)} here, not ${typed(alg.turned)}.` : `${name[0].toUpperCase()}${name.slice(1)} went wrong.`;
+  return `${what} ${done ? `It cost ${seconds(end - start)}.` : 'That ended the solve.'}`;
 }

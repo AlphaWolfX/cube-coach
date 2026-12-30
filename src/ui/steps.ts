@@ -14,7 +14,7 @@ export interface StepTime {
   usual: number;
   /** How long it took: 0 if it was skipped, null until it's finished. */
   time: number | null;
-  /** How much of `time` passed before its first turn. */
+  /** How much of `time` nothing was turned: before its first turn, and stopping on the way. */
   thinking?: number;
 }
 
