@@ -1,16 +1,19 @@
 import type { CubeMove } from '../bluetooth/session';
-import { SOLVED, applyTurns, isSolved, parseTurn } from '../cube/state';
+import { mergedText, prepareCross } from '../cross';
+import { SOLVED, type Turn, applyTurns, formatTurns, invertTurns, isSolved, parseTurn, parseTurns } from '../cube/state';
 import { ScrambleGuide } from '../scramble/guide';
 import type { Scrambler } from '../scramble/scrambler';
-import { type TimedTurn, turnTimes } from './clock';
+import { turnTimes } from './clock';
+import { type Before, type Heard, type Side, aboutToStart, chancesOf, goesOwnWay, isScrambled, likeliest, turnedOver, turnsOf } from './own';
 import { type Penalty, type Recording, type Solve, type SolveEntry, countTurns } from './solve';
 import { type Quat, TiltLog, angleBetween, plain, turnedBy } from './tilt';
 
 /**
  * no-cube: waiting for a connection. preparing: working out turns to show.
- * scrambling: following the scramble. ready: the next turn starts the timer. solving: it's running.
+ * scrambling: following the scramble. own: turning it their own way, so there's nothing to follow.
+ * ready: the next turn starts the timer. solving: it's running.
  */
-export type Phase = 'no-cube' | 'preparing' | 'scrambling' | 'ready' | 'solving';
+export type Phase = 'no-cube' | 'preparing' | 'scrambling' | 'own' | 'ready' | 'solving';
 
 export const INSPECTION_MS = 15_000;
 /** Someone who still hasn't started by now is doing something else, so the countdown waits for them again. */
@@ -23,6 +26,20 @@ const TILT_BEFORE_START_MS = 60_000;
 /** A running solve is written down this often. */
 const KEEP_EVERY_MS = 1_000;
 
+/** Without a turn for this long, they've finished scrambling. Turned over, that's clear much sooner. */
+const SCRAMBLED_MS = 2_000;
+const TURNED_OVER_MS = 400;
+/** The start of a solve that's running is only moved for a good reason, and later less easily: a stop to think in the cross belongs to it. */
+const MOVE_START = { unsure: 3, later: 1, earlier: 0 };
+/** Solving is only shown in place of scrambling once it's this much likelier. */
+const SEE_START = 1;
+/** Turns from a solved cube that nobody asked for become a scramble only after this many. */
+const LEAST_SCRAMBLE = 7;
+/** Nobody solves a cube in fewer turns. They took back what they did, or did a trick. */
+const LEAST_TURNS = 20;
+/** A scramble of their own is shown as they did it, unless there's a much shorter one. */
+const LONG_SCRAMBLE = 25;
+
 export interface FlowOptions {
   scrambler: Scrambler;
   /** Must store the solve before anything else happens to it. */
@@ -33,6 +50,10 @@ export interface FlowOptions {
    */
   keep?: (entry: SolveEntry | null) => void;
   changed: () => void;
+  /** A solve turns out to have begun a while ago, at `target`, or later than it seemed. `solved` has its turns so far. */
+  began?: () => void;
+  /** How the cube is held. */
+  side?: () => Side | null;
   inspection: () => boolean;
   now?: () => number;
   today?: () => Date;
@@ -62,8 +83,22 @@ export class SolveFlow {
   /** Started after the 15 seconds. */
   private late = false;
   private keptAt = 0;
-  private turns: (TimedTurn & { turn: string })[] = [];
+  private turns: Heard[] = [];
   private tilt = new TiltLog();
+
+  /** Set once they go their own way: what they do doesn't have to lead to the scramble any more. `start` is where their solve starts, once that's known. */
+  private own: { start: string; scramble: string; isSure: boolean } | null = null;
+  /** Everything since the turns on screen were worked out, whether or not it followed them. */
+  private heard: Heard[] = [];
+  private before: Before = { state: SOLVED, side: null };
+  /** Turns that make `before` from a solved cube. Null until that's known. */
+  private beforeText: string | null = '';
+  /** The first of them that didn't follow the turns on screen, and those that were still to do then. */
+  private strayed: { at: number; asked: readonly Turn[] } | null = null;
+  private heardFrom = 0;
+  private side: Side | null = null;
+  private sideAt = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
 
   private readonly now: () => number;
   private readonly today: () => Date;
@@ -83,49 +118,94 @@ export class SolveFlow {
   private get inspected(): number { return this.pickedUpAt === null || this.tooLate ? 0 : this.now() - this.pickedUpAt; }
   private get tooLate(): boolean { return this.pickedUpAt !== null && this.now() - this.pickedUpAt >= INSPECTION_OVER_MS; }
 
+  /** They're not following the scramble on screen, or this solve doesn't start from it. */
+  get isOwn(): boolean { return this.own !== null; }
+  /** While they go their own way: whether that's away from a solved cube. Otherwise they finish one that was already begun, or play. */
+  get isScrambling(): boolean { return isSolved(this.before.state) || isScrambled(this.state); }
+  /** The turns of the running solve, and when each was made, in milliseconds from its first turn. */
+  get solved(): readonly { turn: Turn; state: string; time: number }[] {
+    return this.turns.map(({ turn, state, arrived }) => ({ turn: parseTurn(turn), state, time: arrived - this.startedAt }));
+  }
+
   /** The cube connected, or its state had to be corrected. */
   cubeState(state: string, cube: string): void {
+    const { phase, own } = this;
     this.cube = cube;
     this.state = state;
-    if (this.phase === 'solving') {
+    if (phase === 'solving') {
       // The last turns never arrived, so nobody knows quite when it was solved. It was no later than now.
       if (isSolved(state)) this.finish('', this.elapsed);
       return;
     }
+    this.hear(state);
+    // Still as they scrambled it.
+    if (own?.start === state) return this.readyForOwn();
+    if (phase === 'own' && !isSolved(state)) return this.wait();
+    this.own = null;
     void this.prepare();
   }
 
-  cubeTurn({ turn, state, localTime, cubeTime }: CubeMove): void {
+  /** With `isIdle` nobody was asked for a turn, so it's no mistake. */
+  cubeTurn({ turn, state, localTime, cubeTime }: CubeMove, isIdle = false): void {
     this.state = state;
+    this.feel();
+    const heard: Heard = { turn, state, localTime, cubeTime, arrived: this.now(), side: this.side };
+    this.heard.push(heard);
     switch (this.phase) {
-      case 'scrambling':
-        this.guide.follow(parseTurn(turn));
+      case 'preparing':
+        this.strayed ??= { at: this.heard.length - 1, asked: [] };
+        this.notice(isIdle);
+        break;
+      case 'scrambling': {
+        const asked = this.guide.todo;
+        if (!isIdle) this.guide.follow(parseTurn(turn));
         if (state === this.target) this.becomeReady();
-        else if (this.guide.wrong >= REROUTE_AFTER) void this.prepare();
+        else if (!isIdle && !this.guide.wrong) this.strayed = null;
+        else {
+          this.strayed ??= { at: this.heard.length - 1, asked: isIdle ? [] : asked };
+          if (!this.notice(isIdle) && (isIdle || this.guide.wrong >= REROUTE_AFTER)) void this.prepare();
+        }
+        break;
+      }
+      case 'own':
+        if (isSolved(state) || this.isTakenBack) this.finishOwn();
+        else this.look();
         break;
       case 'ready':
         this.start();
-        this.turns.push({ turn, localTime, cubeTime, arrived: this.now() });
+        this.turns.push(heard);
         this.keep();
+        this.wait();
         break;
       case 'solving':
-        this.turns.push({ turn, localTime, cubeTime, arrived: this.now() });
+        this.turns.push(heard);
         if (isSolved(state)) this.finish('');
         // A turn that was straight away undone was a slip, not the start of a solve.
         else if (state === this.target && this.turns.length === 2) {
           this.phase = 'ready';
           this.turns = [];
+          this.heard.length -= 2;
           this.options.keep?.(null);
-        } else if (this.now() - this.keptAt >= KEEP_EVERY_MS) this.keep();
+        } else if (this.own && !this.own.isSure && this.isTakenBack) this.discard();
+        else {
+          this.look();
+          if (this.phase === 'solving' && this.now() - this.keptAt >= KEEP_EVERY_MS) this.keep();
+        }
         break;
     }
+    if (isSolved(state) && this.phase !== 'solving') this.hear(state);
     this.options.changed();
   }
 
   cubeTilt(q: Quat): void {
-    if (this.phase === 'ready' || this.phase === 'solving') this.tilt.add(this.now(), q);
-    if (this.phase !== 'ready') return;
+    if (this.phase === 'no-cube') return;
+    this.tilt.add(this.now(), q);
+    const before = this.side;
+    this.feel();
+    if (turnedOver(before, this.side)) this.wait();
+    if (this.phase === 'solving') return;
     this.tilt.forgetBefore(this.now() - TILT_BEFORE_START_MS);
+    if (this.phase !== 'ready') return;
     if (this.tooLate) this.waitForPickUp();
     this.resting ??= plain(q);
     if (this.pickedUpAt === null && angleBetween(this.resting, q) > PICKED_UP) this.pickedUpAt = this.now();
@@ -135,11 +215,18 @@ export class SolveFlow {
   cubeCentred(by: Quat): void {
     this.tilt.correct(by);
     this.resting &&= turnedBy(by, this.resting);
+    this.side = null;
+    this.feel();
   }
 
   cubeGone(): void {
-    if (this.phase === 'solving') this.finish('DNF', this.elapsed);
-    this.cube = null;
+    if (this.phase === 'solving') {
+      if (this.own && !this.own.isSure) this.options.keep?.(null);
+      else this.finish('DNF', this.elapsed);
+    }
+    if (this.phase !== 'ready') this.own = null;
+    clearTimeout(this.timer);
+    this.cube = this.side = null;
     this.asked++;
     this.phase = 'no-cube';
     this.options.changed();
@@ -154,16 +241,38 @@ export class SolveFlow {
   discard(): void {
     if (this.phase !== 'solving') return;
     this.options.keep?.(null);
-    void this.prepare();
+    this.follow();
   }
 
   /** Goes on with this scramble. Without one, a new one is made. */
   use(scramble = ''): void {
     if (this.phase === 'solving') return;
     this.scramble = scramble;
-    if (scramble) this.target = applyTurns(SOLVED, scramble);
+    this.follow();
+  }
+
+  /** Shows the way from here to the scramble there was. */
+  follow(): void {
+    this.own = null;
+    this.hear(this.state);
     void this.prepare();
   }
+
+  /** They say that what they're turning isn't meant to follow the scramble. */
+  goOwnWay(): void {
+    if (this.phase !== 'scrambling' && this.phase !== 'preparing') return;
+    this.leave();
+    const from = this.firstOwn;
+    // Then it's a solve, if it can be one.
+    if (this.heard.length > from && isScrambled(this.stateBefore(from))) {
+      this.startAt(from);
+      this.own!.isSure = true;
+    } else this.look();
+    this.options.changed();
+  }
+
+  /** What's running is a solve for sure, for example because they asked for help with it. */
+  settle(): void { if (this.own && this.phase === 'solving') this.own.isSure = true; }
 
   /** Works out which turns to show from wherever the cube is now. */
   private async prepare(): Promise<void> {
@@ -177,8 +286,8 @@ export class SolveFlow {
         const scramble = await this.options.scrambler.scramble();
         if (ask !== this.asked) return;
         this.scramble = scramble;
-        this.target = applyTurns(SOLVED, scramble);
       }
+      this.target = applyTurns(SOLVED, this.scramble);
       let from: string;
       let turns: string;
       do {
@@ -188,6 +297,7 @@ export class SolveFlow {
         // Turned in the meantime: these turns no longer start from here.
       } while (from !== this.state);
       this.guide = new ScrambleGuide(turns);
+      this.beforeText ??= mergedText(parseTurns([this.scramble, invertTurns(turns), invertTurns(formatTurns(turnsOf(this.heard)))].join(' ')));
       this.phase = 'scrambling';
       if (this.guide.done) this.becomeReady();
     } catch (error) {
@@ -203,6 +313,7 @@ export class SolveFlow {
     this.readyAt = this.now();
     this.turns = [];
     this.tilt = new TiltLog();
+    this.hear(this.state);
     this.waitForPickUp();
   }
 
@@ -214,6 +325,158 @@ export class SolveFlow {
     this.startedAt = this.now();
     this.startedOn = this.today();
     this.late = this.options.inspection() && this.inspected > INSPECTION_MS;
+  }
+
+  /** From now on it listens for whether they go their own way. */
+  private hear(state: string): void {
+    clearTimeout(this.timer);
+    this.heard = [];
+    this.heardFrom = this.now();
+    this.before = { state, side: this.side };
+    this.beforeText = isSolved(state) ? '' : null;
+    this.strayed = null;
+    // Building the table for that takes a moment, which nobody notices now.
+    if (!isPrepared) setTimeout(prepareCross, 500);
+    isPrepared = true;
+  }
+
+  /** White or yellow up. On the way from one to the other it's neither, and that says nothing. */
+  private feel(): void {
+    const side = this.options.side?.();
+    if (side?.up !== 'U' && side?.up !== 'D') return;
+    if (side.up !== this.side?.up) this.sideAt = this.now();
+    this.side = side;
+  }
+
+  private stateBefore(turn: number): string { return turn ? this.heard[turn - 1].state : this.before.state; }
+  /** The first turn that can be their own. One or two that were asked for as well were only chance. */
+  private get firstOwn(): number { return !this.strayed || this.strayed.at <= 2 ? 0 : this.strayed.at; }
+  private get isTakenBack(): boolean { return !mergedText(turnsOf(this.heard.slice(this.firstOwn))); }
+
+  /** Whether they've stopped following the scramble by now. Then there's nothing to undo. */
+  private notice(isIdle: boolean): boolean {
+    const { strayed, state } = this;
+    if (!strayed || isSolved(state)) return false;
+    const done = parseTurns(mergedText(turnsOf(this.heard.slice(strayed.at))));
+    const isOver = turnedOver(this.before.side, this.side) && isScrambled(this.stateBefore(strayed.at));
+    // Playing with a solved cube, or finishing one that was given up, is neither a scramble nor a solve.
+    if (isIdle && (!isScrambled(state) || isSolved(this.before.state) && done.length < LEAST_SCRAMBLE)) return false;
+    if (!(isOver && done.length > 1) && !goesOwnWay(done, strayed.asked)) return false;
+    this.leave();
+    this.look(0);
+    return true;
+  }
+
+  private leave(): void {
+    this.asked++;
+    this.own = { start: '', scramble: '', isSure: false };
+    this.phase = 'own';
+    this.problem = '';
+  }
+
+  /** Whether they're scrambling or solving by now, and since when. */
+  private look(sees = SEE_START): void {
+    const { own, phase } = this;
+    if (!own || own.isSure) return;
+    const chances = chancesOf(this.before, this.heard).filter(({ from }) => from >= this.firstOwn);
+    const best = likeliest(chances);
+    if (phase === 'own') {
+      if (best && best.odds > sees) this.startAt(best.from);
+    } else {
+      const from = this.heard.length - this.turns.length;
+      const now = chances.find((chance) => chance.from === from)?.odds ?? -Infinity;
+      const needs = !best?.crossDone ? MOVE_START.unsure : best.from > from ? MOVE_START.later : MOVE_START.earlier;
+      if (best && best.odds > Math.max(0, now + needs)) this.startAt(best.from);
+      else if (now < -MOVE_START.unsure) this.stillScrambling();
+    }
+    if (best?.crossDone && this.phase === 'solving') own.isSure = true;
+    this.wait();
+  }
+
+  /** Time tells as well: whoever has finished scrambling stops, and turns the cube over. */
+  private wait(): void {
+    clearTimeout(this.timer);
+    if (!this.own || this.own.isSure || (this.phase !== 'own' && this.phase !== 'solving')) return;
+    const { heard, before, now } = this;
+    const last = heard.at(-1);
+    const isOver = turnedOver(last?.side ?? before.side, this.side);
+    const since = last?.arrived ?? this.heardFrom;
+    const next = [...(isOver ? [this.sideAt + TURNED_OVER_MS] : []), since + SCRAMBLED_MS, since + 5_000].filter((at) => at > now()).sort((a, b) => a - b)[0];
+    if (next === undefined) return;
+    this.timer = setTimeout(() => {
+      if (now() < next || !this.stopped(isOver)) this.wait();
+    }, next - now());
+  }
+
+  /** They haven't turned a side for a while. Whether the solve is still to begin. */
+  private stopped(isOver: boolean): boolean {
+    const last = this.heard.at(-1);
+    if (!isScrambled(this.state)) return false;
+    if (this.phase === 'solving') {
+      const pause = last ? this.now() - last.arrived : 0;
+      const now = chancesOf(this.before, this.heard).find(({ from }) => from === this.heard.length - this.turns.length)?.odds ?? -Infinity;
+      if (aboutToStart(pause, isOver) < now + MOVE_START.unsure) return false;
+      this.options.keep?.(null);
+    }
+    this.readyForOwn(isOver);
+    return true;
+  }
+
+  /** The cube is as they want it. */
+  private readyForOwn(isOver = false): void {
+    this.phase = 'ready';
+    this.target = this.state;
+    this.turns = [];
+    this.readyAt = this.heard.at(-1)?.arrived ?? this.now();
+    this.waitForPickUp();
+    if (isOver) this.pickedUpAt = this.now();
+    this.nameScramble(this.heard.length);
+    this.options.changed();
+  }
+
+  /** The solve began with this turn. */
+  private startAt(from: number): void {
+    const isNew = this.phase !== 'solving';
+    this.phase = 'solving';
+    if (isNew) this.id = crypto.randomUUID();
+    const { arrived } = this.heard[from];
+    this.target = this.stateBefore(from);
+    this.turns = this.heard.slice(from);
+    this.startedAt = arrived;
+    this.startedOn = new Date(this.today().getTime() - (this.now() - arrived));
+    this.readyAt = from ? this.heard[from - 1].arrived : arrived;
+    this.late = false;
+    this.nameScramble(from);
+    this.keep();
+    this.options.began?.();
+  }
+
+  private stillScrambling(): void {
+    this.phase = 'own';
+    this.turns = [];
+    this.own!.start = this.own!.scramble = '';
+    this.options.keep?.(null);
+  }
+
+  /** Solved, or back where they left the scramble. A solve that only shows at the very end still counts. */
+  private finishOwn(): void {
+    const enough = chancesOf(this.before, this.heard).filter(({ from }) => from >= this.firstOwn && countTurns(turnsOf(this.heard.slice(from))) >= LEAST_TURNS);
+    const best = isSolved(this.state) && !this.isTakenBack && likeliest(enough);
+    if (!best) return this.follow();
+    this.startAt(best.from);
+    this.finish('');
+  }
+
+  /** The turns that make the cube their solve starts with: those they did, or a shorter way there. */
+  private nameScramble(from: number): void {
+    const own = this.own!;
+    const start = own.start = this.target;
+    const leads = (text: string) => (applyTurns(SOLVED, text) === start ? text : '');
+    own.scramble = this.beforeText === null ? '' : leads(mergedText([...parseTurns(this.beforeText), ...turnsOf(this.heard.slice(0, from))]));
+    if (own.scramble && isSolved(this.before.state) && parseTurns(own.scramble).length <= LONG_SCRAMBLE) return;
+    this.options.scrambler.path(SOLVED, start).then((text) => {
+      if (this.own === own && own.start === start) own.scramble = leads(text) || own.scramble;
+    }, console.error);
   }
 
   private keep(): void {
@@ -231,20 +494,24 @@ export class SolveFlow {
       at: this.startedOn.toISOString(),
       time: Math.round(time ?? times[times.length - 1]),
       penalty,
-      scramble: this.scramble,
+      scramble: this.own ? this.own.scramble : this.scramble,
       turns: countTurns(turns),
       thinking: Math.max(0, Math.round(this.startedAt - this.readyAt)),
       complete: applyTurns(this.target, turns) === this.state,
       updatedAt: this.today().getTime(),
       deletedAt: null,
     };
-    return { solve, recording: { id, start: this.target, turns, times, tilt: this.tilt.pack(this.startedAt), cube: this.cube ?? '' } };
+    return { solve, recording: { id, start: this.target, turns, times, tilt: this.tilt.pack(this.startedAt, this.own ? this.readyAt : undefined), cube: this.cube ?? '' } };
   }
 
   private finish(penalty: Penalty, time?: number): void {
     const { solve, recording } = this.entry(penalty || (this.late ? '+2' : ''), time);
+    if (this.own && penalty !== 'DNF' && solve.turns < LEAST_TURNS) return this.discard();
     this.options.save(solve, recording!);
-    this.scramble = '';
-    void this.prepare();
+    // One they didn't use is still there for the next solve.
+    if (!this.own) this.scramble = '';
+    this.follow();
   }
 }
+
+let isPrepared = false;

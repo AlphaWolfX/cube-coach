@@ -1,10 +1,11 @@
 import { batch, computed, signal } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
 import type { Cues } from '../cues';
-import { type Face, SOLVED, formatTurn, parseTurn } from '../cube/state';
+import { type Face, SOLVED, type Turn, formatTurn, parseTurn } from '../cube/state';
 import { LiveSteps, type Takeaway } from '../review';
 import type { Scrambler } from '../scramble/scrambler';
 import { type Phase, SolveFlow } from '../solve/flow';
+import type { Side } from '../solve/own';
 import type { Recording, Solve } from '../solve/solve';
 import { result } from '../solve/stats';
 import type { Quat } from '../solve/tilt';
@@ -31,6 +32,8 @@ export interface SolvingOptions {
   stuck?: Stuck;
   /** They turned this side when the scramble asked for it, which says something about how they hold the cube. */
   asAsked?: (face: Face) => void;
+  /** How the cube is held. */
+  side?: () => Side | null;
   now?: () => number;
 }
 
@@ -61,7 +64,9 @@ const NO_TURNS: readonly StripTurn[] = [];
 export class Solving implements CubeListener {
   readonly phase = signal<Phase>('no-cube');
   readonly screen = computed<SolveScreen>(() =>
-    (this.finished.value && this.phase.value !== 'solving' && this.phase.value !== 'ready' ? 'finished' : this.phase.value));
+    (this.finished.value && !['own', 'ready', 'solving'].includes(this.phase.value) ? 'finished' : this.phase.value));
+  /** They don't follow the scramble: they scramble the cube themselves, or solve it as it was. */
+  readonly own = signal<'' | 'scramble' | 'solve'>('');
   /** Set if there's no scramble to show. */
   readonly problem = signal('');
   /** What's left of the scramble in cube names, the next turn first. Turns that undo a mistake are marked wrong. */
@@ -100,7 +105,8 @@ export class Solving implements CubeListener {
   private readonly running = computed(() => this.live.value ?? stepsBefore(this.pace.value));
   private readonly flow: SolveFlow;
   private following: LiveSteps | null = null;
-  private cube = '';
+  /** The cube that `stuck` was told is ready to be solved. */
+  private readyFor = '';
 
   constructor(private readonly options: SolvingOptions) {
     this.flow = new SolveFlow({
@@ -108,6 +114,8 @@ export class Solving implements CubeListener {
       now: options.now,
       inspection: () => options.settings.inspection.peek(),
       changed: () => this.sync(),
+      began: () => this.beganBefore(),
+      side: options.side,
       save: (solve, recording) => this.save(solve, recording),
       keep: (entry) => options.library.keepUnfinished(entry),
     });
@@ -138,6 +146,10 @@ export class Solving implements CubeListener {
       if (review && this.lastTry.peek()?.solve === solve) this.lastTry.value = { solve, steps: stepsOf(review, []).steps };
     });
   }
+  /** What they're turning isn't meant to follow the scramble. */
+  goOwnWay(): void { this.flow.goOwnWay(); }
+  /** The scramble on screen after all. */
+  follow(): void { this.flow.follow(); }
   /** Done looking at the solve that just ended. */
   next(): void { this.finishedId.value = null; }
   /** Give up. The solve is kept as a DNF, unless even its cross wasn't done: then it was only a knock or a false start, and there's nothing to return. */
@@ -153,7 +165,6 @@ export class Solving implements CubeListener {
   }
 
   cubeState(state: string, cube: string): void {
-    this.cube = cube;
     this.flow.cubeState(state, cube);
     if (this.following) this.options.stuck?.startFrom(state);
   }
@@ -162,20 +173,16 @@ export class Solving implements CubeListener {
     const turn = parseTurn(move.turn);
     const { guide } = this.flow;
     const expected = this.flow.phase === 'scrambling' && guide.expects(turn);
-    if (this.screen.peek() === 'finished') {
-      // Fiddling with a solved cube shouldn't take the result away. The scramble is worked out again from there.
-      if (!expected) return this.flow.cubeState(move.state, this.cube);
-      this.finishedId.value = null;
-    }
+    // Fiddling with a solved cube shouldn't take the result away. The scramble is worked out again from there.
+    const isIdle = this.screen.peek() === 'finished' && !expected;
+    if (expected) this.finishedId.value = null;
     if (expected && !guide.wrong) this.options.asAsked?.(turn.face);
     // Before the turn that ends it, so that the steps are all there.
-    if (this.following) this.follow(move);
-    this.flow.cubeTurn(move);
-    // Taking back the first turn means the solve hasn't started after all.
-    if (this.flow.phase !== 'solving') {
-      this.forgetSteps();
-      if (this.flow.phase === 'ready') this.options.stuck?.ready(move.state);
-    } else if (!this.following) this.follow(move);
+    if (this.following) this.step(turn, move.state, this.flow.elapsed);
+    // Nobody asks how to scramble.
+    if (this.options.stuck?.asked.peek()) this.flow.settle();
+    this.flow.cubeTurn(move, isIdle);
+    if (this.flow.phase === 'solving' && !this.following) this.step(turn, move.state, this.flow.elapsed);
   }
 
   cubeTilt(q: Quat): void { this.flow.cubeTilt(q); }
@@ -184,16 +191,23 @@ export class Solving implements CubeListener {
   /** A solve goes on through a short break in the connection. */
   waits(): boolean { return this.phase.peek() === 'solving'; }
 
-  private follow({ turn, state }: CubeMove): void {
+  /** Its turns so far are only now known to be a solve. */
+  private beganBefore(): void {
+    this.forgetSteps();
+    this.options.stuck?.ready(this.flow.target);
+    for (const { turn, state, time } of this.flow.solved) this.step(turn, state, time);
+  }
+
+  private step(turn: Turn, state: string, time: number): void {
     const first = !this.following;
     if (first) this.options.cues?.talk('');
     this.following ??= new LiveSteps(this.flow.target);
-    const steps = timesOf(this.following.turn(parseTurn(turn), this.flow.elapsed, state), this.pace.peek());
+    const steps = timesOf(this.following.turn(turn, time, state), this.pace.peek());
     const before = this.running.peek().steps;
     if (first || steps.length !== before.length || steps.some(({ kind, time }, i) => kind !== before[i].kind || time !== before[i].time)) {
       this.live.value = { status: 'solving', steps, elapsed: this.elapsed };
     }
-    this.options.stuck?.turn(parseTurn(turn), state);
+    this.options.stuck?.turn(turn, state);
   }
 
   private forgetSteps(): void {
@@ -232,8 +246,14 @@ export class Solving implements CubeListener {
   }
 
   private sync(): void {
-    const { flow } = this;
+    const { flow, readyFor, options: { stuck } } = this;
     batch(() => {
+      this.own.value = !flow.isOwn ? '' : flow.phase === 'own' && !flow.isScrambling ? 'solve' : flow.phase === 'own' ? 'scramble' : 'solve';
+      if (flow.isOwn && flow.phase !== 'own') this.lastTry.value = null;
+      // Taking back the first turn means the solve hasn't started after all.
+      if (flow.phase !== 'solving' && (this.following || (readyFor && flow.phase !== 'ready'))) this.forgetSteps();
+      this.readyFor = flow.phase === 'ready' ? flow.target : '';
+      if (this.readyFor && this.readyFor !== readyFor) stuck?.ready(flow.target);
       this.phase.value = flow.phase;
       this.problem.value = flow.problem;
       const { steps, todo } = flow.guide;

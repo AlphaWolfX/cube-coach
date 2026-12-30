@@ -345,6 +345,32 @@ export class Simulator {
     }
   }
 
+  /** Turns it like someone who doesn't look at the screen. */
+  private async turnOwn(count: number, gap: number): Promise<void> {
+    let last = '';
+    for (let i = 0; i < count; i++) {
+      last = pick(['U', 'R', 'F', 'D', 'L', 'B'].filter((face) => face !== last), this.random);
+      this.cube.turn(last + pick(['', "'", '2'], this.random));
+      await this.wait(gap);
+    }
+  }
+
+  /** Scrambles the cube without following the turns on screen, looks at it and solves it. */
+  async ownScramble(seconds = 20): Promise<void> {
+    await this.turnOwn(18, 220);
+    await this.wait(3_500);
+    await this.solveClumsily(seconds);
+  }
+
+  /** Connects a cube that's already scrambled, and solves it as it is. */
+  async asItIs(seconds = 20): Promise<void> {
+    await this.dropOut(300);
+    this.cube.state = applyTurns(SOLVED, formatTurns(pretendSolve(50, this.random).turns.map(({ turn }) => parseTurn(turn))));
+    while (!this.app.isConnected() || !this.app.turnsLeft()?.length) await this.wait(50);
+    await this.wait(1_500);
+    await this.solveClumsily(seconds);
+  }
+
   /** Makes every turn a page asks for or, in a drill, waits for, until there's been none for a while or something to choose. */
   async follow(gap = 350, patience = 2_500): Promise<void> {
     for (let since = performance.now(); performance.now() - since < patience; await this.wait(gap)) {

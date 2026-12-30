@@ -46,10 +46,12 @@ export class TiltLog {
     if (keep > 1) this.samples.splice(0, keep - 1);
   }
 
-  /** Flat and in whole numbers, to keep saved solves small. */
-  pack(zero: number): number[] {
+  /** Flat and in whole numbers, to keep saved solves small. With `from`, without what was before. */
+  pack(zero: number, from = -Infinity): number[] {
     const thousandths = (v: number) => Math.round(v * 1_000);
-    return this.samples.flatMap(({ at, q }) =>
+    // The last one before it still says how the cube was held then.
+    const kept = this.samples.filter(({ at }, i) => at >= from || !(this.samples[i + 1]?.at <= from));
+    return kept.flatMap(({ at, q }) =>
       [Math.round(at - zero), thousandths(q.x), thousandths(q.y), thousandths(q.z), thousandths(q.w)]);
   }
 }

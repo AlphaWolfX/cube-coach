@@ -57,9 +57,13 @@ export function SolvePage() {
 
   /** Quietly there from the end of the scramble on. Nothing is said or shown until they ask. */
   const canAsk = screen === 'ready' || screen === 'solving';
+  const own = solving.own.value;
+  /** Red more than once may mean that they never meant to follow it. */
+  const isAstray = screen === 'scrambling' && turns.filter(({ wrong }) => wrong).length > 1;
 
   /** It doesn't count, and waits among the deleted ones for a while, in case that was a slip. */
   const cancel = () => {
+    if (screen === 'ready') return solving.follow();
     const solve = solving.stop();
     if (solve) void remove(library, solve, 'Canceled').catch(() => {});
   };
@@ -73,7 +77,9 @@ export function SolvePage() {
         <Button kind="quiet" onPress={() => (helping ? stuck.stopHelp() : stuck.help())}>{helping ? 'Whole alg' : 'Help'}</Button>
       </>
     );
-  } else if (status === 'on') {
+  } else if (isAstray) action = <Button kind="quiet" onPress={() => solving.goOwnWay()}>My own solve</Button>;
+  else if (screen === 'own') action = <Button kind="quiet" onPress={() => solving.follow()}>Scramble for me</Button>;
+  else if (status === 'on') {
     action = done && (
       <>
         {done.scramble && <Button kind="beside" label="Retry the same scramble" onPress={() => solving.again(done)}>Retry</Button>}
@@ -83,7 +89,7 @@ export function SolvePage() {
   } else if (status !== 'unsupported') action = <ConnectButton />;
 
   return (
-    <Page tabs corner={screen === 'solving' ? <Button kind="quiet" onPress={cancel}>Cancel</Button> : <CubeSign />} action={action}>
+    <Page tabs corner={screen === 'solving' || (own && screen === 'ready') ? <Button kind="quiet" onPress={cancel}>Cancel</Button> : <CubeSign />} action={action}>
       <CubeStage label="Your cube" around={done ? (room) => <RingTimes data={steps} compare={compares} onStep={open} room={room} /> : null}
         ring={<StepRing data={steps} onStep={open} hidden={!timed} />} />
       <div class="solve">
@@ -191,6 +197,7 @@ function Line({ onReview }: { onReview: () => void }) {
   if (screen === 'preparing') {
     return <p class={`solve-line body second centre${solving.problem.value ? '' : ' solve-late'}`} role="status">{solving.problem.value || 'Making a scramble'}</p>;
   }
+  if (screen === 'own') return <p class="solve-line body second centre" role="status">{solving.own.value === 'scramble' ? 'Your own scramble' : ''}</p>;
   if (screen === 'finished' && offer) return offer;
   if (screen !== 'finished' || !takeaway) return null;
   return <button type="button" class="solve-line solve-takeaway body centre" onClick={onReview}>{takeaway.text}</button>;
