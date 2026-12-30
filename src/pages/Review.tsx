@@ -5,11 +5,10 @@ import type { PageProps } from '../app/router';
 import { useApp, useRouter } from '../app/context';
 import { useActive, usePicture } from '../app/hooks';
 import type { Way } from '../app/lessons';
-import { readRedone, stepsOf } from '../app/steps';
+import { lookingIn, readRedone, stepsOf } from '../app/steps';
 import { Page } from '../app/Pages';
 import type { Face } from '../cube/state';
 import { hasDate } from '../progress';
-import type { Review } from '../review';
 import { formatTime } from '../solve/stats';
 import {
   Button, CubeStage, Facts, GROUP_NAMES, Icon, IconButton, NumberDisplay, Patterns, SpeedSlider, StepBar, StepTabs, type SolveSteps, type StepGroup, inGroup,
@@ -26,10 +25,6 @@ const chosenBy = (steps: SolveSteps, asked: string): number[] =>
 
 /** Without what isn't shown, so that the two times add up to the one above them. */
 const cut = (ms: number) => Math.floor(ms / 100) * 100;
-
-/** How long nothing was turned in these steps, or in all of them: before the first turn, and wherever they stopped. */
-const lookingIn = ({ steps }: Review, chosen: readonly number[] | null): number => steps.filter((_, i) => !chosen || chosen.includes(i))
-  .reduce((sum, { thinking, pauses }) => pauses.reduce((all, { length }) => all + length, sum + thinking), 0);
 
 /** A small dot in the color of the edge that drops in. A little lighter than on the cube, or blue would be lost. */
 const DOTS: Partial<Record<Face, string>> = { R: '#ff4338', F: '#2fd43a', L: '#ff8a1f', B: '#3f8dff' };
@@ -104,7 +99,7 @@ export function ReviewPage({ params }: PageProps) {
   const first = chosen?.length === 1 ? chosen[0] : -1;
   const shown = review?.steps.filter((_, i) => !chosen || chosen.includes(i)) ?? [];
   const time = shown.reduce((sum, { start, end }) => sum + end - start, 0);
-  const looking = review ? lookingIn(review, chosen) : 0;
+  const looking = shown.reduce((sum, step) => sum + lookingIn(step), 0);
   const lesson = lessons?.[first];
   /** Steps there's still something to win in, the most first. */
   const worth = lessons?.flatMap(({ better, saves }, i) => (better && !redone.includes(`${id}:${i}`) ? [{ i, saves }] : [])).toSorted((a, b) => b.saves - a.saves).map(({ i }) => i) ?? [];

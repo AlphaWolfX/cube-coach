@@ -53,7 +53,7 @@ export interface TrackProps {
   path: (from: number, to: number) => string;
   /** The rest are dimmed. Null dims none. */
   selected?: readonly number[] | null;
-  /** Shows thinking paler than turning, for steps that say how long the thinking was. */
+  /** Shows the time without turns paler, for steps that say how long that was. */
   detail?: boolean;
   onStep?: (index: number) => void;
   /** Called while solving, whenever they move: the end of what's filled, and where the usual pace would be. */
@@ -82,7 +82,9 @@ export function StepTrack({ data, fit = 'pace', track, path, selected = null, de
       const spans = place(kinds, { lengths: shown.slice(0, count), filled: shown.slice(count) }, track);
       const parts = spans.flatMap(({ from, to, fill }, i) => {
         const step = value.steps[i];
-        const thinking = detail && step.time ? from + (to - from) * Math.min(1, (step.thinking ?? 0) / step.time) : from;
+        // The one it was given up in has no time of its own.
+        const time = step.time ?? (i === now ? value.elapsed() - value.steps.reduce((sum, one) => sum + (one.time ?? 0), 0) : 0);
+        const thinking = detail && time ? from + (fill - from) * Math.min(1, (step.thinking ?? 0) / time) : from;
         return [
           path(from, to),
           thinking > from ? path(from, thinking) : '',

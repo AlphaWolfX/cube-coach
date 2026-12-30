@@ -291,6 +291,14 @@ describe('the bar of a review', () => {
     expect(steps.reduce((sum, { time }) => sum + time!, 0)).toBe(solve.time);
   });
 
+  it('is pale for as long as nothing was turned, stops in the middle too', () => {
+    const { steps } = stepsOf(review, [1, 2, 3, 4, 5, 6, 7]);
+    review.steps.forEach(({ start, end, turning }, i) => expect(end - start - turning).toBeCloseTo(steps[i].thinking ?? 0, 3));
+    // The solve that stops in the middle of an algorithm.
+    const stopped = doing("R U R' U' R' F R2 U' R' U' R U R' F'", 300, { 6: 4_000 });
+    expect(stepsOf(reviewSolve(stopped.solve, stopped.recording)!, [1, 2, 3, 4, 5, 6, 7]).steps.at(-1)!.thinking).toBe(4_000);
+  });
+
   it('says what happened, and nothing to do instead', () => {
     expect(lessonsOf(review, [], {})[5]).toMatchObject({ line: 'The green-orange pair came out. It cost 2.4 s.', yours: null, best: null, fine: false, better: null });
   });

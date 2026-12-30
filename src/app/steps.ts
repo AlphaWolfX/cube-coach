@@ -15,10 +15,13 @@ export function timesOf(begun: readonly Pick<StepTime, 'kind' | 'time' | 'thinki
 /** Before a solve: how long each step usually takes. */
 export const stepsBefore = (usual: readonly number[]): SolveSteps => ({ status: 'ready', steps: timesOf([], usual), elapsed: () => 0 });
 
+/** All the time in a step in which nothing was turned: before its first turn, and wherever they stopped. */
+export const lookingIn = ({ thinking, pauses }: Pick<Review['steps'][number], 'thinking' | 'pauses'>): number => pauses.reduce((sum, { length }) => sum + length, thinking);
+
 /** The steps of a reviewed solve. */
 export const stepsOf = ({ steps, finished, time }: Review, usual: readonly number[]): SolveSteps => ({
   status: finished ? 'done' : 'stopped',
-  steps: timesOf(steps.map(({ kind, done, start, end, thinking }) => ({ kind, time: done ? end - start : null, thinking })), usual),
+  steps: timesOf(steps.map((step) => ({ kind: step.kind, time: step.done ? step.end - step.start : null, thinking: lookingIn(step) })), usual),
   elapsed: () => time,
 });
 
