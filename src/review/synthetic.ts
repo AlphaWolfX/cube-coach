@@ -10,7 +10,7 @@ import {
 } from '../cube/state';
 import { type Recording, type Solve, countTurns } from '../solve/solve';
 import { TiltLog } from '../solve/tilt';
-import { crossDistance } from './cross';
+import { crossTurnsLeft } from '../cross';
 import { type Facts, SLOTS, factsOf, slotFaces } from './facts';
 import { holdRotation } from './tilt';
 
@@ -58,10 +58,10 @@ function shiftOf(turns: readonly Turn[]): Shift {
 function crossTurns(start: string, extra: number, random: Random): Turn[] {
   const turns: Turn[] = [];
   let state = start;
-  for (let left = crossDistance(state); left > 0; left = crossDistance(state)) {
+  for (let left = crossTurnsLeft(state); left > 0; left = crossTurnsLeft(state)) {
     const wander = extra > 0;
     const choices = TURNS.filter((turn) => turn.face !== turns[turns.length - 1]?.face
-      && (crossDistance(applyTurn(state, turn)) < left) !== wander);
+      && (crossTurnsLeft(applyTurn(state, turn)) < left) !== wander);
     const turn = pick(choices.length ? choices : TURNS, random);
     if (wander) extra--;
     turns.push(turn);

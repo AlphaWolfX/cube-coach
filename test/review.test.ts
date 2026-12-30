@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SOLVED, applyTurns, formatTurns, parseTurns, toPieces } from '../src/cube/state';
 import { LiveSteps, type Review, type StepReview, reviewSolve, stretchesOf, summarise } from '../src/review';
-import { crossDistance } from '../src/review/cross';
+import { crossTurnsLeft } from '../src/cross';
 import { PLL, type Part, type Performance, doing, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
 import type { Recording, Solve } from '../src/solve/solve';
 
@@ -39,7 +39,7 @@ describe('made-up solves', () => {
     expect(times[12]).toBeLessThan(60_000);
     SOLVES.forEach(({ recording }) => expect(applyTurns(recording.start, recording.turns)).toBe(SOLVED));
     const crosses = [['', 0], ["B' R'", 2], ["F2 R2 D'", 3], ["F' L' B2 D2 U'", 5], ["U L' U R2 D' F R'", 6]] as const;
-    for (const [scramble, turns] of crosses) expect(crossDistance(applyTurns(SOLVED, scramble))).toBe(turns);
+    for (const [scramble, turns] of crosses) expect(crossTurnsLeft(applyTurns(SOLVED, scramble))).toBe(turns);
   });
 });
 

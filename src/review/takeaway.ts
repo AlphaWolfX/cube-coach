@@ -1,5 +1,5 @@
 import type { Hold } from '../cube/hold';
-import { crossDistance } from './cross';
+import { crossTurnsLeft } from '../cross';
 import { pairName, plainToSee, pllCase } from './facts';
 import { BEFORE_START_MS } from './replay';
 import type { Review, StepReview, Stretch } from './review';
@@ -133,7 +133,7 @@ function candidates(review: Parts, level: number): Candidate[] {
 
   // A pair that was built along with the cross took turns too, so those can't be told apart.
   if (cross?.turns && !cross.pairs) {
-    const needed = crossDistance(cross.state);
+    const needed = crossTurnsLeft(cross.state);
     const each = (cross.end - cross.start) / cross.turns;
     found.push({
       topic: 'cross-turns', to: 'cross', weight: 1, step: 0, at: BEFORE_START_MS,

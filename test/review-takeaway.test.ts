@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Hold, SOLVING_HOLD, readAlg } from '../src/cube/hold';
 import { SOLVED, applyTurns, formatTurns, toPieces } from '../src/cube/state';
 import { type Review, frameAt, makeReplay, reviewSolve, stretchesOf } from '../src/review';
-import { crossDistance } from '../src/review/cross';
+import { crossTurnsLeft } from '../src/cross';
 import { plainToSee } from '../src/review/facts';
 import { PLL, doing, perform, randomScramble, seeded, solution, solvedBy } from '../src/review/synthetic';
 import type { Recording, Solve } from '../src/solve/solve';
@@ -122,7 +122,7 @@ describe('the one takeaway', () => {
 
   it('compares the cross with the shortest one for that scramble', () => {
     const wasteful = `F D R' L D2 L' U L D' B D (1) ${F2L} ${LAST_LAYER}`;
-    expect(crossDistance(solvedBy(without(wasteful)))).toBe(5);
+    expect(crossTurnsLeft(solvedBy(without(wasteful)))).toBe(5);
     const found = review(told(wasteful, 500));
     expect(found.takeaway!.text).toBe('Your cross took 11 turns; 5 were enough.');
     // One more than the shortest is fine.
@@ -132,7 +132,7 @@ describe('the one takeaway', () => {
     expect(saving(long, 'cross-turns')).toBeCloseTo((3 * long.steps[0].end) / 11, 6);
     for (const { findings, steps, states } of SOLVES.map((solve) => review(solve))) {
       const cost = findings.find(({ topic }) => topic === 'cross-turns')?.cost ?? 0;
-      expect(cost).toBeCloseTo(steps[0].pairs ? 0 : ((steps[0].turns - crossDistance(states[0])) / steps[0].turns) * steps[0].end, 6);
+      expect(cost).toBeCloseTo(steps[0].pairs ? 0 : ((steps[0].turns - crossTurnsLeft(states[0])) / steps[0].turns) * steps[0].end, 6);
     }
   });
 
