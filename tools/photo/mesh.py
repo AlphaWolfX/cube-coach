@@ -4,7 +4,7 @@ Rows of points follow the rounded edges, where light changes quickly; flat parts
 spread. Every mesh has the same symmetry as its piece, so it doesn't matter which way round it's used.
 """
 import numpy as np
-from scipy.spatial import Delaunay
+from scipy.spatial import Delaunay, cKDTree
 from shape import CAP, H, ROUND, TONGUE, snap, normals
 
 BEVEL = np.radians([0, 12, 25, 38, 51, 64, 77, 90])
@@ -23,6 +23,17 @@ def _clean(v, f, tol=1e-5):
     index = np.full(len(v), -1)
     index[used] = np.arange(len(used))
     return v[used], index[f]
+
+
+def _merge(v, f, near=.004):
+    """Joins points that are nearly in the same place. The slivers between them would sparkle."""
+    keep = np.arange(len(v))
+    for a, b in sorted(cKDTree(v).query_pairs(near)):
+        keep[b] = min(keep[b], keep[a])
+    f = keep[f]
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]
+    used, back = np.unique(f, return_inverse=True)
+    return v[used], back.reshape(-1, 3)
 
 
 def _outward(v, f, n):
@@ -210,7 +221,7 @@ def build(kind):
         return v, v / np.linalg.norm(v, axis=1, keepdims=True), f
     v, f = dict(corner=corner, edge=edge, centre=centre)[kind]()
     v = snap(kind, v, 6)
-    v, f = _clean(v, f, 2e-4)
+    v, f = _merge(*_clean(v, f, 2e-4))
     n = normals(kind, v)
     return v, n, _outward(v, f, n)
 

@@ -167,7 +167,8 @@ void main() {
     int sticker;
     bvec3 side;
     float far;
-    vec3 way = other * bounce;
+    // The even normal, so that the change from one pixel to the next is smooth.
+    vec3 way = other * reflect(look, normalize(vEven));
     vec2 hit = neighbour(other * vPlace, way, blocks[first], blocks[first + 1], 8.0 * alpha, sticker, side, far);
     vec3 seen = sticker < 0 ? vec3(0.012) : texelFetch(sourceGlow, ivec2(sticker, textureSize(sourceGlow, 0).y - 1), 0).rgb;
     // A hidden side's coloured rim is too thin to matter in the blurred reflection.

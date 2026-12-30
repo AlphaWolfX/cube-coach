@@ -64,4 +64,5 @@ Start with `scrambled`: white up, green front, after `R2 F' U2 L D2 B' R U' F2 D
 - The eight: `solved`, `scrambled`, `turning`, `turning-top`, `cross`, `tilted`, `behind`, `facing`.
 - Compare over #0b0c0e.
 - Extras such as dust, waviness, the honeycomb on the inner walls, light passing through the plastic, grain and blur aren't in these pictures: switch them off when measuring.
+- On faces that point at the camera, as in `behind`, the darkest channel in Blender's pictures is up to about 10 of 255 higher than the numbers here give. The cause isn't known, so don't tune for it.
 - No reflection may wash out a colour: a sticker's saturation on the top face must stay within about 0.12 of the same colour on the front.

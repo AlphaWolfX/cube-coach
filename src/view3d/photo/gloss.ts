@@ -62,7 +62,8 @@ vec2 neighbour(vec3 from, vec3 d, vec3 low, vec3 high, float rough, out int stic
   float enter = max(max(near.x, near.y), near.z);
   float leave = min(min(beyond.x, beyond.y), beyond.z);
   far = enter;
-  float through = leave - max(enter, 0.0);
+  // A ray that runs along a side misses by any amount, which would upset the blur.
+  float through = clamp(leave - max(enter, 0.0), -0.5, 0.5);
   vec2 blur = vec2(max(fwidth(through), 1e-4), max(enter, 0.0) * rough + 0.02);
   vec2 hit = smoothstep(0.0, 1.0, clamp(through / blur + 0.5, 0.0, 1.0));
   vec3 at = from + d * enter;
