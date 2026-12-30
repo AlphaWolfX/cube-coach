@@ -15,17 +15,24 @@ export const resultText = (solve: Solve): string => formatTime(result(solve));
 export const resultSpoken = (solve: Solve): string => `${resultText(solve)}${solve.penalty === '+2' ? ' with a penalty' : ''}`;
 
 const midnight = (daysAgo: number) => { const day = new Date(); return new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysAgo); };
-const clock = (at: Date) => at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+/** Made once each: a list asks for dozens while it scrolls. */
+const formats = new Map<string, Intl.DateTimeFormat>();
+function written(at: Date, how: Intl.DateTimeFormatOptions): string {
+  const key = JSON.stringify(how);
+  let format = formats.get(key);
+  if (!format) formats.set(key, format = new Intl.DateTimeFormat(undefined, how));
+  return format.format(at);
+}
 
 /** No more than it takes to know when: the time for today, otherwise the day. */
 export function when(iso: string): string {
   const at = new Date(iso);
-  if (at >= midnight(0)) return clock(at);
+  if (at >= midnight(0)) return written(at, { hour: 'numeric', minute: '2-digit' });
   if (at >= midnight(1)) return 'Yesterday';
   const year = at.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
-  return at.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year });
+  return written(at, { day: 'numeric', month: 'short', year });
 }
 
 /** The day and the time. */
 export const whenExactly = (iso: string): string =>
-  new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  written(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });

@@ -58,11 +58,21 @@ export class Film {
     this.stop = onFrame((seconds) => {
       const part = partAt(this.moment);
       if (!part) return this.pause();
-      // Slower is for seeing the turns. Waiting for the next one needn't take longer than it did.
-      const pace = frameAt(this.replay, this.moment).turning.length ? this.speed() : Math.max(1, this.speed());
-      const moment = Math.min(part.end, Math.max(this.startOf(part), this.moment + seconds * 1_000 * pace));
+      const moment = Math.min(part.end, Math.max(this.startOf(part), this.after(seconds * 1_000)));
       this.to(moment, part.place + Math.max(0, moment - part.start));
     });
+  }
+
+  /** The moment to show this many milliseconds from now. Slower is for seeing the turns: waiting for the next one needn't take longer than it did. */
+  private after(ms: number): number {
+    const { moment, replay } = this;
+    const speed = this.speed();
+    const { turning, done } = frameAt(replay, moment);
+    if (turning.length) return moment + ms * speed;
+    const pace = Math.max(1, speed);
+    // A turn is slow from its very beginning, or its layer would jump before it creeps.
+    const wait = ((replay.from[done] ?? Infinity) - moment) / pace;
+    return ms <= wait ? moment + ms * pace : replay.from[done] + (ms - wait) * speed;
   }
 
   pause(): void {

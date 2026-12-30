@@ -89,6 +89,23 @@ describe('the film of a solve', () => {
     expect(slowest).toBeLessThan(usual + 10 * turning);
   });
 
+  it('begins every turn as slowly as it goes on', () => {
+    const film = new Film(review, () => 0.1);
+    const parts: { turn: string; progress: number }[] = [];
+    let states = 0;
+    film.on({
+      show: () => { states++; }, setTurn: (face, progress) => { parts.push({ turn: `${face} ${states}`, progress: Math.abs(progress) }); }, hold: () => {}, highlight: () => {},
+    } as Partial<CubePicture> as CubePicture);
+    film.choose(null);
+    film.go();
+    film.play();
+    draw();
+    const first = parts.filter(({ turn }, i) => turn !== parts[i - 1]?.turn);
+    expect(first.length).toBeGreaterThanOrEqual(review.moves.length);
+    // Sixteen milliseconds at a tenth of the speed, of a turn that may be as short as fifty.
+    for (const { progress } of first) expect(progress).toBeLessThan(0.04);
+  });
+
   it('listens to the speed while it plays', () => {
     const lasts = (later: number) => {
       let speed = 1;
