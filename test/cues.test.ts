@@ -444,11 +444,13 @@ describe('voice', () => {
       'You looked at OLL for 3.2 s: watch yellow as the last pair goes in.',
       'You looked at PLL for 3.2 s: two sides are enough to tell which it is.',
       'You stopped for 5.1 s partway through PLL: repeat it slowly until it flows.',
-      'This PLL took two looks; learning it whole would save about 7.9 s.',
+      'This was the Jb perm in two looks; learning it whole would save about 7.9 s.',
+      'The Jb perm took two looks: in one it would save about 7.9 s.',
+      'One Y perm was enough: check which side faces you, to save about 7.9 s.',
     ];
     for (const text of takeaways) expect(speakable(text), text).not.toBeNull();
     expect(speakable(takeaways[2])).toBe('You stopped for 12.3 seconds between pairs: turn slower and watch for the next one.');
-    expect(speakable(takeaways[16])).toBe('This P L L took two looks; learning it whole would save about 7.9 seconds.');
+    expect(speakable(takeaways[16])).toBe('This was the Jb perm in two looks; learning it whole would save about 7.9 seconds.');
   });
 
   it('keeps whole sentences, up to 16 words', () => {
