@@ -38,7 +38,7 @@ A thin ring close around the cube, always a whole circle, in sections: cross, th
 
 - Before the solve, each section is as long as that step usually takes this solver, so the ring is their own pace. While solving, the current section fills; a finished one settles to the time it really took, and the others share the rest of the circle. Being ahead or behind must be visible at a glance, without reading: a small white tick runs along the ring at the usual pace, and the coloured end is ahead of it or behind it.
 - The time stays in exactly the same place and size while solving and when finished; nothing jumps at the end.
-- When the solve ends, each section is as long as that step really took. The comparison with the usual time is in the line under the clock. A solve that was given up is a whole circle of the steps it reached.
+- When the solve ends, each section is as long as that step really took: pale for looking, stops included, and solid for turning. The comparison with the usual time is in the line under the clock. A solve that was given up is a whole circle of the steps it reached.
 - Each step's time and name (Cross, F2L as one, OLL, PLL) then stand beside their own part of the ring. The cube and its ring step back for them, to about four fifths of their size, and grow back for the next scramble; nothing else on the page moves. The times never touch each other, the ring, the clock, the battery or the edge, for any split (`standAround` in `src/ui/steps.ts`, `stepBack` in `src/ui/CubeStage.tsx`). A step that took no time says "Skip"; one that wasn't reached has no time. Tapping a time or a section opens that step in the review.
 - What had to be done again after a mistake is a red piece of its own, where it happened, with "Redo" beside it. No step's time includes it, and tapping it opens the moment it went wrong.
 - The cube never covers any of the ring, however it's held or turned (`src/ui/CubeStage.tsx`), and the ring itself never needs more room than the cube's own square: a few points thick, just outside the cube's furthest corners.
@@ -48,29 +48,29 @@ A thin ring close around the cube, always a whole circle, in sections: cross, th
 
 The cube replays the solve as fast as it was and held as it was, waiting included. Below it, one bar made of the steps (cross, four pairs, OLL, PLL), as wide as the time they took, pale for thinking and solid for turning. Drag its knob and a layer turns part of the way under the finger, then falls into place.
 
-Under the bar, every step by name in its colour: Cross, 1 to 4, OLL, PLL. Tap one there or in the bar to play it, or the same one again for the whole solve. While the cross or a pair is looked at on its own, only its pieces are in colour, so "the corner" can't be mistaken. The whole solve, OLL and PLL are in full colour.
+Under the bar, every step by name in its colour: Cross, 1 to 4, OLL, PLL. Tapping one brings the cube to the turn that matters in it and leaves it standing there. A dot under a name: there's something to learn, until that's been redone. While the cross or a pair is looked at on its own, only its pieces are in colour, so "the corner" can't be mistaken, and at a case only what tells it.
 
 A mistake (`src/review/mistakes.ts`) is a red step of its own, "!", between the others: something that broke what was already done, so that it had to be done again. It lasts from where the step it happened in began until everything was whole again, so the step itself is only the go that did it, and the steps and mistakes add up to the solve. It says which turn went wrong, if that's sure, and what had to be redone. An algorithm or a pair that breaks things only on the way isn't one, nor is a wrong turn taken back. The film opens a second before the slip.
 
 It opens at the moment the takeaway is about, or on the step that was tapped. For the chosen step:
 
-- Its time, between two arrows that go one turn back or on.
-- How much of that was looking (before the first turn, and every stop) and how much was turning.
-- What happened, and in bold what to do instead. On a short screen only the second, if there is one.
+- Its time, and how much of it was looking (before the first turn, and every stop) and how much was turning.
+- What to take from it, in one or two lines, if there's anything.
+- **You** and **Best**, below each other: the turns of both in the same patterns, how many there are, and a tick if theirs were as good. In a cross a dot in its colour marks the turn that brings each edge home. A long row of algorithms is "Your own way", and an OLL or PLL in more looks is named: "T, then Ub".
 
-At the bottom, the speed, play or pause, and one white button. Where something was better, that's "Redo the cross", "Redo this pair", "Redo this OLL" or "Redo this PLL". Otherwise it's "Next step", so pressing it goes through the whole solve.
+Nothing plays by itself. "‹ play ›" sits beside the speed. At the bottom one white button: "Redo the cross", "Redo this PLL" where something was better, otherwise the next step that has something, "Next: PLL", and "Done" at the end. A long search for a pair opens the look-ahead exercise with that very pair. A step they had help with isn't judged: a helped OLL or PLL is the case to practice while it's fresh. Once in a solve it says that a pair was already together while a harder one was done.
 
-**The speed** goes from 0.1× to 2× in tenths, on a slider that's always in view above the button; each tenth is felt, and it works while playing. Slower is for the turns: a wait never takes longer than it really did. The speed is kept. The lessons have the same slider with a speed of their own, which leaves the time to read alone.
+**The speed** goes from 0.1× to 2× in tenths, on a slider that's always in view above the button, beside play; each tenth is felt, and it works while playing. Slower is for the turns: a wait never takes longer than it really did. The speed is kept. The lessons have the same slider with a speed of their own, which leaves the time to read alone.
 
 **A better way** is never a film to memorize. The review says it in one sentence. For OLL and PLL it names the algorithm ("This was a T perm.") and shows its turns; tapping them opens the case in Train. The button goes straight to the real cube: a few turns bring it back to that very cross or pair, or set up the case. Then they choose, before every go:
 
-- **Better way** leads them through it on their own cube, one turn at a time, and what's said changes with every turn. Above, quietly, what it's about; below, what this turn is for.
-  - Cross: which edge to look at, and what happens to it.
-  - Pair: "Free them up", "Pair them up" or "Easy insert", and what the turn is for: "Bring the corner to the orange side, where it can hide."
-  - OLL, PLL: first what to know the case by and why it works. Then the algorithm in patterns small enough to remember, by name or by feel: "(R U R' U') sexy move", "(R2 U') flip, right". Each says what it does, or that it's the same again, the same with the top the other way, or the way back from an earlier one (`src/lastlayer/tell.ts`).
+- **Better way** leads them through it on their own cube, one turn at a time. All the turns are in view in their patterns, with the one that's due large above them, and one thought stays for as long as its pattern takes.
+  - Cross: which edge, and what happens to it.
+  - Pair: hide, line up or drop in, in a few words, the same for the same case every time.
+  - OLL, PLL: what to know the case by, then one thought per bracket, by name or by feel (`src/lastlayer/handles.ts`).
 
-  Afterwards the button is "Try it alone". Being led counts as learning, never as knowing.
-- **Try it myself**, with nothing to tap for help: a moment after they stop, the screen says where to look and what the idea is, from the cube as it is by then. "Show me" shows the turns.
+  Afterwards what to remember stays, with "Now alone.", and the way back starts after two seconds. Being led counts as learning, never as knowing.
+- **Try it myself**: a moment after they stop, one thought comes and the cube fades to what it's about. "Hint" gives it at once. "Help" shows the turns, which stay until they're done. Tapped, both are silent. A wrong turn isn't mentioned until they ask.
 
 An easier algorithm for a case they know is tried first, and then they choose: "Use this one" or "Keep mine".
 
@@ -83,7 +83,7 @@ An easier algorithm for a case they know is tried first, and then they choose: "
 | OLL, PLL done with an awkward algorithm | A clearly easier one, until they've chosen it or kept theirs |
 | OLL | In two looks if it took more. In one look only for a case they know, or once every PLL is known |
 
-It's the drill screen from Train, coach included. Once it's gone right alone, it's back to the review, where the button now says "Next step".
+It's the drill screen from Train, coach included. Once it's gone right alone, it's back to the review, where the button goes on to the next step.
 
 Another algorithm is theirs to choose, once they've felt it: the white button is "Use this one", with "Again" and "Keep mine" below the turns. Either choice goes back to the review, and nothing is suggested for that case again.
 
@@ -93,30 +93,30 @@ The corner has the date, a few facts, the scramble with "Solve it again", penalt
 
 At the top the time they're working towards, "Under 40"; tapping it changes it. Below it four rows with a small cube each and clear space between them: Cross, F2L, OLL, PLL, each with what it takes on average and what it may take for that time, or a tick if it's fast enough. The one with the most to win stands out. Before there are solves, only what each may take. Today's session is the one main button, at the bottom above the tabs like every other main button, with one line above it on what it starts with and why.
 
-**Today's session** takes 5, 10 or 20 minutes and runs its parts one after another, with real solves at the end. Between two parts nothing has to be tapped, and leaving it keeps the place: the button then says "Carry on".
+**Today's session** takes 5, 10 or 20 minutes and runs its parts one after another, with real solves at the end. If they stop for over a second in their crosses, four of those come first; the weakest part gets up to four minutes. Between two parts nothing has to be tapped, and leaving it keeps the place: the button then says "Continue".
 
 There are two kinds of screen for all teaching, in `src/pages/coach`, and both look the same wherever they're opened from, a review, a session, a step or a case. One line under the cube, the turns or empty places for them in the middle, one button at the bottom.
 
 - **Seeing** (`WalkPage`): the look back after a go, a case that's new, and the choice between two algorithms.
 - **Doing** (`Trainer`): the cube goes from where it is to the next exercise in a few guided turns, naming the hold until it's right; solve it; see how it went; on to the next, without touching the screen.
 
-- **Cross**: everything black but the cross edges and their centres. How many turns away it is follows how it goes, or is chosen along the bottom. Plan as long as you like: an empty place shows for every turn it takes, and fills as you turn. After three seconds without a turn, or two in the middle, it says which edge to look at and what the idea is, without being asked, and "Show me" shows the turns; the same goes for a pair, for what to know an OLL or PLL by, and for "Steady", where it's the pair to go for. The eye, top right, is from memory: the cube goes dark at the first turn. It switches itself on once a length goes well three times, and a dark one that goes well three times brings the next length.
-- **F2L**: one pair in colour, the cases that cost the most time first. "Look ahead" hides a piece of the next pair while the one before it is solved, and asks where it went. "Steady" is all four pairs to a beat slow enough to never stop.
-- **Afterwards**, for both: "4 turns. You used 8." A cross forgives a turn that's taken straight back. If it was good, one turn over included, the first turn of the next one shows at once. Otherwise it stands still at the one moment to learn from: a sentence, the pieces it's about, and an arrow for the turn that would have been better. "Yours: 9 turns" and "Better: 6 turns" switch between the two, and play shows one idea at a time, for whoever wants to see it. "Try it again" starts from the same place, and "Better way" leads them through it.
-- **OLL, PLL**: every case as a small cube, the most useful first. OLLs are in parts by the shape on top (cross, line, L, dot), with the top in yellow and gray so the pattern can be read at a glance. A known case has a tick, also if only the solves show that it's known, and one that's being learned has a short line under it. Ten in a row without a mistake in solves turns a case gray; one mistake brings its color back. The button teaches the next case until two are known or begun; from then on it practises those, mixed, for as long as you like.
-- **Case page**: the cube shows only what the case is known by, with one line that says it. The algorithm is in chunks: play it all, or tap one. While it plays, the pieces it moves are in colour, with one line on why it works or what it's made of. Where the top has to be turned before it, that's said and done first. Under ⋯ are the other algorithms, theirs marked, and the one chosen there is taught everywhere. If one is clearly easier than theirs it's at the top, with the reason, until they choose it or keep theirs. "I know it" is believed until a go shows otherwise. Below the turns are how often it was done in solves, the average, seeing and turning, and how often it went wrong; practice doesn't count into these, and only stands in for seeing and turning until the first solve with it.
-- **Practising a case**: shown twice, once with help at hand, then from memory until it's gone right three times in a row (the three dots). Seeing it and turning it are timed apart. During the setup turns nothing says which case is coming, unless it's the one being learned.
+- **Cross**: everything black but the cross edges and their centres. How many turns away it is follows how it goes, or is chosen along the bottom. Plan as long as you like: an empty place shows for every turn it takes, and fills as you turn. After a few seconds without a turn one thought comes by itself, with the cube faded to what it's about, and the same goes for a pair and for what to know an OLL or PLL by. Turns only come with "Help". Afterwards it says "4 turns. All planned." or "You planned 2.", with the edge that came next lit. The eye, top right, is from memory: the cube goes dark at the first turn. It switches itself on once a length goes well three times, and a dark one that goes well three times brings the next length.
+- **F2L**: "Look ahead", "No stops" and "One pair". It opens on "Look ahead" while finding pairs takes longer than it may, otherwise on "One pair", which picks pairs with too many turns or slow turning. "Look ahead": one pair goes in slowly and faint while the next one is bright, and what counts is the time between them; after two seconds it shows where the next one is. "No stops" is all four pairs to a beat slow enough to never stop.
+- **Afterwards**, for both: "4 turns. You used 8." A cross forgives a turn that's taken straight back. If it was good, one turn over included, the first turn of the next one shows at once. Otherwise it stands still at the one moment to learn from: a sentence, the pieces it's about, and an arrow for the turn that would have been better. Any turn begins the way back, and then they choose: once more alone, or led.
+- **OLL, PLL**: every case as a small cube, the most useful first. OLLs are in parts by the shape on top: "Two looks" first, then line, L and dot, with the top in yellow and gray so the pattern can be read at a glance. PLLs are in parts by what's on the sides: headlights all around, on one side, a bar, none. A known case has a tick, one that keeps going wrong a red dot. Ten in a row without a mistake in solves turns a case half as bright; one mistake brings it back. The button teaches the next case until two are known or begun; from then on it practices those, mixed, for as long as you like.
+- **Case page**: its name, what to know it by, the idea in one line, and one line per bracket: the turns, and one thing to think. Tapping one plays it, with the pieces it moves in colour. The cube shows only what the case is known by. Where the top has to be turned before it, that's said and done first. Under ⋯ are the other algorithms, theirs marked, and the one chosen there is taught everywhere. If one is clearly easier than theirs it's at the top, with the reason, until they choose it or keep theirs. "I know it" is believed until a go shows otherwise. Below the turns are how often it was done in solves, the average, seeing and turning, and how often it went wrong; practice doesn't count into these, and only stands in for seeing and turning until the first solve with it.
+- **Practicing a case**: shown twice, once with help at hand, then from memory until it's gone right three times in a row (the three dots). Cases that look alike come in between, and mixing them up says so: "That was Ja." A bracket that went wrong twice comes first, alone, until it's right three times, and then the whole; that never counts as knowing the case. For a PLL that brings the cube back when it's done twice, the set-up is the algorithm itself. The line, the L and the dot go on with the corners from where the cube is. Seeing it and turning it are timed apart. During the setup turns nothing says which case is coming, unless it's the one being learned.
 
 ## Progress
 
 From the top, each only when there's enough to say it honestly:
 
-- The average of 50 (12 or 5 until then). Tapping it shows every average with its best, and the days practised.
+- The average of 50 (12 or 5 until then). Tapping it shows every average with its best, and the days practiced.
 - One line: what changed most, if something really did; otherwise how often the goal was already reached; otherwise nothing.
 - "Last 50" or "All", from 100 solves. The steps, their sheets and the chart all go by it.
 - What cross, F2L, OLL and PLL take on average: seconds looking, seconds turning and both together, over a bar of the two in the step's colour, looking pale and turning solid. All bars are on one scale. It goes by solves whose turns are known, without DNFs, and a skipped step counts as nothing, so the four and the mistakes add up. How many mistakes there were, and what one costs, is one line below, only if there were any.
-- Tapping a step opens its sheet: the average, looking, turning, turns and turns a second; the four pairs, for F2L; looking and turning over time in at most 16 columns, which read out when touched; what to get it to for the goal, and whether by looking less or turning faster if one clearly has more in it (from 20 solves); and "Practise".
-- "Algorithms", with how many of the 78 are known. It opens every PLL or OLL as a small cube, in groups with the worst first: mess up, slow, learning, known, good, never done in one look. Below each are how often it was done in solves and the average; tapping one opens its case page.
+- Tapping a step opens its sheet: the average, looking, turning, turns and turns a second; the four pairs, for F2L; looking and turning over time in at most 16 columns, which read out when touched; what to get it to for the goal, and whether by looking less or turning faster if one clearly has more in it (from 20 solves); and "Practice".
+- "Algorithms", with how many of the 78 are known. It opens every PLL or OLL as a small cube, in groups with the worst first: mess up, slow, learning, known, good, not learned yet. Below each are how often it was done in solves and the average; tapping one opens its case page.
 - Every solve as a dot, a line through them, a band where 8 in 10 lie, and a ring for each record. The goal is a dotted line that says how many weeks it's away, but only when the last six weeks show it. Tapping that changes the goal; touching the chart reads a solve.
 - If the solves are only on this phone, or the backup hasn't worked for a day: one line that opens the backup.
 - Every solve. Tapping one opens its review. Swipe to delete, with undo. Only the rows near the screen exist, so 10,000 are as quick as ten.
@@ -132,7 +132,7 @@ The goal is under 40 until they choose one, then under 30, and from there on the
 | Learning | Practiced, and not known yet |
 | Known | Done in one look once or twice, or known from practice or because they say so |
 | Good | Done three times or more, and none of the above |
-| Never done | Not in one look |
+| Not learned yet | Never done in one look |
 
 Once in a solve is enough to know a case, for good. An OLL done edges first counts for the two cases it's made of and says nothing about its own. A PLL done in two counts as going wrong only once it's known. The average is over the latest twelve, without the fastest and the slowest from five on.
 

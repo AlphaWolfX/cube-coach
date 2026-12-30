@@ -60,8 +60,10 @@ function insertsOf(walk: Walk): Bite[] {
   const bites: Bite[] = [];
   let [state, from] = [walk.start, 0];
   steps.forEach(({ text, turns }, i) => {
+    // Halfway through a double turn the side can be closed as well: it's closed and opened again in one.
+    const isShut = turns.length === 1 && turns[0].quarters === 2 && crossDone(applyTurns(state, formatTurns([{ ...turns[0], quarters: 1 }]))) && !crossDone(state);
     state = applyTurns(state, formatTurns(turns));
-    const isOver = i === steps.length - 1 || (crossDone(state) && !/^[Uxyz]/.test(text));
+    const isOver = i === steps.length - 1 || isShut || (crossDone(state) && !/^[Uxyz]/.test(text));
     if (isOver || wordsFor(steps.slice(from, i + 1).map((step) => step.text)).length === MOST_AT_ONCE) {
       bites.push({ from, to: i + 1 });
       from = i + 1;

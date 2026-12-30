@@ -55,7 +55,7 @@ export function BetterPage({ params }: PageProps) {
 interface TryProps { lesson: Lesson; better: Better; training: Training; onOver: () => void }
 
 /** A few turns bring the real cube to where it was, or to that case again. Then they try it alone, or are led through the better way. */
-function Try({ lesson: { line }, better: { practice: { items, state, slot, blind }, choice }, training, onOver }: TryProps) {
+function Try({ lesson: { line, yours }, better: { practice: { items, state, slot, blind }, choice }, training, onOver }: TryProps) {
   const { ask } = useApp();
   const isLast = isLastLayer(items[0]);
   const coached = useMemo(() => {
@@ -73,5 +73,5 @@ function Try({ lesson: { line }, better: { practice: { items, state, slot, blind
     return training.practise({ next, offers: true, ...(choice && { preferred: { [choice.item]: choice.alg } }), ...(!isLast && { coach: { setups, start: () => state } }) });
   }, [items]);
   const where = `First, back to that ${isLast ? kindOf(items[0]).toUpperCase() : slot ? 'pair' : 'cross'}.`;
-  return <Trainer coached={coached} why={where} tip={line} onOver={onOver} />;
+  return <Trainer coached={coached} why={where} tip={line} used={isLast ? undefined : yours?.count} onOver={onOver} />;
 }
