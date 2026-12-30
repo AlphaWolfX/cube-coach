@@ -179,13 +179,15 @@ export interface NextUp {
 /** For someone who's stuck. `hadCross`: the white cross was done before, so if it isn't now, that's a side they opened for a pair. */
 export function nextUp(state: string, hold: Hold, hadCross: boolean): NextUp | null {
   const cross = crossLesson(state, hold)?.walk;
-  if (cross && !hadCross) return { step: 'cross', name: named(`${COLOUR[cross.ideas[0].about[0][1] as Face]} edge`), walk: cross };
+  if (cross && !hadCross) return { step: 'cross', name: edgeName(cross.ideas[0]), walk: cross };
   const between = cross ? endOf(cross).state : state;
   const choice = chooseNext(between, hold);
   const pair = choice && pairLesson(between, choice.slot, hold);
   if (!pair) return cross ? { step: 'cross', name: 'White cross', walk: cross } : null;
   return { step: 'f2l', name: named(`${pairName(choice.slot)} pair`), walk: { ...pair.walk, start: state, ideas: [...cross?.ideas ?? [], ...pair.walk.ideas] } };
 }
+/** Which edge it's mostly about. With all of them, it's the cross. */
+export const edgeName = ({ about }: Idea): string => (about.length > 3 || !about.length ? 'White cross' : named(`${COLOUR[about[0][1] as Face]} edge`));
 const named = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
 
 /** Null if no pair went in. */

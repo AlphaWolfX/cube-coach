@@ -65,9 +65,10 @@ export function SolvePage() {
   };
 
   let action: ComponentChildren = null;
+  const helping = stuck.helping.value;
   if (canAsk) {
-    const helping = stuck.helping.value;
-    action = (
+    // In the cross, all there is to see is in view by then.
+    action = helping && stuck.byIdea.value ? <Button kind="quiet" onPress={() => stuck.hide()}>Hide</Button> : (
       <>
         <Button kind="quiet" onPress={() => void stuck.giveHint()}>Hint</Button>
         <Button kind="quiet" onPress={() => (helping ? stuck.stopHelp() : stuck.help())}>{helping ? 'Whole alg' : 'Help'}</Button>
@@ -131,12 +132,14 @@ function countdown(left: number | null, inspection: boolean): string {
 function WayOut() {
   const { stuck } = useApp();
   const held = useHeld();
-  const [next, alg] = [stuck.next.value, stuck.alg.value];
+  const [next, alg, hint, byIdea] = [stuck.next.value, stuck.alg.value, stuck.hint.value, stuck.byIdea.value];
+  // In the cross, the idea says which edge it's about.
+  const name = byIdea && hint ? '' : stuck.name.value;
   return (
     <>
-      <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : stuck.name.value}</p>
-      <p class="solve-line solve-hint body second centre" role="status">{next?.wrong ? '' : turnText(stuck.hint.value)}</p>
-      {alg && <div class="solve-alg"><AlgTurns {...alg} step={stuck.helping.value} /></div>}
+      <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : name}</p>
+      <p class={`solve-line solve-hint body centre ${byIdea ? '' : 'second'}`} role="status">{next?.wrong ? '' : turnText(hint)}</p>
+      {alg && <div class="solve-alg"><AlgTurns {...alg} step={stuck.helping.value && !byIdea} /></div>}
     </>
   );
 }
