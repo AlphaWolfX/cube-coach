@@ -69,7 +69,9 @@ function findLooks({ states, turns, times, since }: Solve, start: number, end: n
 
   const gaps = times ? turns.slice(start + 1, end).map((_, i) => times[start + 1 + i] - times[start + i]) : [];
   const longStop = Math.max(STOP, 2 * median(gaps));
-  const stoppedAt = (i: number) => Boolean(times && times[i] - times[i - 1] > longStop);
+  // Halfway through some PLLs the first two layers are whole and the top isn't: whoever stops there has nothing new to see.
+  const isPll = oriented(states[start]);
+  const stoppedAt = (i: number) => Boolean(times && times[i] - times[i - 1] > longStop) && (!isPll || oriented(states[i]));
 
   /** The best way to explain everything up to each stop. */
   const best: { cost: number; from: number; match: ReturnType<typeof matchAlg> }[] = [{ cost: 0, from: 0, match: null }];

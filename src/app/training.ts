@@ -3,7 +3,7 @@ import { TWO_LOOK_OLL } from '../lastlayer';
 import type { Reviewed } from '../progress';
 import {
   type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, type SessionPart,
-  type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, planSession, skillOf, skillsOf, tasksFor,
+  type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, fromSolves, isKnown, isLastLayer, isSolid, planSession, skillOf, skillsOf, tasksFor,
 } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, itemOf } from './coaches';
@@ -13,6 +13,7 @@ import type { Practice, PracticeOptions } from './practice';
 import type { Progress } from './progress';
 import type { Settings } from './settings';
 import { FIRST_PACE } from './steps';
+import { waysOf } from './walks';
 
 export interface TrainingOptions extends Pick<PracticeOptions, 'ask' | 'path' | 'cues' | 'asAsked'> {
   settings: Settings;
@@ -34,6 +35,8 @@ export interface PracticeWish {
   coach?: Partial<Coach>;
   /** What to keep in colour before anything is set up. */
   lit?: Highlight | null;
+  /** Teach these algorithms this time, whatever is chosen: the one of a `Choice`, to try it. */
+  preferred?: Preferred;
 }
 
 /** Working out what to practise takes a moment, so it waits until nothing has changed for this long. */
@@ -50,9 +53,13 @@ const RECENT = 12;
 /** Everything about practice that outlives one page. */
 export class Training {
   /** Cases they say they know. Each is checked once before it's believed. Set it with `know`. */
-  get knows(): ReadonlySignal<readonly ItemId[]> { return this.said; }
-  /** The algorithm they'd rather use, for cases where that isn't the first one listed. Set it with `prefer`. */
+  get says(): ReadonlySignal<readonly ItemId[]> { return this.said; }
+  /** Every case they know: what they say, until their goes show otherwise, and what their solves show. */
+  get knows(): ReadonlySignal<readonly ItemId[]> { return this.sure; }
+  /** The algorithm they chose for a case, once they did. Set it with `prefer`. From then on nothing else is suggested. */
   get preferred(): ReadonlySignal<Preferred> { return this.chosen; }
+  /** The algorithm that's taught, where that isn't the first one listed: the one they chose, or the one they know it by. */
+  get taught(): ReadonlySignal<Preferred> { return this.shown; }
   /** How well each thing in `catalogue` is known. */
   get skills(): ReadonlySignal<ReadonlyMap<ItemId, Skill>> { return this.known; }
   /** What was begun last on the cube. */
@@ -63,6 +70,17 @@ export class Training {
   private readonly said = signal<readonly ItemId[]>([]);
   private readonly chosen = signal<Preferred>({});
   private readonly known = signal<ReadonlyMap<ItemId, Skill>>(new Map());
+  private readonly sure = computed<readonly ItemId[]>(() => {
+    const [said, skills] = [new Set(this.said.value), this.known.value];
+    const knows = skills.size ? this.catalogue.map(({ id }) => id).filter((id) => isKnown(skills.get(id)!, said)) : this.said.value;
+    // The same list as long as it says the same, for whoever compares it.
+    const before = this.lastSure;
+    return this.lastSure = knows.length === before.length && knows.every((id, i) => id === before[i]) ? before : knows;
+  });
+  private lastSure: readonly ItemId[] = [];
+  /** The algorithms they use for the cases they know. */
+  private readonly theirs = signal<Preferred>({});
+  private readonly shown = computed<Preferred>(() => ({ ...this.theirs.value, ...this.chosen.value }));
   private readonly planned = signal<readonly SessionPart[]>([]);
   private readonly today = signal(dayOf(Date.now()));
   private readonly reloads = signal(0);
@@ -88,15 +106,28 @@ export class Training {
     };
     effect(() => {
       const reviewed = options.progress.reviewed.value;
+      const said = new Set(this.said.value);
       this.reloads.value; this.goal;
       return quietly(() => {
         this.reports = reviewed.map(reportOf);
         this.fromSolves = fromSolves(this.reports);
-        this.known.value = skillsOf(this.catalogue, this.attempts, this.goal, Date.now());
+        const { attempts } = this;
+        const skills = skillsOf(this.catalogue, attempts, this.goal, Date.now(), said);
+        const goes = new Map<ItemId, Attempt[]>();
+        for (const go of attempts) {
+          if (!isLastLayer(go.item) || !isSolid(skills.get(go.item)!)) continue;
+          if (goes.has(go.item)) goes.get(go.item)!.push(go);
+          else goes.set(go.item, [go]);
+        }
+        this.theirs.value = Object.fromEntries([...goes].flatMap(([item, some]) => {
+          const { theirs } = waysOf(item, some);
+          return theirs ? [[item, theirs]] : [];
+        }));
+        this.known.value = skills;
       }, !this.known.peek().size);
     });
     effect(() => {
-      options.settings.minutes.value; this.knows.value; this.today.value;
+      options.settings.minutes.value; this.said.value; this.today.value;
       if (!this.known.value.size || this.isBusy.value) return;
       return quietly(() => { this.planned.value = this.partsAfter(0, []); }, !this.planned.peek().length);
     });
@@ -122,6 +153,7 @@ export class Training {
   /** They say they know a case, or that they don't. */
   async know(item: ItemId, isKnown: boolean): Promise<void> {
     this.said.value = [...this.said.peek().filter((id) => id !== item), ...(isKnown ? [item] : [])];
+    this.lookAt(item);
     await this.options.notes.saveNote(KNOWN, this.said.peek(), KNOWN);
     this.options.saved?.();
   }
@@ -142,10 +174,10 @@ export class Training {
   get goal(): number { return this.options.progress.goal.next.value; }
 
   /** Practice on the cube: hand it to `useCube`. */
-  practise({ part = 'free', spot, ...wish }: PracticeWish): Coached {
+  practise({ part = 'free', spot, preferred, ...wish }: PracticeWish): Coached {
     const { ask, path, cues, asAsked, link } = this.options;
     const save = this.saver(part, spot);
-    const coached = new Coached({ ...wish, ask, path, cues, asAsked, link, save, preferred: this.chosen.peek(), earlier: (item) => this.goesAt(item) });
+    const coached = new Coached({ ...wish, ask, path, cues, asAsked, link, save, preferred: { ...this.shown.peek(), ...preferred }, earlier: (item) => this.goesAt(item) });
     this.latest.value = coached.practice;
     return coached;
   }
@@ -180,7 +212,7 @@ export class Training {
     const { log } = this;
     return planSession({
       minutes: this.options.settings.minutes.peek(), now: Date.now(), catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, goalMs: this.goal,
-      knows: new Set(this.knows.peek()), spots: log.spots, secondsPerGo: (what) => log.secondsPerGo(what), spent, done,
+      knows: new Set(this.said.peek()), spots: log.spots, secondsPerGo: (what) => log.secondsPerGo(what), spent, done,
     });
   }
 
@@ -199,9 +231,15 @@ export class Training {
     const save = this.log.begin(part, spot);
     return (attempt) => {
       save(attempt).then(this.options.saved, console.error);
-      const info = this.catalogue.find(({ id }) => id === attempt.item);
-      if (info) this.known.value = new Map(this.known.peek()).set(info.id, skillOf(info, this.goesAt(info.id), this.goal));
+      this.lookAt(attempt.item);
     };
+  }
+
+  /** Works out again at once how well one thing is known. */
+  private lookAt(item: ItemId): void {
+    const info = this.catalogue.find(({ id }) => id === item);
+    // Until all of them have been worked out, that's still to come.
+    if (info && this.known.peek().size) this.known.value = new Map(this.known.peek()).set(item, skillOf(info, this.goesAt(item), this.goal, this.said.peek().includes(item)));
   }
 
   /** Beats a minute that suit how fast the pairs go in solves. Where the metronome starts. */
@@ -258,6 +296,7 @@ export function reportOf({ solve, steps }: Reviewed): SolveReport {
       const step = names[i];
       const cases = steps.cases.filter((one) => one.step === i).map((one) => ({
         item: itemOf(step === 'oll' || step === 'pll' ? step : 'f2l', one.id), ok: one.ok, seeing: one.thinking, turning: one.turning, turns: one.turns,
+        ...(one.alg && { alg: one.alg }),
       }));
       return { step, end, seeing: thinking, turning, turns, ...(cases.length && { cases }) };
     }),

@@ -68,10 +68,12 @@ const WEAK_SECONDS = { least: 90, most: 180 };
  * says whether there's time for another.
  */
 export function planSession(input: SessionInput): SessionPart[] {
-  const { minutes, now, catalogue, reports, goalMs, knows, spent = 0, done = [] } = input;
+  const { minutes, now, catalogue, reports, goalMs, spent = 0, done = [] } = input;
   const attempts = inOrder(input.attempts, now);
-  const skills = skillsOf(catalogue, attempts, goalMs, now);
-  const facts: Facts = { ...input, attempts, skills, today: dayOf(now), perGo: (item) => secondsPerGo(item, input.secondsPerGo) };
+  const skills = skillsOf(catalogue, attempts, goalMs, now, input.knows);
+  // One that went right in a solve once is checked like those they say they know.
+  const knows = new Set([...input.knows ?? [], ...[...skills.values()].filter(({ hunch }) => hunch).map(({ item }) => item)]);
+  const facts: Facts = { ...input, knows, attempts, skills, today: dayOf(now), perGo: (item) => secondsPerGo(item, input.secondsPerGo) };
   const { perGo } = facts;
   const perSolve = secondsPerSolve(reports);
   const time = (minutes - spent) * 60;

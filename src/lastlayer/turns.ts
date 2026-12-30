@@ -30,6 +30,10 @@ const flat = (list: readonly Pair[]): Turn[] => list.flatMap(({ axis, quarters }
  */
 export const tidy = (turns: readonly Turn[]): Turn[] => flat(pairs(turns));
 
+/** How many of these a person would count: the two sides of a slice are one. */
+export const handTurns = (turns: readonly Turn[]): number => pairs(turns).reduce((sum, { axis, quarters: [one, other] }) =>
+  sum + (axis && one && other && one + other === 4 ? 1 : Number(one > 0) + Number(other > 0)), 0);
+
 /** The tidied turns without top turns at either end: what makes an algorithm that algorithm. */
 export function core(turns: readonly Turn[]): Turn[] {
   const list = pairs(turns);

@@ -31,6 +31,18 @@ describe('reviewing a last layer', () => {
     });
   });
 
+  it('sees one look in a PLL with a stop in the middle of it', () => {
+    // Y has the first two layers whole there, in the middle of nowhere.
+    for (const c of PLL) for (const alg of c.algs) {
+      const turns = quarters(algTurns(alg.text, SOLVING_HOLD));
+      const { state } = drill(c.id, { alg, before: 0, after: 0 });
+      for (let stop = 1; stop < turns.length; stop++) {
+        const times = turns.map((_, i) => i * 200 + (i >= stop ? 3_000 : 0));
+        expect(reviewLastLayer({ start: state, turns, times })!.pll!.looks.map(({ id }) => id), `${alg.text} at ${stop}`).toEqual([c.id]);
+      }
+    }
+  });
+
   it('knows the fewest turns one look takes, whichever side is held in front', () => {
     const ends = QUARTERS.map((after) => applyTurns(SOLVED, 'D '.repeat((4 - after) % 4)));
     for (const c of CASES) for (const after of c.step === 'pll' ? QUARTERS : [0 as const]) {

@@ -2,8 +2,10 @@ import { type CrossEdge, type Route, crossHints, mergedText, planCross, reviewCr
 import { type AlgStep, type Hold, SOLVING_HOLD, heldText, readAlg } from '../cube/hold';
 import { type Turn, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
 import { EXTRA_TURNS, SLOTS, type Slot, type Way, reviewPair, waysToSolve } from '../f2l';
-import { type Case, type Choice, type Written, afterTop, algorithms, caseOf, lookCase, moving, readyState, recipe, recognise, telling, twoLook } from '../lastlayer';
-import { type Attempt, type ItemId, type Made, type ShownWay, kindOf, ownWay } from '../training';
+import {
+  type Case, type Choice, type Written, afterTop, algorithms, caseOf, describe, lookCase, moving, nameOfWay, readChunks, readyState, recipe, recognise, suggestion, telling, twoLook,
+} from '../lastlayer';
+import { type Attempt, type ItemId, type Made, type ShownWay, type UsualWay, kindOf, usualWay } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, caseIn, itemOf, wanted } from './coaches';
 
@@ -296,12 +298,46 @@ export function caseWalk(item: ItemId, preferred?: string): Walk {
   return algorithmWalk(alg, start, SOLVING_HOLD, seeing(it, start), whyOf(it, alg), { after: alg.after, seenFirst: true });
 }
 
-/** Every algorithm for a case that can be chosen, their own among them, and the one that's taught. */
-export function choicesFor(item: ItemId, preferred: string | undefined, goes: readonly Attempt[]): { all: Choice[]; chosen: string } {
+/** The algorithm someone uses for a last-layer case, and how. `goes` are those at this case, oldest first. */
+export function waysOf(item: ItemId, goes: readonly Attempt[]): { usual: UsualWay; /** Null until it's clear. */ theirs: string | null } {
+  const usual = usualWay(goes, nameOfWay);
+  // Turns nobody else uses may have been a detour that happened to work.
+  const isTheirs = usual.alg !== null && (usual.times >= OFTEN || caseOf(caseIn(item)).algs.some(({ text }) => text === usual.alg));
+  return { usual, theirs: isTheirs ? usual.alg : null };
+}
+const OFTEN = 2;
+
+/** One algorithm for a case, to choose from. */
+export interface Option extends Choice {
+  /** What there is to know about it in a few words, or why it's better than theirs. */
+  about: string;
+}
+
+export interface Options {
+  /** One that's clearly better than theirs first, then as they're listed, and what's only theirs last. */
+  all: Option[];
+  /** Keys: the one that's taught, the one they use, and one that's clearly better. That's only there until they've chosen. */
+  chosen: string;
+  theirs: string | null;
+  better: string | null;
+  /** How they do it, as their goes show. */
+  usual: UsualWay;
+}
+
+/** Every algorithm for a case that can be chosen, their own among them. */
+export function choicesFor(item: ItemId, preferred: string | undefined, goes: readonly Attempt[], taught = preferred): Options {
   const it = caseOf(caseIn(item));
-  const own = [preferred, ownWay(goes)].flatMap((text) => (text ? algorithms(it, text).slice(0, 1) : []));
-  const all = [...algorithms(it), ...own];
-  return { all: all.filter(({ key }, i) => all.findIndex((one) => one.key === key) === i), chosen: algorithms(it, preferred)[0].key };
+  const { usual, theirs } = waysOf(item, goes);
+  const tip = theirs && preferred === undefined ? suggestion(it, theirs, usual.turnMs ?? 0) : null;
+  const chosen = algorithms(it, taught)[0];
+  const read = (...texts: (string | null | undefined)[]) => texts.flatMap((text) => (text ? algorithms(it, text).slice(0, 1) : []));
+  const listed = algorithms(it);
+  const isSame = (a: Choice, b: Choice) => a.key === b.key || (!listed.some(({ key }) => key === b.key) && nameOfWay(a.key) === nameOfWay(b.key));
+  const all = [...read(tip?.alg), ...listed, ...read(preferred, taught, theirs)].filter((choice, i, list) => list.findIndex((one) => isSame(one, choice)) === i);
+  return {
+    all: all.map((choice) => ({ ...choice, about: tip?.alg === choice.key ? tip.why : describe(readChunks(choice.key)) })),
+    chosen: chosen.key, theirs: theirs && all.find(({ key }) => nameOfWay(key) === theirs)!.key, better: tip?.alg ?? null, usual,
+  };
 }
 
 /** The algorithm that's being shown in a drill, whichever side it's done from. */

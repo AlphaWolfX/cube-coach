@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SOLVED, applyTurns, formatTurns, invertTurns, parseTurns } from '../src/cube/state';
 import { SOLVING_HOLD, algTurns, heldText } from '../src/cube/hold';
 import { countTurns } from '../src/solve/solve';
-import { type Attempt, type ItemId, type Mode, algCoach, isClean, newCase, ownWay, skillOf } from '../src/training';
+import { type Attempt, type ItemId, type Mode, algCoach, isClean, newCase, skillOf, usualWay } from '../src/training';
 import { back, begins, join, routeOf, turnsOf } from '../src/training/route';
 import {
   Bench, OLL, PLL, SIDES, TOPS, alwaysFrom, at, lastLayer, pairsDone, queue, run, settle, solution, solvedButTop, undoing, yellowUp,
@@ -167,8 +167,7 @@ describe('a go', () => {
     const bench = await ready('pll:T');
     await bench.turn(solution(bench.state, [other], solvedButTop));
     expect(bench.saved[0]).toMatchObject({ ok: true, slips: 0, own: other });
-    expect(ownWay([bench.saved[0]])).toBeNull();
-    expect(ownWay([bench.saved[0], bench.saved[0]])).toBe(other);
+    expect(usualWay([bench.saved[0], bench.saved[0]])).toMatchObject({ alg: other, times: 2, met: 0 });
   });
 
   it('notices a slip that’s taken back, and says it only when it happens again', async () => {
@@ -225,7 +224,7 @@ describe('a go', () => {
       expect(saved.some(isClean)).toBe(false);
       expect(skillOf({ id: item }, saved).state).toBe('learning');
       // Those turns aren't an algorithm to keep, either.
-      expect(ownWay(saved)).toBeNull();
+      expect(usualWay(saved).alg).toBeNull();
     }
   });
 
