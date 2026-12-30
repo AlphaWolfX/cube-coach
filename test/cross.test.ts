@@ -51,7 +51,7 @@ const gapIsTaken = (state: string, edge: CrossEdge, toCome: readonly Turn[]) => 
 const COLOURS = Object.fromEntries(FACES.map((face) => [COLOUR[face], face])) as Record<string, Face>;
 const edgeNamed = (name: string) => COLOURS[name] as CrossEdge;
 /** Every edge that's named. A side can have the same color. */
-const edgesIn = (text: string) => [...new Set((text.replace(/on the \w+ side|^Turning \w+/, '').match(/red|green|blue|orange/gi) ?? []).map((name) => edgeNamed(name.toLowerCase())))];
+const edgesIn = (text: string) => [...new Set((text.replace(/(on|to) the \w+ side|^Turn(ing)? \w+/, '').match(/red|green|blue|orange/gi) ?? []).map((name) => edgeNamed(name.toLowerCase())))];
 /** Colors for every edge there is, and a list of them. */
 const EDGE = '(red|green|blue|orange)';
 const LIST = '((?:red|green|blue|orange)(?:(?:, | and )(?:red|green|blue|orange))*)';
@@ -200,7 +200,7 @@ describe('choosing a route', () => {
           expect(goals.length).toBeLessThanOrEqual(2);
           if (goals.length > 1) count.two++;
           // There's always one, unless the whole cross only has to be lined up.
-          if (!goals.length) expect(idea).toMatch(/just turn white/i);
+          if (!goals.length) expect(idea).toMatch(/^All four are in/);
           if (/(drops|goes) in/.test(idea)) expect(goals[0].rides).toBe(true);
           for (const { piece, place, rides, comesTo } of goals) {
             const edge = piece[1] as CrossEdge;
@@ -309,16 +309,16 @@ function checkSentence(text: string, { turns, jobs, ideas }: Route, states: stri
     expect(was).not.toEqual(is);
     expect(was).toEqual(whereIs(after, edge));
     expect(jobs[carrier].places).not.toBeNull();
-  } else if ((m = match(`The ${EDGE} edge (?:drops in|goes in( off-center))(?: (next to|across from) ${EDGE})? and (sets up|unflips) ${EDGE}`))) {
-    const [placed, isOff, where, by, how, carried] = m;
+  } else if ((m = match(`The ${EDGE} edge (?:drops in|goes in( off-center))(?: (next to|across from) ${EDGE}| at (its center))? and (sets up|unflips) ${EDGE}`))) {
+    const [placed, isOff, where, by, home, how, carried] = m;
     goesIn(edgeNamed(placed!));
-    expect(isHome(after, edgeNamed(placed!))).toBe(!isOff && !where);
+    expect([isHome(after, edgeNamed(placed!)), !isOff && !where]).toEqual([!!home, !!home]);
     if (where) {
       expect(isBeside(after, edgeNamed(placed!), edgeNamed(by!))).toBe(where === 'next to');
       expect(isIn(after, edgeNamed(by!), toCome)).toBe(true);
     }
     helps(how, carried);
-  } else if ((m = match(`The ${EDGE} edge drops in(?: (next to|across from) ${EDGE})?`))) {
+  } else if ((m = match(`The ${EDGE} edge drops in(?: (next to|across from) ${EDGE}| at its center)`))) {
     const [placed, where, by] = m;
     goesIn(edgeNamed(placed!));
     expect(isHome(after, edgeNamed(placed!))).toBe(!where);
@@ -326,17 +326,19 @@ function checkSentence(text: string, { turns, jobs, ideas }: Route, states: stri
   } else if ((m = match(`The ${EDGE} edge goes in\\. Match the centers later`))) {
     goesIn(edgeNamed(m[0]!));
     expect(isHome(after, edgeNamed(m[0]!))).toBe(false);
-  } else if ((m = match(`This brings the ${EDGE} edge closer`))) {
-    expect(whereIs(before, edgeNamed(m[0]!))).not.toEqual(whereIs(after, edgeNamed(m[0]!)));
+  } else if ((m = match(`Bring the ${EDGE} edge to the (\\w+) side first`))) {
+    const [name, side] = m;
+    expect([before, after].map((state) => whereIs(state, edgeNamed(name!)).includes(COLOURS[side!]))).toEqual([false, true]);
     expect(isIn(after, edgeNamed(m[0]!), toCome)).toBe(false);
   } else if ((m = match(`${EDGE} sits in ${EDGE}’s spot\\. ${EDGE} goes in, ${EDGE} comes out ready`))) {
     expect([m[2], m[3]]).toEqual([m[1], m[0]]);
     expect(whereIs(before, edgeNamed(m[0]!)).toSorted()).toEqual(['U', edgeNamed(m[1]!)].toSorted());
     expect([isHome(before, edgeNamed(m[1]!)), isHome(after, edgeNamed(m[1]!))]).toEqual([false, true]);
     expect(isReady(after, edgeNamed(m[0]!), toCome)).toBe(true);
-  } else if ((m = match(`(?:One turn sets up ${LIST}|This sets up the ${EDGE} edge)`))) {
+  } else if ((m = match(`Turn (\\w+): (?:${LIST} can (?:both|all)|the ${EDGE} edge can) drop in then`))) {
+    expect(COLOUR[turns[from].face]).toBe(m[0]);
     for (const edge of edgesIn(text)) helps('set', COLOUR[edge]);
-  } else if ((m = match(`Bring (?:the (gap) to the ${EDGE} edge|the ${EDGE} edge to its gap)`))) {
+  } else if ((m = match(`(?:Turn white: bring the (gap) to the ${EDGE} edge|Bring the ${EDGE} edge to its gap)`))) {
     const edge = edgeNamed((m[1] ?? m[2])!);
     expect(turns[from].face === 'U').toBe(!!m[0]);
     helps('set', COLOUR[edge]);
@@ -357,7 +359,7 @@ function checkSentence(text: string, { turns, jobs, ideas }: Route, states: stri
   } else if ((m = match(`Match ${LIST} to (?:its center|their centers) first`))) {
     expect(jobs.slice(0, from).every(({ places }) => places === null)).toBe(true);
     for (const edge of edgesIn(text)) expect([isHome(before, edge), isHome(after, edge)]).toEqual([false, true]);
-  } else if (text === 'All four fit. Just turn white.') {
+  } else if (text === 'All four are in. Turn white to match the centers.') {
     expect(turns.map(({ face }) => face)).toEqual(['U']);
   } else {
     expect(text).toBe('Each turn drops one edge in and sets up the next.');
@@ -552,11 +554,11 @@ describe('worked examples', () => {
   };
 
   it.each([
-    ["B' R D'", 3, "D R' B", ['D: Put the blue edge on the red side first.', "R': The red edge drops in and sets up blue."]],
+    ["B' R D'", 3, "D R' B", ['D: Put the blue edge on the red side first.', "R': The red edge drops in at its center and sets up blue."]],
     ["B' R'", 2, 'R B', ['R: Blue sits in red’s spot. Red goes in, blue comes out ready.']],
-    ["U' R' U F'", 4, "F U' R U", ['F: Green is flipped: its white faces sideways. Bring it out first.', "U': Bring the gap to the green edge."]],
-    ['U', 1, "U'", ["U': All four fit. Just turn white."]],
-    ["F2 R2 D'", 3, 'D R2 F2', ['D: One turn sets up red and green.']],
+    ["U' R' U F'", 4, "F U' R U", ['F: Green is flipped: its white faces sideways. Bring it out first.', "U': Turn white: bring the gap to the green edge."]],
+    ['U', 1, "U'", ["U': All four are in. Turn white to match the centers."]],
+    ["F2 R2 D'", 3, 'D R2 F2', ['D: Turn yellow: red and green can both drop in then.']],
     ["U' R' F' L' B' R'", 6, 'R B L F R U', ['R: Red is flipped: its white faces sideways. Bring it out first.', 'B L F: Each turn drops one edge in and sets up the next.']],
     ["U' R' F2 L'", 4, 'L F2 R U', ['L: Place the others around red. Match the centers later.', 'F2: The orange edge drops in next to blue and sets up green.']],
     ["F' L' B2 D2 U'", 5, 'U D2 B2 L F', ['U: Put the green edge on the orange side first.', 'B2 L: Each turn drops one edge in and sets up the next.']],
@@ -567,7 +569,7 @@ describe('worked examples', () => {
   it('lines up two edges with one white turn', () => {
     const { best, text, ideas } = said("U R F U'");
     expect([best, text]).toEqual([4, "U F' R' U'"]);
-    expect(ideas[0]).toBe('U: One turn sets up red and blue.');
+    expect(ideas[0]).toBe('U: Turn white: red and blue can both drop in then.');
   });
 
   it('picks a longer route when the shortest is awkward', () => {
@@ -583,7 +585,7 @@ describe('worked examples', () => {
       { text: 'Look at the red and blue edges.', edges: ['R', 'B'], from: 0, to: 0 },
       { text: 'Put the blue edge on the red side first.', edges: ['R', 'B'], from: 0, to: 0 },
       { text: null, edges: ['R', 'B'], from: 0, to: 1 },
-      { text: 'The red edge drops in and sets up blue.', edges: ['R', 'B'], from: 1, to: 2 },
+      { text: 'The red edge drops in at its center and sets up blue.', edges: ['R', 'B'], from: 1, to: 2 },
       { text: null, edges: ['B'], from: 2, to: 3 },
     ]);
     // White underneath and green in front, the red side is on the left.

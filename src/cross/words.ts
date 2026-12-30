@@ -23,6 +23,7 @@ const theEdge = (edge: number): string => `the ${color(edge)} edge`;
  */
 export type Landing = 'home' | 'first' | { edge: number; where: 'beside' | 'opposite' };
 const near = ({ edge, where }: Exclude<Landing, string>): string => ` ${where === 'beside' ? 'next to' : 'across from'} ${color(edge)}`;
+const lands = (landing: Exclude<Landing, 'first'>): string => (landing === 'home' ? ' at its center' : near(landing));
 const LATER = 'Match the centers later.';
 
 /** How a turn helps an edge that it doesn't drop in. */
@@ -45,16 +46,17 @@ export const say = {
   park: (side: Face, edge: number, again: boolean) =>
     `${again ? 'Then put' : 'Put'} ${theEdge(edge)} on the ${COLOUR[side]} side${CROSS_EDGES[edge] === side ? ' for now' : again ? '' : ' first'}.`,
   double: (placed: number, landing: Landing, help: Help) =>
-    `The ${color(placed)} edge ${landing === 'first' ? 'goes in off-center' : `drops in${landing === 'home' ? '' : near(landing)}`} and ${helps(help)}.`,
+    `The ${color(placed)} edge ${landing === 'first' ? 'goes in off-center' : `drops in${lands(landing)}`} and ${helps(help)}.`,
   drops: (placed: number, landing: Landing) =>
-    (landing === 'first' ? `The ${color(placed)} edge goes in. ${LATER}` : `The ${color(placed)} edge drops in${landing === 'home' ? '' : near(landing)}.`),
-  along: (edge: number) => `This brings ${theEdge(edge)} closer.`,
-  two: (edges: readonly number[]) => (edges.length < 2 ? `This sets up ${theEdge(edges[0])}.` : `One turn sets up ${list(edges)}.`),
+    (landing === 'first' ? `The ${color(placed)} edge goes in. ${LATER}` : `The ${color(placed)} edge drops in${lands(landing)}.`),
+  along: (side: Face, edge: number) => `Bring ${theEdge(edge)} to the ${COLOUR[side]} side first.`,
+  two: (side: Face, edges: readonly number[]) =>
+    `Turn ${COLOUR[side]}: ${edges.length < 2 ? theEdge(edges[0]) : list(edges)} can ${edges.length < 2 ? '' : edges.length > 2 ? 'all ' : 'both '}drop in then.`,
   /** `isIn`: it already was before the turn this is about. */
   relative: (anchor: number, isIn: boolean) => (isIn ? `Place the others around ${color(anchor)}. ${LATER}` : say.drops(anchor, 'first')),
-  fits: () => 'All four fit. Just turn white.',
+  fits: () => 'All four are in. Turn white to match the centers.',
   flip: (edge: number) => `${Color(edge)} is flipped: its white faces sideways. Bring it out first.`,
-  gap: (side: Face, edge: number) => (side === 'U' ? `Bring the gap to ${theEdge(edge)}.` : `Bring ${theEdge(edge)} to its gap.`),
+  gap: (side: Face, edge: number) => (side === 'U' ? `Turn white: bring the gap to ${theEdge(edge)}.` : `Bring ${theEdge(edge)} to its gap.`),
   match: (edges: readonly number[]) => `Match ${list(edges)} to ${edges.length > 1 ? 'their centers' : 'its center'} first.`,
   aside: (edge: number, help: Help) => `${Color(edge)} comes out to ${helping(help)}, then goes back.`,
   asideAndBack: (edge: number, help: Help) => `${Color(edge)} comes out and ${helps(help)} on its way back.`,

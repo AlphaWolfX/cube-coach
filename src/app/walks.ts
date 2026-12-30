@@ -1,6 +1,6 @@
 import { type CrossEdge, type Route, type TurnHint, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
 import { type AlgStep, COLOUR, type Hold, readAlg } from '../cube/hold';
-import { type Face, type Turn, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
+import { type Face, type Turn, afterWhite, applyTurn, applyTurns, formatTurns, parseTurns } from '../cube/state';
 import { EXTRA_TURNS, SLOTS, type Slot, type Step, type Way, chooseNext, crossDone, pairName, pairSolved, recapOf, reviewPair, waysToSolve } from '../f2l';
 import { type ItemId, LOOK_FIRST, type Made, kindOf } from '../training';
 import type { Highlight } from '../view3d';
@@ -185,6 +185,12 @@ export function nextUp(state: string, hold: Hold, hadCross: boolean): NextUp | n
   const pair = choice && pairLesson(between, choice.slot, hold);
   if (!pair) return cross ? { step: 'cross', name: 'White cross', walk: cross } : null;
   return { step: 'f2l', name: named(`${pairName(choice.slot)} pair`), walk: { ...pair.walk, start: state, ideas: [...cross?.ideas ?? [], ...pair.walk.ideas] } };
+}
+/** What to show of an idea of the cross. White may have made half of its turn already, and what it brings somewhere has come along. After a wrong turn it says nothing about where. */
+export function litNow({ lit }: Idea, { isOff, ahead: [due] }: { isOff: boolean; ahead: readonly Turn[] }): Highlight {
+  if (isOff) return { ...lit, goals: undefined };
+  if (due?.face !== 'U' || !lit.goals?.some(({ comesTo }) => comesTo)) return lit;
+  return { ...lit, goals: lit.goals.map((goal) => (goal.comesTo ? { ...goal, place: afterWhite(goal.comesTo, 4 - due.quarters) } : goal)) };
 }
 /** Which edge it's mostly about. With all of them, it's the cross. */
 export const edgeName = ({ about }: Idea): string => (about.length > 3 || !about.length ? 'White cross' : named(`${COLOUR[about[0][1] as Face]} edge`));
