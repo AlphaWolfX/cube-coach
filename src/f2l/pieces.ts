@@ -108,15 +108,28 @@ export const edgeStickers = (slot: number, spot: Spot): Stickers =>
 /** The side a sticker is showing on. */
 export const facing = (from: Stickers, colour: Face): Face => faceOfFacelet(from[colour]!);
 
+/** The corner is on top with white facing up, so it can't go in like that. */
+export const whiteUp = (slot: number, spot: Spot): boolean => facing(cornerStickers(slot, spot), 'U') === 'D';
+
+/** The colour an edge on top shows facing up, or null when it's in a slot. */
+export function showsOnTop(slot: number, spot: Spot): Face | null {
+  const stickers = edgeStickers(slot, spot);
+  return sidesOf(SLOTS[slot]).find((colour) => facing(stickers, colour) === 'D') ?? null;
+}
+
+/** On how many sides the two pieces show the same colour. Only means something when they touch. */
+export function matchingSides(slot: number, spot: Spot): number {
+  const [corner, edge] = [cornerStickers(slot, spot), edgeStickers(slot, spot)];
+  return sidesOf(SLOTS[slot]).filter((colour) => facing(corner, colour) === facing(edge, colour)).length;
+}
+
 /** How the two pieces touch: with matching colours, with clashing ones, or not at all. */
 export type Touch = 'match' | 'clash' | null;
 
 function touchAt(slot: number, spot: Spot): Touch {
-  const corner = cornerStickers(slot, spot);
-  const edge = edgeStickers(slot, spot);
-  const [a, b] = [corner, edge].map((piece) => FACELETS[Object.values(piece)[0]].position);
+  const [a, b] = [cornerStickers(slot, spot), edgeStickers(slot, spot)].map((piece) => FACELETS[Object.values(piece)[0]].position);
   if (a.reduce((sum, v, axis) => sum + Math.abs(v - b[axis]), 0) !== 1) return null;
-  return sidesOf(SLOTS[slot]).every((colour) => facing(corner, colour) === facing(edge, colour)) ? 'match' : 'clash';
+  return matchingSides(slot, spot) === 2 ? 'match' : 'clash';
 }
 
 const touches = new Map<number, Touch>();

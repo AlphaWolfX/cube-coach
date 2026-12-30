@@ -1,12 +1,10 @@
 import { COLOUR, type Hold, cubeFace, heldFace, rotateHold, toHeld } from '../cube/hold';
 import { formatTurns } from '../cube/state';
-import { type Idea, explain } from './explain';
-import {
-  MOVES, SLOTS, type Slot, type Spots, type TurnCode, cornerSlot, crossDone, edgeSlot, isHome, readSpots,
-  slotIndex, turnOf,
-} from './pieces';
+import { type Idea, explain, makesSense, parkings } from './explain';
+import { SLOTS, type Slot, type Spots, type TurnCode, crossDone, isHome, readSpots, slotIndex, turnOf } from './pieces';
 import { isBack, upright } from './read';
 import { type Insert, type Path, type SlotSet, pathsHome, slotSet } from './search';
+import { say } from './words';
 
 export const cubeNames = (turns: readonly TurnCode[]): string => formatTurns(turns.map(turnOf));
 export const heldNames = (hold: Hold, turns: readonly TurnCode[]): string => formatTurns(toHeld(hold, turns.map(turnOf)));
@@ -30,7 +28,7 @@ export interface Step {
 /** One way to solve a pair. The cross and every solved pair stay solved. */
 export interface Way {
   slot: Slot;
-  /** Nearly always null. */
+  /** Turning the whole cube first, for about one pair in five. Null when it's fine as it's held. */
   rotation: Rotation | null;
   /** How the cube is held for the turns, and afterwards. */
   hold: Hold;
@@ -51,7 +49,10 @@ export interface Way {
 
 export interface FoundWay { rotation: Rotation | null; hold: Hold; path: Path; effort: number }
 
-const ROTATIONS = [{ quarters: 1, text: 'y' }, { quarters: 3, text: "y'" }, { quarters: 2, text: 'y2' }] as const;
+/** `back` is where the side that was at the back ends up. */
+const ROTATIONS = [
+  { quarters: 1, text: 'y', back: 'R' }, { quarters: 3, text: "y'", back: 'L' }, { quarters: 2, text: 'y2', back: 'F' },
+] as const;
 /** Turning the cube hides pieces and stops the hands, so it has to win clearly. */
 const ROTATION_EFFORT = { y: 4, "y'": 4, y2: 5 };
 /** Putting a piece in the wrong place for a while is hard to follow, so other ways win ties. */
@@ -61,17 +62,7 @@ const PARKING_EFFORT = 0.4;
 export const openSlots = (spots: Spots): SlotSet =>
   slotSet(SLOTS.map((_, slot) => slot).filter((slot) => !isHome(spots, slot)));
 
-function parkings({ parts }: Path, from: number): number {
-  let at = from;
-  return parts.slice(0, -1).filter(({ before, insert }) => {
-    const next = insert.to[before === null ? at : MOVES[before][at]];
-    const parked = (cornerSlot(at) < 0 && cornerSlot(next) >= 0) || (edgeSlot(at) < 0 && edgeSlot(next) >= 0);
-    at = next;
-    return parked;
-  }).length;
-}
-
-const endsHalf = ({ path }: FoundWay): boolean => turnOf(path.parts.at(-1)!.insert.top).quarters === 2;
+const endsHalf = ({ path }: FoundWay): boolean => turnOf(path.turns.at(-2)!).quarters === 2;
 
 /** Ways to solve a pair that are at most `margin` harder than the easiest, easiest first. `hold` has yellow up. */
 export function findWays(spots: Spots, slot: number, hold: Hold, margin: number): FoundWay[] {
@@ -81,16 +72,17 @@ export function findWays(spots: Spots, slot: number, hold: Hold, margin: number)
   let most = Infinity;
   const add = (held: Hold, rotation: Rotation | null, extra: number) => {
     for (const path of pathsHome(slot, spots[slot], open, held, margin + PARKING_EFFORT, most - extra)) {
-      const effort = path.work + extra + PARKING_EFFORT * parkings(path, spots[slot]);
+      if (!makesSense(slot, spots[slot], path.parts)) continue;
+      const effort = path.work + extra + PARKING_EFFORT * parkings(spots[slot], path.parts);
       most = Math.min(most, effort + margin);
       const key = path.turns.join();
       if (effort < (found.get(key)?.effort ?? Infinity)) found.set(key, { rotation, hold: held, path, effort });
     }
   };
   add(hold, null, 0);
-  for (const { quarters, text } of ROTATIONS) {
-    const held = rotateHold(hold, 'y', quarters);
-    add(held, { text, say: `Turn the cube so ${COLOUR[cubeFace(held, 'F')]} is in front.` }, ROTATION_EFFORT[text]);
+  const back = COLOUR[cubeFace(hold, 'B')];
+  for (const { quarters, text, back: now } of ROTATIONS) {
+    add(rotateHold(hold, 'y', quarters), { text, say: say.rotate(back, now) }, ROTATION_EFFORT[text]);
   }
   return [...found.values()].filter(({ effort }) => effort <= most + 1e-9)
     // Ties always fall the same way, however many ways were asked for. It's best to be quick while a slot is open.
@@ -117,7 +109,7 @@ export function describeWay(spots: Spots, slot: number, { rotation, hold, path, 
 }
 
 /** How much harder than the best a way may be and still be worth showing. */
-const MARGIN = 2;
+export const MARGIN = 2;
 
 /**
  * Good ways to solve a pair from here, best first. Empty when the cross isn't done or the

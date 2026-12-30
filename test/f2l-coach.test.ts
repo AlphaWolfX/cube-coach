@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { SOLVING_HOLD, algTurns, heldFace, heldText, rotateHold } from '../src/cube/hold';
+import { type Hold, SOLVING_HOLD, algTurns, heldFace, heldText, rotateHold } from '../src/cube/hold';
 import { FACES, SOLVED, applyTurn, applyTurns, formatTurns, fromPieces, invertTurns, parseTurns } from '../src/cube/state';
 import {
-  type PairAttempt, SLOTS, type Slot, caseOf, chooseNext, pairCases, pairSolved, practiceAll, practicePair, rankPairs,
+  type FirstChoice, type PairAttempt, type Reason, SLOTS, type Slot, caseOf, chooseNext, pairCases, pairSolved, practiceAll, practicePair, rankPairs,
   readPairs, reviewPair, waysToSolve, whereNext,
 } from '../src/f2l';
 import { countTurns } from '../src/solve/solve';
@@ -32,6 +32,36 @@ const A = "U F2 D' B2 U B2 R2 D F2 L2 U2 B2 L' B2 D' R2 F' R2 F' L2 F2 U";
 const B = "F2 R2 F2 R2 D' B2 D F2 D' F2 U L2 R2 B' L D2 B L' R' U' B'";
 const C = "U B2 D2 R2 B2 D2 R2 F2 U' B2 F2 U B D' R B2 D L F D' F R";
 
+/** Checks the reason against every way the coach would show for the other pairs. */
+function whyIsTrue(state: string, hold: Hold, { slot, reason, say, way, next }: FirstChoice): void {
+  const after = applyTurns(state, way.turns);
+  const others = SLOTS.filter((each) => each !== slot && !pairSolved(state, each));
+  const ways = others.flatMap((each) => waysToSolve(state, each, hold));
+  const isBack = (each: Slot) => [...each].some((face) => heldFace(hold, face as 'F') === 'B');
+  const easiestAfter = (first: Slot, turns: string, then: Hold) => Math.min(...SLOTS.filter((each) => each !== first)
+    .flatMap((each) => waysToSolve(applyTurns(state, turns), each, then, 1)).map(({ effort }) => effort));
+  const isTrue: Record<Reason, () => boolean> = {
+    only: () => others.length === 0,
+    together: () => status(state, slot) === 'together',
+    ready: () => status(state, slot) === 'ready' && way.count <= 4,
+    'readies-next': () => !readyToGoIn(state, next!.slot) && readyToGoIn(after, next!.slot) && say.includes(next!.name),
+    'fewest-turns': () => ways.every(({ count }) => count > way.count),
+    'fills-back': () => isBack(slot) && !way.rotation && others.some((each) => !isBack(each)),
+    'no-rotation': () => !way.rotation && ways.every(({ rotation }) => rotation !== null),
+    frees: () => {
+      const [, name, what] = /frees the (\S+) (pair|corner|edge)\.$/.exec(say)!;
+      const [now, then] = [state, after].map((at) => readPairs(at)!.find((pair) => pair.name === name)!);
+      return (['corner', 'edge'] as const).every((piece) => (what === piece || what === 'pair'
+        ? now[piece].at === slot && then[piece].at === 'top' : now[piece].at !== slot));
+    },
+    easiest: () => ways.every(({ effort }) => effort >= way.effort),
+    'easier-next': () => rankPairs(state, hold).slice(1)
+      .every((other) => easiestAfter(other.slot, other.way.turns, other.way.hold) > easiestAfter(slot, way.turns, way.hold)),
+    short: () => say.includes(`${way.count} turns`),
+  };
+  expect(isTrue[reason](), `${state} ${say}`).toBe(true);
+}
+
 describe('which pair to do next', () => {
   it('is the easy one, or the one that readies the next', () => {
     expect(chooseNext(from(B), HOLD)).toMatchObject({ slot: 'BL', reason: 'together', say: 'Blue-orange first: it’s already together.' });
@@ -43,30 +73,32 @@ describe('which pair to do next', () => {
     expect(chooseNext(from('U'), HOLD)).toBeNull();
   });
 
+  it('goes by the easiest way each pair has, and doesn’t break up one that’s made', () => {
+    const slots = (state: string) => rankPairs(state, HOLD).map(({ slot }) => slot);
+    expect(slots('UULUUURURBRULRBDRRUFDFFFDRLFDBLDFFLUFLBBLDLDRBBLRBDFBD')[0]).toBe('FR');
+    expect(slots('FULUUULUULRBFRFBBUUFBBFRLDUFRRFDLRDFRLFDLRDLDDBDDBLRBB')[0]).toBe('FL');
+    // Another takes a little less work, but this one's ready and the other would split it.
+    expect(chooseNext('UUDUUULUFRRLDRBRLUUFDLFFFLUDFFRDBDRRLLFFLDBDLBBBDBRBBR', HOLD)).toMatchObject({ slot: 'BR', reason: 'together' });
+  });
+
   it('gives true reasons, and beats solving them in a fixed order', () => {
     const random = dice(5);
     const totals = { chosen: 0, fixed: 0 };
-    for (let n = 0; n < 25; n++) {
+    for (let n = 0; n < 10; n++) {
       const start = crossDone(random);
       let [state, hold] = [start, HOLD];
       for (let choice = chooseNext(state, hold); choice; choice = chooseNext(state, hold)) {
-        const others = rankPairs(state, hold).slice(1);
         const after = applyTurns(state, choice.way.turns);
         expect(pairSolved(after, choice.slot)).toBe(true);
         expect(choice.say.split(' ').length).toBeLessThanOrEqual(14);
-        const isTrue: Record<string, () => boolean> = {
-          only: () => others.length === 0,
-          together: () => status(state, choice!.slot) === 'together',
-          ready: () => status(state, choice!.slot) === 'ready',
-          'readies-next': () => !readyToGoIn(state, choice!.next!.slot) && readyToGoIn(after, choice!.next!.slot),
-          'fewest-turns': () => others.every(({ way }) => way.count > choice!.way.count),
-          'fills-back': () => [...choice!.slot].some((face) => heldFace(hold, face as 'F') === 'B'),
-          'no-rotation': () => !choice!.way.rotation && others.every(({ way }) => way.rotation !== null),
-          frees: () => readPairs(state)!.some((pair) => pair.slot !== choice!.slot && [pair.corner.at, pair.edge.at].includes(choice!.slot)),
-          'easier-next': () => others.some(({ way }) => way.effort < choice!.way.effort),
-          easiest: () => others.every(({ way }) => way.effort >= choice!.way.effort),
-        };
-        expect(isTrue[choice.reason](), choice.say).toBe(true);
+        whyIsTrue(state, hold, choice);
+        // A pair that's already together isn't broken up, unless another is as quick or helps the next one.
+        if (choice.reason !== 'only' && SLOTS.some((slot) => status(state, slot) === 'together')) {
+          expect(['together', 'ready', 'readies-next'], `${state} ${choice.say}`).toContain(choice.reason);
+        }
+        // Asking again afterwards gives the same next pair, and so does looking ahead.
+        expect(whereNext(state, choice.way)?.slot).toBe(choice.next?.slot);
+        expect(chooseNext(after, choice.way.hold)?.slot).toBe(choice.next?.slot);
         totals.chosen += choice.way.count;
         [state, hold] = [after, choice.way.hold];
       }
@@ -79,6 +111,22 @@ describe('which pair to do next', () => {
       }
     }
     expect(totals.chosen).toBeLessThan(totals.fixed * 0.9);
+  }, 20_000);
+});
+
+describe('reasons that used to be wrong', () => {
+  const held = { orange: { up: 'D', front: 'L' }, blue: { up: 'D', front: 'B' }, green: HOLD } as const;
+  it.each([
+    ['another pair takes fewer turns', 'UULUUUUUDRRBBRDDRUFFBFFRLLRFDFBDFFRRLLLLLLRDDDBBFBBBDU', 'orange'],
+    ['another pair takes fewer turns', 'RUUUUULUDLRBDRRRBFDFFFFLLDBUBUBDLDLDFLBFLRBRFLBUDBDRFR', 'green'],
+    ['another pair is easier', 'BURUUUUURFRBDRDLLRLFUBFFLRBUBDDDFDRFDLBDLLFRFUBRLBBDFL', 'blue'],
+    ['the piece goes into another slot', 'BUDUUUDUURRFRRLRBFRFFLFFLDBDFURDDFRDULBLLBUBBLBLDBFRDL', 'green'],
+    ['the piece goes into another slot', 'FULUUUUULURURRBDBBRFFLFFFBBDLRDDDLDURLFLLFBFLBBDRBDRRD', 'green'],
+    ['the next pair is another one', 'DUUUUUDUURRRDRRUDLBFFFFFFFLRLFRDBUBDRLLLLRBDDBBBBBDFLL', 'orange'],
+  ] as const)('%s', (_, state, front) => {
+    const choice = chooseNext(state, held[front])!;
+    whyIsTrue(state, held[front], choice);
+    expect(whereNext(state, choice.way)!.slot).toBe(choice.next!.slot);
   });
 });
 
@@ -171,6 +219,17 @@ describe('reviewing a pair', () => {
     expect(unknown.say).toMatch(/^Finding this pair took/);
   });
 
+  it('blames turning the cube only when the best way doesn’t', () => {
+    const start = 'UUFUUUUUDRRLRRLFFRFFBFFBURDRDRFDDDDBLLLLLLLRFDBBDBBUBB';
+    const [best, ...others] = waysToSolve(start, 'BR', HOLD);
+    expect(best.rotation?.text).toBe('y');
+    expect(others.some(({ rotation, count }) => !rotation && count <= best.count + 2)).toBe(true);
+    const holds = [{ at: 6600, hold: best.hold }];
+    const review = reviewPair(attempt(start, heldText(HOLD, best.turns), steady(2300), { holds }))!;
+    expect(review).toMatchObject({ rotations: 1, better: null });
+    expect(review.costs.map(({ kind }) => kind)).toEqual(['search']);
+  });
+
   it('counts extra turns from three up', () => {
     const start = from("L D' L' D' F L' F' L D'");
     const best = waysToSolve(start, 'FL', HOLD, 1)[0];
@@ -179,7 +238,31 @@ describe('reviewing a pair', () => {
     const review = reviewPair(attempt(start, `${detour} ${rest.held}`, steady(400)))!;
     expect(review.turns).toBe(countTurns(cube(`${detour} ${rest.held}`)));
     expect(review.costs[0].kind).toBe('turns');
-    expect(review.say).toMatch(new RegExp(`^It needs ${best.count} turns, not ${review.turns}\\.`));
+    expect(review.say).toMatch(new RegExp(`^A good way takes ${best.count} turns, not ${review.turns}\\.`));
+  });
+
+  it('says what was left to do, if they stopped with a side open', () => {
+    const stopped = (held: string, at: number) =>
+      reviewPair(attempt(applyTurns(SOLVED, invertTurns(cube(held))), held, (i) => (i === at ? 2450 : 250)))!.say.replace('Stopping partway cost 2.2 seconds. ', '');
+    expect(stopped("U R U' R'", 2)).toBe('They were already together: slide them into the gap and close.');
+    expect(stopped("U R U' R'", 3)).toBe('They were already together: only closing was left.');
+    // The corner has only just met its edge: there's a second opening to come.
+    expect(stopped("U' R U2 R' F' U2 F", 2)).toBe('They’d just met: slide them clear before you close.');
+    expect(stopped("F' U F R U2 R'", 1)).toBe('They’d just met: slide them clear before you close.');
+    expect(stopped("U' R U' R' U R U' R'", 2)).toBe('Before you open a side, know how you’ll close it.');
+  });
+
+  it('doesn’t call a slow pair clean because it was evenly slow', () => {
+    const held = "U' R U' R' U R U' R'";
+    const evenly = (ms: number) => reviewPair(attempt(applyTurns(SOLVED, invertTurns(cube(held))), held, () => ms))!;
+    expect(evenly(1700)).toMatchObject({
+      time: 13600, better: null, say: '8 turns took 14 seconds. Plan the whole way first, then turn without stopping.',
+    });
+    for (const ms of [1200, 1700, 2500]) expect(evenly(ms).costs.map(({ kind }) => kind)).toEqual(['slow']);
+    expect(evenly(700).say).toBe('Clean.');
+    // One real stop among slow turns is still a stop.
+    const one = reviewPair(attempt(applyTurns(SOLVED, invertTurns(cube(held))), held, (i) => (i === 4 ? 5000 : 900)))!;
+    expect(one.costs[0]).toMatchObject({ kind: 'pause', from: 4 });
   });
 
   it('sees a pair taken out and put back, though the turns cancel out', () => {

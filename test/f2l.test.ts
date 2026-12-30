@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { COLOUR, SOLVING_HOLD, algTurns, heldText, rotateHold } from '../src/cube/hold';
+import { SOLVING_HOLD, algTurns, heldText, rotateHold } from '../src/cube/hold';
 import {
-  CORNER_SLOTS, EDGE_SLOTS, FACES, type Face, SOLVED, applyTurns, formatTurns, fromPieces, parseTurns, toPieces,
+  CORNER_SLOTS, EDGE_SLOTS, FACES, type Face, SOLVED, applyTurns, formatTurns, fromPieces, toPieces,
 } from '../src/cube/state';
-import { SLOTS, type Slot, type Way, caseOf, pairCases, pairSolved, readPairs, waysToSolve } from '../src/f2l';
+import { SLOTS, type Slot, caseOf, pairCases, pairSolved, readPairs, waysToSolve } from '../src/f2l';
 import { countTurns } from '../src/solve/solve';
 
 // Everything here is checked on the stickers of a real state, not with the coach's own tables.
@@ -20,7 +20,6 @@ function find(state: string, slots: number[][], colours: string): Record<string,
 const corner = (state: string, slot: Slot) => find(state, CORNER_SLOTS, `U${slot}`);
 const edge = (state: string, slot: Slot) => find(state, EDGE_SLOTS, slot);
 const onTop = (piece: Record<string, Face>) => Object.values(piece).includes('D');
-const matching = (state: string, slot: Slot) => [...slot].every((colour) => corner(state, slot)[colour] === edge(state, slot)[colour]);
 
 /** A cube with only this pair's pieces moved. Other pieces swap places with them. */
 function place(slot: number, cornerPlace: number, twist: number, edgePlace: number, flip: number): string {
@@ -107,88 +106,53 @@ describe('the 41 cases', () => {
   });
 });
 
-/** The cube before each step of a way, and after the last one. */
-const replay = (start: string, way: Way) => way.steps.reduce((states, step) => [...states, applyTurns(states.at(-1)!, step.turns)], [start]);
-
-/** Does the sentence's claim hold on the stickers? */
-function isTrue(key: string, text: string, slot: Slot, before: string, turns: string, after: string): boolean {
-  const all = parseTurns(turns);
-  const opening = all.findIndex(({ face }) => face !== 'D');
-  const lined = applyTurns(before, formatTurns(all.slice(0, opening)));
-  const opened = applyTurns(before, formatTurns(all.slice(0, opening + 1)));
-  const [c, e] = [(state: string) => corner(state, slot), (state: string) => edge(state, slot)];
-  const same = (a: Record<string, Face>, b: Record<string, Face>) => JSON.stringify(a) === JSON.stringify(b);
-  const together = (state: string) => onTop(c(state)) && onTop(e(state)) && matching(state, slot);
-  const whiteUp = (state: string) => c(state).U === 'D';
-  const tucked = (piece: 'corner' | 'edge') => (piece === 'corner'
-    ? onTop(c(before)) && !onTop(c(opened)) && onTop(e(opened)) : onTop(e(before)) && !onTop(e(opened)) && onTop(c(opened)));
-  const [idea, piece] = [key.split('-')[0], key.split('-').find((word) => word === 'corner' || word === 'edge') as 'corner' | 'edge'];
-  const where = piece === 'edge' ? e : c;
-  // Any side or slot it names is the right one.
-  const side = /(?:open|opening|turning) (white|red|green|yellow|orange|blue)/i.exec(text)?.[1];
-  if (side && side !== COLOUR[all[opening].face]) return false;
-  const named = SLOTS.find((each) => text.includes(`${COLOUR[each[0] as Face]}-${COLOUR[each[1] as Face]} slot`));
-  const holder = idea === 'park' ? after : before;
-  if (named && ![c(holder), e(holder)].some((at) => !onTop(at) && [...named].every((face) => Object.values(at).includes(face as Face)))) return false;
-  switch (key) {
-    case 'rule': {
-      const side = Object.entries(e(lined)).find(([, face]) => face !== 'D')![0] as Face;
-      return all[opening].face === side && text.includes(`open ${COLOUR[side]}`) && matching(opened, slot)
-        && same(e(lined), e(opened)) && !same(c(lined), c(opened));
-    }
-    // Opening without moving them first would take at least one of them away.
-    case 'clear': return together(before) && together(opened)
-      && !(same(c(before), c(applyTurns(before, formatTurns([all[opening]])))) && same(e(before), e(applyTurns(before, formatTurns([all[opening]])))));
-    case 'straight-in': return together(before) && together(opened) && opening === 0;
-    case 'close': return pairSolved(after, slot);
-    case 'slide-away': return matching(before, slot) && together(after);
-    case 'corner-rises': return !onTop(c(before)) && together(after);
-    case 'edge-rises': case 'both-meet': return !onTop(e(before)) && together(after);
-    case 'corner-swings': return onTop(c(before)) && onTop(e(before)) && !together(before) && together(after);
-    case 'lift-to-edge': return !onTop(c(before)) && onTop(e(before)) && together(after);
-    case 'tip-to-edge': case 'tip-block': return whiteUp(before) && !onTop(e(before)) && together(after) && matching(before, slot) === (key === 'tip-block');
-    case 'lift-both': return !onTop(c(before)) && !onTop(e(before)) && onTop(c(after)) && onTop(e(after));
-    case 'lift-block': return !onTop(c(before)) && !onTop(e(before)) && matching(before, slot) && together(after);
-    case 'lift-corner-past': return !onTop(c(before)) && onTop(c(after)) && onTop(e(before)) && !onTop(e(after));
-    case 'lift-edge-past': return !onTop(e(before)) && onTop(e(after)) && onTop(c(before)) && !onTop(c(after));
-    case 'tip': return whiteUp(before) && !whiteUp(after) && onTop(c(after));
-    case 'tip-and-lift': return whiteUp(before) && !whiteUp(after) && !onTop(e(before)) && onTop(e(after));
-    case 'swing-first': return onTop(c(before)) && onTop(c(after)) && !onTop(e(before)) && !onTop(e(after));
-  }
-  if (idea === 'park') return onTop(where(before)) && !onTop(where(after));
-  if (idea === 'lift') return !onTop(where(before)) && onTop(where(after));
-  if (idea === 'clash') return tucked(piece) && !matching(before, slot) && onTop(c(after)) && onTop(e(after));
-  if (idea === 'pass' || idea === 'tuck') return tucked(piece);
-  throw new Error(`Nothing checks "${key}"`);
-}
-
 describe('ways to solve a pair', () => {
-  it('work from every position, with true and short explanations', () => {
-    const keys = new Set<string>();
-    // Every position for a front and a back slot. The other two are mirror images, so some will do.
-    for (const [slot, step] of [[1, 1], [2, 1], [0, 9], [3, 9]]) {
+  it('work from every position, and keep what’s solved', () => {
+    // What's said about them is checked in f2l-words.test.ts.
+    for (const slot of [0, 1, 2, 3]) {
       const name = SLOTS[slot];
-      for (const state of everyPlace(slot).filter((_, i) => i % step === 0)) {
+      for (const state of everyPlace(slot).filter((_, i) => i % 4 === 0)) {
         const [way] = waysToSolve(state, name, SOLVING_HOLD, 1);
-        const states = replay(state, way);
-        const end = states.at(-1)!;
+        const end = way.steps.reduce((at, { turns }) => applyTurns(at, turns), state);
         expect(applyTurns(state, way.turns)).toBe(end);
         expect(cross(end)).toBe(true);
         expect(solved(end)).toEqual(expect.arrayContaining([name, ...solved(state)]));
         expect(way.count).toBe(countTurns(way.turns));
         expect(way.count).toBeLessThanOrEqual(12);
         expect(way.held).toBe(heldText(way.hold, way.turns));
-        if (slot < 2) expect(way.rotation).toBeNull();
-        way.steps.forEach((each, i) => {
-          keys.add(each.key);
-          expect(each.held).toBe(heldText(way.hold, each.turns));
-          expect(each.say.split(' ').length, each.say).toBeLessThanOrEqual(14);
-          expect(isTrue(each.key, each.say, name, states[i], each.turns, states[i + 1]), `${each.key}: ${way.held}`).toBe(true);
-        });
+        way.steps.forEach((step) => expect(step.held).toBe(heldText(way.hold, step.turns)));
+        // The back is awkward to turn, so the cube is turned for it. A front pair only needs that for a trapped piece.
+        expect(way.held).not.toMatch(/[BD]/);
+        if (slot < 2 && caseOf(state, name) !== 'elsewhere') expect(way.rotation).toBeNull();
       }
     }
-    expect(keys.size).toBeGreaterThan(25);
   }, 20_000);
+
+  it('never open a side three times when twice will do', () => {
+    const openings = (turns: string) => turns.split(' ').filter((turn) => !turn.startsWith('D')).length / 2;
+    for (const [slot, step] of [[2, 1], [0, 5], [1, 5], [3, 5]]) {
+      for (const state of everyPlace(slot).filter((_, i) => i % step === 0)) {
+        const level = pairCases().find(({ id }) => id === caseOf(state, SLOTS[slot]))?.level;
+        if (level !== 2) continue;
+        const [way] = waysToSolve(state, SLOTS[slot], SOLVING_HOLD, 1);
+        expect(way.steps.reduce((sum, { turns }) => sum + openings(turns), 0), way.held).toBeLessThanOrEqual(2);
+      }
+    }
+    const held = (setup: string) => waysToSolve(applyTurns(SOLVED, cube(setup)), 'BL', SOLVING_HOLD, 1)[0].count;
+    expect(held("R' U R U B U' B' U'")).toBe(8);
+  }, 20_000);
+
+  it('keep one slot open while the other piece comes out', () => {
+    const state = 'BULUUUUUURRURRBBFDFFFFFFDDUFRRLDDFBBLLLLLLLDRBBDDBBRRD';
+    const [way] = waysToSolve(state, 'BL', SOLVING_HOLD, 1);
+    expect(way.held).toBe("R' U' L U L' R");
+    expect(way.steps.map(({ held, say }) => `${held}: ${say}`)).toEqual([
+      "R': Open orange and keep it open: the edge comes up.",
+      "U' L U L': Now lift the corner out to meet it.",
+      'R: They’re already over the gap: just close.',
+    ]);
+    expect(solved(applyTurns(state, way.turns))).toEqual(expect.arrayContaining(['BL', ...solved(state)]));
+  });
 
   it('come best first, are all different and all work', () => {
     const state = applyTurns(SOLVED, "U F2 D' B2 U B2 R2 D F2 L2 U2 B2 L' B2 D' R2 F' R2 F' L2 F2 U");

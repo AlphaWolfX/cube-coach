@@ -22,7 +22,7 @@ export interface PairWish {
 export interface PairPractice {
   state: string;
   /**
-   * Turns that lead there from the cube as it is, usually 7 to 9. Null when its cross isn't done:
+   * Turns that lead there from the cube as it is, usually 7 to 12. Null when its cross isn't done:
    * then ask the scrambler for a path to `state`, which takes about 20.
    */
   setup: { turns: string; held: string; count: number } | null;
@@ -34,7 +34,7 @@ export interface OnePair extends PairPractice { slot: Slot; name: string; case: 
  * How much harder than the easiest a setup may be: enough for some variety, or more if
  * the easy ones all give the answer away.
  */
-const SETUP_MARGINS = [1, 6];
+const SETUP_MARGINS = [1, 8];
 const SETUP_CHOICES = 4;
 
 const pick = <T>(list: readonly T[], random: () => number): T => list[Math.floor(random() * list.length)];
@@ -106,7 +106,7 @@ export function practiceAll(state: string, hold: Hold, easy: boolean, random: ()
     const turns = mergeTurns(slots.flatMap((slot) => {
       const insert = pick(INSERTS.filter((each) => each.slot === slot && heldFace(held, turnOf(each.open).face) !== 'B'), random);
       const top = Math.floor(random() * 4);
-      return [...(top ? [TOP * 3 + top - 1] : []), insert.open, insert.top, insert.close];
+      return [...(top ? [TOP * 3 + top - 1] : []), ...insert.turns];
     }));
     const misses = missesFor(moveSpots(spots, turns), easy);
     if (!misses) good++;
