@@ -45,6 +45,8 @@ interface Moment {
   text: string;
   ms: number;
   isLast: boolean;
+  /** Only there to get to the next idea that has something to say. */
+  isPassing: boolean;
 }
 
 function momentsOf(walk: Walk): Moment[] {
@@ -56,7 +58,7 @@ function momentsOf(walk: Walk): Moment[] {
     text = idea.text || text;
     const isPassing = !idea.text && walk.ideas.slice(i + 1).some((later) => later.text);
     const pace = isPassing ? PASSING_MS : idea.text && idea.turns.length <= FEW ? TURN_MS : FLOWING_MS;
-    const moment = { walk, idea, text, ms: 0 };
+    const moment = { walk, idea, text, ms: 0, isPassing };
     return [
       { ...moment, at, made, hold, isLast: !idea.turns.length },
       ...idea.turns.map((step, k) => {
@@ -67,6 +69,9 @@ function momentsOf(walk: Walk): Moment[] {
     ];
   });
 }
+
+/** What an arrow can show: one side, turned on its own. */
+const plainTurn = (step?: AlgStep): Turn | null => (step?.turns.length === 1 && /^[URFDLB]/.test(step.text) ? step.turns[0] : null);
 
 const isSame = (a: Turn, b: Turn) => a.face === b.face && a.quarters === b.quarters;
 
@@ -81,6 +86,8 @@ export class Player {
   /** The last thing that was said. */
   readonly text = signal('');
   readonly playing = signal(false);
+  /** With `guide`: there's another idea to go forward to. */
+  readonly more = signal(false);
 
   private cube!: BorrowedPicture;
   private moments: Moment[] = [];
@@ -88,6 +95,10 @@ export class Player {
   private next = 0;
   /** It goes back to its beginning by itself. */
   private returns = false;
+  /** It waits before each idea. */
+  private guides = false;
+  /** Where it stops if nobody interferes. */
+  private until = 0;
   private idea: Idea | null = null;
   /** What the cube on screen shows: a cube, and what was turned since. */
   private start = '';
@@ -104,13 +115,37 @@ export class Player {
 
   /** Plays these one after another. */
   play(walks: readonly Walk[]): void {
-    this.returns = false;
+    this.returns = this.guides = this.more.value = false;
     this.moments = walks.flatMap(momentsOf);
     void this.go(0);
   }
 
+  /** Shows these an idea at a time: what it's about and which turn it begins with, and nothing moves until `forward`. */
+  guide(walks: readonly Walk[]): void {
+    this.returns = false;
+    this.guides = true;
+    this.moments = walks.flatMap(momentsOf);
+    this.jump(this.moments[0]);
+    this.settle(0);
+  }
+
+  /** Plays this idea, and waits before the next one. While it plays, it goes straight there. */
+  forward(): void {
+    const { next, moments } = this;
+    if (this.playing.peek()) {
+      const { until } = this;
+      const last = moments[until - 1];
+      this.jump({ ...last, made: [...last.made, ...last.step?.turns ?? []] });
+      return this.settle(until);
+    }
+    const end = moments.findIndex(({ step, isPassing }, i) => i > next && !step && !isPassing);
+    // They've read how it begins.
+    void this.go(moments[next].step ? next : next + 1, end < 0 ? moments.length : end);
+  }
+
   /** Shows how this one begins, and comes back to that after it was played. */
   open(walk: Walk): void {
+    this.guides = this.more.value = false;
     this.returns = true;
     this.moments = momentsOf(walk);
     this.rest();
@@ -149,8 +184,39 @@ export class Player {
     this.cube.lookAt(first.idea.about, first.idea.lit.colour);
   }
 
+  /** Waits before this idea, or at the very end. */
+  private settle(next: number): void {
+    this.begin(false);
+    this.next = next;
+    this.more.value = next < this.moments.length;
+    if (!this.more.peek()) {
+      const last = this.moments[next - 1];
+      this.enter(last);
+      this.cube.setHold(last.step?.hold ?? last.hold);
+      this.at.value = countIn(last.walk);
+      return;
+    }
+    const moment = this.moments[next];
+    const { idea: { text, about, lit, turns }, walk } = moment;
+    if (walk !== this.walk.peek()) this.jump(moment);
+    this.enter(moment);
+    // The parts of an algorithm share a sentence. Anything else that has none isn't what the last one was about.
+    if (!text && lit !== this.moments[next - 1]?.idea.lit) this.text.value = '';
+    if (text) this.said(text);
+    this.point(plainTurn(turns[0]));
+    void showPieces(this.cube, about, lit.colour);
+  }
+
+  private point(turn: Turn | null): void {
+    if (turn || this.isPointing) this.cube.next(turn);
+    this.isPointing = !!turn;
+  }
+  private isPointing = false;
+
   private async go(from: number, end = this.moments.length): Promise<void> {
     const run = this.begin(true);
+    this.until = end;
+    this.point(null);
     for (let i = from; i < end; i++) {
       this.next = i;
       const moment = this.moments[i];
@@ -163,6 +229,7 @@ export class Player {
       if (run !== this.run) return;
       if (moment.isLast) await this.finish(moment.idea);
     }
+    if (this.guides) return this.settle(end);
     this.next = end;
     this.playing.value = false;
     if (end < this.moments.length) return;
@@ -202,7 +269,8 @@ export class Player {
       this.at.value -= 0.5;
       this.cube.setTurn(instead.face, instead.quarters === 3 ? -BEGUN : BEGUN);
     }
-    if (text) await this.wait(readingMs(text) / 2 + AFTER_MS);
+    // When it waits anyway, there's time to read then.
+    if (text || this.guides) await this.wait(this.guides ? AFTER_MS : readingMs(text) / 2 + AFTER_MS);
   }
 
   private jump({ walk, made }: Moment): void {

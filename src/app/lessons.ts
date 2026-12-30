@@ -5,7 +5,7 @@ import { type Case, type LookTaken, PLL, type Suggestion, caseOf, handTurns, nam
 import { type Review, type StepReview, pairSlot } from '../review';
 import type { ItemId } from '../training';
 import { type Preferred, itemOf } from './coaches';
-import { type Walk, countOf, crossPlan, lookByLook, pairIdea, pairPieces, pairWalk, wholeLook, written } from './walks';
+import { CROSS_PIECES, LAST_LAYER, type Walk, countOf, crossPlan, lookByLook, pairIdea, pairPieces, pairWalk, wholeLook, written } from './walks';
 import { plural } from './words';
 
 /** A better way through one step, from the cube as it was. */
@@ -14,11 +14,15 @@ export interface Better {
   headline: readonly [now: string, before: string];
   /** One after the other. */
   walks: readonly Walk[];
+  /** What they did from the same cube, to compare. */
+  own?: Own;
   /** What to do on the real cube to have it in the hands, one thing after the other, from a cube like this. */
   practice: { items: readonly ItemId[]; state: string; slot?: Slot };
   /** Set if it's another algorithm than the one they use. It's theirs to choose, and nothing is suggested for this case again once they did. */
   choice?: Choice;
 }
+
+export interface Own { walk: Walk; /** How many turns it took, and how many are enough. */ used: number; best: number }
 
 /**
  * To use the new one, call `training.prefer(item, alg)`, and to keep theirs, `training.prefer(item, theirs)`. To try it before
@@ -49,6 +53,10 @@ const used = (turns: number) => `You used ${turns}.`;
 const enough = (turns: number, best: number) => `${plural(turns, 'turn')}; ${best} ${best === 1 ? 'was' : 'were'} enough.`;
 const stops = ({ pauses }: StepReview) => pauses.reduce((sum, { length }) => sum + length, 0);
 const turnsIn = ({ turns }: Review, { from, to }: StepReview) => turns.slice(from, to);
+const own = (review: Review, step: StepReview, lit: Walk['ideas'][number]['lit'], took: number, best: number): Own => ({
+  used: took, best,
+  walk: { start: step.state, hold: step.hold, before: [], ideas: [{ text: '', turns: written(step.hold, formatTurns(tidy(turnsIn(review, step)))), lit, about: [] }] },
+});
 const count = (walks: readonly Walk[]) => walks.reduce((sum, walk) => sum + countOf(walk), 0);
 
 /**
@@ -68,7 +76,7 @@ export const lessonsOf = (review: Review, knows: readonly ItemId[], preferred: P
 function cross(review: Review, step: StepReview): Lesson {
   const { used: turns, best, verdict } = reviewCross(step.state, turnsIn(review, step), step.hold);
   if (verdict === 'longer') {
-    const better = crossWay(step, turns)!;
+    const better = { ...crossWay(step, turns)!, own: own(review, step, { pieces: CROSS_PIECES }, turns, best) };
     return { text: enough(turns, best), instead: better.walks[0].ideas[0].text, better };
   }
   const stopped = stops(step);
@@ -107,7 +115,8 @@ function pair(review: Review, index: number): Lesson {
   return {
     text: instead && (!cost || cost.kind === 'turns') ? enough(turns, way!.count) : say,
     ...(instead && { instead }),
-    better: better ?? (way && { headline: [`${plural(way.count, 'turn')}.`, used(turns)], walks: [pairWalk(way, state, hold)], practice: aPair(state, slot) }),
+    better: better ?? (way && { headline: [`${plural(way.count, 'turn')}.`, used(turns)], walks: [pairWalk(way, state, hold)], practice: aPair(state, slot),
+      own: own(review, step, { pieces: pairPieces(slot) }, turns, way.count) }),
   };
 }
 
@@ -172,14 +181,15 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], p
   const way = whole ? inOne : lastLayerWay(step, false, preferred)!;
   const isBetter = whole || miss || turns > count(way.walks) + EXTRA_TURNS;
   const instead = !wasOne && !miss && whole ? `Instead of ${looks.toLowerCase()}, try one${kind === 'pll' ? `: this is the ${name} perm` : ''}.` : '';
-  return { text, ...(instead && { instead }), better: isBetter ? { ...way, headline: [way.headline[0], used(turns)] } : null };
+  return { text, ...(instead && { instead }), better: isBetter ? { ...way, headline: [way.headline[0], used(turns)], own: own(review, step, { pieces: LAST_LAYER }, turns, count(way.walks)) } : null };
 }
 
 /** How many times as many turns as it takes can still be one algorithm. */
 const ONE_WAY = 1.5;
 
 /** Another algorithm for the case of one look, if it's clearly easier than theirs and they haven't chosen one yet. */
-function easierWay({ states, turns }: Review, step: StepReview, { from, to, turning }: LookTaken, preferred: Preferred): Required<Omit<Lesson, 'text'>> | null {
+function easierWay(review: Review, step: StepReview, { from, to, turning }: LookTaken, preferred: Preferred): Required<Omit<Lesson, 'text'>> | null {
+  const { states, turns } = review;
   const state = states[step.from + from];
   const reading = recognise(state, step.hold);
   if (!('case' in reading)) return null;
@@ -198,6 +208,7 @@ function easierWay({ states, turns }: Review, step: StepReview, { from, to, turn
     better: {
       headline: now < before ? [`${plural(now, 'turn')}.`, `Yours has ${before}.`] : [`${tip.why}.`, ''], walks: [way.walk],
       practice: { items: [item], state }, choice: { ...tip, item, theirs },
+      ...(now < before && { own: own(review, step, { pieces: LAST_LAYER }, before, now) }),
     },
   };
 }

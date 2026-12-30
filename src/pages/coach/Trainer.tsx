@@ -187,21 +187,23 @@ function Clock({ practice, isReady }: { practice: Practice; isReady: boolean }) 
 /** The last go against a better one, played on the cube. */
 function LookBack({ coached, story }: { coached: Coached; story: Story }) {
   const { link } = useApp();
-  const { practice } = coached;
+  const { practice, walks: { value: asked } } = coached;
+  const { yours, better, used, best } = story;
+  // Their own turns are followed by the better ones, however they got here.
+  const walks = useMemo(() => (yours && better && asked[0] === yours ? [yours, better] : asked), [asked, yours, better]);
   return (
-    <WalkPage walks={coached.walks.value} corner={<NextOne practice={practice} />}
-      headline={(shown, play) => <Counts coached={coached} story={story} shown={shown === story.yours && shown ? 'before' : 'now'} play={play} />}
+    <WalkPage walks={walks} corner={<NextOne practice={practice} />}
+      own={yours && better ? { walk: yours, used, best } : undefined}
+      headline={<Counts coached={coached} story={story} />}
       action={link.status.value === 'on' ? <Button onPress={() => practice.again()}>{coached.last.value?.helped ? 'Try it alone' : 'Try it again'}</Button> : <ConnectButton />} />
   );
 }
 
 /** How many turns it takes and how many it took. */
-function Counts({ coached, story, shown, play = (walk) => coached.look(walk) }: {
-  coached: Coached; story: Story; shown?: 'now' | 'before'; play?: Coached['look'];
-}) {
+function Counts({ coached, story }: { coached: Coached; story: Story }) {
   const { best, used, left, yours, better } = story;
   return (
-    <Headline shown={shown} now={`${plural(best, 'turn')}.`} onNow={better ? () => play(better) : undefined}
-      before={left ? `${left} to go.` : used > best ? `You used ${used}.` : coached.last.value?.helped ? '' : 'Spot on.'} onBefore={yours ? () => play(yours) : undefined} />
+    <Headline now={`${plural(best, 'turn')}.`} onNow={better ? () => coached.look(better) : undefined}
+      before={left ? `${left} to go.` : used > best ? `You used ${used}.` : coached.last.value?.helped ? '' : 'Spot on.'} onBefore={yours ? () => coached.look(yours) : undefined} />
   );
 }

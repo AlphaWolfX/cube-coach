@@ -10,12 +10,13 @@ afterEach(() => { vi.useRealTimers(); });
 
 /** A player, what a cube on screen would show by now, and what was said. */
 function start(speed = 1) {
-  const shown = { state: SOLVED, lit: {} as unknown, begun: '', turns: 0 };
+  const shown = { state: SOLVED, lit: {} as unknown, begun: '', turns: 0, arrow: null as Parameters<typeof applyTurn>[1] | null };
   const picture = {
     show: (state: string) => { Object.assign(shown, { state, begun: '' }); },
     turn: (turn: Parameters<typeof applyTurn>[1]) => { Object.assign(shown, { state: applyTurn(shown.state, turn), begun: '', turns: shown.turns + 1 }); },
     setTurn: (face: string) => { shown.begun = face; },
     setHold: () => {},
+    next: (turn: Parameters<typeof applyTurn>[1] | null) => { shown.arrow = turn; },
     highlight: (lit: unknown) => { shown.lit = lit; },
     lookAt: () => true,
   } as unknown as BorrowedPicture;
@@ -129,5 +130,69 @@ describe('ways one after another', () => {
     player.on({ ...other, show: (state: string) => { shown.state = state; }, highlight: () => {}, setHold: () => {}, lookAt: () => true } as never);
     player.play([better]);
     expect(shown.state).toBe(start0);
+  });
+});
+
+describe('an idea at a time', () => {
+  const start0 = applyTurns(SOLVED, "R U F2 L' D R");
+  const { walk: better } = crossPlan(start0, SOLVING_HOLD)!;
+  const spoken = better.ideas.map(({ text }) => text).filter(Boolean);
+
+  it('waits before each one with its sentence and an arrow, and nothing moves until it’s asked to', async () => {
+    const { player, shown, said, pass, toTheEnd } = start();
+    player.guide([better]);
+    const [first] = better.ideas;
+    await pass(10_000);
+    expect([shown.state, shown.turns, player.playing.value, player.more.value]).toEqual([start0, 0, false, true]);
+    expect([player.text.value, shown.arrow, player.at.value]).toEqual([first.text, first.turns[0].turns[0], 0]);
+    let steps = 0;
+    while (player.more.value) {
+      const { value: at } = player.at;
+      player.forward();
+      expect(shown.arrow).toBeNull();
+      await toTheEnd();
+      expect(player.at.value).toBeGreaterThan(at);
+      expect(shown.state).toBe(after(better, player.at.value));
+      steps++;
+      if (!player.more.value) break;
+      // What was said about the last idea doesn't stay for one that has nothing to say.
+      expect([player.text.value, shown.arrow]).toEqual([better.ideas[steps].text, better.ideas[steps].turns[0].turns[0]]);
+    }
+    expect(steps).toBe(better.ideas.length);
+    expect([shown.state, shown.arrow, player.at.value]).toEqual([endOf(better).state, null, countIn(better)]);
+    expect([said, vi.getTimerCount()]).toEqual([spoken, 0]);
+  });
+
+  it('goes straight to the next one if they don’t want to wait', async () => {
+    const { player, shown, pass } = start();
+    player.guide([better]);
+    for (let i = 0; i < 2 * better.ideas.length && player.more.value; i++) { player.forward(); await pass(300); player.forward(); }
+    expect([shown.state, player.more.value, player.playing.value, player.at.value]).toEqual([endOf(better).state, false, false, countIn(better)]);
+    await pass(10_000);
+    expect(shown.state).toBe(endOf(better).state);
+  });
+
+  it('can be played through, stopped, and gone on with', async () => {
+    const { player, shown, pass, toTheEnd } = start();
+    player.guide([better]);
+    player.toggle();
+    await pass(1_000);
+    player.toggle();
+    const { state } = shown;
+    await pass(5_000);
+    expect(shown.state).toBe(state);
+    player.toggle();
+    await toTheEnd();
+    expect([shown.state, player.more.value]).toEqual([endOf(better).state, false]);
+  });
+
+  it('shows what there is to see of a case before its turns', async () => {
+    const { player, shown, toTheEnd } = start();
+    const { walk } = { walk: caseWalk('pll:Ja') };
+    player.guide([walk]);
+    const texts = [player.text.value];
+    while (player.more.value) { player.forward(); await toTheEnd(); texts.push(player.text.value); }
+    expect(texts[0]).toContain('Ja');
+    expect(shown.state).toBe(endOf(walk).state);
   });
 });

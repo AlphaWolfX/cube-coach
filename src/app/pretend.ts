@@ -311,7 +311,10 @@ export class Simulator {
     const began = performance.now();
     for (const one of [...poses, ...turns].sort((a, b) => a.at - b.at)) {
       if (one.at * scale > until * 1_000) return;
-      await this.wait(one.at * scale - (performance.now() - began));
+      const early = one.at * scale - (performance.now() - began);
+      // Behind time, only the turns matter.
+      if (early < -20 && !('turn' in one)) continue;
+      await this.wait(early);
       if ('turn' in one) this.cube.turn(one.turn);
       else this.cube.tilt(one.q);
     }
