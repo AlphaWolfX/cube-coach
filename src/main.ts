@@ -1,147 +1,88 @@
 import './styles.css';
 import { Capacitor } from '@capacitor/core';
-import { openNativeCube } from './bluetooth/native';
-import { CubeSession } from './bluetooth/session';
 import { SimulatedCube } from './bluetooth/simulated';
-import { CubeError, type CubeTransport, normaliseAddress } from './bluetooth/transport';
-import { openWebCube, webBluetoothAvailable } from './bluetooth/web';
-import { Orientation } from './cube/orientation';
-import { type Face, isSolved, parseTurn } from './cube/state';
-import { CubeView } from './cube/view';
+import { setUpConnection } from './connection';
+import { Library } from './library';
+import { $, show } from './pages/dom';
+import { setUpHistoryPage } from './pages/history';
+import { BackupSettings } from './pages/settings';
+import { addSimulatorButtons } from './pages/simulator';
+import { setUpSolvePage } from './pages/solve';
+import { startScrambler } from './scramble/scrambler';
+import { SolveFlow } from './solve/flow';
+import { Backup } from './storage/backup';
+import { FilesBackup } from './storage/files';
+import { Store } from './storage/store';
 
-const COLOUR_NAMES: Record<Face, string> = {
-  U: 'white', R: 'red', F: 'green', D: 'yellow', L: 'orange', B: 'blue',
-};
-
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const show = (id: string, text: string | number) => { $(id).textContent = String(text); };
-
-const connectButton = $<HTMLButtonElement>('connect');
-const view = new CubeView($('cube'));
 const simulator = new URLSearchParams(location.search).has('simulate') ? new SimulatedCube() : null;
+const native = Capacitor.isNativePlatform();
 
-let session: CubeSession | null = null;
-let orientation = new Orientation();
-let turns: string[] = [];
-let counts = { read: 0, recovered: 0, corrections: 0, gyro: 0 };
+// Pretend solves never mix with real ones.
+const store = new Store(simulator ? 'cube-coach-simulated' : 'cube-coach', native ? ['github', 'files'] : ['github']);
+const files = native ? new Backup(store, new FilesBackup()) : null;
 
-connectButton.addEventListener('click', () => void (session ? session.close() : connect()));
-$('recentre').addEventListener('click', () => { orientation.recentre(); showHold(); });
-$('solved').addEventListener('click', () => {
-  session?.markSolved().catch(() => show('status', 'That didn’t reach the cube. Try again.'));
+const library = new Library(store, () => update(), () => {
+  files?.run().catch(console.error);
+  backup.saved();
+});
+const backup = new BackupSettings(store, library);
+
+let inspection = false;
+const flow = new SolveFlow({
+  scrambler: startScrambler(),
+  save: (solve, recording) => void library.add(solve, recording),
+  changed: () => update(),
+  inspection: () => inspection,
 });
 
-setInterval(() => {
-  if (session) show('gyro', counts.gyro || 'none');
-  counts.gyro = 0;
-}, 1000);
-
-if (simulator) addSimulatorButtons(simulator);
-else if (!Capacitor.isNativePlatform() && !webBluetoothAvailable()) {
-  show('status', 'This browser can’t use Bluetooth. On iPhone, open this page in Bluefy.');
-  connectButton.disabled = true;
+const updateSolve = setUpSolvePage(flow, library);
+const updateHistory = setUpHistoryPage(library);
+function update(): void {
+  updateSolve();
+  updateHistory();
 }
 
-async function connect(): Promise<void> {
-  connectButton.disabled = true;
-  show('status', 'Looking for your cube…');
-  reset();
-  try {
-    session = await CubeSession.open(await openTransport(), {
-      state(state, reason) {
-        view.show(state);
-        show('is-solved', isSolved(state) ? 'yes' : 'no');
-        if (reason === 'corrected') show('corrections', ++counts.corrections);
-      },
-      move({ turn, state, cubeTime }) {
-        view.turn(parseTurn(turn));
-        turns = [...turns, turn].slice(-12);
-        show('turns', turns.join(' '));
-        show('count', ++counts.read);
-        show('is-solved', isSolved(state) ? 'yes' : 'no');
-        if (cubeTime === null) show('recovered', ++counts.recovered);
-      },
-      gyro(quaternion) {
-        counts.gyro++;
-        orientation.update(quaternion);
-        showHold();
-      },
-      battery: (percent) => show('battery', `${percent}%`),
-      info: ({ model, firmware }) => show('model', [model, firmware && `firmware ${firmware}`].filter(Boolean).join(', ')),
-      closed() {
-        session = null;
-        setConnected(false);
-        show('status', 'Cube disconnected. Turn a side to wake it, then connect again.');
-      },
-    });
-    setConnected(true);
-    show('status', `Connected to ${session.name}`);
-  } catch (error) {
-    console.error(error);
-    setConnected(false);
-    show('status', error instanceof CubeError ? error.message : `Couldn’t connect: ${(error as Error).message}`);
+$('save-again').addEventListener('click', () => void library.saveUnsaved());
+$<HTMLInputElement>('inspection').addEventListener('change', (event) => {
+  inspection = (event.target as HTMLInputElement).checked;
+  void store.set('inspection', inspection);
+  update();
+});
+
+function openPage(): void {
+  const page = ['history', 'settings'].find((name) => location.hash === `#${name}`) ?? 'solve';
+  for (const name of ['solve', 'history', 'settings']) {
+    $(`page-${name}`).hidden = name !== page;
+    if (name === page) $(`tab-${name}`).setAttribute('aria-current', 'page');
+    else $(`tab-${name}`).removeAttribute('aria-current');
   }
+  scrollTo(0, 0);
+  update();
 }
+addEventListener('hashchange', openPage);
 
-function openTransport(): Promise<CubeTransport> {
-  if (simulator) return Promise.resolve(simulator);
-  return Capacitor.isNativePlatform() ? openNativeCube(askAddress) : openWebCube(askAddress);
-}
+setUpConnection(flow, simulator);
+if (simulator) addSimulatorButtons(simulator, flow);
+openPage();
 
-function setConnected(connected: boolean): void {
-  connectButton.disabled = false;
-  connectButton.textContent = connected ? 'Disconnect' : 'Connect cube';
-  $<HTMLButtonElement>('recentre').disabled = !connected;
-  $<HTMLButtonElement>('solved').disabled = !connected;
-}
-
-function reset(): void {
-  orientation = new Orientation();
-  turns = [];
-  counts = { read: 0, recovered: 0, corrections: 0, gyro: 0 };
-  for (const id of ['count', 'recovered', 'corrections']) show(id, 0);
-  for (const id of ['turns', 'grip', 'gyro', 'battery', 'model']) show(id, '–');
-}
-
-function showHold(): void {
-  view.hold(orientation.current());
-  const { up, front } = orientation.grip();
-  show('grip', `${COLOUR_NAMES[up]} up, ${COLOUR_NAMES[front]} front`);
-}
-
-function askAddress(): Promise<string | null> {
-  const dialog = $<HTMLDialogElement>('address-dialog');
-  const input = $<HTMLInputElement>('address');
-  show('address-error', '');
-  $('address-save').onclick = (event) => {
-    if (normaliseAddress(input.value)) return;
-    event.preventDefault();
-    show('address-error', 'That should be 12 letters and digits, like AB:12:34:56:78:9A.');
-  };
-  dialog.showModal();
-  return new Promise((resolve) => {
-    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'save' ? input.value : null), { once: true });
-  });
-}
-
-function addSimulatorButtons(cube: SimulatedCube): void {
-  const pad = $('simulator');
-  pad.hidden = false;
-  for (const turn of ['U', "U'", 'R', "R'", 'F', "F'", 'D', "D'", 'L', "L'", 'B', "B'"]) {
-    pad.append(button(turn, () => cube.turn(turn)));
+async function start(): Promise<void> {
+  // Asks the browser not to clear this app's data when space runs low.
+  void navigator.storage?.persist?.().catch(() => {});
+  inspection = (await store.setting<boolean>('inspection')) ?? false;
+  $<HTMLInputElement>('inspection').checked = inspection;
+  await library.reload();
+  if (files) {
+    if (!library.solves.length) {
+      await files.restore();
+      await library.reload();
+    }
+    files.run().catch(console.error);
   }
-  let angle = 0;
-  pad.append(button('Tilt', () => {
-    angle += Math.PI / 4;
-    cube.tilt({ w: Math.cos(angle / 2), x: 0, y: 0, z: Math.sin(angle / 2) });
-  }));
-  pad.append(button('Lose next turn', () => { cube.dropNext = 1; }));
-  cube.tilt({ w: 1, x: 0, y: 0, z: 0 });
+  await store.clearOldDeleted();
+  if (simulator) $('backup-section').hidden = true;
+  else await backup.start();
 }
-
-function button(text: string, onClick: () => void): HTMLButtonElement {
-  const element = document.createElement('button');
-  element.textContent = text;
-  element.addEventListener('click', onClick);
-  return element;
-}
+start().catch((error: Error) => {
+  console.error(error);
+  show('storage-problem', `Saved solves couldn’t be opened: ${error.message}`);
+});

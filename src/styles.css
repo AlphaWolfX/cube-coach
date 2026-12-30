@@ -1,21 +1,39 @@
 /* Plain on purpose: the real design comes after the features work. */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0 auto;
   max-width: 480px;
-  padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  padding: calc(12px + env(safe-area-inset-top)) 16px calc(80px + env(safe-area-inset-bottom));
   font: 16px/1.45 -apple-system, system-ui, sans-serif;
   color: #111;
   background: #fff;
 }
-h1 { margin: 0; font-size: 22px; }
-header p { margin: 2px 0 0; color: #555; }
-#cube { height: 340px; }
+p { margin: 0; }
+h1 { margin: 0 0 8px; font-size: 22px; }
+h2 { margin: 24px 0 8px; font-size: 17px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#status { color: #555; font-size: 14px; }
+#connect { flex: none; }
+#cube { height: 240px; }
 #cube canvas { display: block; }
-.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-button {
+.moves { font-size: 20px; line-height: 1.7; word-spacing: 2px; }
+#scramble { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; }
+#scramble > * { min-width: 32px; padding: 0 4px; text-align: center; border-radius: 6px; }
+#scramble .done { color: #bbb; }
+#scramble .next { color: #fff; background: #111; }
+#scramble .undo { color: #fff; background: #b00020; }
+#instruction { min-height: 24px; text-align: center; color: #555; }
+#clock { font-size: 72px; line-height: 1.2; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+#page-solve > .buttons, #last .buttons { justify-content: center; }
+#last .hint { text-align: center; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 14px;
   font: inherit;
   color: #111;
   background: #fff;
@@ -23,18 +41,32 @@ button {
   border-radius: 8px;
 }
 button:disabled { color: #999; border-color: #ddd; }
-#connect, #address-save { color: #fff; background: #111; border-color: #111; }
-#connect:disabled { color: #fff; background: #777; border-color: #777; }
-#simulator { margin-top: 12px; }
-#simulator[hidden] { display: none; }
-#simulator button { min-width: 48px; padding: 0 10px; }
-.hint { margin: 8px 0 0; font-size: 14px; color: #555; }
+.main, #connect, [aria-pressed='true'] { color: #fff; background: #111; border-color: #111; }
+.main:disabled, #connect:disabled { color: #fff; background: #777; border-color: #777; }
+.button input { position: absolute; opacity: 0; width: 1px; }
+.button:focus-within { outline: 2px solid #06c; outline-offset: 2px; }
+.hint { font-size: 14px; color: #555; }
+.problem { color: #b00020; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.check input { width: 22px; height: 22px; }
 dl { margin: 16px 0 0; }
 dl div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid #e5e5e5; }
 dt { color: #555; }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+details { border-top: 1px solid #e5e5e5; }
+summary { display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-variant-numeric: tabular-nums; }
+summary span { font-size: 14px; color: #555; }
+.deleted { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #e5e5e5; }
+input:not([type]), input[type='password'] { width: 100%; min-height: 44px; margin-top: 8px; padding: 0 12px; font: inherit; border: 1px solid #999; border-radius: 8px; }
+nav {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #fff;
+  border-top: 1px solid #ddd;
+}
+nav a { flex: 1; padding: 14px 0; text-align: center; color: #555; text-decoration: none; }
+nav a[aria-current] { color: #111; font-weight: 600; }
 dialog { width: min(420px, calc(100vw - 32px)); border: 1px solid #999; border-radius: 12px; }
 dialog label { font-weight: 600; }
-dialog input { width: 100%; min-height: 44px; padding: 0 12px; font: inherit; }
-#address-error:empty { display: none; }
-#address-error { color: #b00020; }

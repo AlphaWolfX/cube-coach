@@ -116,3 +116,19 @@ export function toPieces(state: string): Pieces {
   const edges = readSlots(state, EDGE_SLOTS);
   return { cp: corners.perm, co: corners.orient, ep: edges.perm, eo: edges.orient };
 }
+
+export function fromPieces({ cp, co, ep, eo }: Pieces): string {
+  const state = [...SOLVED];
+  const place = (slots: number[][], perm: number[], orient: number[]) => slots.forEach((slot, s) => {
+    slots[perm[s]].forEach((home, k) => { state[slot[(k + orient[s]) % slot.length]] = SOLVED[home]; });
+  });
+  place(CORNER_SLOTS, cp, co);
+  place(EDGE_SLOTS, ep, eo);
+  return state.join('');
+}
+
+export const formatTurn = ({ face, quarters }: Turn): string => face + ['', '2', "'"][quarters - 1];
+export const formatTurns = (turns: readonly Turn[]): string => turns.map(formatTurn).join(' ');
+
+export const invertTurn = ({ face, quarters }: Turn): Turn => ({ face, quarters: (4 - quarters) as Turn['quarters'] });
+export const invertTurns = (text: string): string => formatTurns(parseTurns(text).reverse().map(invertTurn));

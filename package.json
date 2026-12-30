@@ -13,6 +13,7 @@
   "dependencies": {
     "@capacitor-community/bluetooth-le": "8.4.0",
     "@capacitor/core": "8.7.2",
+    "@capacitor/filesystem": "8.1.7",
     "@capacitor/ios": "8.7.2",
     "aes-js": "^3.1.2",
     "three": "^0.188.0"
@@ -23,6 +24,7 @@
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "@types/web-bluetooth": "^0.0.22",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

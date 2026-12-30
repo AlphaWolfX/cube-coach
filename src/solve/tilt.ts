@@ -1,0 +1,35 @@
+export interface Quat { x: number; y: number; z: number; w: number }
+
+const EVERY_MS = 33;
+/** Smaller movements than this (about 1.5 degrees) aren't worth a sample... */
+const STILL = Math.cos((0.75 * Math.PI) / 180);
+/** ...unless this long has passed. */
+const AT_LEAST_EVERY_MS = 1_000;
+
+/** Records how the cube is held, skipping readings that say nothing new. */
+export class TiltLog {
+  private samples: { at: number; q: Quat }[] = [];
+
+  add(at: number, q: Quat): void {
+    const last = this.samples[this.samples.length - 1];
+    if (last) {
+      const gap = at - last.at;
+      const same = Math.abs(q.x * last.q.x + q.y * last.q.y + q.z * last.q.z + q.w * last.q.w) > STILL;
+      if (gap < EVERY_MS || (same && gap < AT_LEAST_EVERY_MS)) return;
+    }
+    this.samples.push({ at, q: { x: q.x, y: q.y, z: q.z, w: q.w } });
+  }
+
+  forgetBefore(at: number): void {
+    const keep = this.samples.findIndex((sample) => sample.at >= at);
+    // Keep the last one before the cut, because it still says how the cube was held.
+    if (keep > 1) this.samples.splice(0, keep - 1);
+  }
+
+  /** Flat and in whole numbers, to keep saved solves small. */
+  pack(zero: number): number[] {
+    const thousandths = (v: number) => Math.round(v * 1_000);
+    return this.samples.flatMap(({ at, q }) =>
+      [Math.round(at - zero), thousandths(q.x), thousandths(q.y), thousandths(q.z), thousandths(q.w)]);
+  }
+}

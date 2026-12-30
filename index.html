@@ -8,43 +8,108 @@
     <link rel="icon" href="data:," />
   </head>
   <body>
-    <header>
-      <h1>Cube connection</h1>
-      <p id="status" role="status">Not connected</p>
-    </header>
+    <p id="storage-problem" class="problem" role="alert"></p>
 
-    <div id="cube" role="img" aria-label="Live 3D cube"></div>
+    <main id="page-solve">
+      <header>
+        <p id="status" role="status">Not connected</p>
+        <button id="connect">Connect cube</button>
+      </header>
+      <div id="cube" role="img" aria-label="Live 3D cube"></div>
+      <p id="scramble" class="moves"></p>
+      <p id="instruction" role="status"></p>
+      <p id="clock">0.00</p>
+      <div class="buttons">
+        <button id="skip" hidden>New scramble</button>
+        <button id="stop" hidden>Stop (DNF)</button>
+      </div>
+      <div id="last"></div>
+      <div id="unsaved" role="alert" hidden>
+        <p class="problem">Your last solve couldn’t be saved. Keep the app open and try again.</p>
+        <button id="save-again">Save again</button>
+      </div>
+      <div id="simulator" class="buttons" hidden></div>
+      <dl id="stats">
+        <div><dt>Best</dt><dd id="best">–</dd></div>
+        <div><dt>Average of 5</dt><dd id="ao5">–</dd></div>
+        <div><dt>Average of 12</dt><dd id="ao12">–</dd></div>
+        <div><dt>Solves today</dt><dd id="today">0</dd></div>
+      </dl>
+    </main>
 
-    <div class="buttons">
-      <button id="connect">Connect cube</button>
-      <button id="recentre" disabled>Recentre</button>
-      <button id="solved" disabled>Mark as solved</button>
-    </div>
-    <p class="hint">Recentre: hold the cube white up, green facing you, then tap.</p>
+    <main id="page-history" hidden>
+      <h1>History</h1>
+      <div id="history"></div>
+    </main>
 
-    <div id="simulator" class="buttons" hidden></div>
+    <main id="page-settings" hidden>
+      <h1>Settings</h1>
 
-    <dl>
-      <div><dt>Last turns</dt><dd id="turns">–</dd></div>
-      <div><dt>Holding</dt><dd id="grip">–</dd></div>
-      <div><dt>Solved</dt><dd id="is-solved">–</dd></div>
-      <div><dt>Turns read</dt><dd id="count">0</dd></div>
-      <div><dt>Turns recovered</dt><dd id="recovered">0</dd></div>
-      <div><dt>Corrections</dt><dd id="corrections">0</dd></div>
-      <div><dt>Gyro readings a second</dt><dd id="gyro">–</dd></div>
-      <div><dt>Battery</dt><dd id="battery">–</dd></div>
-      <div><dt>Cube</dt><dd id="model">–</dd></div>
-    </dl>
+      <section>
+        <h2>Timer</h2>
+        <label class="check"><input id="inspection" type="checkbox" /> 15-second inspection countdown</label>
+      </section>
+
+      <section id="backup-section" class="backup">
+        <h2>Backup</h2>
+        <p id="backup-status">Online backup is off.</p>
+        <form id="key-form">
+          <p class="hint">
+            1. <a id="new-key" target="_blank" rel="noopener">Make a backup key on GitHub</a>. Under Repository access, choose
+            Only select repositories, then cube-coach-data.<br />
+            2. Copy the key and paste it here. It’s only stored on this device.
+          </p>
+          <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Backup key" placeholder="github_pat_…" />
+          <div class="buttons"><button class="main">Turn on backup</button></div>
+        </form>
+        <div id="backup-on" class="buttons" hidden>
+          <button id="back-up">Back up now</button>
+          <button id="restore">Restore</button>
+          <button id="forget-key">Turn off</button>
+        </div>
+        <div class="buttons">
+          <button id="export">Export all solves</button>
+          <label class="button">Import a file<input id="import" type="file" /></label>
+        </div>
+        <p id="backup-result" role="status"></p>
+      </section>
+
+      <section>
+        <h2>Cube</h2>
+        <div class="buttons">
+          <button id="recentre" disabled>Recentre</button>
+          <button id="solved" disabled>Mark as solved</button>
+        </div>
+        <p class="hint">Recentre: hold the cube white up, green facing you, then tap.</p>
+        <dl>
+          <div><dt>Last turns</dt><dd id="turns">–</dd></div>
+          <div><dt>Holding</dt><dd id="grip">–</dd></div>
+          <div><dt>Solved</dt><dd id="is-solved">–</dd></div>
+          <div><dt>Turns read</dt><dd id="count">0</dd></div>
+          <div><dt>Turns recovered</dt><dd id="recovered">0</dd></div>
+          <div><dt>Corrections</dt><dd id="corrections">0</dd></div>
+          <div><dt>Gyro readings a second</dt><dd id="gyro">–</dd></div>
+          <div><dt>Battery</dt><dd id="battery">–</dd></div>
+          <div><dt>Cube</dt><dd id="model">–</dd></div>
+        </dl>
+      </section>
+    </main>
+
+    <nav aria-label="Pages">
+      <a id="tab-solve" href="#solve">Solve</a>
+      <a id="tab-history" href="#history">History</a>
+      <a id="tab-settings" href="#settings">Settings</a>
+    </nav>
 
     <dialog id="address-dialog">
       <form method="dialog">
         <label for="address">Your cube’s Bluetooth (MAC) address</label>
         <p>It couldn’t be read automatically. The GAN app shows it in the cube’s settings.</p>
         <input id="address" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AB:12:34:56:78:9A" />
-        <p id="address-error" role="alert"></p>
+        <p id="address-error" class="problem" role="alert"></p>
         <div class="buttons">
           <button value="cancel">Cancel</button>
-          <button id="address-save" value="save">Continue</button>
+          <button id="address-save" class="main" value="save">Continue</button>
         </div>
       </form>
     </dialog>

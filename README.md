@@ -5,7 +5,7 @@ A CFOP coach for the GAN16 ui Max smart cube. One codebase, two ways to run it:
 - **iPhone app**, wrapped with Capacitor, using the phone's own Bluetooth
 - **Web page**, opened in Bluefy on iPhone or in Chrome on a computer
 
-So far it connects to the cube and follows its turns and tilt, on a plain test screen.
+So far it connects to the cube, guides scrambles, times and saves solves, and backs them up, on plain screens.
 
 ## Working on it
 
@@ -20,7 +20,15 @@ npm test
 | `src/cube` | Cube state, how the cube is held, 3D view |
 | `src/bluetooth` | One Bluetooth layer each for the web, the iPhone app and the simulator, and the session on top |
 | `src/bluetooth/gan` | GAN protocol, adapted from [gan-web-bluetooth](https://github.com/afedotov/gan-web-bluetooth) (MIT) |
+| `src/scramble` | Random scrambles, and the guide that catches wrong turns. Solver from [cubejs](https://github.com/ldez/cubejs) (MIT) |
+| `src/solve` | Timing, averages and what is recorded for each solve |
+| `src/storage` | Solves on this device, and their backups |
+| `src/pages` | The screens |
 | `ios` | The iPhone project |
+
+## Your data
+
+Solves are saved on the device the moment they end. Turn on backup in Settings to copy them, after each session, to a private repository of your own called `cube-coach-data`. Backup files are only ever added, never changed. The app refuses to back up to a public repository.
 
 ## iPhone build
 
