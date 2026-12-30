@@ -1,5 +1,5 @@
 import { type ReadonlySignal, computed, effect } from '@preact/signals';
-import { useContext, useEffect, useMemo } from 'preact/hooks';
+import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { heldText } from '../cube/hold';
 import { parseTurn } from '../cube/state';
 import { PageContext, type StripTurn } from '../ui';
@@ -86,4 +86,18 @@ export function useImmersive(on: boolean): void {
     router.immersive.value = true;
     return () => { router.immersive.value = false; };
   }, [on, active]);
+}
+
+/** Listening for "help" and "hint". The microphone is only asked for in the tap that turns it on, never in the middle of a solve. */
+export function useListening(): { on: boolean; problem: string; set: (on: boolean) => Promise<void> } {
+  const { settings, cues } = useApp();
+  const [problem, setProblem] = useState('');
+  const set = async (on: boolean) => {
+    setProblem('');
+    // Everything else may be changed while they're being asked.
+    const may = on && await cues.askToListen();
+    settings.cues.value = { ...settings.cues.peek(), listen: may };
+    if (on && !may) setProblem('No microphone here. The buttons do the same.');
+  };
+  return { on: settings.cues.value.listen, problem, set };
 }

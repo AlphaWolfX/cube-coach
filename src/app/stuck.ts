@@ -48,9 +48,13 @@ interface Met {
   bites: () => readonly Bite[];
   /** In the last layer. */
   item?: ItemId;
+  /** What there is to see, before the first turn. */
+  see?: () => Highlight;
 }
 
-interface LastCase { item: ItemId; name: string; spoken: string; goal: Goal }
+interface LastCase { item: ItemId; name: string; spoken: string; goal: Goal; see?: Highlight }
+/** For the first of two looks: which edges are yellow. The corners don't matter yet. */
+const EDGES: Highlight = { colour: 'D', pieces: ['D', 'DF', 'DR', 'DB', 'DL'] };
 
 /**
  * Follows a whole solve. Once someone seems stuck, it says what comes next in a word or two and shows the way there.
@@ -62,7 +66,7 @@ export class Stuck {
   readonly name = signal('');
   /** The idea, once they asked for that. It takes the place of the turns. */
   readonly hint = signal('');
-  /** What the idea is about, until their next turn. */
+  /** What to look at, until their next turn: what tells the case, or what the idea is about. */
   readonly lit = signal<Highlight | null>(null);
   /** The way on, and how many of its turns are done. */
   readonly shown = signal<{ walk: Walk; done: number } | null>(null);
@@ -70,8 +74,10 @@ export class Stuck {
   readonly next = signal<StripTurn | undefined>(undefined);
   /** The turns are being given, a pattern at a time. */
   readonly helping = signal(false);
-  /** The one that's due, once they asked for help. */
+  /** The pattern that's due. */
   readonly pattern = signal<{ turns: readonly string[]; done: number } | null>(null);
+  /** It said something in this solve, or in the one that just ended. */
+  readonly spoke = signal(false);
 
   private readonly helped = new Set<Step>();
   /** The cube as it is. Empty outside a solve. */
@@ -94,7 +100,7 @@ export class Stuck {
 
   constructor(private readonly options: StuckOptions) {
     // The letters are only right for how it's held.
-    effect(() => { if (options.link.hold.value) untracked(() => this.turnedRound()); });
+    effect(() => { if (options.link.hold.value) untracked(() => { this.turnedRound(); if (this.at) this.show(); }); });
   }
 
   /** The steps in which turns were shown in this solve. */
@@ -102,7 +108,7 @@ export class Stuck {
 
   /** The scramble is done, and they're looking at the cross. */
   ready(state: string): void {
-    [this.state, this.isReady, this.hadCross] = [state, true, false];
+    [this.state, this.isReady, this.hadCross, this.spoke.value] = [state, true, false, false];
     // Whoever wants to know now needn't wait.
     this.listen();
     this.update();
@@ -139,7 +145,7 @@ export class Stuck {
     this.update();
   }
 
-  /** They want the turns. */
+  /** They want the turns read out. */
   help(isAloud = false): void {
     if (this.helping.peek() && (this.isAloud || !isAloud)) return;
     this.answer(isAloud);
@@ -159,7 +165,7 @@ export class Stuck {
     this.name.value = met.name;
     const walk = met.walk();
     const idea = hintIn(walk, doneOf(turnsIn(walk), met.follower.way?.done ?? 0));
-    batch(() => { [this.hint.value, this.lit.value] = [idea.text, idea.lit]; });
+    batch(() => { [this.hint.value, this.lit.value] = [idea.text, (!this.begun && met.see?.()) || idea.lit]; });
     this.show();
     if (isAloud) this.speak(idea.text);
   }
@@ -202,7 +208,7 @@ export class Stuck {
     if (next) this.meet(this.last(next, state));
   }
 
-  private last({ item, name, spoken, goal }: LastCase, state: string): Met {
+  private last({ item, name, spoken, goal, see }: LastCase, state: string): Met {
     const { front, options: { training } } = this;
     /** The way it was made for. */
     let made: { key: string; walk: Walk } | null = null;
@@ -213,7 +219,7 @@ export class Stuck {
       if (made?.key !== key) made = { key, walk: handLesson(item, way, training()?.taught.peek() ?? {}) };
       return made.walk;
     };
-    return { step: kindOf(item) as Step, item, name, spoken, isDone: goal, follower, walk, bites: () => bitesFor(kindOf(item) as Step, walk()) };
+    return { step: kindOf(item) as Step, item, name, spoken, isDone: goal, follower, walk, bites: () => bitesFor(kindOf(item) as Step, walk()), see: () => see ?? walk().ideas[0].lit };
   }
 
   private meet(met: Met): void {
@@ -224,15 +230,17 @@ export class Stuck {
   private caseOn(state: string): LastCase | null {
     const reading = recognise(state);
     if (!('case' in reading)) return null;
-    const { step, case: { id, name } } = reading;
+    const { step, case: { id, name, shape } } = reading;
     const item = itemOf(step, id);
     if (step === 'pll') return { item, name: `${name} perm`, spoken: `${[...name.toUpperCase()].join(' ')} perm`, goal: coachFor(item).goal(item, state) };
     const [first, second] = twoLook(state);
     if (second && this.recordOf(item)?.standing === 'never') {
       const shape = nameOf(first.id);
-      return { item: itemOf(step, lookCase(first.id)), name: shape, spoken: shape === 'L' ? 'L shape' : shape, goal: (now) => f2lSolved(now) && edgesOriented(now) };
+      return { item: itemOf(step, lookCase(first.id)), name: shape, spoken: shape === 'L' ? 'L shape' : shape, goal: (now) => f2lSolved(now) && edgesOriented(now), see: EDGES };
     }
-    return { item, name: nameOf(id), spoken: nameOf(id).replace('OLL', 'O L L'), goal: coachFor(item).goal(item, state) };
+    // A number says nothing to someone who's looking at it.
+    const known = name === id ? shape : name;
+    return { item, name: known, spoken: known, goal: coachFor(item).goal(item, state) };
   }
 
   private recordOf = (item: ItemId) => this.options.training()?.records.peek().get(item);
@@ -331,6 +339,7 @@ export class Stuck {
     const { met } = this;
     if (!met) return;
     this.name.value = met.name;
+    if (!this.begun && met.see) this.lit.value = met.see();
     this.show();
     // Turns that were in view say nothing about knowing a case.
     if (met.item) this.helped.add(met.step);
@@ -341,6 +350,7 @@ export class Stuck {
   /** Listens afterwards. Not while it's talking: it would hear itself, and phones cut the sound when the microphone comes on. */
   private speak(words: string): void {
     const { met, options: { cues } } = this;
+    this.spoke.value ||= cues.settings.voice;
     cues.listen(null);
     cues.talk(spokenText(words), () => { if (this.met === met && !this.helping.peek()) this.listen(); });
   }
@@ -352,17 +362,21 @@ export class Stuck {
     const { follower, walk: walkOf, bites } = this.met!;
     const { ahead, isOff } = follower;
     // Only someone who asked for the turns wants to know that they took another one.
-    if (isOff && !this.helping.peek()) return batch(() => { [this.shown.value, this.next.value] = [null, undefined]; });
+    if (isOff && !this.helping.peek()) return batch(() => { [this.shown.value, this.next.value, this.pattern.value] = [null, undefined, null]; });
     const walk = walkOf();
     const steps = turnsIn(walk);
     const done = doneOf(steps, follower.way!.done);
     this.at = { walk, done };
     // An idea is there to be thought about, without the answer beside it.
-    if (this.hint.peek()) return batch(() => { [this.shown.value, this.next.value, this.hint.value] = [null, undefined, hintIn(walk, done).text]; });
+    if (this.hint.peek()) return batch(() => { [this.shown.value, this.next.value, this.pattern.value, this.hint.value] = [null, undefined, null, hintIn(walk, done).text]; });
     const bite = bites().find(({ to }) => to > done);
+    // Turning the whole cube has to be seen as well: its letters come before the turn that's due.
+    const hold = this.options.link.hold.peek();
+    let made = steps.slice(0, done).findLastIndex(({ turns }) => turns.length) + 1;
+    while (made < done && hold?.front === steps[made].hold.front && hold.up === steps[made].hold.up) made++;
     batch(() => {
       this.shown.value = { walk, done };
-      if (this.helping.peek() && bite) this.pattern.value = { turns: steps.slice(bite.from, bite.to).map(({ text }) => text), done: done - bite.from };
+      if (bite) this.pattern.value = { turns: steps.slice(bite.from, bite.to).map(({ text }) => text), done: Math.max(0, made - bite.from) };
       const before = this.next.peek();
       this.next.value = ahead.length ? halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []) : undefined;
     });

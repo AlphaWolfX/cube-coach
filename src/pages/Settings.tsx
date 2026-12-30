@@ -1,6 +1,7 @@
 import './settings/Settings.css';
 import { Capacitor } from '@capacitor/core';
 import { useRef, useState } from 'preact/hooks';
+import { useListening } from '../app/hooks';
 import { useApp, useRouter } from '../app/context';
 import { Page } from '../app/Pages';
 import type { CueSettings } from '../cues';
@@ -71,21 +72,13 @@ function CueRow({ name, icon, cue, onOn, detail }: CueRowProps) {
   );
 }
 
-/** The microphone is only asked for here, never in the middle of a solve. */
 function HelpRow() {
-  const { settings, cues } = useApp();
-  const [problem, setProblem] = useState('');
+  const { cues } = useApp();
+  const { on, problem, set } = useListening();
   if (!cues.canListen) return null;
-  const set = async (on: boolean) => {
-    setProblem('');
-    // Everything else may be changed while they're being asked.
-    const may = on && await cues.askToListen();
-    settings.cues.value = { ...settings.cues.peek(), listen: may };
-    if (on && !may) setProblem('No microphone here. The buttons do the same.');
-  };
   return (
     <Row before={<Icon name="microphone" />} detail={<span role="status">{problem || 'Help reads the turns, hint gives an idea'}</span>}
-      after={<Toggle label="Listen for “help” and “hint” in a solve" on={settings.cues.value.listen} onChange={(on) => void set(on)} />}>Listen for “help” and “hint”</Row>
+      after={<Toggle label="Listen for “help” and “hint” in a solve" on={on} onChange={(on) => void set(on)} />}>Listen for “help” and “hint”</Row>
   );
 }
 

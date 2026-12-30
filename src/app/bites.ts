@@ -70,8 +70,9 @@ function insertsOf(walk: Walk): Bite[] {
   return bites;
 }
 
-/** The idea behind the pattern that's due after this many turns. */
-export function hintIn({ ideas, before }: Walk, done: number): Pick<Idea, 'text' | 'lit'> {
+/** The idea behind the pattern that's due after this many turns. Before the first one, that's all of it in one breath, if there is such a line. */
+export function hintIn({ ideas, before, recap }: Walk, done: number): Pick<Idea, 'text' | 'lit'> {
+  if (recap && done <= before.length) return { text: recap, lit: ideas[0].lit };
   let [count, idea] = [before.length, ideas[0]];
   for (const one of ideas) {
     if (count > done && idea.text) break;

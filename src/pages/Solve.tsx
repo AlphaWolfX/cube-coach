@@ -1,8 +1,8 @@
 import './Solve.css';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
-import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../app/hooks';
+import { useCube, useHeld, useHighlight, useImmersive, useListening, useNextTurn } from '../app/hooks';
 import { Page } from '../app/Pages';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
@@ -12,7 +12,7 @@ import {
 import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
 import { useReviewed } from './review/reviewed';
-import { ConnectButton, WalkTurns } from './coach/parts';
+import { ConnectButton } from './coach/parts';
 import { SolveSheet } from './SolveSheet';
 
 /** How long the way to give up stays, once asked for. */
@@ -72,7 +72,7 @@ export function SolvePage() {
   else if (isStuck) {
     action = !stuck.helping.value && (
       <>
-        {!stuck.hint.value && <Button kind="quiet" onPress={() => void stuck.giveHint()}>Hint</Button>}
+        <Button kind="quiet" onPress={() => void stuck.giveHint()}>Hint</Button>
         <Button kind="quiet" onPress={() => stuck.help()}>Help</Button>
       </>
     );
@@ -105,7 +105,7 @@ export function SolvePage() {
           </>
         )}
         {isStuck && <WayOut />}
-        {(done || !timed) && <Line onReview={() => review()} />}
+        {(done || !timed) && <Line key={done ? done.id : ''} onReview={() => review()} />}
       </div>
       <p class="sr" role="status">
         {screen === 'scrambling' ? nextSpoken(turns) : screen === 'ready' ? 'Ready' : done ? `${resultSpoken(done)}. ${turns.length ? nextSpoken(turns) : ''}` : ''}
@@ -131,16 +131,16 @@ function countdown(left: number | null, inspection: boolean): string {
   return ms > 0 ? String(Math.ceil(ms / 1_000)) : '+2';
 }
 
-/** What they're stuck on, and the way on: all of it, or the idea alone, or a pattern at a time. */
+/** What they're stuck on, and the way on: a pattern at a time, or the idea alone. */
 function WayOut() {
   const { stuck } = useApp();
   const held = useHeld();
-  const [shown, next, pattern] = [stuck.shown.value, stuck.next.value, stuck.pattern.value];
+  const [next, pattern] = [stuck.next.value, stuck.pattern.value];
   return (
     <>
       <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : stuck.name.value}</p>
       <p class="solve-line solve-hint body second centre" role="status">{next?.wrong ? '' : turnText(stuck.hint.value)}</p>
-      {pattern ? <PatternRow {...pattern} /> : shown && <WalkTurns walk={shown.walk} at={shown.done} />}
+      {pattern && <PatternRow {...pattern} />}
     </>
   );
 }
@@ -175,6 +175,7 @@ function WholeScramble() {
 /** The one sentence a screen may have: what's wrong first, then the one thing to say about the solve. */
 function Line({ onReview }: { onReview: () => void }) {
   const { link, solving, library, open } = useApp();
+  const offer = useOffer();
   const status = link.status.value;
   const screen = solving.screen.value;
   const takeaway = solving.takeaway.value;
@@ -194,6 +195,28 @@ function Line({ onReview }: { onReview: () => void }) {
   if (screen === 'preparing') {
     return <p class={`solve-line body second centre${solving.problem.value ? '' : ' solve-late'}`} role="status">{solving.problem.value || 'Making a scramble'}</p>;
   }
+  if (screen === 'finished' && offer) return offer;
   if (screen !== 'finished' || !takeaway) return null;
   return <button type="button" class="solve-line solve-takeaway body centre" onClick={onReview}>{takeaway.text}</button>;
+}
+
+/** After the first solve in which it said something: that it can be answered. Once, and never again. */
+function useOffer(): ComponentChildren {
+  const { solving, stuck, settings, cues } = useApp();
+  const listening = useListening();
+  const [offered, setOffered] = useState(false);
+  const told = settings.of('toldWords', false);
+  const isTime = solving.screen.value === 'finished' && stuck.spoke.value && cues.canListen && settings.cues.value.voice && !listening.on;
+  useLayoutEffect(() => {
+    if (!isTime || told.peek()) return;
+    told.value = true;
+    setOffered(true);
+  }, [isTime]);
+  if (!offered || !isTime) return null;
+  if (listening.problem) return <p class="solve-line body second centre" role="status">{listening.problem}</p>;
+  return (
+    <button type="button" class="solve-line solve-takeaway body centre" onClick={() => void listening.set(true)}>
+      <span>Say “help” or “hint” when you’re stuck. <span class="strong">Turn on</span></span>
+    </button>
+  );
 }

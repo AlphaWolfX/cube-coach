@@ -69,8 +69,9 @@ describe('being stuck on a PLL', () => {
   it('says its name once, and nothing before that', async () => {
     const { stuck, said, wait, hears } = inTheEnd('Jb');
     await wait(3_900);
-    expect([stuck.name.value, said, hears()]).toEqual(['', [], false]);
+    expect([stuck.name.value, said, hears(), stuck.spoke.value]).toEqual(['', [], false, false]);
     await wait(200);
+    expect(stuck.spoke.value).toBe(true);
     expect([stuck.name.value, said, hears()]).toEqual(['Jb perm', ['J B perm.'], true]);
     await wait(30_000);
     expect(said).toHaveLength(1);
@@ -108,6 +109,9 @@ describe('being stuck on a PLL', () => {
     const { stuck, said, wait, obey, cube, hears } = inTheEnd('T');
     await wait(4_100);
     const { length } = said;
+    await stuck.giveHint();
+    expect(stuck.hint.value).toBe('A sexy move at both ends. The last one closes the front.');
+    // Once more says it once more.
     await stuck.giveHint();
     expect(stuck.hint.value).toBe('A sexy move at both ends. The last one closes the front.');
     // Not with the answer beside it.
@@ -280,12 +284,30 @@ describe('being stuck on an OLL', () => {
   });
 
   it('names the case for whoever is learning it in one', async () => {
-    const { stuck, wait, obey, cube } = inTheEnd('OLL 37', { stands: { 'oll:37': 'learning' } });
+    const { stuck, wait, obey, cube, said } = inTheEnd('OLL 37', { stands: { 'oll:37': 'learning' } });
     await wait(4_100);
-    expect(stuck.name.value).toBe('OLL 37');
+    // By what it looks like: nobody sees a number on the cube.
+    expect([stuck.name.value, said]).toEqual(['Fish', ['Fish.']]);
+    expect(stuck.lit.value).toMatchObject({ colour: 'D' });
     stuck.help(true);
     obey();
     expect(oriented(cube.state) && f2lSolved(cube.state)).toBe(true);
+  });
+
+  it('never says a number, and leaves only what tells the case in color until the next turn', async () => {
+    for (const { id, step } of CASES) {
+      const { stuck, wait, said, turn } = inTheEnd(id, { stands: { [itemOf(step, id)]: 'learning' } });
+      await wait(4_100);
+      expect(said, id).toHaveLength(1);
+      expect(`${stuck.name.value} ${said[0]}`, id).not.toMatch(/O ?L ?L|\d/);
+      expect(stuck.lit.value, id).not.toBeNull();
+      expect(stuck.pattern.value, id).toMatchObject({ done: 0 });
+      turn(stuck.next.value!.text);
+      expect(stuck.lit.value, id).toBeNull();
+    }
+    const { stuck, wait } = inTheEnd('OLL 37', { stands: { 'oll:27': 'good' } });
+    await wait(4_100);
+    expect(stuck.lit.value!.pieces).toEqual(['D', 'DF', 'DR', 'DB', 'DL']);
   });
 });
 
