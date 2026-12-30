@@ -256,6 +256,7 @@ export class Drill {
         from = this.state;
         if (this.repeat?.from !== from) this.repeat = null;
         way = this.repeat?.way ?? await this.wayTo(task, from);
+        if (ask === this.asked) await this.options.coach(task.item).prepare?.(task.item, after(from, way));
         if (ask !== this.asked) return;
         // Turned in the meantime: these turns no longer start from here.
       } while (from !== this.state);
@@ -274,24 +275,24 @@ export class Drill {
   private async wayTo(task: Task, from: string): Promise<Route> {
     const coach = this.options.coach(task.item);
     const undo = this.start !== null && after(this.start, this.trail) === from ? back(this.trail) : null;
-    const setups = (state: string) => coach.setups(task.item, state).map((turns) => routeOf(parseTurns(turns)));
+    const setups = async (state: string) => (await coach.setups(task.item, state)).map((turns) => routeOf(parseTurns(turns)));
     let short: Route | null;
     if (task.start) {
-      const ways = isLastLayer(task.item) ? setups(from).filter((way) => after(from, way) === task.start) : [];
+      const ways = isLastLayer(task.item) ? (await setups(from)).filter((way) => after(from, way) === task.start) : [];
       if (undo && task.start === this.start) ways.push(undo);
       short = ways.toSorted((a, b) => effort(a) - effort(b))[0] ?? null;
     } else {
-      let ways = setups(from);
+      let ways = await setups(from);
       let origin = from;
       if (!ways.length && undo) {
         origin = this.start!;
-        ways = setups(origin);
+        ways = await setups(origin);
       }
       const way = this.choose(task, coach, origin, ways);
       short = way && origin !== from ? join(undo!, way) : way;
     }
     if (short && effort(short) <= LONG_SETUP) return short;
-    const path = routeOf(parseTurns(await this.options.path(from, task.start ?? coach.start(task.item))));
+    const path = routeOf(parseTurns(await this.options.path(from, task.start ?? await coach.start(task.item))));
     return short && effort(short) <= effort(path) ? short : path;
   }
 

@@ -44,7 +44,7 @@ export const lastLayer = algCoach({
   goal: (item) => (item.startsWith('pll') ? solvedButTop : yellowUp),
   over: pairsDone,
   twin: (item) => (item.startsWith('pll') && TWINS[nameOf(item)] ? `pll:${TWINS[nameOf(item)]}` : null),
-  angle: (item) => (item === 'pll:T' ? 'matching corners go on your left' : ''),
+  angle: (item) => (item === 'pll:T' ? 'Matching corners go on your left.' : ''),
 });
 
 /** The last layer, always set up with the same turns (held names) instead of from any side. */
@@ -66,7 +66,7 @@ export class Bench {
   readonly drill: Drill;
   /** Stands in for the real path finder, which takes seconds to start: back through every turn, then on. */
   path = async (from: string, to: string): Promise<string> => {
-    const onwards = this.coach.setups(this.drill.task!.item, SOLVED).find((turns) => applyTurns(SOLVED, turns) === to);
+    const onwards = (await this.coach.setups(this.drill.task!.item, SOLVED)).find((turns) => applyTurns(SOLVED, turns) === to);
     const way = `${invertTurns(this.history)} ${onwards}`;
     if (applyTurns(from, way) !== to) throw new Error('Asked for a way from somewhere else');
     return way;
@@ -125,6 +125,7 @@ export class Bench {
 
   /** Follows the turns on screen until the drill is ready. Returns them. */
   async setUp(): Promise<string> {
+    await settle();
     await this.wait(1_600);
     const shown: Turn[] = [];
     while (this.drill.phase === 'setup') {
@@ -141,7 +142,7 @@ export class Bench {
   }
 }
 
-export const settle = async (): Promise<void> => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+export const settle = async (): Promise<void> => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
 /** Solves whatever last-layer case is on the cube, as someone who knows it would. */
 export function solution(state: string, algs: readonly string[], done: (state: string) => boolean): Turn[] {

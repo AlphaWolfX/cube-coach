@@ -1,0 +1,146 @@
+import { SOLVING_HOLD, heldText } from '../cube/hold';
+import { SOLVED, applyTurns } from '../cube/state';
+import { nextCross, planCross } from '../cross';
+import { SLOTS, type Slot, caseOf as pairCaseOf, chooseNext, crossDone, pairCases, pairSolved, practiceAll, practicePair, waysToSolve } from '../f2l';
+import {
+  CASES, type CaseId, TWO_LOOK_OLL, caseOf, f2lSolved, learningOrder, lookCase, nameOf, oriented, readyState, twins, twoLook,
+} from '../lastlayer';
+import { type CatalogueItem, type Coach, type ItemId, LOOK_FIRST, LOOK_PAIRS, type QuizSource, algCoach, isLastLayer, kindOf } from '../training';
+
+/** The names practice uses for cases: `f2l:top-front/right-r`, `oll:27`, `pll:T`. */
+export const itemOf = (step: 'f2l' | 'oll' | 'pll', id: string): ItemId => `${step}:${step === 'oll' ? id.slice(4) : id}`;
+/** Which OLL or PLL an item is. */
+export const caseIn = (item: ItemId): CaseId => (kindOf(item) === 'oll' ? `OLL ${item.slice(4)}` : item.slice(4)) as CaseId;
+
+/** One that never makes anyone wait. */
+interface DirectCoach extends Coach { setups(item: ItemId, state: string): readonly string[]; start(item: ItemId): string }
+
+const LINED_UP = new Set(['', 'D', 'D2', "D'"].map((top) => applyTurns(SOLVED, top)));
+
+const lastLayer = algCoach({
+  algs: (item) => caseOf(caseIn(item)).algs.map(({ text }) => text),
+  goal: (item) => (kindOf(item) === 'pll' ? (state) => LINED_UP.has(state) : (state) => f2lSolved(state) && oriented(state)),
+  over: f2lSolved,
+  twin: (item) => {
+    const own = caseOf(caseIn(item));
+    const [twin] = twins(own);
+    return twin ? itemOf(own.step, twin) : null;
+  },
+  angle: (item) => caseOf(caseIn(item)).look,
+});
+
+const open = (state: string): Slot[] => SLOTS.filter((slot) => !pairSolved(state, slot));
+/** The unsolved pairs that lie as asked, or all of them if none does. */
+const wanted = (item: ItemId, state: string): Slot[] => {
+  const slots = open(state);
+  const same = slots.filter((slot) => pairCaseOf(state, slot) === item.slice(4));
+  return same.length ? same : slots;
+};
+const pairs: DirectCoach = {
+  goal(item, start) {
+    const kept = SLOTS.filter((slot) => pairSolved(start, slot));
+    const slots = wanted(item, start);
+    return (state) => crossDone(state) && kept.every((slot) => pairSolved(state, slot)) && slots.some((slot) => pairSolved(state, slot));
+  },
+  solutions: (item, state) => (crossDone(state)
+    ? wanted(item, state).flatMap((slot) => waysToSolve(state, slot, SOLVING_HOLD)).map(({ turns }) => heldText(SOLVING_HOLD, turns)) : []),
+  setups: (item, state) => {
+    const { setup } = practicePair(state, SOLVING_HOLD, { case: item.slice(4) }, Math.random);
+    return setup ? [setup.turns] : [];
+  },
+  start: (item) => practicePair(SOLVED, SOLVING_HOLD, { case: item.slice(4) }, Math.random).state,
+};
+
+const turnsIn = (item: ItemId) => Number(item.slice(6));
+const crosses: DirectCoach = {
+  goal: () => crossDone,
+  solutions: (_, state) => {
+    const { route, others } = planCross(state);
+    return [route, ...others].map(({ held }) => held);
+  },
+  setups: (item, state) => [nextCross(state, { turns: turnsIn(item) }).text],
+  start: (item) => nextCross(SOLVED, { turns: turnsIn(item) }).state,
+};
+
+const allPairs: DirectCoach = {
+  goal: () => (state) => crossDone(state) && !open(state).length,
+  solutions: () => [],
+  setups: (_, state) => {
+    const { setup } = practiceAll(state, SOLVING_HOLD, true, Math.random);
+    return setup ? [setup.turns] : [];
+  },
+  start: () => practiceAll(SOLVED, SOLVING_HOLD, true, Math.random).state,
+};
+
+const EASY_CROSS = 3;
+const TRIES = 20;
+/** An easy cross that leaves four pairs, so that the first of them ends the go. */
+const firstPair: DirectCoach = {
+  goal: () => (state) => crossDone(state) && open(state).length < SLOTS.length,
+  solutions: () => [],
+  setups(_, state) {
+    if (!crossDone(state)) return [];
+    for (let i = 0; i < TRIES; i++) {
+      const mix = open(state).length < SLOTS.length || i ? practiceAll(state, SOLVING_HOLD, true, Math.random).setup!.turns : '';
+      const { text, state: start } = nextCross(applyTurns(state, mix), { turns: EASY_CROSS });
+      if (open(applyTurns(start, planCross(start).route.text)).length === SLOTS.length) return [`${mix} ${text}`.trim()];
+    }
+    return [];
+  },
+  start: (item) => applyTurns(SOLVED, firstPair.setups(item, SOLVED)[0]),
+};
+
+/** Teaches, sets up and judges one thing to practise. All but `goal` can be slow, so on screen `practiceCoach` asks the worker for those. */
+export const coachFor = (item: ItemId): DirectCoach =>
+  (isLastLayer(item) ? lastLayer : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : kindOf(item) === 'cross' ? crosses : pairs);
+
+type QuizPair = { state: string } & NonNullable<ReturnType<QuizSource['next']>>;
+/** Cubes for the quiz, each solved pair by pair, with the pieces of the pair after it to look for. */
+export const quizCubes = (count: number): QuizPair[][] => Array.from({ length: count }, () => {
+  let { state } = practiceAll(SOLVED, SOLVING_HOLD, true, Math.random);
+  const cube: QuizPair[] = [];
+  for (let choice = chooseNext(state, SOLVING_HOLD); choice;) {
+    const { turns } = choice.way;
+    const after = applyTurns(state, turns);
+    const next = chooseNext(after, SOLVING_HOLD);
+    const home = next && SLOTS.indexOf(next.slot);
+    cube.push({ state, turns, pieces: home === null ? [] : [{ type: 'corner', home }, { type: 'edge', home: home + 8 }] });
+    [state, choice] = [after, next];
+  }
+  return cube;
+});
+
+/** Of the 149 ways a pair can lie, all about as likely, how many are each case. Only two pieces in their own slot can't be turned with the top. */
+const waysToLie = (id: string) => (/^in.*\/in/.test(id) ? 1 : 4) / 149;
+/** One pair in four has a piece in another slot, which is none of the cases. */
+const PAIRS_WITH_A_CASE = 3;
+
+/**
+ * Everything there is to learn, in learning order: the 2-look last layer, then the other PLLs and
+ * OLLs taking turns with the pairs.
+ */
+export function catalogue(): CatalogueItem[] {
+  const share = new Map<CaseId, number>(CASES.map(({ id, chance, outOf }) => [id, chance / outOf]));
+  const inTwoLooks = new Map<CaseId, number>();
+  const names = new Map<CaseId, string>();
+  for (const one of CASES) {
+    for (const { id } of twoLook(readyState(one))) {
+      inTwoLooks.set(lookCase(id), (inTwoLooks.get(lookCase(id)) ?? 0) + share.get(one.id)!);
+      names.set(lookCase(id), nameOf(id));
+    }
+  }
+  const lastLayerItems = learningOrder([]).map(({ id }): CatalogueItem => {
+    const one = caseOf(id);
+    const { step } = one;
+    const [twin] = twins(one);
+    return {
+      id: itemOf(step, id), name: names.get(id) ?? one.name, share: inTwoLooks.get(id) ?? share.get(id)!,
+      ...(TWO_LOOK_OLL.includes(id) && { looks: 2 }), ...(twin && { twin: itemOf(step, twin) }),
+    };
+  });
+  const pairItems = pairCases().toSorted((a, b) => a.level - b.level || waysToLie(b.id) - waysToLie(a.id))
+    .map(({ id }): CatalogueItem => ({ id: itemOf('f2l', id), name: '', share: PAIRS_WITH_A_CASE * waysToLie(id), looks: 4 }));
+  const first = lastLayerItems.filter(({ id }) => inTwoLooks.has(caseIn(id)));
+  const rest = lastLayerItems.filter((item) => !first.includes(item));
+  return [...first, ...rest.flatMap((item, i) => [item, ...pairItems.slice(i, i + 1)])];
+}

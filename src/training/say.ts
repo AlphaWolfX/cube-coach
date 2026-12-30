@@ -32,7 +32,7 @@ export function remark(go: Attempt, earlier: readonly Attempt[], { again, angle 
   if (go.mode === 'blind') return blindRemark(go);
   switch (mistake?.kind) {
     case 'twin': return again ? 'Other way round. Do the same again and it’s solved.' : 'Other way round.';
-    case 'angle': return angle ? `Right one, wrong angle: ${angle}.` : 'Right one, wrong angle.';
+    case 'angle': return `Right one, wrong angle. ${angle}`.trim();
     case 'long': return isLastLayer(go.item) ? 'Solved, but one algorithm does it all.' : `${count(mistake.turns!, 'turn')} would do it.`;
   }
   if (go.mode === 'learn') return '';

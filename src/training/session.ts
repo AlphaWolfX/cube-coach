@@ -175,7 +175,7 @@ export function newItem(
   const isUnsure = (item?: ItemId) => !!item && ['learning', 'forgotten'].includes(skills.get(item)?.state ?? '');
 
   const unfinished = learnable.find((info) => skill(info).goes > 0 && skill(info).check === null && ['new', 'learning'].includes(skill(info).state));
-  if (unfinished) return { item: unfinished.id, name: unfinished.name, why: `${unfinished.name} isn’t solid yet.` };
+  if (unfinished) return { item: unfinished.id, name: unfinished.name, why: `${called(unfinished)} isn’t solid yet.` };
   if (learnable.some((info) => skill(info).state === 'learning')) return null;
 
   // The mirror image of one that's shaky waits, because together they get mixed up.
@@ -187,6 +187,13 @@ export function newItem(
     .toSorted((a, b) => skill(b).learnedOn! - skill(a).learnedOn!);
   return {
     item: next.id, name: next.name,
-    why: last ? `${last.name} is solid, so here’s ${next.name}.` : `${next.name} comes up once in ${Math.round(1 / next.share)} solves.`,
+    why: !last ? `${called(next)} comes up ${howOften(next.share)}.` : next.name ? `${last.name} is solid, so here’s ${next.name}.` : 'The last pair is solid, so here’s a new one.',
   };
+}
+
+const called = ({ name }: CatalogueItem) => name || 'This pair';
+
+function howOften(share: number): string {
+  const every = Math.round(1 / share);
+  return every < 2 ? 'in most solves' : every === 2 ? 'in every other solve' : `once in ${every} solves`;
 }

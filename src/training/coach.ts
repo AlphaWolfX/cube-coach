@@ -19,7 +19,7 @@ export const effort = (route: Route): number =>
  * A coach for anything with a list of algorithms. A case is set up by undoing one of its
  * algorithms from wherever the cube is, which takes about as many turns as solving it.
  */
-export function algCoach({ algs, goal, over, twin, angle }: AlgCases): Coach {
+export function algCoach({ algs, goal, over, twin, angle }: AlgCases) {
   const setups = (item: ItemId, state: string): string[] => {
     const lines = everyLine(algs(item));
     const undone = (some: readonly Line[]) => some.map(({ route }) => back(route)).filter((route) => {
@@ -44,6 +44,6 @@ export function algCoach({ algs, goal, over, twin, angle }: AlgCases): Coach {
   return {
     goal, over, twin, angle, setups,
     solutions: algs,
-    start: (item) => after(SOLVED, back(everyLine(algs(item))[0].route)),
-  };
+    start: (item: ItemId) => after(SOLVED, back(everyLine(algs(item))[0].route)),
+  } satisfies Coach;
 }

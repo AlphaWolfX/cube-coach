@@ -87,21 +87,23 @@ export interface Coach {
   /** Ways that count as right from here, the one we teach first. The angle and first top turn don't matter. */
   solutions(item: ItemId, state: string): readonly string[];
   /** Short ways to set this item up from here, as cube turns, the best one first. None if it's far away. */
-  setups(item: ItemId, state: string): readonly string[];
+  setups(item: ItemId, state: string): readonly string[] | Promise<readonly string[]>;
   /** A cube to go to when there's no short way. */
-  start(item: ItemId): string;
+  start(item: ItemId): string | Promise<string>;
+  /** Gets anything slow about this cube ready, so that the rest can answer at once. Awaited before a go begins there. */
+  prepare?(item: ItemId, state: string): Promise<void>;
   /** The solver is finished even if the goal wasn't reached. For the last layer: the first two layers are whole. */
   over?: Goal;
   /** The case that's easily confused with this one, usually its mirror. */
   twin?(item: ItemId): ItemId | null;
-  /** How to tell which way to hold it, in a few words, such as "matching corners go on your left". */
+  /** How to tell which way to hold it, such as "Headlights on the left." */
   angle?(item: ItemId): string;
 }
 
 /** Something to learn or keep. The list is in learning order. */
 export interface CatalogueItem {
   id: ItemId;
-  /** What a person calls it, such as "Ja". */
+  /** What a person calls it, such as "Ja". Empty for a pair, which nobody has a name for. */
   name: string;
   /** Chance of meeting it in one solve. */
   share: number;

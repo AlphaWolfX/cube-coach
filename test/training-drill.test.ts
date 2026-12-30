@@ -204,7 +204,7 @@ describe('a go', () => {
     await bench.do(PLL.T[0]);
     await bench.wait(1_600);
     expect(bench.saved[0]).toMatchObject({ ok: false, mistake: { kind: 'angle' } });
-    expect(bench.drill.remark).toBe('Right one, wrong angle: matching corners go on your left.');
+    expect(bench.drill.remark).toBe('Right one, wrong angle. Matching corners go on your left.');
   });
 
   it('doesn’t take a case solved with two algorithms for a known one', async () => {
