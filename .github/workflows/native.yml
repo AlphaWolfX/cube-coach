@@ -26,9 +26,6 @@ jobs:
         run: |
           mkdir -p shots
           npm ci
-          # Takes a while, so it starts early.
-          DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone 1[78] Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$DEVICE"
       # The same shaders and the same drawing code as the app, on the Mac's own graphics chip.
       - name: Draw the test pictures
         if: always()
@@ -58,6 +55,29 @@ jobs:
           test -f "$APP/default.metallib"
           test -f "$APP/cube.mesh"
           lipo -archs "$APP/App" | grep -qw arm64
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: shots
+          retention-days: 1
+
+  page:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Get ready
+        run: |
+          mkdir -p shots
+          npm ci
+          # Takes a while, so it starts early.
+          DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone 1[78] Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$DEVICE"
       - name: Try its place on the page
         if: always()
         run: |
@@ -103,12 +123,30 @@ jobs:
           APP=build/Build/Products/Debug-iphonesimulator/App.app
           echo '<!doctype html><script>location.replace("lab/index.html?entry=D&seconds=3&all")</script>' > "$APP/public/index.html"
           xcrun simctl install booted "$APP"
-          python3 ios/render/page.py io.github.alphawolfx.cubecoach shots all
-      - name: Send pictures
+          python3 ios/render/page.py io.github.alphawolfx.cubecoach shots all && exit
+          # Why it ended. The report takes iOS a moment to write.
+          xcrun simctl spawn booted log show --last 1m --style compact --predicate 'process == "App" AND messageType >= 16' | tail -80 > shots/all-log.txt
+          sleep 20
+          cp $(ls -t ~/Library/Logs/DiagnosticReports/App*.ips | head -1) shots/all-crash.txt
+          exit 1
+      - uses: actions/upload-artifact@v7
         if: always()
-        run: |
-          ls -t ~/Library/Logs/DiagnosticReports | head -20
-          cp ~/Library/Logs/DiagnosticReports/App-*.ips shots/ || true
+        with:
+          name: page
+          path: shots
+          retention-days: 1
+
+  send:
+    needs: [pictures, page]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: shots
+          merge-multiple: true
+      - run: |
           cd shots
           git init -q -b swarm/native-shots
           git config user.name github-actions
