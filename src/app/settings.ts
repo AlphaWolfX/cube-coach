@@ -2,9 +2,6 @@ import { type Signal, signal } from '@preact/signals';
 import { CUE_SETTINGS, type CueSettings, readCueSettings } from '../cues';
 import type { Store } from '../storage/store';
 import { SESSION_MINUTES } from '../training';
-import { ARROW_STYLES, type ArrowStyle } from '../view3d';
-
-export const ARROW_NAMES: Record<ArrowStyle, string> = { ribbon: 'Ribbon', chevrons: 'Chevrons', comet: 'Comet', slim: 'Slim', bold: 'Bold' };
 
 /** Choices that are kept on this device. Setting a signal's value saves it. */
 export class Settings {
@@ -15,18 +12,12 @@ export class Settings {
   readonly inspection: Signal<boolean>;
   /** How long today's training takes. */
   readonly minutes: Signal<number>;
-  /** How the steps of a solve are shown: around the cube, or under it. */
-  readonly steps: Signal<'ring' | 'bar'>;
-  /** How the arrow for the next turn looks. */
-  readonly arrow: Signal<ArrowStyle>;
   /** Sound, touch, voice and control by the cube. Change it inside the tap: that's what allows sound to start. */
   readonly cues: Signal<Readonly<CueSettings>>;
 
   constructor(private readonly store: Store) {
     this.inspection = this.of('inspection', false);
     this.minutes = this.of('sessionMinutes', SESSION_MINUTES);
-    this.steps = this.of<'ring' | 'bar'>('steps', 'ring');
-    this.arrow = this.of<ArrowStyle>('arrow', ARROW_STYLES[0], (saved) => ARROW_STYLES.find((style) => style === saved) ?? ARROW_STYLES[0]);
     this.cues = this.of<Readonly<CueSettings>>('cues', CUE_SETTINGS, readCueSettings);
   }
 

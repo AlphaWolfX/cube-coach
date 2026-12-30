@@ -7,6 +7,7 @@ export { Battery, ICONS, Icon, type IconName } from './Icon';
 export { List, LongList, Row, type LongListProps, type RowProps } from './List';
 export { NumberDisplay, type NumberDisplayProps } from './NumberDisplay';
 export { type Live } from './reactive';
+export { RingTimes, type RingTimesProps } from './RingTimes';
 export { Segmented, type SegmentedProps } from './Segmented';
 export { Sheet, type SheetProps } from './Sheet';
 export { SpeedControl, type SpeedControlProps, readSpeed } from './SpeedControl';
@@ -14,7 +15,6 @@ export { SplitChart, type SplitChartProps, type SplitRow } from './SplitChart';
 export { StepBar, type StepBarProps } from './StepBar';
 export { StepRing, type StepRingProps } from './StepRing';
 export { StepTabs, type StepTabsProps } from './StepTabs';
-export { RingTimes, StepTimes, type StepTimesProps } from './StepTimes';
 export {
   GROUP_NAMES, currentStep, groupOf, inGroup, stepAt, stepName, stepStart,
   type SolveSteps, type StepGroup, type StepKind, type StepTime,

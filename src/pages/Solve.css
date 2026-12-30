@@ -1,9 +1,9 @@
 .solve { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; gap: calc(var(--1) + var(--spare) * .04); }
 .solve > .turn-strip { margin: auto 0; }
 /* On a short screen too, a step's time fits between the ring and the clock. */
-.page-body > .cube-stage:not(:has(.cube-stage-bar)):has(+ .solve) { margin-bottom: max(32px, 12px + var(--spare) * .13); }
+.page-body > .cube-stage:has(+ .solve) { margin-bottom: max(32px, 12px + var(--spare) * .13); }
 /* The time stays where it was; what belongs to the result arrives below it. */
-.solve-after { display: grid; gap: calc(var(--spare) * .06); animation: solve-in .35s ease-out; }
+.solve-after { animation: solve-in .35s ease-out; }
 .solve-line { width: 100%; min-height: var(--touch); margin: auto 0; padding: 0 var(--2); text-wrap: balance; display: grid; place-items: center; align-content: center; animation: solve-in .35s ease-out; }
 .solve-line:empty { display: none; }
 /* Quieter than the time, clearer than a hint. */

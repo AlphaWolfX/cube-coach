@@ -44,15 +44,10 @@ export function arrowGeometry({ axis, from, to, half }: Band): BufferGeometry {
   return geometry;
 }
 
-/** What's drawn in the strip, by the place of its style in ARROW_STYLES. `x` runs from the tail to `uLength`. */
 export function arrowMaterial(shared: Record<string, { value: unknown }>): ShaderMaterial {
   return new ShaderMaterial({
     transparent: true, depthWrite: false, side: 2, premultipliedAlpha: true,
-    uniforms: {
-      ...shared,
-      uLean: { value: new Vector4(0, 0, 0, 1) }, uColour: { value: new Vector3(1, 1, 1) }, uLength: { value: 1 }, uTwo: { value: 0 },
-      uStyle: { value: 0 }, uFlow: { value: -1 },
-    },
+    uniforms: { ...shared, uLean: { value: new Vector4(0, 0, 0, 1) }, uColour: { value: new Vector3(1, 1, 1) }, uLength: { value: 1 }, uTwo: { value: 0 } },
     vertexShader: /* glsl */ `
 attribute vec2 along;
 uniform vec4 uView;
@@ -67,98 +62,31 @@ void main() {
 uniform vec3 uColour;
 uniform float uLength;
 uniform float uTwo;
-uniform int uStyle;
-/* How far something has run along it, or less than 0 at rest. */
-uniform float uFlow;
 varying vec2 vAlong;
-
 /* Distance to a rounded triangle with its point at the origin, opening backwards. */
-float head(vec2 p, vec2 corner, float bevel) {
+float head(vec2 p) {
+  const vec2 corner = vec2(-0.36, 0.25);
   p.y = abs(p.y);
   vec2 edge = corner * clamp(dot(p, corner) / dot(corner, corner), 0.0, 1.0);
   float slant = length(p - edge);
   vec2 q = vec2(corner.x, min(p.y, corner.y));
   float back = length(p - q);
   bool inside = p.x > corner.x && p.y * -corner.x < corner.y * -p.x;
-  return (inside ? -1.0 : 1.0) * min(slant, back) - bevel;
+  return (inside ? -1.0 : 1.0) * min(slant, back) - 0.035;
 }
-/* Distance to a line with round ends, bent at the origin and opening backwards. */
-float chevron(vec2 p, vec2 arm, float thick) {
-  p.y = abs(p.y);
-  return length(p - arm * clamp(dot(p, arm) / dot(arm, arm), 0.0, 1.0)) - thick;
-}
-float line(vec2 p, float from, float to, float thick) { return length(vec2(p.x - clamp(p.x, from, to), p.y)) - thick; }
-
-float soft;
-float fill = 0.0;
-float shade = 0.0;
-/* A shape this visible, with a shadow round it so that it shows on any sticker. */
-void ink(float shape, float light) {
-  fill = max(fill, clamp(0.5 - shape / soft, 0.0, 1.0) * light);
-  shade = max(shade, 0.6 * (1.0 - smoothstep(0.0, 0.11, shape)) * min(1.0, light * 1.4));
-}
-
-/* A blunt point at x, with a glow, and a tail that thins out behind it. */
-void comet(vec2 p, float x, float light) {
-  float behind = (x - 0.3 - p.x) / min(2.2, uLength * 0.6);
-  // It can't be longer than the way it has come.
-  float glow = pow(1.0 - clamp(behind, 0.0, 1.0), 1.3) * smoothstep(0.0, 0.3, p.x);
-  float tail = behind < 0.0 ? 1.0 : abs(p.y) - 0.2 * pow(max(0.0, 1.0 - behind), 0.8);
-  float shape = min(tail, head(p - vec2(x, 0.0), vec2(-0.3, 0.17), 0.075));
-  ink(shape, glow * light);
-  fill = max(fill, 0.36 * exp(-max(shape, 0.0) * 9.0) * glow * glow * light);
-}
-
 void main() {
-  soft = max(fwidth(vAlong.y), 1e-4);
-  vec2 at = vAlong;
-  vec2 p = vec2(at.x - uLength + 0.06, at.y);
+  vec2 p = vec2(vAlong.x - uLength + 0.06, vAlong.y);
   bool two = uTwo > 0.5;
-  if (uStyle == 0) {
-    vec2 corner = vec2(-0.36, 0.25);
-    float shape = head(p, corner, 0.035);
-    if (two) shape = min(shape, head(p + vec2(0.46, 0.0), corner, 0.035));
-    shape = min(shape, max(abs(p.y) - 0.085, p.x - (two ? -0.8 : -0.34)));
-    // The tail fades in, so the way it points is clear at a glance.
-    ink(shape, smoothstep(0.02, uLength * 0.45, at.x));
-  } else if (uStyle == 1) {
-    // Two on each side of the edge, clear of the bend. Double ones for a half turn.
-    float busy = uFlow < 0.0 ? 0.0 : smoothstep(0.0, 0.14, uFlow) * (1.0 - smoothstep(0.86, 1.0, uFlow));
-    float wave = mix(-1.2, 4.2, uFlow);
-    for (int i = 0; i < 4; i++) {
-      float n = float(i);
-      float place = two ? n * 1.24 - 1.68 + (i > 1 ? 0.12 : 0.0) : n * 0.66 - 0.86 + (i > 1 ? 0.12 : 0.0);
-      vec2 q = vec2(at.x - uLength * 0.5 - place, at.y);
-      float shape = chevron(q, vec2(-0.25, 0.27), 0.07);
-      if (two) shape = min(shape, chevron(q + vec2(0.33, 0.0), vec2(-0.25, 0.27), 0.07));
-      float pulse = exp(-1.6 * (wave - n) * (wave - n));
-      ink(shape, mix(0.64 + 0.12 * n, 0.34 + 0.66 * pulse, busy));
-    }
-  } else if (uStyle == 2) {
-    float end = uLength - 0.16;
-    float run = uFlow < 0.0 ? 1.0 : smoothstep(0.0, 1.0, min(1.0, uFlow * 1.1));
-    float fresh = uFlow < 0.0 ? 1.0 : smoothstep(0.0, 0.16, uFlow);
-    ink(line(at, 0.1, end, 0.012), 0.35);
-    for (int i = 0; i < 2; i++) {
-      if (i == 1 && !two) break;
-      float gap = 0.72 * float(i);
-      if (fresh < 1.0) comet(at, end - gap, 1.0 - fresh);
-      comet(at, mix(0.15, end, run) - gap, fresh);
-    }
-  } else if (uStyle == 3) {
-    float shape = min(line(at, 0.12, uLength - 0.07, 0.038), length(at - vec2(0.12, 0.0)) - 0.085);
-    vec2 arm = vec2(-0.27, 0.25);
-    shape = min(shape, chevron(p, arm, 0.042));
-    if (two) shape = min(shape, chevron(p + vec2(0.32, 0.0), arm, 0.042));
-    ink(shape, 1.0);
-  } else {
-    vec2 corner = vec2(-0.48, 0.32);
-    float first = head(p + vec2(0.05, 0.0), corner, 0.045);
-    float shape = min(line(at, 0.28, uLength - (two ? 1.0 : 0.6), 0.15), first);
-    // Kept apart by a seam, so that they stay two.
-    if (two) shape = min(first, max(min(shape, head(p + vec2(0.55, 0.0), corner, 0.045)), 0.055 - first));
-    ink(shape, 1.0);
-  }
+  float shape = head(p);
+  if (two) shape = min(shape, head(p + vec2(0.46, 0.0)));
+  float shaft = max(abs(p.y) - 0.085, p.x - (two ? -0.8 : -0.34));
+  shape = min(shape, shaft);
+  float soft = max(fwidth(vAlong.y), 1e-4);
+  // The tail fades in, so the way it points is clear at a glance.
+  float tail = smoothstep(0.02, uLength * 0.45, vAlong.x);
+  float fill = clamp(0.5 - shape / soft, 0.0, 1.0) * tail;
+  // A shadow round it, so that it shows on any sticker.
+  float shade = 0.6 * (1.0 - smoothstep(0.0, 0.11, shape)) * min(1.0, tail * 1.4);
   float alpha = fill + shade * (1.0 - fill);
   gl_FragColor = vec4(uColour * fill, alpha);
 }`,

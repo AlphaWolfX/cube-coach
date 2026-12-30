@@ -7,7 +7,7 @@ import { Page } from '../app/Pages';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, IconButton, NumberDisplay, RingTimes, Sheet, StepBar, StepRing, StepTimes, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
+  Button, CubeStage, Facts, IconButton, NumberDisplay, RingTimes, Sheet, StepRing, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
 } from '../ui';
 import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
@@ -61,7 +61,6 @@ export function SolvePage() {
   const latest = useRef(finished);
   latest.current = finished ?? latest.current;
   const done = screen === 'finished' && finished;
-  const ring = settings.steps.value === 'ring';
   const timed = done || screen === 'ready' || screen === 'solving';
   const turns = solving.turns.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
   const review = (step?: number | StepGroup) => router.go(`review/${finished!.id}${step === undefined ? '' : `:${step}`}`);
@@ -81,9 +80,8 @@ export function SolvePage() {
 
   return (
     <Page tabs corner={screen !== 'solving' && <CubeSign />} action={action}>
-      <CubeStage label="Your cube" around={ring && done ? (room) => <RingTimes data={steps} compare={compares} onStep={open} room={room} /> : null}
-        ring={ring && <StepRing data={steps} onStep={open} hidden={!timed} />}
-        bar={!ring && <StepBar data={steps} onStep={open} hidden={!timed} />} />
+      <CubeStage label="Your cube" around={done ? (room) => <RingTimes data={steps} compare={compares} onStep={open} room={room} /> : null}
+        ring={<StepRing data={steps} onStep={open} hidden={!timed} />} />
       <div class="solve">
         {timed && (
           <NumberDisplay key="time" running={!done} note={done && done.penalty === '+2' && '+2'}
@@ -91,12 +89,7 @@ export function SolvePage() {
             label={done ? `${resultSpoken(done)}. Change or delete` : screen === 'solving' ? 'Solving. Press for a way to stop' : undefined}
             onPress={done ? () => setSheet('solve') : screen === 'solving' ? () => setStopping(true) : undefined} />
         )}
-        {done && (
-          <div class="solve-after">
-            <Difference />
-            {!ring && <StepTimes data={steps} compare={compares} onStep={open} />}
-          </div>
-        )}
+        {done && <div class="solve-after"><Difference /></div>}
         {screen === 'scrambling' && (
           <>
             {status === 'on' && !link.hold.value && <p class="body centre solve-hold">White up, green facing you</p>}

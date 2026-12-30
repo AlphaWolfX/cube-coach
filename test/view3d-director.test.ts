@@ -4,7 +4,7 @@ import { HOLDS, SCRAMBLE_HOLD, SOLVING_HOLD } from '../src/cube/hold';
 import { FACES, SOLVED, applyTurns, parseTurn } from '../src/cube/state';
 import { Director } from '../src/view3d/director';
 import { flatDrawing } from '../src/view3d/flat';
-import { ARROW_COLOURS, ARROW_STYLES } from '../src/view3d/painter';
+import { ARROW_COLOURS } from '../src/view3d/painter';
 import { holdTurn, placedStickers, readable } from '../src/view3d/look';
 import type { Picture } from '../src/view3d/painter';
 import { PIECES, pieceIndex, stickersOf } from '../src/view3d/pieces';
@@ -138,37 +138,8 @@ describe('the next turn', () => {
     expect(readFileSync('src/ui/tokens.css', 'utf8')).toContain(`--prime: ${ARROW_COLOURS.prime};`);
   });
 
-  it('has something running along it in some styles, with the nudges, and then rests in every one', () => {
-    for (const style of ARROW_STYLES) {
-      const director = new Director({ arrow: style });
-      director.showNext(parseTurn('D'), 0);
-      const flows: number[] = [];
-      const drawn = play(director, 0, 60_000, ({ arrow }) => {
-        expect(arrow!.style).toBe(style);
-        if (arrow!.flow !== null) flows.push(arrow!.flow);
-      });
-      const runs = flows.filter((flow, i) => !i || flow < flows[i - 1]).length;
-      expect(runs, style).toBe(['chevrons', 'comet'].includes(style) ? 4 : 0);
-      for (const flow of flows) expect(flow).toBeLessThan(1);
-      expect(drawn).toBeLessThan((6_400 / 16) * 0.8);
-      expect(director.wakeIn).toBeNull();
-      expect(director.picture(60_000).arrow!.flow).toBeNull();
-    }
-  });
-
-  it('changes style on the spot, nudging again to show it', () => {
-    const director = new Director();
-    expect(director.setArrow('comet', 0)).toBe(false);
-    director.showNext(parseTurn('R'), 0);
-    play(director, 0, 9_000);
-    expect(director.setArrow('comet', 9_000)).toBe(false);
-    expect(director.setArrow('chevrons', 9_000)).toBe(true);
-    expect(director.picture(9_100).arrow).toMatchObject({ style: 'chevrons', flow: 100 / 1_150 });
-  });
-
   it('goes when a real turn is made, and never nudges in calm mode', () => {
     const director = new Director({ calm: true });
-    director.setArrow('comet', 0);
     director.showNext(parseTurn('R'), 0);
     expect(play(director, 0, 9_000)).toBe(1);
     director.turn(parseTurn('U'), 0);

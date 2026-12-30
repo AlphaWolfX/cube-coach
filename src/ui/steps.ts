@@ -177,14 +177,13 @@ export function reached(data: SolveSteps): SolveSteps {
 /** Tenths of a second, cut like the clock, so a step never seems to take longer than it did. */
 export const cutTenths = (ms: number): string => (Math.floor(ms / 100) / 10).toFixed(1);
 
-/** One of the four steps, as it's written beside it. With `elapsed`, one that wasn't finished has the time it had taken by then. */
-export function groupTime(steps: readonly StepTime[], group: StepGroup, elapsed?: number): { text: string | null; spoken: string } {
+/** One of the four steps, as it's written beside it. One that wasn't finished has the time it had taken by `elapsed`. */
+export function groupTime(steps: readonly StepTime[], group: StepGroup, elapsed: number): { text: string | null; spoken: string } {
   const times = inGroup(steps, group).map((i) => steps[i].time);
   if (!times.length) return { text: null, spoken: 'not reached' };
   const spent = steps.reduce((sum, { time }) => sum + (time ?? 0), 0);
   const isCut = times.includes(null) || (group === 'f2l' && times.length < 4);
-  if (isCut && elapsed === undefined) return { text: null, spoken: 'not finished' };
-  const ms = times.reduce<number>((sum, time) => sum + (time ?? 0), 0) + (isCut ? Math.max(0, elapsed! - spent) : 0);
+  const ms = times.reduce<number>((sum, time) => sum + (time ?? 0), 0) + (isCut ? Math.max(0, elapsed - spent) : 0);
   // Tenths of a second mean nothing in a step this long, and there's no room for them beside the ring.
   const text = ms ? (ms < 100_000 ? cutTenths(ms) : String(Math.floor(ms / 1_000))) : 'Skip';
   return { text, spoken: !ms ? 'skipped' : isCut ? `${text} seconds, not finished` : `${text} seconds` };

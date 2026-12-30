@@ -731,18 +731,6 @@ describe('the next turn on the cube', () => {
 });
 
 describe('settings', () => {
-  it('goes back to the usual arrow if a saved one is gone', async () => {
-    const store = new Store('arrows');
-    await store.set('arrow', 'comet');
-    const kept = new Settings(store);
-    await kept.loaded();
-    expect(kept.arrow.value).toBe('comet');
-    await store.set('arrow', 'neon');
-    const gone = new Settings(store);
-    await gone.loaded();
-    expect(gone.arrow.value).toBe('ribbon');
-  });
-
   it('remember what was chosen', async () => {
     const store = newStore();
     const settings = new Settings(store);
@@ -754,7 +742,7 @@ describe('settings', () => {
     const goal = later.of('goal', 45);
     expect(goal.value).toBe(45);
     await later.loaded();
-    expect([later.inspection.value, goal.value, later.steps.value]).toEqual([true, 40, 'ring']);
+    expect([later.inspection.value, goal.value]).toEqual([true, 40]);
     expect(later.of('goal', 1)).toBe(goal);
   });
 });

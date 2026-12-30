@@ -105,7 +105,7 @@ export function ReviewPage({ params }: PageProps) {
       </>
     )}>
       <CubeStage label="The solve" onPress={steps ? playOrPause : undefined}
-        bar={steps && <StepBar data={steps} fit="own" detail selected={chosen} position={film.position}
+        bar={steps && <StepBar data={steps} selected={chosen} position={film.position}
           onStep={pick}
           onScrub={(ms, when) => {
             reach(stepAt(steps, ms));

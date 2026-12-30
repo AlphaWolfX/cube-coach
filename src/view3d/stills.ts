@@ -7,7 +7,7 @@ import type { Turn } from '../cube/state';
 import { Director, type Highlight } from './director';
 import { flatDrawing } from './flat';
 import type { Look } from './look';
-import type { ArrowStyle, Picture } from './painter';
+import type { Picture } from './painter';
 import type { Stage } from './stage';
 
 export interface Still {
@@ -17,7 +17,6 @@ export interface Still {
   highlight?: Highlight;
   /** An arrow for this turn, in cube names. */
   next?: Turn;
-  arrow?: ArrowStyle;
   /** Width and height in CSS pixels. */
   size?: number;
 }
@@ -47,8 +46,8 @@ function openStage(): Promise<Stage> {
   return stage;
 }
 
-export function pictureOf({ state, hold, look, highlight, next, arrow }: Still): Picture {
-  const director = new Director({ hold, look, arrow, calm: true });
+export function pictureOf({ state, hold, look, highlight, next }: Still): Picture {
+  const director = new Director({ hold, look, calm: true });
   director.show(state);
   director.highlight(highlight ?? null, -1_000);
   if (next) director.showNext(next, 0);
@@ -75,7 +74,7 @@ async function draw(picture: Picture, size: number): Promise<string | null> {
 
 /** A picture for the src of an <img>. The same one is only drawn once. It never expires. */
 export async function still(options: Still): Promise<string> {
-  const key = JSON.stringify([options.state, options.hold, options.look, options.highlight, options.next, options.arrow, options.size]);
+  const key = JSON.stringify([options.state, options.hold, options.look, options.highlight, options.next, options.size]);
   const known = done.get(key);
   if (known) {
     // Moved to the end, so that it's kept longest.

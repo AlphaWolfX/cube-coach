@@ -1,4 +1,4 @@
-import './StepTimes.css';
+import './RingTimes.css';
 import './steps.css';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { Room } from './CubeStage';
@@ -8,32 +8,22 @@ import { GROUP_NAMES, type SolveSteps, type StepGroup, groupTime, middleOf, plac
 
 const GROUPS = Object.keys(GROUP_NAMES) as StepGroup[];
 
-export interface StepTimesProps {
+export interface RingTimesProps {
   data: Live<SolveSteps>;
   /** Makes the step stand out that took the most longer than usual. Only once it's known what's usual. */
   compare?: boolean;
   onStep?: (group: StepGroup) => void;
+  room: Room;
 }
 
-/** How long the cross, all four pairs, OLL and PLL took, named in their tones from the ring. */
-export function StepTimes({ data, compare, onStep }: StepTimesProps) {
-  const { steps, status } = read(data);
-  const worst = compare && status === 'done' ? slowest(steps) : null;
-  return (
-    <div class="step-times">
-      {GROUPS.map((group) => <Time key={group} group={group} steps={steps} isWorst={group === worst} onStep={onStep} />)}
-    </div>
-  );
-}
-
-interface TimeProps { group: StepGroup; steps: SolveSteps['steps']; elapsed?: number; isWorst: boolean; onStep?: (group: StepGroup) => void }
+interface TimeProps { group: StepGroup; steps: SolveSteps['steps']; elapsed: number; isWorst: boolean; onStep?: (group: StepGroup) => void }
 
 function Time({ group, steps, elapsed, isWorst, onStep }: TimeProps) {
   const { text, spoken } = groupTime(steps, group, elapsed);
   return (
     <button type="button" data-step={group} disabled={!onStep}
       aria-label={`${GROUP_NAMES[group]}, ${spoken}${isWorst ? ', the slowest' : ''}`} onClick={() => onStep?.(group)}>
-      <span class={classes('body strong', !isWorst && 'second')}>{text ?? '–'}</span>
+      <span class={classes('body strong', !isWorst && 'second')}>{text}</span>
       <span class="small">{GROUP_NAMES[group]}</span>
     </button>
   );
@@ -42,8 +32,11 @@ function Time({ group, steps, elapsed, isWorst, onStep }: TimeProps) {
 /** From the ring to a time beside it. */
 const CLEAR = 7;
 
-/** The same four times, each beside its own part of the ring. For `around` of a CubeStage, once a solve is over. */
-export function RingTimes({ data, compare, onStep, room: { radius, down } }: StepTimesProps & { room: Room }) {
+/**
+ * How long the cross, all four pairs, OLL and PLL took, each in its tone beside its own part of the ring.
+ * For `around` of a CubeStage, once a solve is over.
+ */
+export function RingTimes({ data, compare, onStep, room: { radius, down } }: RingTimesProps) {
   const root = useRef<HTMLDivElement>(null);
   const value = reached(read(data));
   const { steps, status } = value;

@@ -20,7 +20,7 @@ export class Progress {
   readonly loaded = signal(false);
   /** How long each step usually takes. Null under five solves. */
   readonly usual = computed(() => usualSteps(this.reviewed.value));
-  /** The same as one time for each of the seven steps, for the ring and the bar. Before `usual` is known it's a guess. */
+  /** The same as one time for each of the seven steps, for the ring. Before `usual` is known it's a guess. */
   readonly pace = computed<readonly number[]>(() => {
     const usual = this.usual.value;
     if (usual) return [usual.cross, ...usual.pairs, usual.oll, usual.pll].map(({ middle }) => middle);

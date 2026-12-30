@@ -143,12 +143,11 @@ describe('the ring once a solve is over', () => {
 
   it('says what each of the four steps took, cut like the clock', () => {
     const steps = data('done', [2_190, 27_000, 26_500, 27_000, 30_000, 4_770, 0], 117_460).steps;
-    expect((Object.keys(GROUP_NAMES) as StepGroup[]).map((group) => groupTime(steps, group))).toEqual([
+    expect((Object.keys(GROUP_NAMES) as StepGroup[]).map((group) => groupTime(steps, group, 117_460))).toEqual([
       { text: '2.1', spoken: '2.1 seconds' }, { text: '110', spoken: '110 seconds' }, { text: '4.7', spoken: '4.7 seconds' }, { text: 'Skip', spoken: 'skipped' },
     ]);
     const given = reached(data('stopped', [8_000, 7_000], 18_000));
     expect(groupTime(given.steps, 'f2l', 18_000)).toEqual({ text: '10.0', spoken: '10.0 seconds, not finished' });
-    expect(groupTime(given.steps, 'f2l').text).toBeNull();
     expect(groupTime(reached(data('stopped', [8_000, 7_000], 15_000)).steps, 'f2l', 15_000).spoken).toBe('7.0 seconds, not finished');
     expect(groupTime(given.steps, 'pll', 18_000).text).toBeNull();
   });
