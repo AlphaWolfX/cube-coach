@@ -28,10 +28,10 @@ export interface Stats {
 
 interface CubePlugin {
   /** Puts a cube into the box of this size whose contents stick out this far. Fails if there's no such box. */
-  place(box: { id: number; across: number; down: number; width: number; height: number }): Promise<void>;
-  send(steps: { id: number; steps: Step[] }): Promise<void>;
-  remove(cube: { id: number }): Promise<void>;
-  stats(cube: { id: number }): Promise<Stats>;
+  place(box: { page: number; id: number; across: number; down: number; width: number; height: number }): Promise<void>;
+  send(steps: { page: number; id: number; steps: Step[] }): Promise<void>;
+  remove(cube: { page: number; id: number }): Promise<void>;
+  stats(cube: { page: number; id: number }): Promise<Stats>;
   picture(picture: { steps: Step[]; size: number }): Promise<{ data: string }>;
 }
 
@@ -67,6 +67,8 @@ export interface Cube {
 const DOWN = 2000;
 const across = (id: number) => 2000 + id * 10;
 let made = 0;
+/** Tells the app when a new page has started, so that it lets go of the last page's cubes even if that page crashed. */
+const page = performance.timeOrigin;
 
 /** An empty box right over the canvas, which stays there without any script. */
 function boxOver(canvas: HTMLCanvasElement, id: number): HTMLElement {
@@ -91,29 +93,35 @@ export async function create(canvas: HTMLCanvasElement, { camera }: { camera?: C
   if (!CSS.supports('anchor-name', '--cube')) throw new Error('The native cube needs iOS 26 or later');
   const id = ++made;
   const box = boxOver(canvas, id);
-  const place = () => plugin.place({ id, across: across(id), down: DOWN, width: box.offsetWidth, height: box.offsetHeight });
+  const place = () => plugin.place({ page, id, across: across(id), down: DOWN, width: box.offsetWidth, height: box.offsetHeight });
 
   let steps: Step[] = [];
+  let isGone = false;
   const send = (step: Step) => {
+    if (isGone) return;
     // Everything asked for in one go shows in the same frame.
     if (steps.push(step) > 1) return;
     queueMicrotask(() => {
-      void plugin.send({ id, steps });
+      if (!isGone) void plugin.send({ page, id, steps });
       steps = [];
     });
   };
   const isShown = () => box.offsetWidth > 0 && getComputedStyle(box).visibility === 'visible';
   // A page that's hidden and shown again gets a new box from iOS. A new size has to be passed on.
-  const placeAgain = () => { if (isShown()) place().catch(console.error); };
+  const placeAgain = () => { if (!isGone && isShown()) place().catch(console.error); };
   const seen = new ResizeObserver(placeAgain);
   // The box has a very short transition, only to hear when something around it is made visible.
   box.addEventListener('transitionend', placeAgain);
   const dispose = () => {
+    if (isGone) return;
+    isGone = true;
+    removeEventListener('pagehide', dispose);
     seen.disconnect();
     box.remove();
     canvas.style.removeProperty('anchor-name');
-    void plugin.remove({ id });
+    void plugin.remove({ page, id });
   };
+  addEventListener('pagehide', dispose);
 
   if (camera) send(['camera', camera.distance, camera.field]);
 
@@ -126,7 +134,7 @@ export async function create(canvas: HTMLCanvasElement, { camera }: { camera?: C
       dispose();
       throw error;
     });
-    stats = await plugin.stats({ id });
+    stats = await plugin.stats({ page, id });
   }
   seen.observe(box);
   let asking = false;
@@ -140,9 +148,9 @@ export async function create(canvas: HTMLCanvasElement, { camera }: { camera?: C
     resize() {},
     dispose,
     stats() {
-      if (!asking) {
+      if (!asking && !isGone) {
         asking = true;
-        plugin.stats({ id }).then((newest) => { stats = newest; }, console.error).finally(() => { asking = false; });
+        plugin.stats({ page, id }).then((newest) => { stats = newest; }, console.error).finally(() => { asking = false; });
       }
       return stats;
     },
