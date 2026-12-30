@@ -136,8 +136,8 @@ function Line({ onStep }: { onStep: (step?: number) => void }) {
   }
   if (screen !== 'finished' || !takeaway) return null;
   const { text, step } = takeaway;
-  return step === null ? <p class="solve-line body second centre">{text}</p>
-    : <button type="button" class="solve-line body second centre" onClick={() => onStep(step)}>{text}</button>;
+  return step === null ? <p class="solve-line solve-takeaway body centre">{text}</p>
+    : <button type="button" class="solve-line solve-takeaway body centre" onClick={() => onStep(step)}>{text}</button>;
 }
 
 /** Shows the scramble's next turn on the cube itself. */

@@ -4,6 +4,8 @@
 .solve-after { animation: solve-in .35s ease-out; }
 .solve-line { width: 100%; min-height: var(--touch); margin: auto 0; padding: 0 var(--2); text-wrap: balance; display: grid; place-items: center; align-content: center; animation: solve-in .35s ease-out; }
 .solve-line:empty { display: none; }
+/* Quieter than the time, clearer than a hint. */
+.solve-takeaway { color: color-mix(in srgb, var(--text) 86%, transparent); }
 button.solve-line:active, .solve-line button:active { opacity: .5; }
 .solve-late { animation: solve-in .6s ease-out 1s backwards, breathe 2.4s ease-in-out 1.6s infinite; }
 .solve { position: relative; }
