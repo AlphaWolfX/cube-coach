@@ -2,15 +2,20 @@ import './Review.css';
 import { useComputed } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { PageProps } from '../app/router';
+import { caseIn } from '../app/coaches';
 import { useApp, useRouter } from '../app/context';
 import { useActive, usePicture } from '../app/hooks';
+import type { Better } from '../app/lessons';
 import { stepsOf } from '../app/steps';
 import { Page } from '../app/Pages';
+import { caseWalk, turnsIn } from '../app/walks';
+import { caseOf } from '../lastlayer';
 import { hasDate } from '../progress';
 import { type Review, stretchesOf } from '../review';
 import { formatTime } from '../solve/stats';
+import { isLastLayer, kindOf } from '../training';
 import {
-  Button, CubeStage, Facts, GROUP_NAMES, IconButton, NumberDisplay, SpeedControl, StepBar, StepTabs, type SolveSteps, type StepGroup, inGroup,
+  Button, CubeStage, Facts, GROUP_NAMES, IconButton, List, NumberDisplay, Row, SpeedSlider, StepBar, StepTabs, type SolveSteps, type StepGroup, inGroup,
   readSpeed, reducedMotion, stepAt, turnText,
 } from '../ui';
 import { classes } from '../ui/reactive';
@@ -30,6 +35,27 @@ const cut = (ms: number) => Math.floor(ms / 100) * 100;
 const lookingIn = ({ steps }: Review, chosen: readonly number[] | null): number => steps.filter(({ done }, i) => done && (!chosen || chosen.includes(i)))
   .flatMap(stretchesOf).reduce((sum, { thinking, pauses }) => pauses.reduce((all, { length }) => all + length, sum + thinking), 0);
 
+/** The algorithms a last layer needed. Each leads to its case in Train. */
+function Algorithms({ better: { practice: { items }, choice }, said = '' }: { better: Better; said?: string }) {
+  const taught = useApp().training.value!.taught.value;
+  const router = useRouter();
+  const cases = items.filter(isLastLayer);
+  return cases.length > 0 && (
+    <div class="review-algs">
+      <List>
+        {cases.map((item) => {
+          const name = `${caseOf(caseIn(item)).name}${kindOf(item) === 'pll' ? ' perm' : ''}`;
+          return (
+            <Row key={item} chevron detail={said.includes(name) ? undefined : name} onPress={() => router.go(`train/case/${encodeURIComponent(item)}`)}>
+              {turnText(turnsIn(caseWalk(item, choice?.alg ?? taught[item])).map(({ text }) => text).join(' '))}
+            </Row>
+          );
+        })}
+      </List>
+    </div>
+  );
+}
+
 /** One solve again, on the cube, step by step. It opens on the moment that's worth looking at. */
 export function ReviewPage({ params }: PageProps) {
   const { progress, solving, settings, cues } = useApp();
@@ -39,7 +65,7 @@ export function ReviewPage({ params }: PageProps) {
   const { solve, review, lessons } = useReviewed(id);
   /** The steps being looked at. Null is the whole solve. */
   const [chosen, setChosen] = useState<readonly number[] | null>(null);
-  /** The better way has been shown, so it's on to the next step. */
+  /** They've tried it, so it's on to the next step. */
   const [seen, setSeen] = useState(false);
   const [editing, setEditing] = useState(false);
   const speed = settings.of('replaySpeed', 1, readSpeed);
@@ -96,12 +122,10 @@ export function ReviewPage({ params }: PageProps) {
     <Page back corner={<IconButton icon="more" label="More about this solve" onPress={() => setEditing(true)} />} action={steps && lessons && (
       <>
         <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} filled onPress={playOrPause} />
-        <SpeedControl speed={speed} onTick={() => cues.cue('tap')}>
-          {lesson?.better && !seen
-            ? <Button onPress={() => { setSeen(true); router.go(`better/${id}:${first}`); }}>Show a better way</Button>
-            : next < review!.steps.length ? <Button onPress={() => look([next])}>{next > first ? 'Next step' : 'Step by step'}</Button>
-              : <Button onPress={() => router.back()}>Done</Button>}
-        </SpeedControl>
+        {lesson?.better && !seen
+          ? <Button onPress={() => { setSeen(true); router.go(`better/${id}:${first}`); }}>{steps.steps[first].kind === 'cross' ? 'Redo the cross' : steps.steps[first].kind === 'pair' ? 'Redo this pair' : 'Practice it'}</Button>
+          : next < review!.steps.length ? <Button onPress={() => look([next])}>{next > first ? 'Next step' : 'Step by step'}</Button>
+            : <Button onPress={() => router.back()}>Done</Button>}
       </>
     )}>
       <CubeStage label="The solve" onPress={steps ? playOrPause : undefined}
@@ -127,7 +151,9 @@ export function ReviewPage({ params }: PageProps) {
         {!chosen && hasDate(solve) && <p class="body second review-line">{when(solve.at)}</p>}
         {text && <p key={text} class={classes('body review-line', lesson?.instead && 'second review-fact')}>{text}</p>}
         {lesson?.instead && <p key={lesson.instead} class="body review-instead">{lesson.instead}</p>}
+        {lesson?.better && <Algorithms better={lesson.better} said={lesson.instead} />}
         {solve.turns > 0 && (review === null || review?.steps.length === 0) && <p class="body second review-line">Some of its turns are missing, so it can’t be played.</p>}
+        {steps && lessons && <SpeedSlider speed={speed} onTick={() => cues.cue('tap')} />}
       </div>
       <SolveSheet solve={solve} open={editing} onClose={() => setEditing(false)} onDeleted={() => router.back()}>
         {hasDate(solve) && <p class="body second centre">{whenExactly(solve.at)}</p>}

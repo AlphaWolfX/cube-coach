@@ -139,42 +139,61 @@ describe('an idea at a time', () => {
   const spoken = better.ideas.map(({ text }) => text).filter(Boolean);
   /** Turns without a sentence that only lead to the next one with it are no reason to wait. */
   const stops = better.ideas.filter(({ text }, i) => text || !better.ideas.slice(i + 1).some((later) => later.text));
+  /** The turns before the second of them. */
+  const early = better.ideas.slice(0, better.ideas.indexOf(stops[1])).reduce((sum, { turns: { length } }) => sum + length, 0);
+  /** Whether there's another one to play. */
+  const isMore = ({ walk: { value: walk }, at }: Player) => at.value < countIn(walk!);
 
   it('waits before each one with its sentence and an arrow, and nothing moves until it’s asked to', async () => {
     const { player, shown, said, pass, toTheEnd } = start();
     player.guide([better]);
     const [first] = better.ideas;
     await pass(10_000);
-    expect([shown.state, shown.turns, player.playing.value, player.more.value]).toEqual([start0, 0, false, true]);
+    expect([shown.state, shown.turns, player.playing.value]).toEqual([start0, 0, false]);
     expect([player.text.value, shown.arrow, player.at.value]).toEqual([first.text, first.turns[0].turns[0], 0]);
     let steps = 0;
-    while (player.more.value) {
+    while (isMore(player)) {
       const { value: at } = player.at;
-      player.forward();
+      player.toggle();
       expect(shown.arrow).toBeNull();
       await toTheEnd();
       expect(player.at.value).toBeGreaterThan(at);
       expect(shown.state).toBe(after(better, player.at.value));
       steps++;
-      if (!player.more.value) break;
+      if (!isMore(player)) break;
       // What was said about the last idea doesn't stay for one that has nothing to say.
       expect([player.text.value, shown.arrow]).toEqual([stops[steps].text, stops[steps].turns[0].turns[0]]);
     }
-    expect([stops.length < better.ideas.length, steps]).toEqual([true, stops.length]);
+    expect(steps).toBe(stops.length);
     expect([shown.state, shown.arrow, player.at.value]).toEqual([endOf(better).state, null, countIn(better)]);
     expect([said, vi.getTimerCount()]).toEqual([spoken, 0]);
   });
 
-  it('goes straight to the next one if they don’t want to wait', async () => {
-    const { player, shown, pass } = start();
+  it('begins again after the last one', async () => {
+    const { player, shown, toTheEnd } = start();
     player.guide([better]);
-    for (let i = 0; i < 2 * better.ideas.length && player.more.value; i++) { player.forward(); await pass(300); player.forward(); }
-    expect([shown.state, player.more.value, player.playing.value, player.at.value]).toEqual([endOf(better).state, false, false, countIn(better)]);
-    await pass(10_000);
-    expect(shown.state).toBe(endOf(better).state);
+    while (isMore(player)) { player.toggle(); await toTheEnd(); }
+    player.toggle();
+    await toTheEnd();
+    expect([shown.state, player.at.value]).toEqual([after(better, player.at.value), early]);
   });
 
-  it('can be played through, stopped, and gone on with', async () => {
+  it('opens on the first thing there is to say, with an arrow for what they could have done, never for what they did', () => {
+    const { player, shown } = start();
+    const steps = better.ideas.flatMap(({ turns }) => turns);
+    const [turned, wrong] = [steps.slice(0, 2), steps.slice(2, 3)];
+    const [instead] = steps[3].turns;
+    const own = (last: Partial<Walk['ideas'][number]>): Walk =>
+      ({ ...better, ideas: [{ ...better.ideas[0], text: '', turns: turned }, { ...better.ideas[0], text: 'Here.', turns: [], ...last }] });
+    const missed = own({ instead });
+    player.guide([missed, better], missed);
+    expect([player.text.value, player.at.value, shown.arrow, shown.state]).toEqual(['Here.', 2, instead, after(better, 2)]);
+    const mistaken = own({ turns: wrong });
+    player.guide([mistaken, better], mistaken);
+    expect([player.text.value, player.at.value, shown.arrow]).toEqual(['Here.', 2, null]);
+  });
+
+  it('can be stopped and gone on with', async () => {
     const { player, shown, pass, toTheEnd } = start();
     player.guide([better]);
     player.toggle();
@@ -185,15 +204,15 @@ describe('an idea at a time', () => {
     expect(shown.state).toBe(state);
     player.toggle();
     await toTheEnd();
-    expect([shown.state, player.more.value]).toEqual([endOf(better).state, false]);
+    expect([shown.state, player.at.value]).toEqual([after(better, player.at.value), early]);
   });
 
   it('shows what there is to see of a case before its turns', async () => {
     const { player, shown, toTheEnd } = start();
-    const { walk } = { walk: caseWalk('pll:Ja') };
+    const walk = caseWalk('pll:Ja');
     player.guide([walk]);
     const texts = [player.text.value];
-    while (player.more.value) { player.forward(); await toTheEnd(); texts.push(player.text.value); }
+    while (isMore(player)) { player.toggle(); await toTheEnd(); texts.push(player.text.value); }
     expect(texts[0]).toContain('Ja');
     expect(shown.state).toBe(endOf(walk).state);
   });

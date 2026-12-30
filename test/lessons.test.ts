@@ -99,7 +99,7 @@ describe('what a teacher says about each step', () => {
     const review = reviewSolve(solve, recording)!;
     const { text, instead, better } = lessonsOf(review, [], {}).at(-1) as Lesson;
     expect(text).toBe('Two looks: Y, then Ua.');
-    expect(instead).toMatch(/^Instead of two looks, try one: this is the \w+ perm\.$/);
+    expect(instead).toMatch(/^This was an? \w+ perm\.$/);
     expect(better!.walks[0].ideas[0].text).not.toBe('');
     expect(isSolved(after(better!))).toBe(true);
   });

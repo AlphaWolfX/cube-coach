@@ -1,7 +1,6 @@
-import './SpeedControl.css';
+import './SpeedSlider.css';
 import type { Signal } from '@preact/signals';
-import type { ComponentChildren } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useRef } from 'preact/hooks';
 
 /** From very slow to twice as fast, in tenths. */
 export const SPEEDS = { slowest: 0.1, fastest: 2 } as const;
@@ -19,28 +18,8 @@ export function speedAfter(speed: number, key: string): number | null {
   return by ? tenth(speed + by) : key === 'Home' ? SPEEDS.slowest : key === 'End' ? SPEEDS.fastest : null;
 }
 
-export interface SpeedControlProps {
-  speed: Signal<number>;
-  /** Each tenth the finger passes, to be felt. */
-  onTick?: () => void;
-  /** The page's main button. It makes room while the speed is being chosen. */
-  children: ComponentChildren;
-}
-
-/** How fast something plays: a small button, and a slider where the main button was once it's pressed. */
-export function SpeedControl({ speed, onTick, children }: SpeedControlProps) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" class="speed-button number" aria-label={`Speed, ${speed.value} times`} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {speed.value}<small>×</small>
-      </button>
-      {open ? <SpeedSlider speed={speed} onTick={onTick} /> : children}
-    </>
-  );
-}
-
-function SpeedSlider({ speed, onTick }: Omit<SpeedControlProps, 'children'>) {
+/** How fast something plays. Always in view, above the main button. `onTick` is each tenth the finger passes, to be felt. */
+export function SpeedSlider({ speed, onTick }: { speed: Signal<number>; onTick?: () => void }) {
   const track = useRef<HTMLSpanElement>(null);
   const set = (next: number) => {
     if (next === speed.peek()) return;
@@ -68,6 +47,7 @@ function SpeedSlider({ speed, onTick }: Omit<SpeedControlProps, 'children'>) {
         event.preventDefault();
         set(next);
       }}>
+      <span class="speed-value number">{speed.value}<small>×</small></span>
       <span ref={track} class="speed-track" />
     </div>
   );

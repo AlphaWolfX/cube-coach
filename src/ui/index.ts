@@ -10,7 +10,7 @@ export { type Live } from './reactive';
 export { RingTimes, type RingTimesProps } from './RingTimes';
 export { Segmented, type SegmentedProps } from './Segmented';
 export { Sheet, type SheetProps } from './Sheet';
-export { SpeedControl, type SpeedControlProps, readSpeed } from './SpeedControl';
+export { SpeedSlider, readSpeed } from './SpeedSlider';
 export { SplitChart, type SplitChartProps, type SplitRow } from './SplitChart';
 export { StepBar, type StepBarProps } from './StepBar';
 export { StepRing, type StepRingProps } from './StepRing';

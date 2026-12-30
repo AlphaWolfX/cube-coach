@@ -1,0 +1,36 @@
+/* At the bottom of the page, so the thumb finds it in the same place everywhere. */
+.speed-slider {
+  display: grid;
+  flex: none;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  height: var(--touch);
+  margin: auto 0 var(--3);
+  padding-right: 14px;
+  touch-action: none;
+  cursor: pointer;
+}
+.speed-value { text-align: left; color: var(--text-2); }
+.speed-value small { margin-left: 1px; font-size: .88em; }
+.speed-track {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--text) calc(var(--at) * 100%), var(--off) 0);
+}
+/* As fast as it was. */
+.speed-track::before { content: ''; position: absolute; top: 12px; left: calc(var(--one) * 100% - 2px); width: 4px; height: 4px; border-radius: 2px; background: var(--text-2); }
+.speed-track::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--at) * 100%);
+  width: 24px;
+  height: 24px;
+  margin: -12px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0 0 3px var(--base);
+  transition: transform var(--quick);
+}
+.speed-slider:active .speed-track::after { transform: scale(1.15); }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readSpeed, shareOf, speedAfter, speedAt } from '../src/ui/SpeedControl';
+import { readSpeed, shareOf, speedAfter, speedAt } from '../src/ui/SpeedSlider';
 
 const ALL = Array.from({ length: 20 }, (_, i) => (i + 1) / 10);
 

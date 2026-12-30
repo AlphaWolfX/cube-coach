@@ -35,12 +35,14 @@ export interface TrainerProps {
   always?: boolean;
   /** What it's for, said before the first one. */
   why?: string;
+  /** The one thing to do differently, said each time it's their turn. */
+  tip?: string;
   /** There's nothing left to do. */
   onOver?: () => void;
 }
 
 /** One go after another on the real cube, with a coach: set it up, look, do it, and see how it went. */
-export function Trainer({ coached, corner, choice, always, why, onOver }: TrainerProps) {
+export function Trainer({ coached, corner, choice, always, why, tip, onOver }: TrainerProps) {
   const { link, picture } = useApp();
   const { practice, shown, hint } = coached;
   const phase = practice.phase.value;
@@ -80,7 +82,7 @@ export function Trainer({ coached, corner, choice, always, why, onOver }: Traine
       action={!isRunning ? !isWaiting && choice : nextHint && <Button kind="quiet" onPress={() => void coached.giveHint()}>{nextHint}</Button>}>
       <CubeStage label="Your cube" />
       <div class="coach">
-        {isRunning ? <Running coached={coached} />
+        {isRunning ? <Running coached={coached} tip={tip} />
           : phase === 'done' && !story && shown.value ? <><Line /><WalkTurns walk={shown.value.walk} at={shown.value.done} /></>
             : <Setup coached={coached} why={why} />}
       </div>
@@ -128,7 +130,7 @@ function Result({ coached, last }: { coached: Coached; last: Attempt }) {
 }
 
 /** Looking and turning. */
-function Running({ coached }: { coached: Coached }) {
+function Running({ coached, tip }: { coached: Coached; tip?: string }) {
   const { training } = useApp();
   const { practice, shown, idea, hint } = coached;
   const held = useHeld();
@@ -139,7 +141,7 @@ function Running({ coached }: { coached: Coached }) {
   const isReady = practice.phase.value === 'ready';
   const hold = useHoldAsked(isLast && isReady && !!shown.value);
   const [next] = practice.hint.value;
-  const text = next?.wrong ? `Undo with ${held(next.text)}` : hold || (idea.value ?? hint.value)?.text || (isReady ? brief : '');
+  const text = next?.wrong ? `Undo with ${held(next.text)}` : hold || (idea.value ?? hint.value)?.text || (isReady ? tip || brief : '');
   return (
     <>
       <Line wrong={next?.wrong}>{text}</Line>
@@ -184,16 +186,14 @@ function Clock({ practice, isReady }: { practice: Practice; isReady: boolean }) 
   );
 }
 
-/** The last go against a better one, played on the cube. */
+/** The last go against a better one. It opens on the one thing to learn from it. */
 function LookBack({ coached, story }: { coached: Coached; story: Story }) {
   const { link } = useApp();
-  const { practice, walks: { value: asked } } = coached;
+  const { practice, walks } = coached;
   const { yours, better, used, best } = story;
-  // Their own turns are followed by the better ones, however they got here.
-  const walks = useMemo(() => (yours && better && asked[0] === yours ? [yours, better] : asked), [asked, yours, better]);
   return (
-    <WalkPage walks={walks} corner={<NextOne practice={practice} />}
-      own={yours && better ? { walk: yours, used, best } : undefined}
+    <WalkPage walks={walks.value} corner={<NextOne practice={practice} />}
+      sides={yours && better ? { yours, used, better, best } : undefined}
       headline={<Counts coached={coached} story={story} />}
       action={link.status.value === 'on' ? <Button onPress={() => practice.again()}>{coached.last.value?.helped ? 'Try it alone' : 'Try it again'}</Button> : <ConnectButton />} />
   );

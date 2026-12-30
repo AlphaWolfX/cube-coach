@@ -8,7 +8,7 @@ import { Averages, timeChart } from '../../progress';
 import { formatTime } from '../../solve/stats';
 import {
   Battery, Button, CubeLayer, CubeStage, Facts, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, RingTimes, Row, Segmented, Sheet,
-  SpeedControl, SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTabs, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
+  SpeedSlider, SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTabs, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
   TurnRow, TurnStrip, stepAt, toast,
 } from '../../ui';
 import { createPicture } from '../cube';
@@ -165,7 +165,7 @@ function Scrubber() {
         <StepBar data={review} position={position} selected={selected}
           onStep={(step) => setSelected([step])} onScrub={(ms) => { position.value = ms; setSelected([stepAt(review, ms)]); }} />
         <StepTabs data={review} selected={selected} onStep={(step) => setSelected([step])} />
-        <div class="page-action"><IconButton icon="play" label="Play" filled onPress={() => {}} /><SpeedControl speed={speed}><Button onPress={() => {}}>Next step</Button></SpeedControl></div></div>
+        <div class="page-action"><IconButton icon="play" label="Play" filled onPress={() => {}} /><Button onPress={() => {}}>Next step</Button></div></div>
       <Facts facts={[{ name: 'Best', value: '38.42' }, { name: 'Average of 5', value: '46.69' }, { name: 'Average of 12', value: '47.38' }]} />
     </Section>
   );

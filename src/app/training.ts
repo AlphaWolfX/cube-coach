@@ -182,9 +182,9 @@ export class Training {
     return coached;
   }
 
-  /** One case until it's gone right three times in a row. */
-  learn(item: ItemId): Coached {
-    return this.practise({ next: this.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '' }) });
+  /** One case until it's gone right three times in a row. With `alg`, by another algorithm than the one that's taught. */
+  learn(item: ItemId, alg?: string): Coached {
+    return this.practise({ next: this.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '' }), ...(alg && { preferred: { [item]: alg } }) });
   }
 
   /** "Where will this piece be?", on screen only. */

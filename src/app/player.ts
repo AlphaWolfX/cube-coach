@@ -86,8 +86,6 @@ export class Player {
   /** The last thing that was said. */
   readonly text = signal('');
   readonly playing = signal(false);
-  /** With `guide`: there's another idea to go forward to. */
-  readonly more = signal(false);
 
   private cube!: BorrowedPicture;
   private moments: Moment[] = [];
@@ -97,8 +95,10 @@ export class Player {
   private returns = false;
   /** It waits before each idea. */
   private guides = false;
-  /** Where it stops if nobody interferes. */
-  private until = 0;
+  /** With `guide`: the moment it opened on. */
+  private opening = 0;
+  /** With `guide`: what they did themselves. An arrow there would tell them to do it again. */
+  private own: Walk | null = null;
   private idea: Idea | null = null;
   /** What the cube on screen shows: a cube, and what was turned since. */
   private start = '';
@@ -115,37 +115,38 @@ export class Player {
 
   /** Plays these one after another. */
   play(walks: readonly Walk[]): void {
-    this.returns = this.guides = this.more.value = false;
+    this.returns = this.guides = false;
     this.moments = walks.flatMap(momentsOf);
     void this.go(0);
   }
 
-  /** Shows these an idea at a time: what it's about and which turn it begins with, and nothing moves until `forward`. */
-  guide(walks: readonly Walk[]): void {
+  /**
+   * Opens on the first thing there is to say: the cube as it was then, what it's about in colour, and an arrow for the
+   * turn. Nothing moves until `toggle`, and that plays one idea at a time. `own` is the one of these they did themselves.
+   */
+  guide(walks: readonly Walk[], own: Walk | null = null): void {
     this.returns = false;
     this.guides = true;
+    this.own = own;
     this.moments = walks.flatMap(momentsOf);
-    this.jump(this.moments[0]);
-    this.settle(0);
+    this.opening = Math.max(0, this.moments.findIndex(({ step, idea }) => !step && idea.text));
+    this.jump(this.moments[this.opening]);
+    this.settle(this.opening);
   }
 
-  /** Plays this idea, and waits before the next one. While it plays, it goes straight there. */
-  forward(): void {
-    const { next, moments } = this;
-    if (this.playing.peek()) {
-      const { until } = this;
-      const last = moments[until - 1];
-      this.jump({ ...last, made: [...last.made, ...last.step?.turns ?? []] });
-      return this.settle(until);
-    }
-    const end = moments.findIndex(({ step, isPassing }, i) => i > next && !step && !isPassing);
+  /** Plays this idea, and waits before the next one. After the last it begins again. */
+  private forward(): void {
+    const { moments } = this;
+    const isOver = this.next >= moments.length;
+    const from = isOver ? this.opening : this.next;
+    const end = moments.findIndex(({ step, isPassing }, i) => i > from && !step && !isPassing);
     // They've read how it begins.
-    void this.go(moments[next].step ? next : next + 1, end < 0 ? moments.length : end);
+    void this.go(isOver || moments[from].step ? from : from + 1, end < 0 ? moments.length : end);
   }
 
   /** Shows how this one begins, and comes back to that after it was played. */
   open(walk: Walk): void {
-    this.guides = this.more.value = false;
+    this.guides = false;
     this.returns = true;
     this.moments = momentsOf(walk);
     this.rest();
@@ -154,6 +155,7 @@ export class Player {
   /** Plays on from where it is, or stops there. */
   toggle(): void {
     if (this.playing.peek()) return this.stop();
+    if (this.guides) return this.forward();
     const { next, moments: { length } } = this;
     // What it begins with was in view all the time.
     void this.go(next >= length ? 0 : !next && this.at.peek() < 0 ? 1 : next);
@@ -188,8 +190,7 @@ export class Player {
   private settle(next: number): void {
     this.begin(false);
     this.next = next;
-    this.more.value = next < this.moments.length;
-    if (!this.more.peek()) {
+    if (next >= this.moments.length) {
       const last = this.moments[next - 1];
       this.enter(last);
       this.cube.setHold(last.step?.hold ?? last.hold);
@@ -197,13 +198,13 @@ export class Player {
       return;
     }
     const moment = this.moments[next];
-    const { idea: { text, about, lit, turns }, walk } = moment;
+    const { idea: { text, about, lit, turns, instead }, walk } = moment;
     if (walk !== this.walk.peek()) this.jump(moment);
     this.enter(moment);
     // The parts of an algorithm share a sentence. Anything else that has none isn't what the last one was about.
     if (!text && lit !== this.moments[next - 1]?.idea.lit) this.text.value = '';
     if (text) this.said(text);
-    this.point(plainTurn(turns[0]));
+    this.point(instead ?? (walk === this.own ? null : plainTurn(turns[0])));
     void showPieces(this.cube, about, lit.colour);
   }
 
@@ -215,7 +216,6 @@ export class Player {
 
   private async go(from: number, end = this.moments.length): Promise<void> {
     const run = this.begin(true);
-    this.until = end;
     this.point(null);
     for (let i = from; i < end; i++) {
       this.next = i;
