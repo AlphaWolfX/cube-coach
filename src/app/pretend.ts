@@ -101,7 +101,7 @@ export class Simulator {
 
   constructor(
     readonly cube: SimulatedCube,
-    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; turnShown(): Turn | null; add(entries: SolveEntry[]): Promise<void> },
+    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; turnShown(): Turn | null; turnsKnown(): readonly Turn[]; add(entries: SolveEntry[]): Promise<void> },
     private readonly random: Random = Math.random,
   ) {}
 
@@ -199,6 +199,15 @@ export class Simulator {
       if (!turn) continue;
       this.cube.turn(formatTurn(turn));
       since = performance.now();
+    }
+  }
+
+  /** Does a drill's exercise from memory: sees it after this long, then turns. */
+  async recall(seeing = 900, gap = 160): Promise<void> {
+    await wait(seeing);
+    for (let left = this.app.turnsKnown(); left.length; left = this.app.turnsKnown()) {
+      this.cube.turn(formatTurn(left[0]));
+      await wait(gap);
     }
   }
 

@@ -3,7 +3,7 @@ import { SOLVED, applyTurns } from '../cube/state';
 import { nextCross, planCross } from '../cross';
 import { SLOTS, type Slot, caseOf as pairCaseOf, chooseNext, crossDone, pairCases, pairSolved, practiceAll, practicePair, waysToSolve } from '../f2l';
 import {
-  CASES, type CaseId, TWO_LOOK_OLL, caseOf, f2lSolved, learningOrder, lookCase, nameOf, oriented, readyState, twins, twoLook,
+  CASES, type CaseId, TWO_LOOK_OLL, algorithms, caseOf, f2lSolved, learningOrder, lookCase, nameOf, oriented, readyState, twins, twoLook,
 } from '../lastlayer';
 import { type CatalogueItem, type Coach, type ItemId, LOOK_FIRST, LOOK_PAIRS, type QuizSource, algCoach, isLastLayer, kindOf } from '../training';
 
@@ -17,8 +17,11 @@ interface DirectCoach extends Coach { setups(item: ItemId, state: string): reado
 
 const LINED_UP = new Set(['', 'D', 'D2', "D'"].map((top) => applyTurns(SOLVED, top)));
 
-const lastLayer = algCoach({
-  algs: (item) => caseOf(caseIn(item)).algs.map(({ text }) => text),
+/** The algorithms someone prefers, for cases where that isn't the first one listed. */
+export type Preferred = Readonly<Record<ItemId, string>>;
+
+const lastLayer = (preferred: Preferred) => algCoach({
+  algs: (item) => algorithms(caseOf(caseIn(item)), preferred[item]).map(({ text }) => text),
   goal: (item) => (kindOf(item) === 'pll' ? (state) => LINED_UP.has(state) : (state) => f2lSolved(state) && oriented(state)),
   over: f2lSolved,
   twin: (item) => {
@@ -91,8 +94,8 @@ const firstPair: DirectCoach = {
 };
 
 /** Teaches, sets up and judges one thing to practise. All but `goal` can be slow, so on screen `practiceCoach` asks the worker for those. */
-export const coachFor = (item: ItemId): DirectCoach =>
-  (isLastLayer(item) ? lastLayer : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : kindOf(item) === 'cross' ? crosses : pairs);
+export const coachFor = (item: ItemId, preferred: Preferred = {}): DirectCoach =>
+  (isLastLayer(item) ? lastLayer(preferred) : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : kindOf(item) === 'cross' ? crosses : pairs);
 
 type QuizPair = { state: string } & NonNullable<ReturnType<QuizSource['next']>>;
 /** Cubes for the quiz, each solved pair by pair, with the pieces of the pair after it to look for. */

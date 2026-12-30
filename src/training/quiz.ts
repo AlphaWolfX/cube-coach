@@ -67,6 +67,9 @@ export function turnsAhead(answers: readonly boolean[], start = 3): number {
 const facesOf = (piece: Piece, slot: number) => slotsOf(piece)[slot].map((i) => SOLVED[i] as Face);
 const isOnTop = (piece: Piece, slot: number) => facesOf(piece, slot).includes(SOLVING_HOLD.up);
 
+/** Its name in src/view3d, such as UFL. */
+export const pieceName = (piece: Piece): string => facesOf(piece, piece.home).join('');
+
 /** Such as "Front left, on top", as the solver holds it. */
 export function placeText(piece: Piece, slot: number, hold: Hold = SOLVING_HOLD): string {
   const held = facesOf(piece, slot).map((face) => heldFace(hold, face));

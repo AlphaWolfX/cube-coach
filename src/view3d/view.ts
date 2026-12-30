@@ -33,6 +33,7 @@ export class CubeView {
   private ratio = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private onScreen = true;
+  private readonly seen = new IntersectionObserver(([entry]) => { this.onScreen = entry.isIntersecting; this.wake(); });
   private resting = false;
   private label = '';
 
@@ -46,9 +47,8 @@ export class CubeView {
 
     const resize = new ResizeObserver(() => this.resize());
     resize.observe(host);
-    const seen = new IntersectionObserver(([entry]) => { this.onScreen = entry.isIntersecting; this.wake(); });
-    seen.observe(host);
-    this.observers.push(resize, seen);
+    this.seen.observe(host);
+    this.observers.push(resize, this.seen);
     document.addEventListener('visibilitychange', () => this.wake(), { signal: this.stop.signal });
     // The browser can take the graphics card away, for example after a long time in the background.
     this.canvas.addEventListener('webglcontextlost', (event) => event.preventDefault(), { signal: this.stop.signal });
@@ -103,8 +103,16 @@ export class CubeView {
   /** A small second cube in the corner, seen from behind. */
   setRearView(on: boolean): void { this.after(this.director.setRearView(on)); }
 
-  /** Draws nothing while the page knows the cube can't be seen. */
-  rest(resting: boolean): void { this.resting = resting; this.wake(); }
+  /**
+   * Draws nothing while the page knows the cube can't be seen. From the first call on, only the page decides:
+   * the browser may not notice that a cube it saw outside the screen has slid in.
+   */
+  rest(resting: boolean): void {
+    this.seen.disconnect();
+    this.onScreen = true;
+    this.resting = resting;
+    this.wake();
+  }
 
   dispose(): void {
     this.stop.abort();

@@ -8,7 +8,8 @@ import type { Highlight } from '../view3d';
 export interface CubePicture {
   /** Jump straight to a state. */
   show(state: string): void;
-  turn(turn: Turn): void;
+  /** `ms` is for an example to learn from: a real turn has already happened, so it's quick. */
+  turn(turn: Turn, ms?: number): void;
   /** Holds a layer part of the way through a turn: 1 is a clockwise quarter. 0, `show` and `turn` put it back. */
   setTurn(face: Face, progress: number): void;
   /** How the cube is held, as Orientation gives it. */
@@ -39,7 +40,7 @@ class Remembered implements CubePicture {
   constructor(private readonly view: () => CubePicture | null, private state = SOLVED, private held: Quaternion | Hold | null = null) {}
 
   show(state: string): void { this.state = state; this.part = null; this.view()?.show(state); }
-  turn(turn: Turn): void { this.state = applyTurn(this.state, turn); this.part = null; this.view()?.turn(turn); }
+  turn(turn: Turn, ms?: number): void { this.state = applyTurn(this.state, turn); this.part = null; this.view()?.turn(turn, ms); }
   setTurn(face: Face, progress: number): void { this.part = { face, progress }; this.view()?.setTurn(face, progress); }
   hold(orientation: Quaternion): void { this.held = orientation; this.view()?.hold(orientation); }
   setHold(hold: Hold): void { this.held = hold; this.view()?.setHold(hold); }

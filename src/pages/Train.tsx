@@ -1,14 +1,14 @@
 import './Train.css';
-import { useEffect, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
 import { Page } from '../app/Pages';
 import { SOLVING_HOLD } from '../cube/hold';
 import { SOLVED } from '../cube/state';
 import { caseOf, readyState } from '../lastlayer';
 import { Button, GROUP_NAMES, type StepGroup } from '../ui';
-import { type Still, still } from '../view3d';
+import type { Still } from '../view3d';
 import { CubeSign } from './CubeSign';
-import { usualFor } from './numbers';
+import { tenths, usualFor } from './numbers';
+import { StillCube } from './StillCube';
 
 /** The cube with only the pieces of a step in colour. */
 const PICTURES: Record<StepGroup, Still> = {
@@ -27,14 +27,14 @@ export function TrainPage() {
   const known = progress.usual.value !== null;
   if (!today) return <Page tabs corner={<CubeSign />}>{null}</Page>;
   return (
-    <Page tabs corner={<CubeSign />} action={<Button onPress={() => router.go('train/session')}>{`Train for ${today.minutes.value} minutes`}</Button>}>
+    <Page tabs corner={<CubeSign />} action={<Button onPress={() => router.go('train/session')}>{today.isUnderWay ? 'Carry on' : `Train for ${today.minutes.value} minutes`}</Button>}>
       <div class="train">
         {(Object.keys(GROUP_NAMES) as StepGroup[]).map((step) => {
-          const usual = (usualFor(pace, step) / 1_000).toFixed(1);
+          const usual = tenths(usualFor(pace, step));
           return (
             <button key={step} type="button" onClick={() => router.go(`train/${step}`)}
               aria-label={`${GROUP_NAMES[step]}${known ? `, usually ${usual} seconds` : ''}`}>
-              <StepPicture step={step} />
+              <StillCube of={{ ...PICTURES[step], size: 108 }} />
               <span class="number">{GROUP_NAMES[step]}</span>
               {known && <span class="number second">{usual}</span>}
             </button>
@@ -43,10 +43,4 @@ export function TrainPage() {
       </div>
     </Page>
   );
-}
-
-function StepPicture({ step }: { step: StepGroup }) {
-  const [source, setSource] = useState<string>();
-  useEffect(() => { still({ ...PICTURES[step], size: 108 }).then(setSource, console.error); }, [step]);
-  return <img src={source} alt="" style={{ visibility: source ? '' : 'hidden' }} />;
 }

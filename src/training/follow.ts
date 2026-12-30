@@ -1,8 +1,20 @@
-import { type Turn, applyTurn, formatTurns, invertTurn } from '../cube/state';
+import { type Face, type Turn, applyTurn, formatTurns, invertTurn } from '../cube/state';
 import { heldText } from '../cube/hold';
 import { type Line, SIDES, TOP, after, heldName, isWhole, linesFrom, stepAt, withoutTop } from './lines';
-import { type Route, add, back, begins, join, turnCount, turnsOf } from './route';
+import { type Route, add, back, begins, join, quarterCount, turnCount, turnsOf } from './route';
 import { type Coach, type Goal, type ItemId, type Mistake, isLastLayer } from './types';
+
+/** One of the coach's ways, as it goes from where the cube is. */
+export interface ShownWay {
+  /** Its place in the coach's list. */
+  alg: number;
+  /** Quarter turns of the top before it. */
+  top: number;
+  /** The side that faces the solver when it begins. */
+  front: Face;
+  /** Quarter turns done of it, those of the top included. */
+  done: number;
+}
 
 /** The solver's own way may be this many turns longer than ours. More isn't one way any longer. */
 const DETOUR = 5;
@@ -30,7 +42,7 @@ export class Follower {
   /** Every turn of this go. */
   private all: Route = [];
   /** Set while the turns fit none of the ways: where they left, and how often one was taken back since. */
-  private off: { mistake?: Mistake; undone: number } | null = null;
+  private off: { mistake?: Mistake; undone: number; at: number } | null = null;
   /** The last turn, unless it took back the one before. */
   private previous: Turn | null = null;
   private slips = 0;
@@ -50,6 +62,12 @@ export class Follower {
 
   /** What's left to do, starting with taking back what doesn't fit. */
   get ahead(): Turn[] { return this.line ? turnsOf(join(back(this.done), this.line.route)) : []; }
+
+  /** Which way is being followed, and how far along it is, or was before a wrong turn. */
+  get way(): ShownWay | null {
+    const { line, off } = this;
+    return line && { alg: line.alg, top: line.top, front: SIDES[line.angle].front, done: off?.at ?? quarterCount(this.done) };
+  }
 
   /** The step of the algorithm that's due, and how many came before it. */
   get due(): { step: number; text: string } | null {
@@ -84,7 +102,7 @@ export class Follower {
         // Trying the top one way and then the other is still looking.
       } else if (undone && withoutTop(before).length) this.slips++;
       if (!this.line || !fitting.includes(this.line)) this.line = fitting[0];
-    } else if (!this.off) this.off = { mistake: this.wrongTurn(turn, before), undone: 0 };
+    } else if (!this.off) this.off = { mistake: this.wrongTurn(turn, before), undone: 0, at: quarterCount(before) };
     else if (undone) this.off.undone++;
   }
 

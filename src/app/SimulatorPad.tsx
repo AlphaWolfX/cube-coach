@@ -21,6 +21,7 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
             {button('Wrong turn', () => simulator.wrongTurn())}
             {button('Wrong way', () => simulator.wrongTurn(true))}
             {button('Follow turns', () => simulator.follow())}
+            {button('From memory', () => simulator.recall())}
             {button('Solve in 50 s', () => simulator.solve(50))}
             {button('Solve in 15 s', () => simulator.solve(15))}
             {button('Stop halfway', () => simulator.solve(15, 7))}

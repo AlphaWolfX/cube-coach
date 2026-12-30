@@ -70,15 +70,14 @@ describe('practice on the cube', () => {
     await hands.setUp();
     expect([practice.phase.value, practice.task.value?.item]).toEqual(['ready', 'pll:T']);
     expect(practice.next.value).toEqual(practice.hint.value[0]);
+    // A wrong turn is taken back first.
+    await hands.turn('B');
+    expect(practice.hint.value[0]).toMatchObject({ text: "B'", wrong: true });
     await hands.followHints();
     expect(practice.last.value).toMatchObject({ item: 'pll:T', ok: true, helped: true });
     await hands.setUp();
     expect(practice.task.value?.item).toBe('cross:4');
     expect(practice.hint.value.length).toBeGreaterThanOrEqual(4);
-    // A wrong turn is taken back first.
-    const due = practice.hint.value[0].text;
-    await hands.turn(due[0] === 'U' ? 'D' : 'U');
-    expect(practice.hint.value[0].wrong).toBe(true);
     await hands.followHints();
     expect(practice.goes.value).toBe(2);
     await vi.waitFor(() => { expect(saved).toHaveBeenCalledTimes(2); });

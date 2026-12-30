@@ -7,6 +7,9 @@ import { type StepGroup, groupOf } from '../ui';
 export const usualFor = (pace: readonly number[], group: StepGroup): number =>
   pace.reduce((sum, time, i) => (groupOf(STEP_ORDER[i]) === group ? sum + time : sum), 0);
 
+/** Seconds with one decimal, for a step or anything as short. */
+export const tenths = (ms: number): string => (ms / 1_000).toFixed(1);
+
 /** Averages of these sizes, for those there are enough solves for. */
 export const averages = (solves: readonly Solve[], sizes: readonly number[]): { name: string; value: string }[] => sizes.flatMap((size) => {
   const value = average(solves, size);

@@ -6,7 +6,7 @@ import { type PairWish, chooseNext, practiceAll, practicePair, rankPairs, review
 import { type CaseId, type DrillOptions, drill, learningOrder, nextToLearn, recognise, reviewLastLayer, twoLook } from '../lastlayer';
 import { reviewSolve, summarise } from '../review';
 import type { ItemId } from '../training';
-import { catalogue, coachFor, quizCubes } from './coaches';
+import { type Preferred, catalogue, coachFor, quizCubes } from './coaches';
 
 /**
  * Everything that can take more than a moment, answered by a worker: `await app.ask('planCross', state)`.
@@ -30,8 +30,8 @@ export const answers = {
 
   catalogue, quizCubes,
   solutions: (item: ItemId, state: string) => coachFor(item).solutions(item, state),
-  setups: (item: ItemId, state: string) => coachFor(item).setups(item, state),
-  start: (item: ItemId) => coachFor(item).start(item),
+  setups: (item: ItemId, state: string, preferred?: Preferred) => coachFor(item, preferred).setups(item, state),
+  start: (item: ItemId, preferred?: Preferred) => coachFor(item, preferred).start(item),
 };
 
 export type AskCoach = Ask<typeof answers>;

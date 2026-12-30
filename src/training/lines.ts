@@ -40,12 +40,12 @@ const known = new Map<string, Line[]>();
 /** Enough for every algorithm there is. Crosses each have their own, so those can't pile up. */
 const MOST_KNOWN = 300;
 
-/** All sixteen ways to start each algorithm, the one we teach first, straight ahead before turned. */
+/** All sixteen ways to start each algorithm, the one we teach first. Turning the top comes before turning the whole cube. */
 export function everyLine(algs: readonly string[]): Line[] {
   return algs.flatMap((text, alg) => {
     let lines = known.get(text);
     if (!lines) {
-      lines = [0, 1, 2, 3].flatMap((top) => [0, 1, 2, 3].map((angle) => lineOf(text, 0, angle, top)));
+      lines = [0, 1, 2, 3].flatMap((angle) => [0, 1, 2, 3].map((top) => lineOf(text, 0, angle, top)));
       if (known.size >= MOST_KNOWN) known.clear();
       known.set(text, lines);
     }

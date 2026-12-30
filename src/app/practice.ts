@@ -2,12 +2,12 @@ import { batch, computed, signal } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
 import type { Cues } from '../cues';
 import { SOLVING_HOLD } from '../cube/hold';
-import { type Face, formatTurn, parseTurn } from '../cube/state';
+import { type Face, type Turn, formatTurn, parseTurn } from '../cube/state';
 import type { Scrambler } from '../scramble/scrambler';
-import { type Attempt, type Coach, Drill, type DrillOptions, type DrillPhase, type ItemId, type Task, isClean, isLastLayer, kindOf } from '../training';
+import { type Attempt, type Coach, Drill, type DrillOptions, type DrillPhase, type ItemId, type ShownWay, type Task, isClean, isLastLayer, kindOf } from '../training';
 import type { StripTurn } from '../ui';
 import type { AskCoach } from './answers';
-import { coachFor } from './coaches';
+import { type Preferred, coachFor } from './coaches';
 import type { CubeListener } from './link';
 import { stripOf } from './solving';
 
@@ -19,17 +19,18 @@ export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'e
   asAsked?: (face: Face) => void;
   /** Set things up or judge them another way than usual. */
   coach?: Partial<Coach>;
+  preferred?: Preferred;
   now?: () => number;
 }
 
 /** The coach for one thing, with everything slow asked of the worker beforehand. */
-function coachIn(ask: AskCoach, item: ItemId, own: Partial<Coach>): Coach {
-  const direct = coachFor(item);
+function coachIn(ask: AskCoach, item: ItemId, own: Partial<Coach>, preferred: Preferred): Coach {
+  const direct = coachFor(item, preferred);
   const ways = new Map<string, readonly string[]>();
   return {
     ...direct,
-    setups: (one, state) => ask('setups', one, state),
-    start: (one) => ask('start', one),
+    setups: (one, state) => ask('setups', one, state, preferred),
+    start: (one) => ask('start', one, preferred),
     ...(!isLastLayer(item) && {
       solutions: (_, state) => ways.get(state) ?? [],
       prepare: async (one, state) => { if (!ways.has(state)) ways.set(state, await ask('solutions', one, state)); },
@@ -47,6 +48,8 @@ export class Practice implements CubeListener {
   readonly setup = signal<readonly StripTurn[]>([]);
   /** Turns shown as help, in cube names. */
   readonly hint = signal<readonly StripTurn[]>([]);
+  /** Which of the coach's ways `hint` belongs to, and how far along it is. */
+  readonly way = signal<ShownWay | null>(null);
   /** The turn to show on the cube, for `useNextTurn`. */
   readonly next = computed<StripTurn | undefined>(() => this.hint.value[0] ?? this.setup.value[0]);
   /** The cube on screen should be hidden: it's a blind one. */
@@ -77,6 +80,15 @@ export class Practice implements CubeListener {
     });
   }
 
+  /** Milliseconds spent seeing it and turning, so far or in the last go. Ask on every frame. */
+  get spent(): { seeing: number; turning: number } { return this.drill.spent; }
+
+  /** The turns that would finish this go, shown or not, in cube names. */
+  get ahead(): readonly Turn[] { return this.drill.ahead; }
+
+  /** Every go so far. `goes` says when there's one more. */
+  get attempts(): readonly Attempt[] { return this.drill.attempts; }
+
   /** The last one again, from the same start. */
   again(): void { this.drill.again(); }
   /** On to the next one. */
@@ -104,7 +116,7 @@ export class Practice implements CubeListener {
 
   private coach(item: ItemId): Coach {
     let coach = this.coaches.get(item);
-    if (!coach) this.coaches.set(item, coach = coachIn(this.options.ask, item, this.options.coach ?? {}));
+    if (!coach) this.coaches.set(item, coach = coachIn(this.options.ask, item, this.options.coach ?? {}, this.options.preferred ?? {}));
     return coach;
   }
 
@@ -127,6 +139,7 @@ export class Practice implements CubeListener {
       this.setup.value = drill.phase === 'setup' ? stripOf(drill.guide) : [];
       const { hint, wrong } = drill;
       this.hint.value = hint.map((turn, i) => ({ id: `hint ${hint.length - i}`, text: formatTurn(turn), wrong: wrong && i === 0 }));
+      this.way.value = drill.way;
       this.hidden.value = drill.hidden;
       this.last.value = drill.last;
       this.remark.value = drill.remark;

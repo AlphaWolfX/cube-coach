@@ -1,0 +1,2 @@
+.still-cube { display: block; opacity: 0; }
+.still-cube[data-ready] { opacity: 1; transition: opacity var(--fade); }

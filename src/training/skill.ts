@@ -43,6 +43,8 @@ export const isClean = ({ ok, helped, mode, mistake }: Attempt): boolean =>
   ok && !helped && mode !== 'learn' && mistake?.kind !== 'long';
 
 export const isSolid = ({ state }: Skill): boolean => state === 'known' || state === 'slow';
+/** What they say they know counts until a go shows otherwise. */
+export const isKnown = (skill: Skill, knows: ReadonlySet<ItemId>): boolean => (skill.goes ? isSolid(skill) : knows.has(skill.item));
 
 /** How long a go usually takes. Planning a cross happens before the solve starts, so it doesn't count. */
 export const usualMs = ({ item, seeMs, turnMs }: Pick<Skill, 'item' | 'seeMs' | 'turnMs'>): number =>

@@ -91,6 +91,7 @@ export function createApp({ simulate = false } = {}): App {
     connect: () => link.connect(),
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
     turnShown: () => picture.live.coming,
+    turnsKnown: () => training.peek()?.current?.ahead ?? [],
     add: async (entries) => {
       await store.merge(entries);
       await library.reload();
