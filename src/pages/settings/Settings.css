@@ -5,3 +5,8 @@
 .settings-details { display: grid; gap: 6px; padding: var(--2) 0; }
 .settings-details > span { display: flex; justify-content: space-between; gap: var(--4); }
 .settings-details > span > :last-child { color: var(--text); text-align: right; }
+.arrow-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--2); padding-bottom: var(--4); }
+.arrow-choices button { display: grid; justify-items: center; gap: var(--1); padding: var(--2) 0 var(--3); border-radius: var(--radius-row); color: var(--text-2); }
+.arrow-choices [aria-checked='true'] { color: var(--text); font-weight: 600; background: var(--fill); }
+.arrow-choices button:active { background: var(--fill-pressed); }
+.arrow-choices .still-cube { width: 104px; height: 104px; }

@@ -1,6 +1,6 @@
 # Screens
 
-The base look: near-black studio, the realistic cube large and softly lit, near-white text, one solid white button, colour only from the cube itself (plus red for a wrong turn) and the quiet tones of the step ring. Dark only for now. System font, tabular numbers.
+The base look: near-black studio, the realistic cube large and softly lit, near-white text, one solid white button, colour only from the cube itself (plus violet for primes in a scramble and red for a wrong turn) and the quiet tones of the step ring. Dark only for now. System font, tabular numbers.
 
 Every screen has the same bones: cube on the top half, a few facts below it, one main action at the bottom within thumb reach. No titles. If a sentence isn't needed to know what to do next, it isn't there.
 
@@ -13,7 +13,7 @@ Every page has a name in `src/pages/index.ts`. It isn't shown; it's what a scree
 | State | On screen |
 | --- | --- |
 | No cube | The cube, "Connect cube". The installed app looks for the last cube by itself, when it opens and when you come back to it |
-| Scrambling | Live cube with the next turn shown on it: the layer leans and an arrow lies over it. The next turn large, a few after it fading out. "White up, green facing you" until the app knows how it's held |
+| Scrambling | Live cube with the next turn shown on it: the layer leans and an arrow lies over it, in one of five looks (Settings, Arrow). The next turn large, a few after it fading out. Primes are violet, on the arrow too, and everything else white: red only ever undoes a mistake. "White up, green facing you" until the app knows how it's held |
 | Wrong turn | The turn that undoes it, in red |
 | Ready | "0.0", or the inspection countdown, which starts when the cube is picked up and waits again if nobody starts |
 | Solving | Cube, its step ring filling, and the time. Nothing else. Tapping the time shows "Stop" for a moment |

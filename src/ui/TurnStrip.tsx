@@ -14,6 +14,8 @@ export interface StripTurn {
 
 const AHEAD = 3;
 
+/** Anticlockwise, seen from that side. It has a colour of its own. */
+export const isPrime = (text: string): boolean => text.endsWith("'");
 export const turnText = (text: string): string => text.replaceAll("'", '′');
 export const turnSpoken = (text: string): string => text.replaceAll("'", ' prime').replaceAll('2', ' two');
 
@@ -37,7 +39,7 @@ export function TurnStrip({ turns, onPress }: { turns: readonly StripTurn[]; /**
   const inside = shown.map(({ id, text, whole = text, wrong, place }) => {
     const [side, two] = whole.split(/(?=2)/);
     return (
-      <span key={id} data-place={place} data-wrong={wrong || undefined}>
+      <span key={id} data-place={place} data-prime={isPrime(whole) || undefined} data-wrong={wrong || undefined}>
         {turnText(side)}{two && <i data-done={whole !== text || undefined}>{two}</i>}
       </span>
     );

@@ -8,4 +8,5 @@ export { CubeView, type CubeViewOptions } from './view';
 export { still, type Still } from './stills';
 export type { Highlight } from './director';
 export { type Look, REACH, USUAL_LOOK } from './look';
+export { ARROW_STYLES, type ArrowStyle } from './painter';
 export type { Quat } from './quat';

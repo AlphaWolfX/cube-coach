@@ -75,7 +75,7 @@ export function createApp({ simulate = false } = {}): App {
   });
   const backup = simulate ? null : new OnlineBackup(store, library);
   const settings = new Settings(store);
-  const picture = createPicture();
+  const picture = createPicture(settings.arrow);
   const ask = askWorker<typeof answers>(new Worker(new URL('./answers.worker.ts', import.meta.url), { type: 'module' }));
   const progress = new Progress(library, store, ask);
   const files = new SolveFiles({ store, library, ask, share: shareFile, saved });
