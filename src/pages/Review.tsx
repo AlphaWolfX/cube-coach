@@ -104,6 +104,8 @@ export function ReviewPage({ params }: PageProps) {
   const takeaway = review?.takeaway;
   const lesson = chosen?.length === 1 ? lessons?.[first] : undefined;
   const text = takeaway && chosen?.includes(takeaway.step) ? takeaway.text : lesson?.text;
+  /** The takeaway may have named it already. */
+  const instead = text?.startsWith('This was ') && lesson?.instead?.startsWith('This was ') ? undefined : lesson?.instead;
   /** After one step comes the next. The whole solve, or all four pairs, is gone through from its first. */
   const next = chosen?.length === 1 ? first + 1 : first ?? 0;
 
@@ -146,9 +148,9 @@ export function ReviewPage({ params }: PageProps) {
           </p>
         )}
         {!chosen && hasDate(solve) && <p class="body second review-line">{when(solve.at)}</p>}
-        {text && <p key={text} class={classes('body review-line', lesson?.instead && 'second review-fact')}>{text}</p>}
-        {lesson?.instead && <p key={lesson.instead} class="body review-instead">{lesson.instead}</p>}
-        {lesson?.better && <Algorithms better={lesson.better} said={lesson.instead} />}
+        {text && <p key={text} class={classes('body review-line', instead && 'second review-fact')}>{text}</p>}
+        {instead && <p key={instead} class="body review-instead">{instead}</p>}
+        {lesson?.better && <Algorithms better={lesson.better} said={instead ?? text} />}
         {solve.turns > 0 && (review === null || review?.steps.length === 0) && <p class="body second review-line">Some of its turns are missing, so it can’t be played.</p>}
         {steps && lessons && <SpeedSlider speed={speed} onTick={() => cues.cue('tap')} />}
       </div>

@@ -111,6 +111,8 @@ export class Simulator {
       connect(): Promise<void>;
       isConnected(): boolean;
       isSolving(): boolean;
+      /** Whether the page wants yellow on top. */
+      wantsYellow(): boolean;
       turnsLeft(): readonly string[] | null;
       turnShown(): Turn | null;
       turnsKnown(): readonly Turn[];
@@ -214,7 +216,19 @@ export class Simulator {
   nextPart(): Promise<void> { return this.app.nextPart(); }
 
   /** Turns the cube, for example "R U R'". */
-  turn(text: string): void { this.cube.turn(text); }
+  turn(text: string): void {
+    this.obey();
+    this.cube.turn(text);
+  }
+
+  /** Someone who practices turns the whole cube over when they're asked to. In a solve that's part of the solve. */
+  private obey(): void {
+    const wanted = this.app.wantsYellow();
+    if (this.app.isSolving() || wanted === this.isOver) return;
+    this.isOver = wanted;
+    this.cube.tilt(wanted ? YELLOW_UP : WHITE_UP);
+  }
+  private isOver = false;
 
   /** Holds the cube turned to the side by this many degrees more. */
   tilt(degrees = 45): void {
@@ -252,7 +266,7 @@ export class Simulator {
     for (let since = performance.now(); performance.now() - since < patience; await this.wait(gap)) {
       const turn = this.app.turnShown() ?? this.app.turnsKnown()[0];
       if (!turn) continue;
-      this.cube.turn(formatTurn(turn));
+      this.turn(formatTurn(turn));
       since = performance.now();
     }
   }
@@ -278,7 +292,7 @@ export class Simulator {
   async recall(seeing = 900, gap = 160): Promise<void> {
     await this.wait(seeing);
     for (let left = this.app.turnsKnown(); left.length; left = this.app.turnsKnown()) {
-      this.cube.turn(formatTurn(left[0]));
+      this.turn(formatTurn(left[0]));
       await this.wait(gap);
     }
   }
@@ -329,5 +343,6 @@ export class Simulator {
 
 /** As the cube's gyro reports it: turned over, with green still in front. */
 const YELLOW_UP = { x: 0, y: -1, z: 0, w: 0 };
+const WHITE_UP = { x: 0, y: 0, z: 0, w: 1 };
 
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, Math.max(0, ms)); });

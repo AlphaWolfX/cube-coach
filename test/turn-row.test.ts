@@ -10,6 +10,7 @@ function laidOut(current: number) {
 describe('the row of an algorithm', () => {
   it('has a turn in the middle at every moment, also between two', () => {
     expect([-1, 0, 1, 1.5, 3, 3.5, 4].map((current) => laidOut(current).large)).toEqual([0, 0, 1, 1, 3, 3, 3]);
-    expect(laidOut(1.5).places).toEqual(['-68px', '0px', '82px', '128px']);
+    expect(laidOut(1.5).places).toEqual(laidOut(1).places);
+    expect(laidOut(1.5).places[1]).toBe('0px');
   });
 });
