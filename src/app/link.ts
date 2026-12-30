@@ -112,6 +112,9 @@ export class CubeLink {
     };
   }
 
+  /** Whether a page is doing something with the cube. */
+  get isFollowed(): boolean { return !!this.listener; }
+
   private get listener(): CubeListener | undefined { return this.listeners[this.listeners.length - 1]; }
 
   private tell(what: (listener: CubeListener) => void): void {

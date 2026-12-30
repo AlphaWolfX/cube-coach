@@ -49,6 +49,8 @@ function setUp() {
   const reviews = new Reviews({ ask, library, store, tiltStart: () => link.tiltStart });
   const simulator: Simulator = new Simulator(cube, {
     connect: () => link.connect(),
+    isConnected: () => link.status.peek() === 'on',
+    isSolving: () => solving.phase.peek() === 'solving',
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
     turnShown: () => onScreen.live.coming,
     turnsKnown: () => [],
@@ -59,6 +61,37 @@ function setUp() {
   const solving: Solving = new Solving({ scrambler, library, settings, progress, reviews, cues, asAsked: (face) => link.turnedAsAsked(face) });
   return { store, saved, library, settings, cube, picture: onScreen, view, shown, link, simulator, solving, progress, reviews, cues };
 }
+
+describe('the buttons of the pretend cube', () => {
+  it('connect, scramble and solve by themselves', async () => {
+    const { link, solving, simulator } = setUp();
+    link.follow(solving);
+    const pressed = simulator.press('Solve', () => simulator.whole(0.3));
+    expect(simulator.doing.value).toBe('Solve');
+    await pressed;
+    await until(() => solving.screen.value === 'finished');
+    expect(solving.finished.value!.penalty).toBe('');
+    expect(simulator.doing.value).toBe('');
+  });
+
+  it('stop what another one began, and themselves', async () => {
+    const { link, solving, simulator } = setUp();
+    link.follow(solving);
+    void simulator.press('Solve', () => simulator.whole(30));
+    await until(() => solving.phase.value === 'solving');
+    const turned = () => link.turns.value.length;
+    await simulator.press('Clumsy solve', () => simulator.whole(0.3, true));
+    await until(() => solving.screen.value === 'finished');
+    const slow = simulator.press('Scramble', () => simulator.scramble(300));
+    await until(() => solving.phase.value === 'scrambling' && turned() > 0);
+    await simulator.press('Scramble', () => { throw new Error('It should only stop'); });
+    await slow;
+    const before = turned();
+    await new Promise((done) => setTimeout(done, 700));
+    expect(turned()).toBe(before);
+    expect(simulator.doing.value).toBe('');
+  });
+});
 
 describe('pretend solves', () => {
   it('really solve the cube, one CFOP step after another', () => {

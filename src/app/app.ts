@@ -93,6 +93,8 @@ export function createApp({ simulate = false } = {}): App {
   });
   const simulator: Simulator | null = cube && new Simulator(cube, {
     connect: () => link.connect(),
+    isConnected: () => link.status.peek() === 'on',
+    isSolving: () => solving.phase.peek() === 'solving',
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
     turnShown: () => picture.live.coming,
     turnsKnown: () => training.peek()?.current?.ahead ?? [],

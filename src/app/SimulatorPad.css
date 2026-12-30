@@ -3,5 +3,13 @@
 .simulator { position: absolute; inset: auto 0 0; z-index: 20; display: grid; gap: var(--3); max-width: 480px; margin: 0 auto; padding: var(--4) var(--3) var(--bottom); background: var(--sheet); border-radius: 24px 24px 0 0; }
 .simulator div { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .simulator button { height: 34px; padding: 0 12px; border-radius: 17px; background: var(--fill); }
-.simulator button:active { background: rgb(255 255 255 / .3); }
+.simulator button:active, .simulator [aria-pressed='true'] { background: rgb(255 255 255 / .3); }
+.simulator .simulator-main { display: grid; grid-template-columns: repeat(3, 1fr); }
+.simulator .simulator-main button { height: 44px; padding: 0; border-radius: 22px; }
+.simulator .simulator-more { justify-self: center; background: none; color: var(--text-2); }
 .simulator .simulator-turns { display: grid; grid-template-columns: repeat(6, 1fr); }
+/* On a computer it stands beside the phone. */
+@media (min-width: 1000px) {
+  .simulator { inset: auto auto auto calc(50% + 264px); top: 50%; box-sizing: border-box; width: min(320px, 50% - 288px); max-height: 90%; margin: 0; padding: var(--4) var(--3); overflow-y: auto; border-radius: 24px; transform: translateY(-50%); }
+  .simulator .simulator-main { grid-template-columns: 1fr 1fr; }
+}

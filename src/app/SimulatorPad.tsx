@@ -1,52 +1,85 @@
 import './SimulatorPad.css';
-import { useState } from 'preact/hooks';
-import { useApp } from './context';
-import { ARROW_STYLES } from '../view3d';
-import { ARROW_NAMES } from './settings';
+import { useEffect, useState } from 'preact/hooks';
+import { formatTurn, parseTurn } from '../cube/state';
+import { useApp, useRouter } from './context';
 import type { Simulator } from './pretend';
 
-const TURNS = ['U', "U'", 'R', "R'", 'F', "F'", 'D', "D'", 'L', "L'", 'B', "B'"];
+const TURNS = ['U', 'R', 'F', 'D', 'L', 'B', "U'", "R'", "F'", "D'", "L'", "B'"];
+/** Beside the phone there's room for it. */
+const ROOMY = '(min-width: 1000px)';
 
-/** A drawer of buttons that stand in for a real cube, only with `?simulate`. Closed, it's three dots at the top. */
+/**
+ * A drawer of buttons that stand in for a real cube, only with `?simulate`. Every button does what has to come
+ * first by itself. Closed, it's three dots at the top. On a keyboard, the letters turn the sides.
+ */
 export function SimulatorPad({ simulator }: { simulator: Simulator }) {
-  const { link, settings: { arrow } } = useApp();
-  const [open, setOpen] = useState(false);
-  const button = (text: string, action: () => unknown) => <button key={text} type="button" onClick={() => void action()}>{text}</button>;
+  const { link } = useApp();
+  const router = useRouter();
+  const [open, setOpen] = useState(() => matchMedia(ROOMY).matches);
+  const [more, setMore] = useState(false);
+  const { path } = router.current.value;
+  const press = (name: string, action: () => unknown) => void simulator.press(name, action);
+  const button = (name: string, action: () => unknown) => (
+    <button key={name} type="button" aria-pressed={simulator.doing.value === name} onClick={() => press(name, action)}>{name}</button>
+  );
+  /** Needs no cube. */
+  const plain = (name: string, action: () => unknown) => <button key={name} type="button" onClick={() => void action()}>{name}</button>;
+  /** Solves happen on the first tab. */
+  const solving = (action: () => unknown) => () => {
+    if (path !== 'solve') router.tab('solve');
+    return action();
+  };
+  const turn = (text: string) => press(text, () => {
+    if (!link.isFollowed) router.tab('solve');
+    simulator.turn(text);
+  });
+
+  useEffect(() => {
+    const typed = (event: KeyboardEvent) => {
+      const face = event.key.toUpperCase();
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || !/^[URFDLB]$/.test(face) || (event.target as Element).closest('input, textarea')) return;
+      turn(formatTurn({ ...parseTurn(face), quarters: event.shiftKey ? 3 : 1 }));
+    };
+    addEventListener('keydown', typed);
+    return () => removeEventListener('keydown', typed);
+  });
+
   return (
     <>
       <button type="button" class="simulator-handle" aria-label="Pretend cube" aria-expanded={open} onClick={() => setOpen(!open)}>•••</button>
       {open && (
         <div class="simulator small">
-          <div>
-            {link.status.value === 'on' ? button('Drop out', () => simulator.dropOut()) : button('Connect', () => simulator.connect())}
-            {button('Use my real cube', () => location.assign(location.pathname))}
-            {button('Scramble', () => simulator.scramble())}
-            {button('Wrong turn', () => simulator.wrongTurn())}
-            {button('Wrong way', () => simulator.wrongTurn(true))}
-            {button('Follow turns', () => simulator.follow())}
-            {button('Best way', () => simulator.step())}
-            {button('Long way', () => simulator.step(true))}
-            {button('From memory', () => simulator.recall())}
-            {button('Next part', () => simulator.nextPart())}
-            {button('Solve in 50 s', () => simulator.solve(50))}
-            {button('Solve in 15 s', () => simulator.solve(15))}
-            {button('Clumsily in 50 s', () => simulator.solveClumsily(50))}
-            {button('Clumsily in 15 s', () => simulator.solveClumsily(15))}
-            {button('Stop halfway', () => simulator.solve(15, 7))}
-            {button('Add 60 solves', () => simulator.fill())}
+          <div class="simulator-main">
+            {button('Scramble', solving(() => simulator.scramble(150)))}
+            {button('Solve', solving(() => simulator.whole(15)))}
+            {button('Clumsy solve', solving(() => simulator.whole(20, true)))}
+            {button('Do what it asks', () => simulator.follow())}
+            {plain('Add 60 solves', () => simulator.fill())}
+            {plain('Use my real cube', () => location.assign(location.pathname))}
           </div>
-          <div>
-            {button('Drop for 3 s', () => simulator.dropOut(3_000))}
-            {button('Can’t find it next', () => { simulator.trouble = 'missing'; })}
-            {button('Ask for the address next', () => { simulator.trouble = 'address'; })}
-            {button(simulator.savingFails.value ? 'Save again' : 'Fail to save', () => { simulator.savingFails.value = !simulator.savingFails.peek(); })}
-            {button('Low battery', () => { simulator.cube.battery = 9; simulator.cube.sendBattery(); })}
-            {button('Lose next turn', () => { simulator.cube.dropNext = 1; })}
-            {button('Tilt', () => simulator.tilt())}
-            {button('Tip over and back', () => simulator.tipOver())}
-            {button(`Arrow: ${ARROW_NAMES[arrow.value]}`, () => { arrow.value = ARROW_STYLES[(ARROW_STYLES.indexOf(arrow.peek()) + 1) % ARROW_STYLES.length]; })}
-          </div>
-          <div class="simulator-turns">{TURNS.map((turn) => button(turn, () => simulator.turn(turn)))}</div>
+          <div class="simulator-turns">{TURNS.map((text) => <button key={text} type="button" onClick={() => turn(text)}>{text.replace("'", '′')}</button>)}</div>
+          <button type="button" class="simulator-more" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>
+          {more && (
+            <div>
+              {button('Wrong turn', () => simulator.wrongTurn())}
+              {button('Wrong way', () => simulator.wrongTurn(true))}
+              {button('Best way', () => simulator.step())}
+              {button('Long way', () => simulator.step(true))}
+              {button('From memory', () => simulator.recall())}
+              {button('Next part', () => simulator.nextPart())}
+              {button('Solve in 50 s', solving(() => simulator.whole(50)))}
+              {button('Stop halfway', solving(async () => { await simulator.scramble(90); await simulator.solve(15, 7); }))}
+              {button('Tilt', () => simulator.tilt())}
+              {button('Tip over and back', () => simulator.tipOver())}
+              {button('Drop out', () => simulator.dropOut())}
+              {button('Drop for 3 s', () => simulator.dropOut(3_000))}
+              {plain('Can’t find it next', () => { simulator.trouble = 'missing'; })}
+              {plain('Ask for the address next', () => { simulator.trouble = 'address'; })}
+              {plain(simulator.savingFails.value ? 'Save again' : 'Fail to save', () => { simulator.savingFails.value = !simulator.savingFails.peek(); })}
+              {button('Low battery', () => { simulator.cube.battery = 9; simulator.cube.sendBattery(); })}
+              {button('Lose next turn', () => { simulator.cube.dropNext = 1; })}
+            </div>
+          )}
         </div>
       )}
     </>

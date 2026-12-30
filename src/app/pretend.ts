@@ -101,11 +101,16 @@ export class Simulator {
   readonly savingFails = signal(false);
   private readonly solves = new Map<string, PretendSolve>();
   private angle = 0;
+  /** Which button's work is going on. */
+  readonly doing = signal('');
+  private stopping = new AbortController();
 
   constructor(
     readonly cube: SimulatedCube,
     private readonly app: {
       connect(): Promise<void>;
+      isConnected(): boolean;
+      isSolving(): boolean;
       turnsLeft(): readonly string[] | null;
       turnShown(): Turn | null;
       turnsKnown(): readonly Turn[];
@@ -128,6 +133,33 @@ export class Simulator {
   }
 
   connect(): Promise<void> { return this.app.connect(); }
+
+  /** For a button: ends what another one began, and connects first. Pressed again while it's at it, it stops. */
+  async press(name: string, action: () => unknown): Promise<void> {
+    const isAtIt = this.doing.peek() === name;
+    this.stopping.abort();
+    this.doing.value = '';
+    if (isAtIt) return;
+    const { signal: stopped } = this.stopping = new AbortController();
+    this.doing.value = name;
+    try {
+      if (!this.app.isConnected()) await this.connect();
+      stopped.throwIfAborted();
+      await action();
+    } catch (error) {
+      if (!stopped.aborted) throw error;
+    } finally {
+      if (!stopped.aborted) this.doing.value = '';
+    }
+  }
+
+  /** A whole solve from wherever the cube is: scrambles it first, unless a solve is running. */
+  async whole(seconds: number, clumsily = false): Promise<void> {
+    if (this.app.isSolving()) return this.solveClumsily(seconds);
+    await this.scramble(90);
+    await this.wait(1_000);
+    return clumsily || !this.solves.has(this.cube.state) ? this.solveClumsily(seconds) : this.solve(seconds);
+  }
 
   /** Finds the pretend cube, or runs into the trouble that was asked for. */
   async open(ask: AskAddress): Promise<CubeTransport> {
@@ -199,7 +231,7 @@ export class Simulator {
     for (const degrees of [...still, 45, 90, 135, 180, 135, 90, 45, ...still]) {
       const half = (degrees * Math.PI) / 360;
       this.cube.tilt({ w: Math.cos(half), x: Math.sin(half), y: 0, z: 0 });
-      await wait(50);
+      await this.wait(50);
     }
   }
 
@@ -211,14 +243,14 @@ export class Simulator {
       // Null while there's no scramble yet.
       if (left && left.length <= leave) return;
       if (left) this.cube.turn(left[0]);
-      await wait(gap);
+      await this.wait(gap);
     }
   }
 
-  /** Makes every turn the cube on screen asks for, until it has asked for nothing for a while. */
-  async follow(gap = 250, patience = 1_500): Promise<void> {
-    for (let since = performance.now(); performance.now() - since < patience; await wait(gap)) {
-      const turn = this.app.turnShown();
+  /** Makes every turn a page asks for or, in a drill, waits for, until there's been none for a while. */
+  async follow(gap = 350, patience = 2_500): Promise<void> {
+    for (let since = performance.now(); performance.now() - since < patience; await this.wait(gap)) {
+      const turn = this.app.turnShown() ?? this.app.turnsKnown()[0];
       if (!turn) continue;
       this.cube.turn(formatTurn(turn));
       since = performance.now();
@@ -230,7 +262,7 @@ export class Simulator {
     const turn = async (turns: string) => {
       for (const one of parseTurns(turns)) {
         this.cube.turn(formatTurn(one));
-        await wait(gap);
+        await this.wait(gap);
       }
     };
     const { state } = this.cube;
@@ -244,10 +276,10 @@ export class Simulator {
 
   /** Does a drill's exercise from memory: sees it after this long, then turns. */
   async recall(seeing = 900, gap = 160): Promise<void> {
-    await wait(seeing);
+    await this.wait(seeing);
     for (let left = this.app.turnsKnown(); left.length; left = this.app.turnsKnown()) {
       this.cube.turn(formatTurn(left[0]));
-      await wait(gap);
+      await this.wait(gap);
     }
   }
 
@@ -279,10 +311,16 @@ export class Simulator {
     const began = performance.now();
     for (const one of [...poses, ...turns].sort((a, b) => a.at - b.at)) {
       if (one.at * scale > until * 1_000) return;
-      await wait(one.at * scale - (performance.now() - began));
+      await this.wait(one.at * scale - (performance.now() - began));
       if ('turn' in one) this.cube.turn(one.turn);
       else this.cube.tilt(one.q);
     }
+  }
+
+  /** Ends with an error once something else was asked for, and so does everything that waits for it. */
+  private wait(ms: number): Promise<void> {
+    const { signal: stopped } = this.stopping;
+    return wait(ms).then(() => stopped.throwIfAborted());
   }
 }
 
