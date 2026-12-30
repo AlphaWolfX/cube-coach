@@ -3,7 +3,7 @@
 .app[data-tabs] { --toast-lift: var(--tabs); }
 .app:has(.page-frame:not([inert]) .page-action) { --toast-lift: var(--button); }
 .app[data-tabs]:has(.page-frame:not([inert]) .page-action) { --toast-lift: calc(var(--tabs) + var(--button) + var(--3)); }
-.pages { position: absolute; inset: 0; }
+.pages { position: absolute; inset: 0 0 var(--pad, 0px); container: pages / size; }
 .page-frame { position: absolute; inset: 0; background: var(--base); }
 .page-frame:focus { outline: none; }
 /* The studio: just enough light behind the cube for its dark pieces to stand out. */

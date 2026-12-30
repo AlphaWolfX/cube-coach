@@ -19,6 +19,8 @@ export class SimulatedCube implements CubeTransport {
   state = SOLVED;
   /** Turn packets to lose, as a weak Bluetooth link would. */
   dropNext = 0;
+  /** What its gyro says. Call `tilt` to change it. */
+  tilted: RawQuaternion = { x: 0, y: 0, z: 0, w: 1 };
   /** From 0 to 100. Call `sendBattery` after changing it. */
   battery = 87;
   /** While true it can't be reached, as when it fell asleep or lies in another room. */
@@ -27,7 +29,6 @@ export class SimulatedCube implements CubeTransport {
   private readonly cipher: GanGen4CubeEncrypter;
   private readonly history = new Map<number, Logged>();
   private serial = 0;
-  private tilted: RawQuaternion = { x: 0, y: 0, z: 0, w: 1 };
   private onPacket: (packet: Uint8Array) => void = () => {};
   private onClosed = () => {};
 

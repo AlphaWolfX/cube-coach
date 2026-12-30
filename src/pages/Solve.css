@@ -2,15 +2,19 @@
 .solve > .turn-strip, .solve > .turn-row { margin: auto 0; }
 .solve > .turn-row { margin-inline: calc(-1 * var(--6)); }
 .solve-line[data-wrong] { color: var(--red); }
-/* All of it stays where it is, with or without a hint or the buttons. */
+/* All of it stays where it is, with or without a hint and with or without help. */
 .solve-line.solve-stuck { min-height: 0; margin: var(--4) 0 0; }
 .solve-line.solve-hint, .solve-line.solve-hint:empty { display: grid; align-content: start; min-height: 46px; margin: var(--1) 0 0; }
-.page-body:last-child:has(> .solve > .solve-stuck) { padding-bottom: var(--touch); }
+.solve-alg { display: grid; align-content: center; justify-items: center; min-height: 120px; margin-inline: calc(-1 * var(--3)); }
+.solve-alg .patterns { justify-content: center; }
+.solve-alg .pattern-row { height: 72px; }
+.solve-alg .pattern-row .patterns { line-height: 72px; }
+/* The tabs are gone while solving, and there's a use for their place. */
+.app:not([data-tabs]) .page[data-tabs]:has(.solve-alg) { padding-bottom: var(--bottom); }
 /* There's only room for one of them: the hint takes the place of the name. */
-@media (max-height: 700px) {
-  .solve-line.solve-stuck { margin-top: 0; }
-  .solve-line.solve-stuck:has(+ .solve-hint:not(:empty)), .solve-line.solve-hint:empty { display: none; }
-  .solve-line.solve-hint { margin-top: 0; min-height: 0; }
+@container pages (max-height: 800px) {
+  .solve-line.solve-stuck, .solve-line.solve-hint { align-content: center; min-height: 46px; margin-top: 0; }
+  .solve-line.solve-stuck:not([data-wrong]):has(+ .solve-hint:not(:empty)), .solve-line.solve-hint:empty { display: none; }
 }
 /* On a short screen too, a step's time fits between the ring and the clock. */
 .page-body > .cube-stage:has(+ .solve) { margin-bottom: max(32px, 12px + var(--spare) * .13); }

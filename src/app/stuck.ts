@@ -25,13 +25,17 @@ export interface StuckOptions {
 
 /** Without a turn for this long: before the first one, in the cross, looking for a pair, looking at a case, in the middle of its algorithm, and at one they know well. */
 const STUCK_MS = { ready: 20_000, cross: 4_000, f2l: 6_000, seeing: 4_000, turning: 3_000, known: 7_000 };
+/** Whoever asked for something in this solve may well need the next step too. */
+const SOONER_MS = 3_000;
 /** Whoever is being told what to turn, and turns nothing for this long, may not have heard it. But not for ever. */
 const AGAIN_MS = 7_000;
 const MOST_TIMES = 3;
 /** Most people notice a wrong turn themselves. */
 const WRONG_MS = 500;
-/** More quarter turns than this that fit no way, and they're doing something else. Before the last layer there's a way on from anywhere. */
-const ASTRAY = { early: 2, last: 4 };
+/** More quarter turns than this that fit no way, and there's a better way on from here than taking them all back. */
+const ASTRAY = { early: 2, last: 8 };
+/** Whoever asked for nothing, and does this many of their own, has another way in mind. */
+const OWN_WAY = 4;
 
 type Step = 'cross' | 'f2l' | 'oll' | 'pll';
 /** What they're at. */
@@ -58,13 +62,14 @@ const EDGES: Highlight = { colour: 'D', pieces: ['D', 'DF', 'DR', 'DB', 'DL'] };
 
 /**
  * Follows a whole solve. Once someone seems stuck, it says what comes next in a word or two and shows the way there.
- * "Help" gives the turns, one small pattern at a time, and waits until each is done. "Hint" gives one idea instead.
+ * That stays in view until it's done. "Help" goes through it one small pattern at a time, and waits until each is
+ * done. "Hint" adds the idea behind it.
  * Whoever says so hears it as well. Whoever taps a button only sees it. With the voice off, nobody hears anything.
  */
 export class Stuck {
   /** What they're stuck on, from when they seemed to be. Empty otherwise. */
   readonly name = signal('');
-  /** The idea, once they asked for that. It takes the place of the turns. */
+  /** The idea, once they asked for that. */
   readonly hint = signal('');
   /** What to look at, until their next turn: what tells the case, or what the idea is about. */
   readonly lit = signal<Highlight | null>(null);
@@ -74,8 +79,8 @@ export class Stuck {
   readonly next = signal<StripTurn | undefined>(undefined);
   /** The turns are being given, a pattern at a time. */
   readonly helping = signal(false);
-  /** The pattern that's due. */
-  readonly pattern = signal<{ turns: readonly string[]; done: number } | null>(null);
+  /** All of its turns in patterns, and how many are done. */
+  readonly alg = signal<{ patterns: readonly (readonly string[])[]; done: number } | null>(null);
   /** It said something in this solve, or in the one that just ended. */
   readonly spoke = signal(false);
 
@@ -92,6 +97,8 @@ export class Stuck {
   private astray = 0;
   /** They asked out loud, so it answers out loud. */
   private isAloud = false;
+  /** They asked for something in this solve. */
+  private hasAsked = false;
   /** What was said last: which part of the way, how often, and whether it's time to say it again. */
   private said = '';
   private times = 0;
@@ -120,18 +127,21 @@ export class Stuck {
     [this.state, this.isReady, this.lit.value] = [state, false, null];
     if (crossDone(state)) this.hadCross = true;
     const { met } = this;
+    const [undo] = met?.follower.isOff ? met.follower.ahead : [];
     met?.follower.follow(turn);
-    this.astray = met?.follower.isOff ? this.astray + 1 : 0;
+    const isBack = undo?.face === turn.face && (undo.quarters === 2 || undo.quarters === turn.quarters);
+    this.astray = met?.follower.isOff ? Math.max(1, this.astray + (isBack ? -1 : 1)) : 0;
     if (turn.face !== SOLVING_HOLD.up) this.begun = true;
     if (met && isEarly(met)) {
       if (met.isDone(state)) this.forget();
-      else if (this.astray > ASTRAY.early) return void this.again();
+      // Someone who's only looking turns the top this way and that. What's in view has to be true from here.
+      else if (this.astray > ASTRAY.early || (this.astray && !this.isAsked && (met.step === 'cross' || crossDone(state)))) return void this.again();
     }
     this.lookAtTop(state);
-    if (this.met && !isEarly(this.met) && !this.helping.peek() && this.astray > ASTRAY.last) {
-      // Back among the pairs, or doing something of their own.
-      if (crossDone(state) && !f2lSolved(state)) this.forget();
-      else this.forgetName();
+    if (this.met && !isEarly(this.met)) {
+      if (this.isAsked && this.astray > ASTRAY.last) return void this.again();
+      // Back among the pairs.
+      if (!this.isAsked && this.astray > (this.name.peek() ? ASTRAY.last : OWN_WAY) && crossDone(state) && !f2lSolved(state)) this.forget();
     }
     this.update();
   }
@@ -149,19 +159,27 @@ export class Stuck {
   help(isAloud = false): void {
     if (this.helping.peek() && (this.isAloud || !isAloud)) return;
     this.answer(isAloud);
-    batch(() => { [this.helping.value, this.hint.value, this.lit.value] = [true, '', null]; });
+    this.helping.value = true;
     if (!this.met) return void this.lookFor();
     this.helped.add(this.met.step);
     this.name.value = this.met.name;
     this.update();
   }
 
-  /** They'd rather find it themselves. */
+  /** They know the way now. */
+  stopHelp(): void {
+    this.answer(false);
+    this.helping.value = false;
+    this.update();
+  }
+
+  /** They want to know why. */
   async giveHint(isAloud = false): Promise<void> {
     if (!this.met) await this.lookFor();
     const { met } = this;
-    if (!met || this.helping.peek()) return;
-    this.answer(isAloud);
+    if (!met) return;
+    if (!this.helping.peek()) this.answer(isAloud);
+    this.hasAsked = true;
     this.name.value = met.name;
     const walk = met.walk();
     const idea = hintIn(walk, doneOf(turnsIn(walk), met.follower.way?.done ?? 0));
@@ -172,7 +190,7 @@ export class Stuck {
 
   /** Whoever taps is answered without a sound, and may still say it instead. */
   private answer(isAloud: boolean): void {
-    this.isAloud = isAloud;
+    [this.isAloud, this.hasAsked] = [isAloud, true];
     if (isAloud) return this.options.cues.listen(null);
     this.options.cues.talk('');
     this.listen();
@@ -183,8 +201,11 @@ export class Stuck {
     this.forget();
     if (this.isReady) this.options.cues.listen(null);
     this.helped.clear();
-    [this.state, this.isReady, this.hadCross] = ['', false, false];
+    [this.state, this.isReady, this.hadCross, this.hasAsked] = ['', false, false, false];
   }
+
+  /** They want to be told about this one. */
+  private get isAsked(): boolean { return this.helping.peek() || this.hint.peek() !== ''; }
 
   private get front(): Hold['front'] {
     const hold = this.options.link.hold.peek();
@@ -235,8 +256,9 @@ export class Stuck {
     if (step === 'pll') return { item, name: `${name} perm`, spoken: `${[...name.toUpperCase()].join(' ')} perm`, goal: coachFor(item).goal(item, state) };
     const [first, second] = twoLook(state);
     if (second && this.recordOf(item)?.standing === 'never') {
-      const shape = nameOf(first.id);
-      return { item: itemOf(step, lookCase(first.id)), name: shape, spoken: shape === 'L' ? 'L shape' : shape, goal: (now) => f2lSolved(now) && edgesOriented(now), see: EDGES };
+      // L alone is a turn.
+      const shape = nameOf(first.id).replace(/^L$/, 'L shape');
+      return { item: itemOf(step, lookCase(first.id)), name: shape, spoken: shape, goal: (now) => f2lSolved(now) && edgesOriented(now), see: EDGES };
     }
     // A number says nothing to someone who's looking at it.
     const known = name === id ? shape : name;
@@ -266,7 +288,11 @@ export class Stuck {
       this.update();
     }
   }
-  private notNow(): void { if (!this.met) this.helping.value = false; }
+  private notNow(): void {
+    if (this.met) return;
+    this.helping.value = false;
+    this.forgetName();
+  }
 
   private early({ step, name, walk }: NextUp, start: string, hold: Hold): Met {
     const left = open(start).length;
@@ -285,13 +311,12 @@ export class Stuck {
     return { walk: () => walk, bites: () => bites, follower: new Follower(item, coach, start, (state) => state === end) };
   }
 
-  /** From here, because they did something else. */
+  /** From here, because they did something else. What's in view stays there until the new way is known. */
   private async again(): Promise<void> {
-    const [helping, name] = [this.helping.peek(), this.name.peek()];
     this.met = null;
+    this.astray = 0;
     clearTimeout(this.timer);
-    if (helping) return this.lookFor();
-    if (name) this.forget();
+    if (this.helping.peek() || this.name.peek()) return this.lookFor();
     this.update();
   }
 
@@ -323,8 +348,8 @@ export class Stuck {
       if (this.isAloud) this.say();
     } else if (this.name.peek()) this.show();
     else if (!f2lSolved(state) && (!met || isEarly(met))) {
-      this.timer = setTimeout(() => void this.offerNext(), this.isReady ? STUCK_MS.ready : STUCK_MS[this.hadCross ? 'f2l' : 'cross']);
-    } else if (met?.item && met.follower.knowsAWay && this.astray <= ASTRAY.last) {
+      this.timer = setTimeout(() => void this.offerNext(), this.isReady ? STUCK_MS.ready : this.hasAsked ? SOONER_MS : STUCK_MS[this.hadCross ? 'f2l' : 'cross']);
+    } else if (met?.item && met.follower.knowsAWay && this.astray <= OWN_WAY) {
       this.timer = setTimeout(() => this.offer(), STUCK_MS[!this.isNewish(met.item) ? 'known' : this.begun ? 'turning' : 'seeing']);
     }
   }
@@ -361,24 +386,23 @@ export class Stuck {
   private show(): void {
     const { follower, walk: walkOf, bites } = this.met!;
     const { ahead, isOff } = follower;
-    // Only someone who asked for the turns wants to know that they took another one.
-    if (isOff && !this.helping.peek()) return batch(() => { [this.shown.value, this.next.value, this.pattern.value] = [null, undefined, null]; });
     const walk = walkOf();
     const steps = turnsIn(walk);
     const done = doneOf(steps, follower.way!.done);
     this.at = { walk, done };
-    // An idea is there to be thought about, without the answer beside it.
-    if (this.hint.peek()) return batch(() => { [this.shown.value, this.next.value, this.pattern.value, this.hint.value] = [null, undefined, null, hintIn(walk, done).text]; });
-    const bite = bites().find(({ to }) => to > done);
+    const all = bites();
     // Turning the whole cube has to be seen as well: its letters come before the turn that's due.
     const hold = this.options.link.hold.peek();
     let made = steps.slice(0, done).findLastIndex(({ turns }) => turns.length) + 1;
     while (made < done && hold?.front === steps[made].hold.front && hold.up === steps[made].hold.up) made++;
     batch(() => {
       this.shown.value = { walk, done };
-      if (bite) this.pattern.value = { turns: steps.slice(bite.from, bite.to).map(({ text }) => text), done: Math.max(0, made - bite.from) };
+      this.alg.value = { patterns: all.map(({ from, to }) => steps.slice(from, to).map(({ text }) => text)), done: made - (all[0]?.from ?? 0) };
+      if (this.hint.peek()) this.hint.value = hintIn(walk, done).text;
       const before = this.next.peek();
-      this.next.value = ahead.length ? halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []) : undefined;
+      // It stays in view, but nobody has to take back what they do on purpose.
+      const isOwn = !this.isAsked && this.astray > OWN_WAY;
+      this.next.value = ahead.length && !isOwn ? halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []) : undefined;
     });
   }
 
@@ -410,7 +434,7 @@ export class Stuck {
     if (!this.name.peek()) return;
     batch(() => {
       this.name.value = this.hint.value = '';
-      this.shown.value = this.lit.value = this.pattern.value = null;
+      this.shown.value = this.lit.value = this.alg.value = null;
       this.at = null;
       this.next.value = undefined;
     });

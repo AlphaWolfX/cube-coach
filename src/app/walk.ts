@@ -66,6 +66,13 @@ export const written = (hold: Hold, turns: string): AlgStep[] => readAlg(heldTex
 /** The pieces of the last layer. */
 export const LAST_LAYER: readonly string[] = ['D', 'DF', 'DR', 'DB', 'DL', 'DFR', 'DRB', 'DBL', 'DLF'];
 
+/** How the cube has to be held for the turn that's due after this many. */
+export function holdAt(walk: Walk, done: number): Hold {
+  const steps = turnsIn(walk);
+  const due = steps.findIndex(({ turns }, i) => i >= done && turns.length);
+  return steps[(due < 0 ? steps.length : due) - 1]?.hold ?? walk.hold;
+}
+
 /** How many of these turns are done after this many quarter turns. */
 export function doneOf(steps: readonly AlgStep[], quarters: number): number {
   let sum = 0;

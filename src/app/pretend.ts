@@ -1,14 +1,16 @@
 import { signal } from '@preact/signals';
+import { Quaternion } from 'three';
 import type { SimulatedCube } from '../bluetooth/simulated';
 import { planCross } from '../cross';
 import { type AskAddress, CubeError, type CubeTransport, normaliseAddress } from '../bluetooth/transport';
-import { SOLVING_HOLD, algTurns } from '../cube/hold';
-import type { RawQuaternion } from '../cube/orientation';
+import { type Hold, SOLVING_HOLD, algTurns, readAlg } from '../cube/hold';
+import { type RawQuaternion, drawnAs } from '../cube/orientation';
 import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
 import { chooseNext, crossDone } from '../f2l';
 import { type CaseId, caseOf, f2lSolved, recognise } from '../lastlayer';
 import type { Scrambler } from '../scramble/scrambler';
 import { type Recording, type SolveEntry, countTurns } from '../solve/solve';
+import { HELD_MS } from './link';
 
 /** A made-up CFOP solve, for trying the app without a cube and for the gallery. */
 export interface PretendSolve {
@@ -159,6 +161,12 @@ export class Simulator {
       wantsYellow(): boolean;
       turnsLeft(): readonly string[] | null;
       turnShown(): Turn | null;
+      /** How the cube is held, as the letters on screen are meant. */
+      heldAs(): Hold;
+      /** They hold it the way they were asked to. */
+      sureOfHold(): void;
+      /** How it has to be held for the turn on screen, and once all of them are done. Null if there's nothing to say about that. */
+      holdWanted?(): { now: Hold; then: Hold } | null;
       /** What a drill waits for. Null while there's something to choose first. */
       turnsKnown(): readonly Turn[] | null;
       add(entries: SolveEntry[]): Promise<void>;
@@ -281,10 +289,30 @@ export class Simulator {
   /** Leaves out the rest of this part of today's training. */
   nextPart(): Promise<void> { return this.app.nextPart(); }
 
-  /** Turns the cube, for example "R U R'". */
+  /** Turns the cube, for example "R U R'", in cube names. */
   turn(text: string): void {
     this.obey();
     this.cube.turn(text);
+  }
+
+  /** The same as it's written on screen, for whoever holds the cube as it's drawn there: "f R U R' U' f'", with x, y and z for the whole cube. */
+  turnAsHeld(text: string): void {
+    this.obey();
+    const from = this.app.heldAs();
+    const steps = readAlg(text, from);
+    this.cube.turn(formatTurns(steps.flatMap(({ turns }) => turns)));
+    this.holdLike(from, steps.at(-1)!.hold);
+  }
+
+  /** True if they had to turn the whole cube for it. */
+  private holdLike(from: Hold, to: Hold): boolean {
+    if (from.up === to.up && from.front === to.front) return false;
+    this.app.sureOfHold();
+    const { x, y, z, w } = this.cube.tilted;
+    // The cube counts +y as blue and +z as white. What's drawn has white along +y and green along +z.
+    const q = new Quaternion(x, z, -y, w).multiply(drawnAs(from).invert()).multiply(drawnAs(to));
+    this.cube.tilt({ x: q.x, y: -q.z, z: q.y, w: q.w });
+    return true;
   }
 
   /** Someone who practices turns the whole cube over when they're asked to. In a solve that's part of the solve. */
@@ -320,13 +348,26 @@ export class Simulator {
   /** Makes every turn a page asks for or, in a drill, waits for, until there's been none for a while or something to choose. */
   async follow(gap = 350, patience = 2_500): Promise<void> {
     for (let since = performance.now(); performance.now() - since < patience; await this.wait(gap)) {
-      const known = this.app.turnsKnown();
-      if (!known) return;
-      const turn = this.app.turnShown() ?? known[0];
-      if (!turn) continue;
-      this.turn(formatTurn(turn));
-      since = performance.now();
+      const did = await this.next();
+      if (did === null) return;
+      if (did) since = performance.now();
     }
+  }
+
+  /** The one that's due, with the whole cube turned first if it has to be. Null if there's something to choose, false if there's nothing to do. */
+  async next(): Promise<boolean | null> {
+    this.obey();
+    const wanted = this.app.holdWanted?.();
+    if (wanted && this.holdLike(this.app.heldAs(), wanted.now)) await this.wait(HELD_MS);
+    const known = this.app.turnsKnown();
+    if (!known) return null;
+    const turn = this.app.turnShown() ?? known[0];
+    if (!turn) return false;
+    this.turn(formatTurn(turn));
+    await this.wait(1);
+    // That was the last one.
+    if (wanted && !this.app.holdWanted!()) this.holdLike(this.app.heldAs(), wanted.then);
+    return true;
   }
 
   /** Does the cross or the next pair, whichever comes now, the best way or with a detour first. */

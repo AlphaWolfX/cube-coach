@@ -25,6 +25,7 @@ import { shareFile } from './share';
 import { Solving } from './solving';
 import { Stuck } from './stuck';
 import { Training } from './training';
+import { endOf, holdAt } from './walk';
 
 /** Everything the app knows and can do. Pages read its signals and call its methods. */
 export interface App {
@@ -103,6 +104,12 @@ export function createApp({ simulate = false } = {}): App {
     wantsYellow: () => link.asked.peek().up === 'D',
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
     turnShown: () => picture.live.coming,
+    heldAs: () => (link.hold.peek() && link.grip.peek()) ?? link.asked.peek(),
+    sureOfHold: () => { if (!link.hold.peek()) link.recentre(link.asked.peek()); },
+    holdWanted: () => {
+      const shown = stuck.shown.peek();
+      return shown && { now: holdAt(shown.walk, shown.done), then: endOf(shown.walk).hold };
+    },
     turnsKnown: () => {
       const go = training.peek()?.current;
       return go?.asks.peek() ? null : go?.ahead ?? [];

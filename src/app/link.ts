@@ -45,7 +45,7 @@ export interface LinkOptions {
 const PATIENCE_MS = 20_000;
 const TRY_AGAIN_MS = 500;
 /** Held another way for this long, it's no longer just passing through. */
-const HELD_MS = 300;
+export const HELD_MS = 300;
 
 const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 

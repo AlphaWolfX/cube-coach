@@ -15,9 +15,12 @@ import { Settings } from '../src/app/settings';
 import { Solving } from '../src/app/solving';
 import { Stuck } from '../src/app/stuck';
 import { stepsOf } from '../src/app/steps';
+import { endOf, holdAt } from '../src/app/walk';
 import { CUE_SETTINGS, Cues } from '../src/cues';
 import { LiveSteps } from '../src/review';
-import { SOLVED, applyTurns, isSolved, parseTurn } from '../src/cube/state';
+import { SOLVING_HOLD, algTurns, readAlg } from '../src/cube/hold';
+import { SOLVED, applyTurns, formatTurns, isSolved, parseTurn } from '../src/cube/state';
+import { CASES } from '../src/lastlayer';
 import { pathBetween } from '../src/scramble/generate';
 import { fromText, toText } from '../src/storage/format';
 import { Spare } from '../src/storage/spare';
@@ -68,6 +71,9 @@ function setUp() {
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
     turnShown: () => onScreen.live.coming,
     turnsKnown: () => [],
+    heldAs: () => (link.hold.peek() && link.grip.peek()) ?? link.asked.peek(),
+    sureOfHold: () => { if (!link.hold.peek()) link.recentre(link.asked.peek()); },
+    holdWanted: () => { const shown = stuck.shown.peek(); return shown && { now: holdAt(shown.walk, shown.done), then: endOf(shown.walk).hold }; },
     nextPart: async () => {},
     add: async (entries) => { await store.merge(entries); await library.reload(); },
   }, repeatable(5));
@@ -87,6 +93,27 @@ describe('the buttons of the pretend cube', () => {
     await until(() => solving.screen.value === 'finished');
     expect(solving.finished.value!.penalty).toBe('');
     expect(simulator.doing.value).toBe('');
+  });
+
+  it('turn the cube as it’s drawn, with wide turns, slices and the whole cube', async () => {
+    const { link, cube, simulator } = setUp();
+    link.follow(new Proxy({ hold: SOLVING_HOLD }, { get: (parts, name) => Reflect.get(parts, name) ?? (() => {}) }) as unknown as CubeListener);
+    await link.connect();
+    simulator.turnAsHeld('R');
+    // Yellow is up and green in front, so that's orange.
+    expect(cube.state).toBe(applyTurns(SOLVED, 'L'));
+    cube.turn("L'");
+    await until(() => link.state.value === SOLVED && link.grip.peek() !== null);
+    link.recentre(SOLVING_HOLD);
+    for (const { algs: [{ text }], id } of CASES) {
+      // However the one before it ended.
+      const [before, hold] = [cube.state, link.grip.peek()!];
+      for (const step of readAlg(text, hold)) {
+        simulator.turnAsHeld(step.text);
+        await until(() => link.state.value === cube.state && link.grip.peek()?.up === step.hold.up && link.grip.peek()?.front === step.hold.front);
+      }
+      expect(cube.state, id).toBe(applyTurns(before, formatTurns(algTurns(text, hold))));
+    }
   });
 
   it('stop what another one began, and themselves', async () => {

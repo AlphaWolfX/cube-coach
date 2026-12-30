@@ -7,9 +7,26 @@
 .simulator .simulator-main { display: grid; grid-template-columns: repeat(3, 1fr); }
 .simulator .simulator-main button { height: 44px; padding: 0; border-radius: 22px; }
 .simulator .simulator-more { justify-self: center; background: none; color: var(--text-2); }
-.simulator .simulator-turns { display: grid; grid-template-columns: repeat(6, 1fr); }
+.simulator .simulator-pad { display: grid; justify-content: stretch; gap: 6px; }
+.simulator .simulator-turns { display: grid; justify-content: stretch; grid-template-columns: repeat(var(--keys), 1fr); }
+.simulator .simulator-turns button { padding: 0; font-size: 15px; }
+.simulator [data-prime] { color: var(--prime); }
+.simulator .simulator-bar { flex-wrap: nowrap; }
+.simulator .simulator-bar :first-child { flex: 1; }
+/* On a phone the page moves up for the turns, so that both can be seen. */
+@media (max-width: 999px) {
+  .app:has(.simulator:not([data-part='actions'])) {
+    --pad: 140px;
+    --stage: min(100vw - 16px, 460px, 100dvh - env(safe-area-inset-top) - 365px - var(--pad));
+    --spare: clamp(0px, 100dvh - env(safe-area-inset-top) - 660px - var(--pad), 120px);
+  }
+  .simulator:not([data-part='actions']) { padding: 10px var(--3); border-radius: 0; }
+  .simulator:not([data-part='actions']) > :not(.simulator-pad), .simulator[data-part='actions'] .simulator-pad,
+  .simulator[data-part='sides'] .simulator-others, .simulator[data-part='others'] .simulator-sides { display: none; }
+}
 /* On a computer it stands beside the phone. */
 @media (min-width: 1000px) {
   .simulator { inset: auto auto auto calc(50% + 264px); top: 50%; box-sizing: border-box; width: min(320px, 50% - 288px); max-height: 90%; margin: 0; padding: var(--4) var(--3); overflow-y: auto; border-radius: 24px; transform: translateY(-50%); }
   .simulator .simulator-main { grid-template-columns: 1fr 1fr; }
+  .simulator .simulator-switch { display: none; }
 }

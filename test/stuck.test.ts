@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { answers } from '../src/app/answers';
 import type { AskCoach } from '../src/app/answers';
-import { itemOf } from '../src/app/coaches';
+import { itemOf, open } from '../src/app/coaches';
 import { bitesOf, hintIn, spokenText, spokenTurn, spokenTurns } from '../src/app/bites';
 import { Stuck } from '../src/app/stuck';
 import { type Walk, handLesson, nextUp, turnsIn } from '../src/app/walks';
@@ -102,7 +102,7 @@ describe('being stuck on a PLL', () => {
     await wait(4_100);
     // It's all there to see.
     stuck.help(true);
-    expect([stuck.name.value, stuck.pattern.value?.done, said]).toEqual(['Jb perm', 0, []]);
+    expect([stuck.name.value, stuck.alg.value?.done, said]).toEqual(['Jb perm', 0, []]);
   });
 
   it('answers a tap without a sound', async () => {
@@ -114,11 +114,11 @@ describe('being stuck on a PLL', () => {
     // Once more says it once more.
     await stuck.giveHint();
     expect(stuck.hint.value).toBe('A sexy move at both ends. The last one closes the front.');
-    // Not with the answer beside it.
-    expect([stuck.shown.value, stuck.next.value, stuck.lit.value !== null]).toEqual([null, undefined, true]);
+    // The turns stay where they are.
+    expect(stuck.alg.value).toEqual({ patterns: HANDLES.T.parts.map(([turns]) => turns.split(' ')), done: 0 });
+    expect([stuck.next.value !== undefined, stuck.lit.value !== null]).toEqual([true, true]);
     stuck.help();
-    expect([stuck.hint.value, stuck.lit.value]).toEqual(['', null]);
-    expect(stuck.pattern.value).toEqual({ turns: ['R', 'U', "R'", "U'"], done: 0 });
+    expect(stuck.alg.value!.done).toBe(0);
     // They may still say it instead.
     expect(hears()).toBe(true);
     obey();
@@ -140,8 +140,7 @@ describe('being stuck on a PLL', () => {
     expect([stuck.hint.value, stuck.lit.value]).toEqual(['Middle twice, every time. The top goes once, twice, once.', null]);
     turn(formatTurns(algTurns('M2 U', SOLVING_HOLD)).replace('R2', 'R'));
     expect(stuck.hint.value).toBe('Twice.');
-    stuck.help();
-    expect(stuck.pattern.value).toEqual({ turns: ['M2', 'U2'], done: 0 });
+    expect(stuck.alg.value).toEqual({ patterns: [['M2', 'U'], ['M2', 'U2'], ['M2', 'U'], ['M2']], done: 2 });
   });
 
   it('goes on to the last turn of the top', async () => {
@@ -151,7 +150,7 @@ describe('being stuck on a PLL', () => {
     turn(formatTurns(algTurns(caseOf('T').algs[0].text, SOLVING_HOLD)));
     expect([isSolved(cube.state), stuck.name.value, said.at(-1)]).toEqual([false, 'T perm', 'U prime.']);
     obey();
-    expect([isSolved(cube.state), stuck.name.value, stuck.pattern.value]).toEqual([true, '', null]);
+    expect([isSolved(cube.state), stuck.name.value, stuck.alg.value]).toEqual([true, '', null]);
   });
 
   it('walks through it when they say help, a few turns at a time', async () => {
@@ -202,6 +201,37 @@ describe('being stuck on a PLL', () => {
     expect(isSolved(cube.state)).toBe(true);
   });
 
+  it('keeps the turns in view until they are done, whatever is turned', async () => {
+    for (const ask of ['nothing', 'hint', 'help'] as const) {
+      const { stuck, turn, wait, obey, cube, said } = inTheEnd('T');
+      await wait(4_100);
+      const { length } = said;
+      if (ask === 'hint') await stuck.giveHint();
+      if (ask === 'help') stuck.help();
+      turn(stuck.next.value!.text);
+      for (const wrong of ["F'", 'L', 'B']) {
+        turn(wrong);
+        expect(stuck.alg.value, `${ask} ${wrong}`).toMatchObject({ done: 1 });
+        expect(stuck.next.value, `${ask} ${wrong}`).toMatchObject({ wrong: true });
+      }
+      obey();
+      expect([isSolved(cube.state), stuck.alg.value, said.length], ask).toEqual([true, null, length]);
+    }
+  });
+
+  it('finds a new way from here when taking everything back would be longer', async () => {
+    const { stuck, turn, wait, obey, cube } = inTheEnd('T');
+    await wait(4_100);
+    stuck.help();
+    turn("F' L B R' F' L B L' F");
+    await wait(10);
+    expect(stuck.name.value).not.toMatch(/^(T perm)?$/);
+    expect(stuck.next.value).toMatchObject({ wrong: false });
+    const { name } = stuck;
+    for (let i = 0; name.value && i < 9; i++) { obey(); await wait(20); }
+    expect(crossDone(cube.state)).toBe(true);
+  });
+
   it('says it again when nothing is turned, but not for ever', async () => {
     const { stuck, said, wait } = inTheEnd('T');
     await wait(4_100);
@@ -246,8 +276,10 @@ describe('being stuck on a PLL', () => {
     const other = inTheEnd('Ga');
     await other.wait(4_100);
     expect(other.stuck.name.value).toBe('Ga perm');
-    // T, as the first of two looks.
-    other.turn(own.join(' '));
+    // T, as the first of two looks. What was offered stays in view meanwhile, without a word about it.
+    other.turn(own.slice(0, 7).join(' '));
+    expect([other.stuck.name.value, other.stuck.alg.value?.done, other.stuck.next.value]).toEqual(['Ga perm', 0, undefined]);
+    other.turn(own.slice(7).join(' '));
     expect(other.stuck.name.value).toBe('');
   });
 });
@@ -268,7 +300,7 @@ describe('being stuck on an OLL', () => {
   it('names the edges for whoever does it in two looks, and then the corners', async () => {
     const { stuck, wait, obey, cube, said } = inTheEnd('OLL 37', { stands: { 'oll:27': 'good' } });
     await wait(4_100);
-    expect(['Line', 'L', 'Dot']).toContain(stuck.name.value);
+    expect(['Line', 'L shape', 'Dot']).toContain(stuck.name.value);
     stuck.help(true);
     const [first] = said.slice(1);
     expect(first).toBeTruthy();
@@ -301,7 +333,7 @@ describe('being stuck on an OLL', () => {
       expect(said, id).toHaveLength(1);
       expect(`${stuck.name.value} ${said[0]}`, id).not.toMatch(/O ?L ?L|\d/);
       expect(stuck.lit.value, id).not.toBeNull();
-      expect(stuck.pattern.value, id).toMatchObject({ done: 0 });
+      expect(stuck.alg.value, id).toMatchObject({ done: 0 });
       turn(stuck.next.value!.text);
       expect(stuck.lit.value, id).toBeNull();
     }
@@ -387,7 +419,7 @@ describe('being stuck before the last layer', () => {
   });
 
   it('waits longer for someone who’s only looking, and says what to look for', async () => {
-    const { stuck, said, cube, turn, wait } = someone();
+    const { stuck, said, cube, turn, wait, obey } = someone();
     const { state } = practiceAll(SOLVED, SOLVING_HOLD, true, () => 0.4);
     cube.state = applyTurns(state, "D'");
     stuck.startFrom(cube.state);
@@ -397,12 +429,17 @@ describe('being stuck before the last layer', () => {
     await wait(200);
     expect(said).toEqual([`${nextUp(cube.state, SOLVING_HOLD, true)!.name.replace('-', ' ')}.`]);
     expect(stuck.helpedWith).toEqual([]);
-    // Doing something else is fine.
-    turn('D D');
-    expect(stuck.next.value).toBeUndefined();
-    turn('D');
-    await wait(10);
-    expect(stuck.name.value).toBe('');
+    // Turning the top meanwhile is fine: what's in view is the way from here.
+    for (const top of ['D', 'D', 'D']) {
+      turn(top);
+      expect(stuck.alg.value).not.toBeNull();
+      await wait(10);
+      expect(stuck.next.value).toMatchObject({ wrong: false });
+    }
+    const { length } = open(cube.state);
+    obey();
+    expect([crossDone(cube.state), open(cube.state).length]).toEqual([true, length - 1]);
+    expect(said).toHaveLength(1);
   });
 
   it('gives short ideas that are true for where they are', async () => {
