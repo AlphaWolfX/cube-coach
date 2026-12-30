@@ -1,5 +1,5 @@
 /* 104 for the next turn, 26 between, 36 for the ones after it. */
-.turn-strip { position: relative; height: 166px; font-size: var(--size-turn); line-height: 104px; letter-spacing: -.03em; }
+.turn-strip { position: relative; display: block; width: 100%; height: 166px; font-size: var(--size-turn); line-height: 104px; letter-spacing: -.03em; }
 .turn-strip span {
   position: absolute;
   top: 0;
@@ -18,6 +18,8 @@
 .turn-strip [data-place='2'] { opacity: .58; }
 .turn-strip [data-place='3'] { --x: 66px; opacity: .42; }
 .turn-strip [data-place='4'] { --x: 126px; }
+button.turn-strip { transition: opacity var(--fade); }
+button.turn-strip:active { opacity: .5; }
 /* A mistake appears right where it has to be dealt with. */
 @starting-style {
   .turn-strip [data-place='0'] { opacity: 0; transform: translate(-50%, 0) scale(.7); }

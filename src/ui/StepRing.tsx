@@ -20,15 +20,17 @@ export interface StepRingProps {
   data: Live<SolveSteps>;
   /** Tapping a section. Without it the ring only shows. */
   onStep?: (index: number) => void;
+  /** Fades it away, for when the cube isn't being timed. */
+  hidden?: boolean;
 }
 
 /**
  * The steps of a solve as a thin ring, starting at the top. A whole circle is the
  * solver's usual time: finishing sooner leaves it open, running over makes the end thin.
  */
-export function StepRing({ data, onStep }: StepRingProps) {
+export function StepRing({ data, onStep, hidden }: StepRingProps) {
   return (
-    <svg class="step-ring" viewBox={`0 0 ${SIZE} ${SIZE}`} role={onStep ? 'group' : 'img'} aria-label={describe(read(data))}>
+    <svg class="step-ring" data-hidden={hidden || undefined} viewBox={`0 0 ${SIZE} ${SIZE}`} role={onStep ? 'group' : 'img'} aria-label={describe(read(data))}>
       <StepTrack data={data} track={TRACK} path={arc} onStep={onStep} />
     </svg>
   );

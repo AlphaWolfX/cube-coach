@@ -24,10 +24,12 @@ export interface StepBarProps {
   onScrub?: (ms: number, moment: 'start' | 'move' | 'end') => void;
   /** Tapping a step. */
   onStep?: (index: number) => void;
+  /** Fades it away, for when the cube isn't being timed. */
+  hidden?: boolean;
 }
 
 /** The same steps as StepRing, as a slim bar under the cube. With `onScrub` it's also how a replay is moved. */
-export function StepBar({ data, fit = 'pace', detail, selected = null, position, onScrub, onStep }: StepBarProps) {
+export function StepBar({ data, fit = 'pace', detail, selected = null, position, onScrub, onStep, hidden }: StepBarProps) {
   const root = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const { width } = useSize(root);
@@ -90,7 +92,7 @@ export function StepBar({ data, fit = 'pace', detail, selected = null, position,
   };
 
   return (
-    <div ref={root} class={classes('step-bar', (onScrub || onStep) && 'step-bar-live')} onPointerDown={press} onKeyDown={key}
+    <div ref={root} class={classes('step-bar', (onScrub || onStep) && 'step-bar-live')} data-hidden={hidden || undefined} onPointerDown={press} onKeyDown={key}
       {...(onScrub ? { role: 'slider', tabIndex: 0, 'aria-label': 'Solve', 'aria-valuemin': 0, 'aria-valuemax': Math.round(total) }
         : { role: 'img', 'aria-label': describe(value) })}>
       <svg width={width} height={HEIGHT} aria-hidden="true">

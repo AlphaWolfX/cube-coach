@@ -9,6 +9,7 @@ import type { SolveSteps, StepKind, StepTime, StripTurn } from '../ui';
 import type { Library } from './library';
 import type { CubeListener } from './link';
 import type { Settings } from './settings';
+import { type FindTakeaway, type Takeaway, findTakeaway } from './takeaway';
 import { type StartTracker, type StepTracker, startTracker } from './tracker';
 
 export const STEP_ORDER: readonly StepKind[] = ['cross', 'pair', 'pair', 'pair', 'pair', 'oll', 'pll'];
@@ -27,6 +28,10 @@ export interface SolvingOptions {
   settings: Settings;
   /** The live step tracker from src/review. */
   tracker?: StartTracker;
+  /** Says the one thing about a solve that just ended. Also from src/review. */
+  takeaway?: FindTakeaway;
+  /** The first right turn of a scramble: the cube is held white up, green in front. */
+  held?: () => void;
   now?: () => number;
 }
 
@@ -34,10 +39,18 @@ export interface SolvingOptions {
 export function stepsOf(solve: Pick<Solve, 'time' | 'complete'>, recording: Recording, usual: readonly number[], start: StartTracker = startTracker): SolveSteps | null {
   if (!solve.complete) return null;
   const tracker = start(recording.start);
+  const { times } = recording;
   let ends: readonly number[] = [];
-  recording.turns.split(' ').filter(Boolean).forEach((turn, i) => { ends = tracker.turn(turn, recording.times[i]); });
-  const done = ends.length === STEP_ORDER.length;
-  return { status: done ? 'done' : 'stopped', steps: timesOf(ends, usual), elapsed: () => solve.time };
+  /** The first turn of each step so far. */
+  const first = [0];
+  recording.turns.split(' ').filter(Boolean).forEach((turn, i) => {
+    ends = tracker.turn(turn, times[i]);
+    first.length = Math.min(first.length, ends.length + 1);
+    while (first.length <= ends.length) first.push(i + 1);
+  });
+  const steps = timesOf(ends, usual).map((step, i): StepTime =>
+    ({ ...step, thinking: step.time ? Math.max(0, times[first[i]] - (i ? ends[i - 1] : 0)) : 0 }));
+  return { status: ends.length === STEP_ORDER.length ? 'done' : 'stopped', steps, elapsed: () => solve.time };
 }
 
 /** `ends` is when each finished step was finished, as a StepTracker gives it. */
@@ -56,20 +69,29 @@ export class Solving implements CubeListener {
   readonly problem = signal('');
   /** What's left of the scramble, the next turn first. Turns that undo a mistake are marked wrong. */
   readonly turns = signal<readonly StripTurn[]>([]);
-  readonly scramble = signal('');
+  /** The whole scramble as it's being followed, and how many of its turns are done. */
+  readonly scramble = signal<{ turns: readonly string[]; done: number }>({ turns: [], done: 0 });
   /** The steps of the solve that's running or just finished, and before that how long each usually takes. */
-  readonly steps = computed<SolveSteps>(() => (this.screen.value === 'finished' && this.ended.value) || this.running.value);
+  readonly steps = computed<SolveSteps>(() => (this.screen.value === 'finished' && this.ended.value?.steps) || this.running.value);
   /** The solve that just ended. It stays until the next turn, or until it's deleted. */
   readonly finished = computed<Solve | null>(() => {
     const solve = this.finishedId.value === null ? undefined : this.options.library.find(this.finishedId.value);
     return solve && solve.deletedAt === null ? solve : null;
   });
+  /** The one thing to say about it, if anything. */
+  readonly takeaway = computed<Takeaway | null>(() => {
+    const takeaway = this.ended.value?.takeaway;
+    // A DNF has no time to be proud of.
+    return this.finished.value && takeaway && (takeaway.step !== null || this.finished.value.penalty !== 'DNF') ? takeaway : null;
+  });
   /** How long each of the seven steps usually takes. Set it from src/progress; until then the last 12 solves decide. */
   readonly usual = signal<readonly number[]>(FIRST_PACE);
 
   private readonly finishedId = signal<string | null>(null);
-  /** The steps of the solve that just ended; null if it couldn't be split. */
-  private readonly ended = signal<SolveSteps | null>(null);
+  /** The solve that just ended. `steps` is null if it couldn't be split. */
+  private readonly ended = signal<{ steps: SolveSteps | null; takeaway: Takeaway | null } | null>(null);
+  /** Whether `usual` comes from this solver's own solves. */
+  private learned = false;
   private readonly running = signal(usualSteps(FIRST_PACE));
   private readonly flow: SolveFlow;
   private readonly start: StartTracker;
@@ -109,7 +131,10 @@ export class Solving implements CubeListener {
       this.flow.cubeState(move.state, this.cube);
       return;
     }
+    const before = this.flow.phase === 'scrambling' ? this.flow.guide : null;
+    const left = before?.todo.length ?? 0;
     this.flow.cubeTurn(move);
+    if (before && !before.wrong && before.todo.length < left) this.options.held?.();
     this.follow(move);
   }
 
@@ -135,6 +160,7 @@ export class Solving implements CubeListener {
         const times = splits.map(({ steps }) => steps[step].time!).sort((a, b) => a - b);
         return (times[(times.length - 1) >> 1] + times[times.length >> 1]) / 2;
       });
+      this.learned = true;
     }
     if (this.running.peek().status === 'ready') this.running.value = usualSteps(this.usual.peek());
   }
@@ -158,7 +184,8 @@ export class Solving implements CubeListener {
   private save(solve: Solve, recording: Recording): void {
     this.tracker = null;
     batch(() => {
-      this.ended.value = stepsOf(solve, recording, this.usual.peek(), this.start);
+      const steps = stepsOf(solve, recording, this.usual.peek(), this.start);
+      this.ended.value = { steps, takeaway: (this.options.takeaway ?? findTakeaway)(solve, recording, steps, this.learned) };
       this.running.value = usualSteps(this.usual.peek());
       this.finishedId.value = solve.id;
       void this.options.library.add(solve, recording).then(() => this.learnPace()).catch(console.error);
@@ -170,7 +197,9 @@ export class Solving implements CubeListener {
     batch(() => {
       this.phase.value = flow.phase;
       this.problem.value = flow.problem;
-      this.scramble.value = flow.scramble;
+      const { steps, todo } = flow.guide;
+      const next = todo.find(({ step }) => step !== null)?.step ?? steps.length;
+      this.scramble.value = { turns: steps.map(formatTurn), done: next };
       this.turns.value = flow.phase !== 'scrambling' ? [] : flow.guide.todo.map((turn, i) => ({
         id: turn.step ?? `undo ${flow.guide.wrong - i}`, text: formatTurn(turn), wrong: turn.step === null,
       }));

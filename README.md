@@ -15,6 +15,8 @@ npm run dev      # add ?simulate to the address to use a pretend cube, or ?galle
 npm test
 ```
 
+With `?simulate`, the three dots at the top open the pretend cube's buttons: scrambles, wrong turns, whole solves, dropouts and failed saves. The same things can be called on `simulate` in the console.
+
 | Folder | What's in it |
 | --- | --- |
 | `src/cube` | Cube state, how the cube is held, 3D view |

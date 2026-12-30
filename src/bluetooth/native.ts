@@ -11,6 +11,8 @@ const ADDRESS_SECONDS = 3;
 /** The iPhone app's own Bluetooth. No picker: it takes the first cube that is awake. */
 export async function openNativeCube(askAddress: AskAddress): Promise<CubeTransport> {
   await BleClient.initialize();
+  // Otherwise the search would only find nothing.
+  if (!await BleClient.isEnabled()) throw new CubeError('Turn on Bluetooth, then connect.');
   const found = await findCube();
   const name = found.localName ?? found.device.name ?? 'GAN cube';
   const address = addressOf(found) ?? rememberedAddress.get(name) ?? normaliseAddress(await askAddress(name) ?? '');

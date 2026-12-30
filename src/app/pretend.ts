@@ -1,4 +1,6 @@
+import { signal } from '@preact/signals';
 import type { SimulatedCube } from '../bluetooth/simulated';
+import { type AskAddress, CubeError, type CubeTransport, normaliseAddress } from '../bluetooth/transport';
 import { SOLVING_HOLD, algTurns } from '../cube/hold';
 import { SOLVED, applyTurns, formatTurn, formatTurns, invertTurns, parseTurns } from '../cube/state';
 import type { Scrambler } from '../scramble/scrambler';
@@ -90,12 +92,16 @@ export function pretendSolve(seconds: number, random: Random = Math.random, skip
  * for example `await simulate.connect(); await simulate.scramble(); await simulate.solve(20)`.
  */
 export class Simulator {
+  /** What goes wrong at the next connection, once. */
+  trouble: '' | 'missing' | 'address' = '';
+  /** While true, no solve can be stored. */
+  readonly savingFails = signal(false);
   private readonly solves = new Map<string, PretendSolve>();
   private angle = 0;
 
   constructor(
     readonly cube: SimulatedCube,
-    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; add(entries: SolveEntry[]): Promise<void> },
+    private readonly app: { connect(): Promise<void>; turnsLeft(): readonly string[] | null; add(entries: SolveEntry[]): Promise<void>; forgetHold?(): void },
     private readonly random: Random = Math.random,
   ) {}
 
@@ -112,6 +118,29 @@ export class Simulator {
   }
 
   connect(): Promise<void> { return this.app.connect(); }
+
+  /** Finds the pretend cube, or runs into the trouble that was asked for. */
+  async open(ask: AskAddress): Promise<CubeTransport> {
+    const { trouble } = this;
+    this.trouble = '';
+    if (trouble === 'missing') {
+      await wait(3_000);
+      throw new CubeError('No cube found. Turn a side to wake it, then try again.');
+    }
+    if (trouble === 'address' && !normaliseAddress(await ask(this.cube.name) ?? '')) {
+      throw new CubeError('The cube’s address is needed to read its data.');
+    }
+    return this.cube;
+  }
+
+  /** As if this app had never followed a scramble before. */
+  firstTime(): void { this.app.forgetHold?.(); }
+
+  /** Any turn but the one the scramble asks for. */
+  wrongTurn(): void {
+    const next = this.app.turnsLeft()?.[0] ?? 'U';
+    this.cube.turn(['U', 'D'].includes(next[0]) ? 'R' : 'U');
+  }
 
   /** Adds this many earlier solves, slowly getting faster, so there's something to look back at. */
   fill(count = 60): Promise<void> {

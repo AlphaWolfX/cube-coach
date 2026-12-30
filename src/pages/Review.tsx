@@ -7,9 +7,9 @@ import { Page } from '../app/Pages';
 import { stepsOf } from '../app/solving';
 import { applyTurn, parseTurn } from '../cube/state';
 import type { Recording } from '../solve/solve';
-import { formatResult } from '../solve/stats';
+import { formatResult, formatTime } from '../solve/stats';
 import { type BorrowedPicture } from '../app/picture';
-import { CubeStage, IconButton, NumberDisplay, StepBar, StepTimes, stepName, stepStart } from '../ui';
+import { CubeStage, Facts, IconButton, NumberDisplay, StepBar, StepTimes, stepName, stepStart, turnText } from '../ui';
 import { SolveSheet } from './SolveSheet';
 
 /** A stand-in for the real review: the solve on the cube, moved with the bar. */
@@ -44,14 +44,21 @@ export function ReviewPage({ params }: PageProps) {
   if (!solve) return <Page back>{null}</Page>;
   return (
     <Page back corner={<IconButton icon="more" label="Change or delete" onPress={() => setEditing(true)} />}>
-      <CubeStage label="The solve" bar={steps && <StepBar data={steps} fit="own" selected={step} position={position} onStep={setStep}
+      <CubeStage label="The solve" bar={steps && <StepBar data={steps} fit="own" detail selected={step} position={position} onStep={setStep}
         onScrub={(ms) => { setStep(null); position.value = ms; }} />} />
       <div class="stack centre">
         <NumberDisplay size="result" read={() => (steps && step !== null
           ? `${stepName(steps.steps, step)} ${((steps.steps[step].time ?? 0) / 1_000).toFixed(1)}` : formatResult(solve))} />
         {steps && <StepTimes data={steps} onStep={setStep} />}
       </div>
-      <SolveSheet solve={solve} open={editing} onClose={() => setEditing(false)} onDeleted={() => router.back()} />
+      <SolveSheet solve={solve} open={editing} onClose={() => setEditing(false)} onDeleted={() => router.back()}>
+        <Facts facts={[
+          { name: 'Turns', value: String(solve.turns) },
+          { name: 'Turns a second', value: ((solve.turns * 1_000) / Math.max(1, solve.time)).toFixed(1) },
+          { name: 'Before the start', value: formatTime(solve.thinking) },
+        ]} />
+        {solve.scramble && <p class="body second centre" style={{ textWrap: 'balance' }}>{turnText(solve.scramble)}</p>}
+      </SolveSheet>
     </Page>
   );
 }

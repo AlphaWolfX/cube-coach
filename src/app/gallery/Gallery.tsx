@@ -7,7 +7,7 @@ import { parseTurn } from '../../cube/state';
 import { CubeView } from '../../cube/view';
 import { formatTime } from '../../solve/stats';
 import {
-  Battery, Button, CubeLayer, CubeStage, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, Row, Segmented, Sheet,
+  Battery, Button, CubeLayer, CubeStage, Facts, Field, ICONS, Icon, IconButton, List, NumberDisplay, PageContext, Row, Segmented, Sheet,
   SplitChart, type SolveSteps, Stages, StagesContext, StepBar, StepRing, StepTimes, type StripTurn, TabBar, Toasts, Toggle, TrendChart,
   TurnRow, TurnStrip, stepAt, toast,
 } from '../../ui';
@@ -130,6 +130,7 @@ function BarStates() {
           onStep={setSelected} onScrub={(ms) => { position.value = ms; setSelected(stepAt(review, ms)); }} /></div>
       <StepTimes data={review} onStep={setSelected} />
       <StepTimes data={STATES[10][1]} />
+      <Facts facts={[{ name: 'Best', value: '38.42' }, { name: 'Average of 5', value: '46.69' }, { name: 'Average of 12', value: '47.38' }]} />
     </Section>
   );
 }

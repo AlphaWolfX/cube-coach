@@ -1,6 +1,7 @@
 /** The design system. Import `ui/tokens.css` and `ui/base.css` once, and everything else from here. */
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from './Button';
 export { CubeLayer, CubeStage, PageContext, Stages, StagesContext, type CubeStageProps, type StageCube } from './CubeStage';
+export { Facts } from './Facts';
 export { Field, type FieldProps } from './Field';
 export { Battery, ICONS, Icon, type IconName } from './Icon';
 export { List, LongList, Row, type LongListProps, type RowProps } from './List';

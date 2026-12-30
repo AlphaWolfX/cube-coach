@@ -19,6 +19,8 @@ export class SimulatedCube implements CubeTransport {
   state = SOLVED;
   /** Turn packets to lose, as a weak Bluetooth link would. */
   dropNext = 0;
+  /** From 0 to 100. Call `sendBattery` after changing it. */
+  battery = 87;
 
   private readonly cipher: GanGen4CubeEncrypter;
   private readonly history = new Map<number, Logged>();
@@ -43,7 +45,7 @@ export class SimulatedCube implements CubeTransport {
     const message = this.cipher.decrypt(packet);
     if (message[0] === 0xdf) this.sendInfo();
     else if (message[0] === 0xdd && message[3] === 0xed) this.sendState();
-    else if (message[0] === 0xdd && message[3] === 0xef) this.send(new Bits().byte(0xef).byte(1).byte(87));
+    else if (message[0] === 0xdd && message[3] === 0xef) this.sendBattery();
     else if (message[0] === 0xd2) this.state = SOLVED;
     else if (message[0] === 0xd1) this.sendHistory(message[2], message[4]);
   }
@@ -80,6 +82,8 @@ export class SimulatedCube implements CubeTransport {
     eo.slice(0, 11).forEach((v) => bits.add(v, 1));
     this.send(bits);
   }
+
+  sendBattery(): void { this.send(new Bits().byte(0xef).byte(1).byte(this.battery)); }
 
   private sendInfo(): void {
     this.send(new Bits().byte(0xfa).byte(5).byte(0).little16(2026).byte(6).byte(25));

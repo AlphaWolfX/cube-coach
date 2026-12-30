@@ -16,7 +16,7 @@ export const turnText = (text: string): string => text.replaceAll("'", '′');
 export const turnSpoken = (text: string): string => text.replaceAll("'", ' prime').replaceAll('2', ' two');
 
 /** The next turn, large, with the ones after it smaller below. Each moves up as the one before it is done. */
-export function TurnStrip({ turns }: { turns: readonly StripTurn[] }) {
+export function TurnStrip({ turns, onPress }: { turns: readonly StripTurn[]; /** Tapping it, for example to see them all. */ onPress?: () => void }) {
   const before = useRef<{ next?: StripTurn; gone?: StripTurn }>({});
   const [next] = turns;
   if (before.current.next?.id !== next?.id) before.current = { next, gone: before.current.next };
@@ -27,11 +27,10 @@ export function TurnStrip({ turns }: { turns: readonly StripTurn[] }) {
     ...(gone && !turns.some(({ id }) => id === gone.id) ? [{ ...gone, place: 'gone' }] : []),
     ...turns.slice(0, AHEAD + 2).map((turn, place) => ({ ...turn, place: String(place) })),
   ];
-  return (
-    <div class="turn-strip time" role="img" aria-label={next ? `Next: ${turns.slice(0, AHEAD + 1).map(({ text }) => turnSpoken(text)).join(', ')}` : 'Done'}>
-      {shown.map(({ id, text, wrong, place }) => (
-        <span key={id} data-place={place} data-wrong={wrong || undefined}>{turnText(text)}</span>
-      ))}
-    </div>
-  );
+  const label = next ? `Next: ${turns.slice(0, AHEAD + 1).map(({ text }) => turnSpoken(text)).join(', ')}` : 'Done';
+  const inside = shown.map(({ id, text, wrong, place }) => (
+    <span key={id} data-place={place} data-wrong={wrong || undefined}>{turnText(text)}</span>
+  ));
+  return onPress ? <button type="button" class="turn-strip time" aria-label={label} onClick={onPress}>{inside}</button>
+    : <div class="turn-strip time" role="img" aria-label={label}>{inside}</div>;
 }

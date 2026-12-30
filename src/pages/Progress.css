@@ -1,2 +1,7 @@
-.progress-top { display: grid; gap: var(--4); padding: var(--12) 0 var(--6); }
+.progress-top { display: grid; gap: var(--6); padding: var(--12) 0 var(--8); }
+.progress-top .facts { margin-top: var(--6); }
+.progress-few { height: var(--12); }
 .progress-deleted { margin: var(--8) 0 var(--2); }
+/* So "Deleted, Undo" doesn't lie over the last ones. */
+.progress-deleted + * { margin-bottom: 72px; }
+.progress-problem { margin: auto 0; text-wrap: balance; }

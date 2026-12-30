@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CubeMove } from '../src/bluetooth/session';
 import { SimulatedCube } from '../src/bluetooth/simulated';
 import { CubeError } from '../src/bluetooth/transport';
+import { explain } from '../src/bluetooth/trouble';
 import { OnlineBackup } from '../src/app/backup';
 import { Library } from '../src/app/library';
 import { type CubeListener, CubeLink } from '../src/app/link';
@@ -10,7 +11,9 @@ import { type DrawnCube, Picture } from '../src/app/picture';
 import { Simulator, pretendSolve, repeatable } from '../src/app/pretend';
 import { Settings } from '../src/app/settings';
 import { STEP_ORDER, Solving, stepsOf } from '../src/app/solving';
+import { findTakeaway } from '../src/app/takeaway';
 import { startTracker, stepsDone } from '../src/app/tracker';
+import type { SolveSteps, StepKind } from '../src/ui';
 import { SOLVED, applyTurns, isSolved, parseTurn } from '../src/cube/state';
 import { pathBetween } from '../src/scramble/generate';
 import { Store } from '../src/storage/store';
@@ -40,7 +43,7 @@ function setUp() {
     add: async (entries) => { await store.merge(entries); await library.reload(); },
   }, repeatable(5));
   const scrambler = simulator.scrambler({ scramble: async () => 'R', path: async (from, to) => pathBetween(from, to) });
-  const solving: Solving = new Solving({ scrambler, library, settings });
+  const solving: Solving = new Solving({ scrambler, library, settings, held: () => link.heldAsUsual() });
   return { store, saved, library, settings, cube, picture, view, shown, link, simulator, solving };
 }
 
@@ -150,6 +153,68 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(solving.screen.value).toBe('finished');
   });
 
+  it('can skip a scramble, and give up on a solve', async () => {
+    const { link, solving, simulator, library } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await until(() => solving.screen.value === 'scrambling');
+    const first = solving.scramble.value.turns.join(' ');
+    simulator.turn(solving.turns.value[0].text);
+    await until(() => solving.scramble.value.done === 1);
+    solving.skip();
+    await until(() => solving.screen.value === 'scrambling' && solving.scramble.value.done === 0);
+    expect(solving.scramble.value.turns.join(' ')).not.toBe(first);
+    await simulator.scramble(1);
+    await until(() => solving.screen.value === 'ready');
+    await simulator.solve(0.3, 0.15);
+    await until(() => solving.screen.value === 'solving');
+    solving.stop();
+    expect(solving.screen.value).toBe('finished');
+    expect(solving.finished.value!.penalty).toBe('DNF');
+    await until(() => library.unsaved.value.length === 0);
+  });
+
+  it('keeps a solve that couldn’t be stored, and stores it later', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { link, solving, simulator, library, store } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(1);
+    await until(() => solving.screen.value === 'ready');
+    const add = vi.spyOn(store, 'add').mockRejectedValue(new Error('full'));
+    await simulator.solve(0.2);
+    await until(() => solving.screen.value === 'finished' && library.unsaved.value.length === 1);
+    const { id } = solving.finished.value!;
+    expect(await store.all()).toEqual([]);
+    add.mockRestore();
+    await library.saveUnsaved();
+    expect(library.unsaved.value).toEqual([]);
+    expect((await store.all()).map((solve) => solve.id)).toEqual([id]);
+    error.mockRestore();
+  });
+
+  it('takes the first right turn of a scramble as white up, green in front', async () => {
+    const { link, solving, simulator } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await until(() => solving.screen.value === 'scrambling');
+    simulator.tilt(0);
+    simulator.tilt(90);
+    await until(() => link.grip.value?.up === 'R' || link.grip.value?.up === 'L' || link.grip.value?.front !== 'F');
+    // It lay there differently when it connected. A wrong turn says nothing about how it's held.
+    simulator.wrongTurn();
+    await until(() => solving.turns.value[0].wrong === true);
+    expect(link.grip.value).not.toEqual({ up: 'U', front: 'F' });
+    await simulator.scramble(1);
+    await until(() => solving.screen.value === 'ready');
+    expect(link.grip.value).toEqual({ up: 'U', front: 'F' });
+    // Once it's known, turning the whole cube is just that.
+    simulator.tilt(90);
+    await until(() => link.grip.value?.up !== 'U' || link.grip.value?.front !== 'F');
+    link.heldAsUsual();
+    expect(link.grip.value).not.toEqual({ up: 'U', front: 'F' });
+  });
+
   it('learns the solver’s own pace', async () => {
     const { solving, simulator, library } = setUp();
     await simulator.fill(20);
@@ -159,6 +224,31 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect(total).toBeGreaterThan(Math.min(...latest) * 0.9);
     expect(total).toBeLessThan(Math.max(...latest));
     expect(solving.steps.value.steps.map(({ usual }) => usual)).toEqual(solving.usual.value);
+  });
+});
+
+describe('the one thing to say about a solve', () => {
+  const KINDS: StepKind[] = ['cross', 'pair', 'pair', 'pair', 'pair', 'oll', 'pll'];
+  /** Seconds each step took and was thought about, by a solver who usually takes 7 for each. */
+  const say = (took: number[], thought: number[] = [], compare = true) => {
+    const steps: SolveSteps = {
+      status: 'done', elapsed: () => 0,
+      steps: KINDS.map((kind, i) => ({ kind, usual: 7_000, time: took[i] * 1_000, thinking: (thought[i] ?? 0) * 1_000 })),
+    };
+    return findTakeaway(null as never, null as never, steps, compare);
+  };
+
+  it('is what cost the most', () => {
+    expect(say([7, 7, 7, 9, 7, 7, 7], [0, 1, 1, 5, 2])).toEqual({ text: 'You looked for pair 3 for 5 seconds.', step: 3 });
+    expect(say([7, 7, 7, 7, 7, 12, 7], [0, 2, 2, 3, 2])).toEqual({ text: 'OLL took 5 seconds longer than usual.', step: 5 });
+    expect(say([11, 7, 7, 7, 7, 7, 7])).toEqual({ text: 'The cross took 4 seconds longer than usual.', step: 0 });
+  });
+
+  it('is how the whole solve compares when nothing stands out, and nothing before that’s known', () => {
+    expect(say([6, 6, 7, 7, 6, 7, 6])).toEqual({ text: '4 seconds faster than usual.', step: null });
+    expect(say([7, 7, 7, 7, 7, 7, 7])).toBeNull();
+    expect(say([12, 7, 7, 7, 7, 7, 7], [], false)).toBeNull();
+    expect(findTakeaway(null as never, null as never, null, true)).toBeNull();
   });
 });
 
@@ -189,6 +279,18 @@ describe('the connection', () => {
     await until(() => link.turns.value.length === 3);
     expect(solve.heard).toEqual(['solved', 'R', 'gone', 'state', 'F']);
     expect(drill.heard).toEqual(['state', 'U', 'gone']);
+  });
+
+  it('says in plain words what any kind of failure means', () => {
+    const named = (name: string, message: string) => Object.assign(new Error(message), { name });
+    expect(explain(new Error('BLE permission denied'))).toContain('Allow Bluetooth');
+    expect(explain(named('NotAllowedError', 'x'))).toContain('Allow Bluetooth');
+    expect(explain(named('NotFoundError', 'Bluetooth adapter not available.'))).toBe('Turn on Bluetooth, then connect.');
+    expect(explain(new Error('BLE unsupported'))).toContain('no Bluetooth');
+    expect(explain(named('NetworkError', 'GATT Server is disconnected.'))).toBe('Turn a side to wake the cube, then connect.');
+    expect(explain(new Error('Failed to connect.'))).toBe('Turn a side to wake the cube, then connect.');
+    expect(explain(new Error('something new'))).toBe('Couldn’t connect: something new');
+    expect(explain(new CubeError('Exactly this.'))).toBe('Exactly this.');
   });
 
   it('says what went wrong, and lets you try again', async () => {
@@ -237,6 +339,20 @@ describe('the picture', () => {
     expect(shown.at(-1)).toBe(SOLVED);
     borrowed.release();
     expect(shown.at(-1)).toBe(scrambled);
+  });
+});
+
+describe('the next turn on the cube', () => {
+  it('comes back after a page borrowed the picture', () => {
+    const { picture, view } = setUp();
+    const asked: (string | null)[] = [];
+    view.next = (turn, wrong) => asked.push(turn && turn.face + (wrong ? ' wrong' : ''));
+    picture.attach(null as unknown as HTMLElement);
+    picture.live.next(parseTurn('R'), true);
+    const borrowed = picture.borrow();
+    picture.live.next(parseTurn('U'));
+    borrowed.release();
+    expect(asked).toEqual([null, 'R wrong', 'U']);
   });
 });
 

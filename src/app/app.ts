@@ -53,7 +53,7 @@ export function createApp({ simulate = false } = {}): App {
 
   const cube = simulate ? new SimulatedCube() : null;
   const link: CubeLink = new CubeLink({
-    open: cube ? async () => cube : native ? openNativeCube : webBluetoothAvailable() ? openWebCube : null,
+    open: cube ? (ask) => simulator!.open(ask) : native ? openNativeCube : webBluetoothAvailable() ? openWebCube : null,
     picture: picture.live,
     keepScreenOn: () => keepScreenOn(() => link.status.peek() === 'on'),
   });
@@ -65,9 +65,21 @@ export function createApp({ simulate = false } = {}): App {
       await library.reload();
       await solving.learnPace();
     },
+    forgetHold: () => { held.value = false; },
   });
+  if (simulator) {
+    const add = store.add.bind(store);
+    store.add = (solve, recording) => (simulator.savingFails.peek() ? Promise.reject(new Error('Pretending there’s no room')) : add(solve, recording));
+  }
   const real = startScrambler();
-  const solving: Solving = new Solving({ scrambler: simulator?.scrambler(real) ?? real, library, settings });
+  /** Whether they've once followed a scramble, and so know how to hold the cube for it. */
+  const held = settings.of('held', simulate);
+  const solving: Solving = new Solving({
+    scrambler: simulator?.scrambler(real) ?? real,
+    library,
+    settings,
+    held: () => { link.heldAsUsual(); held.value = true; },
+  });
 
   async function start(): Promise<void> {
     // Asks the browser not to clear this app's data when space runs low.

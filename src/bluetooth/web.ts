@@ -16,7 +16,10 @@ export async function openWebCube(askAddress: AskAddress): Promise<CubeTransport
       optionalManufacturerData: GAN_CIC_LIST,
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'NotFoundError') throw new CubeError('No cube chosen.');
+    // The same name is used when the computer's Bluetooth is off.
+    if (error instanceof DOMException && error.name === 'NotFoundError' && !/adapter/i.test(error.message)) {
+      throw new CubeError('No cube chosen. If it wasn’t listed, turn a side to wake it.');
+    }
     throw error;
   }
 

@@ -42,8 +42,10 @@ export function NumberDisplay({ read, running = false, size = 'time', note, onPr
     return running ? onFrame(show) : undefined;
   });
 
+  // Longer than 99.99, so over a minute.
+  const long = note && read().length > 5 ? '' : undefined;
   const inside = <><span ref={digits} />{note && <span class="number-note number second">{note}</span>}</>;
   const name = classes('number-display', size);
-  return onPress ? <button type="button" class={name} aria-label={label} onClick={onPress}>{inside}</button>
-    : <div class={name} role={running ? 'timer' : undefined}>{inside}</div>;
+  return onPress ? <button type="button" class={name} data-long={long} aria-label={label} onClick={onPress}>{inside}</button>
+    : <div class={name} data-long={long} role={running ? 'timer' : undefined}>{inside}</div>;
 }

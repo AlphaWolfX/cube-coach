@@ -96,7 +96,7 @@ async function request(key: string, path: string, init: RequestInit = {}, allowe
     throw new BackupError(offline);
   }
   if (response.ok || allowed.includes(response.status)) return response;
-  if (response.status === 401) throw new BackupError('GitHub didn’t accept the backup key. Add a new one in Settings.');
+  if (response.status === 401) throw new BackupError('GitHub didn’t accept this backup key. Make a new one.');
   if (response.status === 403 || response.status === 429) {
     throw new BackupError(response.headers.get('x-ratelimit-remaining') === '0'
       ? 'GitHub’s hourly limit is used up. The backup will try again later.'

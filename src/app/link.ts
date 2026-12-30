@@ -1,6 +1,7 @@
 import { batch, signal } from '@preact/signals';
 import { type CubeInfo, type CubeMove, CubeSession } from '../bluetooth/session';
-import { type AskAddress, CubeError, type CubeTransport } from '../bluetooth/transport';
+import type { AskAddress, CubeTransport } from '../bluetooth/transport';
+import { explain } from '../bluetooth/trouble';
 import { type Grip, Orientation } from '../cube/orientation';
 import { SOLVED, isSolved, parseTurn } from '../cube/state';
 import type { Quat } from '../solve/tilt';
@@ -41,11 +42,15 @@ export class CubeLink {
   /** For the technical details in Settings. */
   readonly turns = signal<readonly string[]>([]);
   readonly counts = signal({ read: 0, recovered: 0, corrections: 0 });
+  /** How often the cube has said how it's held. Not a signal: it changes many times a second. */
+  tilts = 0;
   /** Set while the person has to type the cube's address. */
   readonly asking = signal<{ answer: (address: string | null) => void } | null>(null);
 
   private session: CubeSession | null = null;
   private orientation = new Orientation();
+  /** Whether this connection knows for sure which way the cube is held. */
+  private centred = false;
   private readonly listeners: CubeListener[] = [];
 
   constructor(private readonly options: LinkOptions) {
@@ -77,6 +82,7 @@ export class CubeLink {
     const { open, picture } = this.options;
     if (!open || this.status.peek() !== 'off') return;
     this.orientation = new Orientation();
+    this.centred = false;
     batch(() => {
       this.status.value = 'connecting';
       this.problem.value = '';
@@ -106,6 +112,7 @@ export class CubeLink {
           if (this.session) this.listener?.cubeTurn(move);
         }),
         gyro: (quaternion) => {
+          this.tilts++;
           const held = this.orientation.update(quaternion);
           this.listener?.cubeTilt(held);
           this.showHold();
@@ -115,7 +122,7 @@ export class CubeLink {
         closed: () => {
           this.session = null;
           this.status.value = 'off';
-          this.problem.value = 'Turn a side to wake the cube, then connect.';
+          this.problem.value = 'The cube disconnected. Turn a side to wake it, then connect.';
           this.listener?.cubeGone();
         },
       });
@@ -127,7 +134,7 @@ export class CubeLink {
       this.session = null;
       batch(() => {
         this.status.value = 'off';
-        this.problem.value = error instanceof CubeError ? error.message : `Couldn’t connect: ${(error as Error).message}`;
+        this.problem.value = explain(error);
       });
     }
   }
@@ -139,9 +146,13 @@ export class CubeLink {
 
   /** Call while the cube is held white up, green in front. */
   recentre(): void {
+    this.centred = true;
     this.orientation.recentre();
     this.showHold();
   }
+
+  /** The same, for when that's only very likely: it counts once for each connection, and never over a recentring. */
+  heldAsUsual(): void { if (!this.centred) this.recentre(); }
 
   /** Tells the cube it's solved, for when its own tracking has gone wrong. False if that didn't reach it. */
   async markSolved(): Promise<boolean> {

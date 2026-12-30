@@ -1,3 +1,16 @@
-.solve { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: calc(var(--1) + var(--spare) * .12); }
-.averages { display: flex; justify-content: center; gap: var(--6); }
+.solve { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: calc(var(--1) + var(--spare) * .08); }
 .solve > .turn-strip { margin: auto 0; }
+/* The time stays where it was; what belongs to the result arrives below it. */
+.solve-after { animation: solve-in .35s ease-out; }
+.solve-line { width: 100%; min-height: var(--touch); margin: auto 0; padding: 0 var(--2); text-wrap: balance; display: grid; place-items: center; align-content: center; animation: solve-in .35s ease-out; }
+.solve-line:empty { display: none; }
+button.solve-line:active, .solve-line button:active { opacity: .5; }
+.solve-late { animation: solve-in .6s ease-out 1s backwards, breathe 2.4s ease-in-out 1.6s infinite; }
+.solve { position: relative; }
+/* Takes no room, so the turns below don't move when it's gone. */
+.solve-hold { position: absolute; inset: 0 0 auto; }
+.solve-scramble { display: grid; grid-template-columns: repeat(6, 1fr); row-gap: var(--4); padding: var(--2) 0 var(--8); text-align: center; color: var(--text-2); }
+.solve-scramble [data-turn='done'] { opacity: .45; }
+.solve-scramble [data-turn='next'] { color: var(--text); }
+.solve > .turn-strip + .solve-line { position: absolute; inset: auto 0 0; }
+@keyframes solve-in { from { opacity: 0; } }

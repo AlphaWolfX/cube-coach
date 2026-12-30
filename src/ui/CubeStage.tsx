@@ -115,6 +115,8 @@ export function CubeStage({ ring, bar, onPress, label = 'Cube' }: CubeStageProps
     const observer = new ResizeObserver(paint);
     observer.observe(element);
     observer.observe(frame);
+    // The room it leaves for the clock can change without either of them changing size.
+    if (element.parentElement) observer.observe(element.parentElement);
     frame.addEventListener('scroll', paint, { capture: true, passive: true });
     return () => {
       observer.disconnect();
