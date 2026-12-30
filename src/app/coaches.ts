@@ -1,9 +1,9 @@
 import { SOLVING_HOLD, heldText } from '../cube/hold';
-import { SOLVED, applyTurns } from '../cube/state';
+import { SOLVED, type Turn, applyTurns } from '../cube/state';
 import { nextCross, planCross } from '../cross';
 import { SLOTS, type Slot, caseOf as pairCaseOf, chooseNext, crossDone, pairCases, pairSolved, practiceAll, practicePair, waysToSolve } from '../f2l';
 import {
-  CASES, type CaseId, type EdgeShape, OLL, TWO_LOOK_OLL, algorithms, caseOf, edgeLook, edgeShape, edgesFor, edgesOriented, f2lSolved, learningOrder, lookCase, nameOf, oriented,
+  CASES, type CaseId, type EdgeShape, OLL, TWO_LOOK_OLL, algorithms, caseOf, edgeLook, edgeShape, edgesFor, edgesOriented, f2lSolved, learningOrder, lookCase, matchAlg, nameOf, oriented,
   readyState, recognise, twins, twoLook,
 } from '../lastlayer';
 import { type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, type NextTask, type QuizSource, algCoach, isLastLayer, kindOf } from '../training';
@@ -19,19 +19,31 @@ interface DirectCoach extends Coach { setups(item: ItemId, state: string): reado
 
 const LINED_UP = new Set(['', 'D', 'D2', "D'"].map((top) => applyTurns(SOLVED, top)));
 
+const SUNES: readonly ItemId[] = ['oll:27', 'oll:26'];
+/** Both are one yellow corner, so what tells them apart is seen from the same side. */
+const SUNE_OR_ANTISUNE = 'Corner front-left. Yellow in front: Sune. Front blank: Antisune.';
+
 /** The algorithms someone prefers, for cases where that isn't the first one listed. */
 export type Preferred = Readonly<Record<ItemId, string>>;
 
-const lastLayer = (preferred: Preferred) => algCoach({
-  algs: (item) => algorithms(caseOf(caseIn(item)), preferred[item]).map(({ text }) => text),
-  goal: (item) => (kindOf(item) === 'pll' ? (state) => LINED_UP.has(state) : (state) => f2lSolved(state) && oriented(state)),
-  over: f2lSolved,
-  twin: (item) => {
-    const own = caseOf(caseIn(item));
-    const [twin] = twins(own);
-    return twin ? itemOf(own.step, twin) : null;
+const lastLayer = (preferred: Preferred) => ({
+  ...algCoach({
+    algs: (item) => algorithms(caseOf(caseIn(item)), preferred[item]).map(({ text }) => text),
+    goal: (item) => (kindOf(item) === 'pll' ? (state) => LINED_UP.has(state) : (state) => f2lSolved(state) && oriented(state)),
+    over: f2lSolved,
+    twin: (item) => {
+      const own = caseOf(caseIn(item));
+      const [twin] = twins(own);
+      return twin ? itemOf(own.step, twin) : null;
+    },
+    angle: (item) => caseOf(caseIn(item)).look,
+  }),
+  whose: (turns: readonly Turn[]) => {
+    const found = matchAlg(turns)?.case;
+    const edges = found && edgesFor(found.id);
+    return found ? { item: itemOf(found.step, found.id), name: edges ? edgeLook(edges).name : found.name } : null;
   },
-  angle: (item) => caseOf(caseIn(item)).look,
+  apart: (item: ItemId, other: ItemId) => (SUNES.includes(item) && SUNES.includes(other) ? SUNE_OR_ANTISUNE : caseOf(caseIn(other)).look),
 });
 
 /** The last-layer case on this cube. */
@@ -62,7 +74,7 @@ const firstLooks = (preferred: Preferred): DirectCoach => {
     return whole.setups(itemOf('oll', (cases.find(({ chance }) => (left -= chance) < 0) ?? cases[0]).id), state);
   };
   return {
-    solutions: whole.solutions, goal: () => edgesDone, over: f2lSolved, angle: (item) => edgeLook(firstLookOf(item)!).see,
+    solutions: whole.solutions, whose: whole.whose, apart: whole.apart, goal: () => edgesDone, over: f2lSolved, angle: (item) => edgeLook(firstLookOf(item)!).see,
     setups, start: (item) => applyTurns(SOLVED, setups(item, SOLVED)[0]),
   };
 };

@@ -49,7 +49,11 @@ const STEP_SOLVES = 25;
 
 const mean = (list: readonly number[]) => list.reduce((sum, value) => sum + value, 0) / list.length;
 const timeOf = ({ seeMs, turnMs }: Attempt) => (seeMs ?? 0) + turnMs;
-export const isWithin = (go: Attempt, targetMs: number): boolean => isClean(go) && (targetMs === Infinity || (go.seeMs !== null && timeOf(go) <= targetMs));
+/** `isRepeat`: they knew which case was coming, so how long they looked says nothing. */
+export const isWithin = (go: Attempt, targetMs: number, isRepeat = false): boolean =>
+  isClean(go) && (targetMs === Infinity || (isRepeat ? go.turnMs <= (1 - SEEING) * targetMs : go.seeMs !== null && timeOf(go) <= targetMs));
+/** The goes at a last-layer case that came straight after one at the same case. */
+const repeatsIn = (goes: readonly Attempt[]): ReadonlySet<Attempt> => new Set(goes.filter(({ item }, i) => isLastLayer(item) && goes[i - 1]?.item === item));
 
 /** The part that's further over what it may take. */
 function slower(seeMs: number, turnMs: number, targetMs: number): Pick<Focus, 'trouble' | 'figure'> {
@@ -61,23 +65,24 @@ function slower(seeMs: number, turnMs: number, targetMs: number): Pick<Focus, 't
 export function focusOn(kind: 'f2l' | 'oll' | 'pll', facts: FocusFacts): Focus[] {
   const goes = group(facts.attempts.filter(({ item }) => kindOf(item) === kind), ({ item }) => item);
   const found = kind === 'f2l' ? pairs(facts, goes) : lastLayer(kind, facts);
+  const repeats = repeatsIn(facts.attempts);
   return found.filter(({ costMs }) => costMs > 0)
     // What went well enough in practice has its chance in a solve first.
-    .map((focus) => ({ focus, isDone: isDone(goes.get(focus.item) ?? [], focus) }))
+    .map((focus) => ({ focus, isDone: isDone(goes.get(focus.item) ?? [], focus, repeats) }))
     .sort((a, b) => Number(a.isDone) - Number(b.isDone) || b.focus.costMs - a.focus.costMs)
     .map(({ focus }) => focus);
 }
 
 /** It was as fast as it has to be since it last came up in a solve. */
-function isDone(goes: readonly Attempt[], { targetMs, trouble }: Focus): boolean {
+function isDone(goes: readonly Attempt[], { targetMs, trouble }: Focus, repeats: ReadonlySet<Attempt>): boolean {
   const since = goes.slice(goes.findLastIndex(({ source }) => source === 'solve') + 1);
-  return trouble !== 'new' && inARow(since, targetMs) >= IN_A_ROW;
+  return trouble !== 'new' && inARow(since, targetMs, repeats) >= IN_A_ROW;
 }
 
-function inARow(goes: readonly Attempt[], targetMs: number): number {
+function inARow(goes: readonly Attempt[], targetMs: number, repeats: ReadonlySet<Attempt>): number {
   let run = 0;
   let most = 0;
-  for (const go of goes) most = Math.max(most, run = isWithin(go, targetMs) ? run + 1 : 0);
+  for (const go of goes) most = Math.max(most, run = isWithin(go, targetMs, repeats.has(go)) ? run + 1 : 0);
   return most;
 }
 
@@ -150,18 +155,43 @@ const MOST = { new: 10, other: 8 };
 /** How often every turn is shown first. Whoever is only slow at an algorithm knows it already, but a pair that takes long to see has an easier way. */
 const SHOWN: Record<Trouble, number> = { new: 2, wrong: 1, turns: 1, seeing: 0, turning: 0 };
 
+/** Cases that look the same at first. */
+const ALIKE: readonly (readonly ItemId[])[] = [
+  ...['T Ra Rb', 'Ja Jb F', 'Ua Ub', 'H Z', 'Aa Ab V', 'Ga Gb Gc Gd', 'Na Nb', 'V Y E'].map((names) => names.split(' ').map((name): ItemId => `pll:${name}`)),
+  ['oll:27', 'oll:26'],
+];
+
 /**
  * One case after another, each until it's gone right within its target three times in a row, and then all of them once
- * more in no order. A new one only has to go right. What goes wrong is done again at once with help at hand.
+ * more in no order. A new one only has to go right. What goes wrong is done again at once with help at hand. Once a
+ * last-layer case went right, every second go is another one of those they know, or there'd be nothing to recognise.
  */
-export function focusRun(focuses: readonly Focus[], random = Math.random): NextTask {
+export function focusRun(focuses: readonly Focus[], random = Math.random, known: readonly ItemId[] = []): NextTask {
   let at = 0;
   let from = 0;
   let last: NextTask | null = null;
+  /** One that looks like it, if they know one. Not one that's still to come, because that one is introduced first. */
+  const another = (item: ItemId, before?: ItemId): ItemId | undefined => {
+    const later = focuses.slice(at + 1).map((focus) => focus.item);
+    const others = known.filter((one) => one !== item && kindOf(one) === kindOf(item) && !later.includes(one));
+    const alike = others.filter((one) => ALIKE.some((some) => some.includes(one) && some.includes(item)));
+    const pool = alike.length ? alike : others;
+    const fresh = pool.length > 1 ? pool.filter((one) => one !== before) : pool;
+    return fresh[Math.floor(random() * fresh.length)];
+  };
   return (done, skipped) => {
     for (; at < focuses.length; at++, from = done.length) {
       const focus = focuses[at];
-      const task: Task | null = skipped?.item === focus.item ? null : goAt(focus, done.slice(from).filter(({ item }) => item === focus.item));
+      const goes = done.slice(from);
+      const task = skipped?.item === focus.item ? null : goAt(focus, goes);
+      const go = goes.at(-1);
+      if (task && isLastLayer(focus.item) && go?.item === focus.item && !skipped) {
+        const { mistake } = go;
+        // They're next to each other now, so what tells them apart can be seen.
+        if (mistake?.kind === 'other') return { item: mistake.item!, mode: known.includes(mistake.item!) ? 'test' : 'help' };
+        const other = go.mode !== 'learn' && isClean(go) ? another(focus.item, goes.findLast(({ item }) => item !== focus.item)?.item) : undefined;
+        if (other) return { item: other, mode: 'test' };
+      }
       skipped = undefined;
       if (task) return task;
     }
@@ -171,18 +201,23 @@ export function focusRun(focuses: readonly Focus[], random = Math.random): NextT
   };
 }
 
+/** `goes` are all since this case began, those at others in between included. */
 function goAt({ item, trouble, targetMs }: Focus, goes: readonly Attempt[]): Task | null {
-  const alone = goes.filter(({ mode }) => mode !== 'learn');
-  if (inARow(alone, trouble === 'new' ? Infinity : targetMs) >= IN_A_ROW || goes.length >= (trouble === 'new' ? MOST.new : MOST.other)) return null;
+  const own = goes.filter((go) => go.item === item);
+  const alone = own.filter(({ mode }) => mode !== 'learn');
+  if (inARow(alone, trouble === 'new' ? Infinity : targetMs, repeatsIn(goes)) >= IN_A_ROW || own.length >= (trouble === 'new' ? MOST.new : MOST.other)) return null;
   const shown = trouble === 'seeing' && !isLastLayer(item) ? 1 : SHOWN[trouble];
-  if (goes.length - alone.length < shown) return { item, mode: 'learn' };
+  if (own.length - alone.length < shown) return { item, mode: 'learn' };
   const last = alone.at(-1);
   if (!last) return { item, mode: trouble === 'new' ? 'help' : 'test' };
-  return isLastLayer(item) && last.mode !== 'help' && !isClean(last) ? { item, mode: 'help', again: true } : { item, mode: 'test' };
+  // Whoever took it for another case knows the turns.
+  const isLost = isLastLayer(item) && last.mode !== 'help' && !isClean(last) && last.mistake?.kind !== 'other';
+  return isLost ? { item, mode: 'help', again: true } : { item, mode: 'test' };
 }
 
 /** How many of the last goes at it in a row were good enough. */
 export function streak(goes: readonly Attempt[], { item, trouble, targetMs }: Focus): number {
   const alone = goes.filter((go) => go.item === item && go.mode !== 'learn');
-  return Math.min(IN_A_ROW, alone.length - 1 - alone.findLastIndex((go) => !isWithin(go, trouble === 'new' ? Infinity : targetMs)));
+  const repeats = repeatsIn(goes);
+  return Math.min(IN_A_ROW, alone.length - 1 - alone.findLastIndex((go) => !isWithin(go, trouble === 'new' ? Infinity : targetMs, repeats.has(go))));
 }

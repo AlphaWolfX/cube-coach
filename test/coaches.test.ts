@@ -7,7 +7,9 @@ import { SLOTS, caseOf, crossDone, pairSolved, waysToSolve } from '../src/f2l';
 import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
 import { CASES, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf as caseOfLast, edgeShape, edgesOriented, f2lSolved, readyState } from '../src/lastlayer';
 import { type Attempt, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, Quiz, isLastLayer, whereIs } from '../src/training';
-import { run } from './training-bench';
+import { Follower } from '../src/training/follow';
+import { remark } from '../src/training/say';
+import { go as goAt, run } from './training-bench';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -135,6 +137,49 @@ describe('the first of two looks', () => {
     expect(coachFor('oll:27').setups('oll:27', sune)).toEqual(['']);
     expect(next([go('oll:27'), go('oll:45'), go('oll:27')])).toEqual({ item: 'oll:45', mode: 'help' });
     expect(seen).toEqual([[], ['oll:27'], ['oll:27', 'oll:45']]);
+  });
+});
+
+describe('one case taken for another', () => {
+  /** What's said after these turns (held names) at a case, set up by undoing its own algorithm. */
+  const judged = (item: ItemId, alg: string) => {
+    const coach = coachFor(item);
+    const start = coach.start(item);
+    const follower = new Follower(item, coach, start, coach.goal(item, start));
+    const turns = algTurns(alg, SOLVING_HOLD);
+    for (const turn of turns) follower.follow(turn);
+    const { ok, mistake } = follower.judge(false, false, applyTurns(start, formatTurns(turns)));
+    const apart = mistake?.item && coach.apart?.(item, mistake.item);
+    return { ok, mistake, said: remark(goAt(item, 0, 0, { ok, mistake }), [], { again: false, angle: '', apart }) };
+  };
+  const algOf = (item: ItemId) => coachFor(item).solutions(item, SOLVED)[0];
+
+  it('knows whose algorithm it was, and says what that one looks like', () => {
+    expect(judged('pll:Jb', algOf('pll:Ja'))).toEqual({ ok: false, mistake: { kind: 'other', item: 'pll:Ja', name: 'Ja' }, said: `That was Ja. ${caseOfLast('Ja').look}` });
+    expect(judged('oll:45', algOf('oll:44')).mistake).toMatchObject({ kind: 'other', item: 'oll:44', name: 'L' });
+    // The same, begun from another side.
+    expect(judged('pll:T', `y ${algOf('pll:T')}`).mistake).toEqual({ kind: 'angle' });
+  });
+
+  it('takes one wrong turn for a wrong turn', () => {
+    const turns = algOf('pll:Ja').split(' ');
+    turns.forEach((turn, i) => {
+      if (/^[Uxyz]|2$/.test(turn)) return;
+      const slipped = turns.with(i, turn.endsWith("'") ? turn.slice(0, -1) : `${turn}'`).join(' ');
+      expect([slipped, judged('pll:Jb', slipped).mistake?.kind]).not.toEqual([slipped, 'other']);
+    });
+  });
+
+  it('has one rule for Sune and Antisune, and it’s true', () => {
+    const { said } = judged('oll:27', algOf('oll:26'));
+    expect(said).toBe('That was Antisune. Corner front-left. Yellow in front: Sune. Front blank: Antisune.');
+    // The front-left corner of the top and the front of the top layer, for yellow up and green in front.
+    const [corner, front] = [29, [26, 25, 24]];
+    for (const [id, isYellow] of [['OLL 27', true], ['OLL 26', false]] as const) {
+      const lined = ['', 'D', 'D2', "D'"].map((top) => applyTurns(readyState(caseOfLast(id)), top)).filter((state) => state[corner] === 'D');
+      expect(lined).toHaveLength(1);
+      expect([id, front.some((i) => lined[0][i] === 'D')]).toEqual([id, isYellow]);
+    }
   });
 });
 

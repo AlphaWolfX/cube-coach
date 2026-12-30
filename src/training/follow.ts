@@ -125,7 +125,8 @@ export class Follower {
     const { slips, mistake, off } = this;
     if (!reached) {
       const found = this.wholeAlgorithm() ?? off?.mistake ?? mistake;
-      const again = found?.kind === 'twin' && this.goal(after(state, this.all)) ? this.all : undefined;
+      const isOther = found?.kind === 'twin' || found?.kind === 'other';
+      const again = isOther && this.goal(after(state, this.all)) ? this.all : undefined;
       return { ok: false, slips, mistake: found, again };
     }
     if (!off || helped) return { ok: true, slips, mistake };
@@ -142,12 +143,15 @@ export class Follower {
     return due ? { kind: 'turn', step: due.step, due: due.text, did: heldName(turn, due.hold) } : undefined;
   }
 
-  /** A whole algorithm was done, but it was the mirror's, or it was started from the wrong side. */
+  /** A whole algorithm was done, but it was another case's, or it was started from the wrong side. */
   private wholeAlgorithm(): Mistake | undefined {
     if (!isLastLayer(this.item) || !this.off) return undefined;
     const isOne = (item: ItemId) => isWhole(this.all, this.coach.solutions(item, this.start));
+    if (isOne(this.item)) return { kind: 'angle' };
+    const other = this.coach.whose?.(turnsOf(withoutTop(this.all)));
+    if (other && other.item !== this.item) return { kind: 'other', ...other };
     const twin = this.coach.twin?.(this.item);
-    return isOne(this.item) ? { kind: 'angle' } : twin && isOne(twin) ? { kind: 'twin' } : undefined;
+    return twin && isOne(twin) ? { kind: 'twin' } : undefined;
   }
 
   /** The solver's own algorithm as it's best held: with as few turns at the back and left as possible. */

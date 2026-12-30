@@ -19,17 +19,20 @@ export interface RemarkFacts {
   again: boolean;
   /** How to tell which way to hold it, from the coach. Empty if unknown. */
   angle: string;
+  /** What to look for next time, after another case's algorithm. */
+  apart?: string;
 }
 
 /**
  * One sentence after a go at a last-layer case, or nothing, which is usual. The cross and pair coaches look back on a
  * go themselves. `earlier` is the same item's goes before it, oldest first.
  */
-export function remark(go: Attempt, earlier: readonly Attempt[], { again, angle }: RemarkFacts): string {
+export function remark(go: Attempt, earlier: readonly Attempt[], { again, angle, apart = '' }: RemarkFacts): string {
   const { mistake, pause } = go;
   if (!isLastLayer(go.item)) return '';
   switch (mistake?.kind) {
     case 'twin': return again ? 'Other way round. Do the same again and it’s solved.' : 'Other way round.';
+    case 'other': return `That was ${mistake.name}. ${again ? 'Do the same again and it’s solved.' : apart}`.trim();
     case 'angle': return `Right one, wrong angle. ${angle}`.trim();
     case 'long': return 'Solved, but one algorithm does it all.';
   }
