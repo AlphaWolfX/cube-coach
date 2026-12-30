@@ -23,9 +23,10 @@ const { colours, inner, core, black, yaw, camera } = STUDIO;
 const STICKER: Record<string, Triple> = Object.fromEntries(Object.entries(COLOUR_OF).map(([letter, c]) => [letter, linear(colours[c])]));
 const BLACK = linear(black.colour);
 const BLACK_INNER = linear(black.inner);
-const INNER_COLOUR = linear(inner.colour);
 const CORE_COLOUR = linear(core.colour);
 const mix = (a: Triple, b: Triple, t: number): Triple => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/** What the inside passes on: one colour for the whole cube, so tinted with the average sticker. */
+const INNER_COLOUR = mix(linear(inner.colour), Object.values(STICKER).reduce((sum, c) => plus(sum, scale(c, 1 / 6)), [0, 0, 0]), inner.tint);
 
 /** The three-quarter view everything starts from: the held front turned a little to the left. */
 export const VIEW: Matrix = about([0, 1, 0], (yaw * Math.PI) / 180);
@@ -76,7 +77,7 @@ export function writePieces(out: Float32Array, { state, arrangement, held, lit, 
         marked = [uy, -ux, ux, uy];
       }
     });
-    out.set([start(light[0].table), start(light[1].table), ['corner', 'edge', 'centre', 'core'].indexOf(kind), (loose ? 1 : 0) + (moving ? 2 : 0)], row + 24);
+    out.set([start(light[0].table), start(light[1].table), ['corner', 'edge', 'centre', 'core'].indexOf(kind), moving ? 1 : 0], row + 24);
     out.set(marked, row + 28);
   });
 }

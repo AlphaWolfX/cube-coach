@@ -7,6 +7,7 @@ import cube, shape
 HERE = os.path.dirname(os.path.abspath(__file__))
 STUDIO = json.load(open(next(p for p in (f'{HERE}/studio.json', f'{HERE}/../../src/view3d/photo/studio.json') if os.path.exists(p))))
 MASK = os.path.join(os.environ.get('PHOTO_SCRATCH', '/tmp'), 'mark-mask.png')
+CELLS = os.path.join(os.environ.get('PHOTO_SCRATCH', '/tmp'), 'honeycomb.png')
 
 # Blender has z up and y away from you.
 TO_BLENDER = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
@@ -28,6 +29,20 @@ def draw_mark(path, n=2048):
         pts = [tuple(float(v) * n * 2 / 1000 for v in q.split()) for q in part[1:].split('L')]
         draw.polygon(pts, fill=0 if i == 2 else 255)
     im.resize((n, n), Image.LANCZOS).save(path)
+
+
+def draw_honeycomb(path, wide=512):
+    """One repeat of the honeycomb, 1 cell wide and sqrt(3) high: white on the lines between cells."""
+    from PIL import Image
+    step = np.array([1, 3 ** .5])
+    tall = round(wide * step[1])
+    x, y = np.meshgrid((np.arange(wide) + .5) / wide, (np.arange(tall) + .5) / tall * step[1])
+    at = np.stack([x, y], -1)
+    a, b = at % step - step / 2, (at - step / 2) % step - step / 2
+    c = np.abs(np.where((a ** 2).sum(-1, keepdims=True) < (b ** 2).sum(-1, keepdims=True), a, b))
+    edge = .5 - np.maximum(c[..., 0], c @ [.5, .75 ** .5])      # how far from the nearest line, in cells
+    t = np.clip(edge / STUDIO['honeycomb']['line'], 0, 1)
+    Image.fromarray(np.rint((1 - t * t * (3 - 2 * t)) * 255).astype(np.uint8)).save(path)
 
 
 class Nodes:
@@ -60,8 +75,36 @@ class Nodes:
         self.put(f, n.inputs[0]); self.put(a, n.inputs[6]); self.put(b, n.inputs[7])
         return n.outputs[2]
 
+    def step(self, a, b, v):
+        n = self.new('ShaderNodeMapRange', interpolation_type='SMOOTHSTEP')
+        for i, u in enumerate((v, a, b, 0.0, 1.0)):
+            self.put(u, n.inputs[i])
+        return n.outputs[0]
+
+    def scale(self, colour, k):
+        n = self.new('ShaderNodeVectorMath', operation='SCALE')
+        self.put(colour, n.inputs[0]); self.put(k, n.inputs['Scale'])
+        return n.outputs[0]
+
     def attribute(self, name):
         return self.new('ShaderNodeAttribute', attribute_type='OBJECT', attribute_name=name).outputs
+
+
+def honeycomb(n, x, y, z, normal):
+    """1 on the lines of the honeycomb on a corner's flat inner sides. Seen along x it's laid out in y and z, and so on round."""
+    M = n.math
+    nx, ny = (M('GREATER_THAN', M('ABSOLUTE', v), .9) for v in normal.outputs[:2])
+    u = n.mix(nx, n.mix(ny, x, z), y)
+    v = n.mix(nx, n.mix(ny, y, x), z)
+    cells = STUDIO['honeycomb']['cells']
+    at = n.new('ShaderNodeCombineXYZ')
+    n.put(M('MULTIPLY', u, cells), at.inputs[0])
+    n.put(M('MULTIPLY', v, cells / 3 ** .5), at.inputs[1])
+    im = n.new('ShaderNodeTexImage', extension='REPEAT')
+    im.image = bpy.data.images.load(CELLS, check_existing=True)
+    im.image.colorspace_settings.name = 'Non-Color'
+    n.links.new(at.outputs[0], im.inputs[0])
+    return im.outputs['Color']
 
 
 def plastic(kind):
@@ -83,7 +126,11 @@ def plastic(kind):
         q = n.mix_colour(M('GREATER_THAN', z, mx), q, colour('z'))
         top, low = M('MAXIMUM', mx, z), M('MINIMUM', M('MINIMUM', x, y), z)
         middle = M('SUBTRACT', M('SUBTRACT', M('ADD', M('ADD', x, y), z), top), low)
-        skin = M('GREATER_THAN', top, n.mix(M('LESS_THAN', middle, -.36), H - depth, H - shape.STAR))
+        r, p = shape.TONGUE                     # shape.corner_shell, in nodes
+        near = M('MAXIMUM', M('DIVIDE', M('SUBTRACT', r - H, middle), r), 0.0)
+        deep = M('MINIMUM', shape.STAR, M('ADD', depth, M('MULTIPLY', r, M('POWER', near, p))))
+        skin = M('GREATER_THAN', top, M('SUBTRACT', H, deep))
+        glow = M('MULTIPLY', M('MULTIPLY', n.step(-.14, -.34, middle), n.step(H - .75, H - .35, top)), shape.GLOW)
     elif kind == 'edge':
         q = n.mix_colour(M('GREATER_THAN', z, x), colour('x'), colour('z'))
         flat = M('GREATER_THAN', M('ABSOLUTE', y), .482)
@@ -112,7 +159,11 @@ def plastic(kind):
     q = n.mix_colour(M('MULTIPLY', curve.outputs[0], black), q, (*linear(K['edge']), 1))
     # Frosted inner plastic would show as a pale patch in the gloss beside it, so reflections see it as near black.
     mirrored = n.new('ShaderNodeLightPath').outputs['Is Glossy Ray']
-    inside = n.mix_colour(mirrored, n.attribute('inner')['Color'], (*[I['reflectedAs']] * 3, 1))
+    inside = n.attribute('inner')['Color']
+    if kind == 'corner':
+        inside = n.mix_colour(glow, inside, q)
+        inside = n.mix_colour(honeycomb(n, x, y, z, nrm), inside, n.scale(inside, STUDIO['honeycomb']['shade']))
+    inside = n.mix_colour(mirrored, inside, (*[I['reflectedAs']] * 3, 1))
     put(n.mix_colour(skin, inside, q), 'Base Color')
     put(n.mix(black, n.mix(skin, I['roughness'], S['roughness']), K['roughness']), 'Roughness')
     put(n.mix(black, n.mix(skin, I['coat'], S['coat']), K['coat']), 'Coat Weight')
@@ -178,8 +229,11 @@ def add_cube(shot, resolution):
         o = bpy.data.objects.new(kind, meshes[kind])
         o['mark'] = float(marked and on)
         o['black'] = float(not on)
-        o['inner'] = [*linear(STUDIO['inner']['colour'] if on else K['inner']), 1]
         letters = cube.stickers(state, slot)
+        # The white plastic lets a little of the piece's own colours through.
+        own = np.mean([linear(P[cube.COLOUR[l]]) for l in letters.values()], 0)
+        white, tint = np.array(linear(STUDIO['inner']['colour'])), STUDIO['inner']['tint']
+        o['inner'] = [*(white + (own - white) * tint if on else linear(K['inner'])), 1]
         for i, a in enumerate('xyz'):
             letter = letters.get(tuple(int(v) for v in r[:, i]))
             o['c' + a] = [*linear(K['colour'] if not on else P[cube.COLOUR[letter]] if letter else STUDIO['inner']['colour']), 1]
@@ -236,8 +290,8 @@ def add_studio(light):
 
 def render(shot, out, px, samples, resolution=230, threads=2):
     """Writes out.png as the app should show it and out.exr in linear light."""
-    if not os.path.exists(MASK):
-        draw_mark(MASK)
+    draw_mark(MASK)
+    draw_honeycomb(CELLS)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     add_cube(shot, resolution)

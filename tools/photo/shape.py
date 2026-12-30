@@ -9,15 +9,30 @@ import numpy as np
 H = .4945             # half the width of a corner or edge
 ROUND = .05           # radius of the outer edges
 CROWN = .014          # how much the faces bulge
-TONGUE = (.43, 2.4)   # corner radius and squareness of an edge's rounded inner end
-CAP = dict(h=.4895, r=.40, p=2.25, up=.503, soft=.06, dome=.045, dimple=.272, dimple_r=.058)
+TONGUE = (.39, 2.4)   # corner radius and squareness of an edge's rounded inner end
+CAP = dict(h=.4895, r=.40, p=2.25, up=.503, soft=.06, dome=.045, dimple=.31, dimple_r=.065)
 
 KINDS = ('corner', 'edge', 'centre')
 CANON = dict(corner=(1, 1, 1), edge=(1, 0, 1), centre=(0, 0, 1))
 
 # Where the coloured shell ends and the frosted inner plastic begins: depth below the outer face.
-SHELL = dict(corner=.05, edge=.30, centre=.30)
-STAR = .28            # deeper at the corners' inner tips, which show in the star openings
+SHELL = dict(corner=.05, edge=.42, centre=.30)
+GLOW = .85            # the most the white plastic is tinted near those tips
+STAR = .28            # the most it reaches down a corner's inner tips, which show in the star openings
+
+
+def corner_shell(middle):
+    """How deep a corner's colour goes, by the piece's middle coordinate. It follows the width of the opening beside it,
+    so a cube at rest shows no white, and a turning layer shows white with only the tips coloured."""
+    r, p = TONGUE
+    return np.minimum(STAR, SHELL['corner'] + r * np.clip((r - H - middle) / r, 0, 1) ** p)
+
+
+def tip_glow(middle, depth):
+    """How much the white plastic below that takes on the colour of the shell above it. Without this the deepest parts
+    that show in a star opening would look grey."""
+    step = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - a) / (b - a), 0, 1))
+    return GLOW * step(-.14, -.34, middle) * (1 - step(.35, .75, depth))
 
 
 def _rmax(planes, r):

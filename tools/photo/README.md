@@ -16,11 +16,11 @@ python bake.py $PHOTO_SCRATCH/bake.npz
 python pack.py $PHOTO_SCRATCH/bake.npz        # writes public/photo
 ```
 
-Only needed after a change to `shape.py`, `mesh.py` or `bake.py`. If shapes change, `sticker` in `shaders.ts` has to change with them.
+Only needed after a change to `shape.py`, `mesh.py` or `bake.py`. If where a colour ends changes in `shape.py`, `sticker` in `shaders.ts` has to change with it.
 
 ## Comparing with Blender
 
-Needs Python with bpy 4 or later and Pillow, and Playwright. `shots.json` is the main set, `random.json` twelve random cubes and angles.
+Needs Python with bpy 4 or later and Pillow, and Playwright. `shots.json` is the main set, `random.json` twelve random cubes and angles, and `inside-13`, which shows the inner plastic.
 
 ```
 python shots.py ref 900 64                    # Blender, a few minutes for each picture

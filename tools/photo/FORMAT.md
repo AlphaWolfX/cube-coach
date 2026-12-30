@@ -46,7 +46,7 @@ a: (1 + g * n.x * n.x * k, g * m, -g * n.x)      b: (m, g + n.y * n.y * k, -n.y)
 
 Sticker numbers are those of `FACELETS` in `src/cube/state.ts`, for the cube the table was made with and before its layer turned. For another piece or layer, rotate the sticker's place and side the same way as the piece; `arrange.ts` does this, and its tests check it against the cube.
 
-A piece doesn't block its own light, except in the hollows of the centres. Where a flat side is hidden under the next layer, its points hold the light of the nearest open point, so nothing dark smears out from under the edge.
+A piece doesn't block its own light, except in the hollows of the centres. Where a flat side is covered by the next layer, its points hold what is seen from the nearest place that isn't covered, so the contact shadow is right at the edge and nothing darker smears out from under it.
 
 ### Lighting a point
 

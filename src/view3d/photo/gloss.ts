@@ -62,9 +62,11 @@ vec2 neighbour(vec3 from, vec3 d, vec3 low, vec3 high, float rough, out int stic
   float enter = max(max(near.x, near.y), near.z);
   float leave = min(min(beyond.x, beyond.y), beyond.z);
   far = enter;
-  // A ray that runs along a side misses by any amount, which would upset the blur.
-  float through = clamp(leave - max(enter, 0.0), -0.5, 0.5);
-  vec2 blur = vec2(max(fwidth(through), 1e-4), max(enter, 0.0) * rough + 0.02);
+  // How deep the ray is inside the block halfway through it, or how wide it misses. Smooth everywhere, unlike the length of its path.
+  float halfway = max(0.5 * (enter + leave), 0.0);
+  vec3 past = abs(from + d * halfway - 0.5 * (low + high)) - 0.5 * (high - low);
+  float through = -length(max(past, 0.0)) - min(max(max(past.x, past.y), past.z), 0.0);
+  vec2 blur = vec2(clamp(fwidth(through), 1e-4, 0.03), halfway * rough + 0.02);
   vec2 hit = smoothstep(0.0, 1.0, clamp(through / blur + 0.5, 0.0, 1.0));
   vec3 at = from + d * enter;
   side = equal(vec3(enter), near);

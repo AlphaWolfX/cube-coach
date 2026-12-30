@@ -79,10 +79,10 @@ class Scene:
         self.turns = np.ascontiguousarray([r for _, _, r, _ in self.pieces], np.float32).reshape(-1)
         self.handle = self.tracer.make(self.v, len(self.v), self.f, len(self.f))
 
-    def trace(self, points, dirs, hollow=None):
+    def trace(self, points, dirs, hollow=None, at=None):
         """For these points (a slice): what each ray hits, shaped (points, rays), and where on that triangle.
-        A piece doesn't block its own light, except at the points marked hollow."""
-        o = np.ascontiguousarray(self.v[points] + self.n[points] * 1e-3, np.float32)
+        A piece doesn't block its own light, except at the points marked hollow. `at` looks from somewhere else instead."""
+        o = np.ascontiguousarray((self.v[points] if at is None else at) + self.n[points] * 1e-3, np.float32)
         own, piece = np.ascontiguousarray(self.own[points]), np.ascontiguousarray(self.point_piece[points])
         skip = piece if hollow is None else np.where(hollow, -1, piece).astype(np.int32)
         hit = np.empty((len(o), len(dirs)), np.int32)
@@ -142,7 +142,7 @@ class Scene:
         p = np.abs(self.local[r])
         c = shape.CAP                           # the centre's dimples are the only hollows
         hollow = (np.hypot(p[:, 0] - c['dimple'], p[:, 1] - c['dimple']) < c['dimple_r'] + .02) & (p[:, 2] > .4)
-        hit, at = self.trace(r, cells(16, 2), hollow if self.pieces[i][0] == 'centre' else None)
+        hit, at = self.trace(r, cells(16, 2), hollow if self.pieces[i][0] == 'centre' else None, self.beside(i))
         n = len(hit)
         sky = np.rint((hit < 0).reshape(n, 256, 4).mean(2) * 3).astype(np.uint8)
         source = np.where(hit < 0, SKY, self.source(hit, at))
@@ -158,24 +158,50 @@ class Scene:
         seen = blocked.any(1)
         thing = np.where(seen, best | (level << 6), SKY).astype(np.uint8).reshape(n, 64)
         packed = (sky[:, 0::4] | sky[:, 1::4] << 2 | sky[:, 2::4] << 4 | sky[:, 3::4] << 6).astype(np.uint8)
-        out = np.concatenate([packed, thing], 1)
-        return out if self.degrees == 0 else self.uncover(i, out)
+        return np.concatenate([packed, thing], 1)
 
-    def uncover(self, i, record):
-        """A flat side that slides under the next layer is dark there and light beside it, with nothing in between. Spread
-        over the triangle at the border that would look like spikes, so hidden points take on the light of the nearest open one."""
+    def cast(self, points, at, down=False):
+        """How far straight up from `at` the next piece is, or straight down the piece itself. One ray for each of these points."""
+        way = self.n[points] * (-1 if down else 1)
+        o = np.ascontiguousarray(at + self.n[points] * (4e-3 if down else 1e-3), np.float32)
+        own = np.ascontiguousarray(self.own[points] * (-1 if down else 1))
+        piece = np.ascontiguousarray(self.point_piece[points])
+        hit, w = np.empty((len(o), 1), np.int32), np.zeros((len(o), 1, 2), np.float32)
+        skip = np.full_like(piece, -1) if down else piece
+        self.tracer.trace(self.handle, o, own, self.turns, piece, skip, len(o), np.array([[0, 0, 1]], np.float32), 1, self.piece, hit, w, THREADS)
+        corner = self.v[self.f[hit[:, 0]]]
+        a, b = w[:, 0, 0, None], w[:, 0, 1, None]
+        reach = ((corner[:, 0] * (1 - a - b) + corner[:, 1] * a + corner[:, 2] * b - o) * way).sum(1)
+        return np.where(hit[:, 0] < 0, np.inf, reach)
+
+    def beside(self, i):
+        """Where each point of piece i looks from. A flat side that slides under the next layer is dark there and lighter
+        beside it. Spread over the triangle at the border that would look like spikes, so covered points look from the
+        nearest place that isn't covered: just where the contact shadow is."""
         r = self.rows(i)
-        v, n = self.v[r], self.n[r]
-        moves = self.pieces[i][1][1] == 1 and self.pieces[i][0] != 'core'
-        # Seen from the other side of the cut: anything inside its square outline is hidden.
-        over = v if moves else v @ cube.turn_matrix(AXIS, self.degrees)
-        hidden = np.abs(over[:, [0, 2]]).max(1) < 1.4995
+        v, n = self.v[r].copy(), self.n[r]
+        if self.degrees == 0 or self.pieces[i][0] == 'core':
+            return v
+        moves = self.pieces[i][1][1] == 1
         flat = (n[:, 1] * (-1 if moves else 1) > .995) & (np.abs(v[:, 1] - .5) < .03)
-        open_, under = np.where(flat & ~hidden)[0], np.where(flat & hidden)[0]
-        out = record.copy()
-        if len(open_) and len(under):
-            out[under] = record[open_[np.linalg.norm(v[under, None] - v[None, open_], axis=2).argmin(1)]]
-        return out
+        points = np.where(flat)[0] + r.start
+        points = points[self.cast(points, self.v[points]) < COVERED]
+        ring = np.linspace(0, 2 * np.pi, 32, endpoint=False)
+        ring = np.stack([np.cos(ring), 0 * ring, np.sin(ring)], 1).astype(np.float32)
+        for reach in (.004, .008, .013, .02, .028, .037, .048, .06, .075, .09, .11, .13, .155, .18, .21, .25, .3):
+            if not len(points):
+                break
+            many = np.repeat(points, len(ring))
+            at = self.v[many] + np.tile(ring * reach, (len(points), 1))
+            open_ = (self.cast(many, at) > COVERED) & (np.abs(self.cast(many, at, True) - 4e-3) < 2e-3)
+            open_ = open_.reshape(len(points), -1)
+            found = open_.any(1)
+            v[points[found] - r.start] = at.reshape(len(points), -1, 3)[found, open_[found].argmax(1)]
+            points = points[~found]
+        return v
+
+
+COVERED = .03         # another piece this close above a point hides it
 
 
 def facet(kind, p):
@@ -186,7 +212,8 @@ def facet(kind, p):
         top = p.max(1)
         low = p.min(1)
         middle = p.sum(1) - top - low
-        skin = top > np.where(middle < -.36, shape.H - shape.STAR, shape.H - depth)
+        depth = shape.H - top
+        skin = (depth < shape.corner_shell(middle)) | (shape.tip_glow(middle, depth) > .5)
         return np.where(skin, p.argmax(1), 3)
     if kind == 'edge':
         skin = np.maximum(x, z) > np.where(np.abs(y) > .482, shape.H - .05, shape.H - depth)

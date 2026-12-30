@@ -5,7 +5,7 @@ spread. Every mesh has the same symmetry as its piece, so it doesn't matter whic
 """
 import numpy as np
 from scipy.spatial import Delaunay, cKDTree
-from shape import CAP, H, ROUND, TONGUE, snap, normals
+from shape import CAP, H, ROUND, TONGUE, _squircle as _squircle_distance, snap, normals
 
 BEVEL = np.radians([0, 12, 25, 38, 51, 64, 77, 90])
 FLAT = .06            # spacing on flat parts
@@ -25,7 +25,7 @@ def _clean(v, f, tol=1e-5):
     return v[used], index[f]
 
 
-def _merge(v, f, near=.004):
+def _merge(v, f, near=.002):
     """Joins points that are nearly in the same place. The slivers between them would sparkle."""
     keep = np.arange(len(v))
     for a, b in sorted(cKDTree(v).query_pairs(near)):
@@ -159,9 +159,9 @@ def edge():
 
 def _squircle(h, r, p, inset, steps):
     q = r - inset
-    t = np.linspace(0, np.pi / 2, steps, endpoint=False)
-    c = np.stack([np.cos(t) ** (2 / p), np.sin(t) ** (2 / p)], 1) * q + (h - r)
-    quarter = c
+    t = np.linspace(0, np.pi / 2, steps + 1)
+    c = np.stack([np.maximum(np.cos(t), 0) ** (2 / p), np.sin(t) ** (2 / p)], 1) * q + (h - r)
+    quarter = np.concatenate([[(c[0, 0], 0)], c])       # the middle of a straight side, then the corner
     out = [quarter]
     for _ in range(3):
         quarter = np.stack([-quarter[:, 1], quarter[:, 0]], 1)
@@ -174,33 +174,67 @@ def centre():
     r = c['soft']
     o = _squircle(c['h'], c['r'], c['p'], r, 16)
     n = _outline_normals(o)
-    rings = []
-    for a in BEVEL:
-        q = o + r * np.sin(a) * n
-        rings.append(np.column_stack([q, c['up'] - c['dome'] * (o ** 2).sum(1) - r * (1 - np.cos(a))]))
-    for z in c['up'] - r - .01 - np.linspace(0, 1, 15)[1:] ** 1.6 * (c['up'] - r + .39):
-        rings.append(np.column_stack([rings[len(BEVEL) - 1][:, :2], np.full(len(o), z)]))
-    # Dimples: rings from just outside the rim to the bottom.
+    # The dimples reach into the rounded edge, so the top is filled in one go, edge included, to where the wall gets steep.
+    # It's laid out flat first: the edge is unrolled, so that spacing means the same everywhere.
+    side = lambda q: _squircle_distance(np.abs(q[:, 0]) - c['h'], np.abs(q[:, 1]) - c['h'], c['r'], c['p'])
+    def out(q, e=1e-4):
+        g = np.stack([side(q + [e, 0]) - side(q - [e, 0]), side(q + [0, e]) - side(q - [0, e])], 1)
+        return g / (np.linalg.norm(g, axis=1, keepdims=True) + 1e-12)
+    def flat(q):
+        d = np.clip(side(q) + r, 0, r)[:, None]
+        return q + out(q) * (r * np.arcsin(d / r) - d)
+    top = 6                                 # rows of BEVEL that belong to the top
+    rows = [o + r * np.sin(a) * n for a in BEVEL[:top]]
+    limit = -r + r * np.sin(BEVEL[top - 1])
     extra = []
     for sx in (-1, 1):
         for sy in (-1, 1):
             d = np.array([sx, sy]) * c['dimple']
             extra.append([d])
-            for radius, count in ((.024, 8), (.040, 12), (.050, 16), (.0555, 16), (.059, 16), (.064, 16), (.071, 16), (.085, 12)):
+            for radius, count in ((.41, 8), (.69, 12), (.86, 16), (.957, 16), (1.017, 16), (1.10, 16), (1.22, 16), (1.46, 12)):
                 t = (np.arange(count) + .5) * 2 * np.pi / count
-                extra.append(d + radius * np.stack([np.cos(t), np.sin(t)], 1))
+                extra.append(d + radius * c['dimple_r'] * np.stack([np.cos(t), np.sin(t)], 1))
     extra = np.concatenate(extra)
-    cap, tri = _cap(o, extra, FLAT, lambda q: np.ones(len(q), bool))
-    r2 = (np.abs(np.abs(cap) - c['dimple']) ** 2).sum(1)
-    hole = r2 < (c['dimple_r'] - .004) ** 2
-    z = np.where(hole, .5 - np.sqrt(np.maximum(c['dimple_r'] ** 2 - r2, 0)), c['up'] - c['dome'] * (cap ** 2).sum(1))
+    extra = extra[side(extra) < limit - .004]
+    hub = lambda q: np.sqrt(((np.abs(q) - c['dimple']) ** 2).sum(1))
+    inner = np.concatenate(rows[:-1])
+    inner = inner[hub(inner) > c['dimple_r'] * 1.3]
+    fixed = np.concatenate([rows[-1], extra, inner])
+    fixed = np.concatenate([rows[-1], fixed[len(o):][_apart(fixed, len(o), .006)]])
+    steps = np.arange(-9, 10) * FLAT
+    grid = np.stack(np.meshgrid(steps, steps), -1).reshape(-1, 2)
+    grid = grid[(side(grid) < -r) & (np.linalg.norm(grid[:, None] - fixed[None], axis=2).min(1) > FLAT * .45)]
+    cap = np.concatenate([fixed, grid])
+    tri = Delaunay(flat(cap)).simplices
+    lean = np.arcsin(np.clip((side(cap) + r) / r, 0, 1))
+    z = c['up'] - c['dome'] * (cap ** 2).sum(1) - r * (1 - np.cos(lean))
+    hole = hub(cap) < c['dimple_r'] - .004
+    z = np.where(hole, .5 - np.sqrt(np.maximum(c['dimple_r'] ** 2 - hub(cap) ** 2, 0)), z)
+    rings = []
+    for a in BEVEL[top - 1:]:
+        rings.append(np.column_stack([o + r * np.sin(a) * n, c['up'] - c['dome'] * (o ** 2).sum(1) - r * (1 - np.cos(a))]))
+    for z_ in c['up'] - r - .01 - np.linspace(0, 1, 15)[1:] ** 1.6 * (c['up'] - r + .39):
+        rings.append(np.column_stack([rings[len(BEVEL) - top][:, :2], np.full(len(o), z_)]))
     pts, faces = [np.column_stack([cap, z])], [tri]
     base, m = len(cap), len(o)
-    for k, q in enumerate(rings):
-        pts.append(q)
-        if k:
-            faces.append(_strip(base + (k - 1) * m + np.arange(m), base + k * m + np.arange(m), True))
+    # The first ring is the border of the top, which comes first there too.
+    for k in range(1, len(rings)):
+        pts.append(rings[k])
+        above = np.arange(m) if k == 1 else base + (k - 2) * m + np.arange(m)
+        faces.append(_strip(above, base + (k - 1) * m + np.arange(m), True))
     return np.concatenate(pts), np.concatenate(faces)
+
+
+def _apart(points, first, near):
+    """Which points after the first few keep their distance from all before them."""
+    keep = list(range(first))
+    out = []
+    for i in range(first, len(points)):
+        ok = np.linalg.norm(points[keep] - points[i], axis=1).min() > near
+        out.append(ok)
+        if ok:
+            keep.append(i)
+    return np.array(out)
 
 
 def core(radius=1.15, n=24):

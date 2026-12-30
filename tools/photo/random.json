@@ -10,5 +10,6 @@
   "turning-9": {"hold": ["U", "L"], "turns": "R D' U2 R' B2 L' U2 D' U2 R' F D U' B2 D2 U", "turn": ["R", -74], "tilt": [[[1, 0, 0], -45], [[0, 1, 0], -19], [[0, 0, 1], 17]]},
   "turning-10": {"hold": ["L", "B"], "turns": "U L2 U F2 L F' R2 D' L2 D2 U2 R2 U' F' B2 D2", "turn": ["B", -28], "tilt": [[[1, 0, 0], -5], [[0, 1, 0], -31], [[0, 0, 1], 27]]},
   "turning-11": {"hold": ["F", "L"], "turns": "U F' D' R' U' B R D L F' L B' U' R' D2 F'", "turn": ["R", 74], "tilt": [[[1, 0, 0], -18], [[0, 1, 0], -20], [[0, 0, 1], 11]]},
-  "turning-12": {"hold": ["L", "U"], "turns": "F B L B' R U' D' U B' D F' L' D L F R2", "turn": ["B", 28], "tilt": [[[1, 0, 0], -22], [[0, 1, 0], -18], [[0, 0, 1], -6]]}
+  "turning-12": {"hold": ["L", "U"], "turns": "F B L B' R U' D' U B' D F' L' D L F R2", "turn": ["B", 28], "tilt": [[[1, 0, 0], -22], [[0, 1, 0], -18], [[0, 0, 1], -6]]},
+  "inside-13": {"hold": ["U", "F"], "turns": "F R U' B2 L D R2", "turn": ["D", 40]}
 }

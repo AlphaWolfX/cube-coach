@@ -209,8 +209,10 @@ export class StoredLight {
         rows[row + s * 4 + 3] = inside ? 1 : 0;
       }
     }));
-    // The last row is for looking stickers up by their own number.
-    glow.forEach((c, s) => rows.set(c, (pieces.length * 2 * SOURCES + s) * 4));
+    // The last row is for looking stickers up by their own number, and the inner plastic.
+    const last = pieces.length * 2 * SOURCES;
+    glow.forEach((c, s) => rows.set(c, (last + s) * 4));
+    rows.set(colours[INNER], (last + INNER) * 4);
     gl.bindTexture(gl.TEXTURE_2D, this.glow);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SOURCES, pieces.length * 2 + 1, gl.RGBA, gl.FLOAT, rows);
   }

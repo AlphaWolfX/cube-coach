@@ -1,6 +1,14 @@
 # What a renderer has to match
 
-**30 December 2026, 06:50 UTC. All eight pictures below are new. Changed: weaker patches in the reflections, so the top face keeps its colour. One studio for everything: black pieces no longer change the light. Darker inner plastic, which reflections see as near black. Coloured pieces keep their inner plastic when others go black. Every picture in `reference/` is there as .webp too.**
+**30 December 2026, 07:43 UTC. The cube's shape and inside changed, after measuring the real one again. All eight pictures in `reference/` show the new cube.**
+
+- Dimples sit further out and are larger (`CAP` in `shape.py`): 0.31 from the middle, 0.065 in radius.
+- The inner corners of edge pieces are a little tighter (`TONGUE`): 0.39, still at power 2.4.
+- The mark is bigger: 0.49 wide, 0.54 tall. `mark.svg` is new.
+- The inside is frosted white with a faint honeycomb on corners. It takes on a little of the piece's own colours, more so near the tips, so that a resting cube still shows no grey in its star openings.
+- Lights and camera are the same.
+
+06:50 UTC. Changed: weaker patches in the reflections, so the top face keeps its colour. One studio for everything: black pieces no longer change the light. Reflections see the inside as near black. Coloured pieces keep their inner plastic when others go black.
 
 The scene every renderer of the cube is compared against. `studio.json` holds the numbers, `scene.py` builds the same thing in Blender, `shots.json` lists the test pictures, `shape.py` is the exact shape of the pieces. Read lights and colours from `studio.json` rather than baking them in: they may still move a little.
 
@@ -42,14 +50,17 @@ Blender's Principled BSDF: clear coat over specular over diffuse, GGX. Colours a
 | | Colour | Roughness | IOR | Specular level | Coat |
 | --- | --- | --- | --- | --- | --- |
 | Shell | white #eeeeec, yellow #ffec00, green #12bf1c, blue #0063d8, red #d8100c, orange #ff7600 | 0.34 | 1.49 | normal | 1 |
-| Inner plastic | #76797e; in a reflection 0.012 linear grey | 0.55 | 1.49 | normal | 0.15 |
+| Inner plastic | #dcdad8, mixed in linear light with 10% of the average of the piece's own sticker colours; in a reflection 0.012 linear grey | 0.55 | 1.49 | normal | 0.15 |
 | Core, a sphere of radius 1.15 | #3a3c40 | 0.5 | 1.45 | normal | 0 |
 | Black piece | #232528, lifting to #2c2f33 where the surface curves; inner walls #17181b | 0.36 | 1.49 | 0.45 of normal | 0.35 |
 
 - Every coat has roughness 0.05 and IOR 1.5.
-- The shell ends 0.30 below the outer face on edges and centres (0.05 where an edge touches its corner neighbours, `|y| > 0.482`), and 0.05 on corners (0.28 at their inner tips). `plastic()` in `scene.py` has the exact rule. On a corner or edge each point takes the colour of the face it's furthest out on.
+- The shell ends 0.30 below the outer face on centres, 0.42 on edges (0.05 where an edge touches its corner neighbours, `|y| > 0.482`), and 0.05 on corners. On a corner it goes deeper towards the two inner tips of each side, up to 0.28, following the width of the opening beside it: `corner_shell` in `shape.py`. On a corner or edge each point takes the colour of the face it's furthest out on.
+- Below the shell a corner's plastic keeps up to 85% of that face's colour near the same tips, fading out by 0.75 deep: `tip_glow` in `shape.py`. Without it the deepest parts that show in a star opening look grey.
+- Corners have a honeycomb on their flat inner sides, 7 cells to a cubie from flat side to flat side, with lines that are 0.86 of the colour. `draw_honeycomb` in `scene.py` has the pattern. Edges and centres are smooth.
+- Stickers beside a turning layer must not mirror the white inside as a pale patch: that's what the near-black in reflections is for.
 - Going black changes only the black pieces, inner walls included. Everything else keeps its material.
-- The mark is #0b3fe6, on the white centre only, 0.48 cubies tall (`mark.svg` covers one cubie). In a solved cube its top points at the blue side. It turns with its centre.
+- The mark is #0b3fe6, on the white centre only, 0.49 cubies wide and 0.54 tall (`mark.svg` covers one cubie). In a solved cube its top points at the blue side. It turns with its centre.
 
 ## Tone mapping
 
@@ -63,6 +74,6 @@ Start with `scrambled`: white up, green front, after `R2 F' U2 L D2 B' R U' F2 D
 
 - The eight: `solved`, `scrambled`, `turning`, `turning-top`, `cross`, `tilted`, `behind`, `facing`.
 - Compare over #0b0c0e.
-- Extras such as dust, waviness, the honeycomb on the inner walls, light passing through the plastic, grain and blur aren't in these pictures: switch them off when measuring.
+- Extras such as dust, waviness, pieces that sit a hair off, grain and blur aren't in these pictures: switch them off when measuring.
 - On faces that point at the camera, as in `behind`, the darkest channel in Blender's pictures is up to about 10 of 255 higher than the numbers here give. The cause isn't known, so don't tune for it.
 - No reflection may wash out a colour: a sticker's saturation on the top face must stay within about 0.12 of the same colour on the front.

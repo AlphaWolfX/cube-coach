@@ -20,7 +20,8 @@
   "colours": { "W": "#eeeeec", "Y": "#ffec00", "G": "#12bf1c", "B": "#0063d8", "R": "#d8100c", "O": "#ff7600" },
   "mark": "#0b3fe6",
   "shell": { "ior": 1.49, "roughness": 0.34, "coat": 1.0, "coatIor": 1.5, "coatRoughness": 0.05 },
-  "inner": { "colour": "#76797e", "reflectedAs": 0.012, "roughness": 0.55, "coat": 0.15 },
+  "inner": { "colour": "#dcdad8", "tint": 0.1, "reflectedAs": 0.012, "roughness": 0.55, "coat": 0.15 },
+  "honeycomb": { "cells": 7, "line": 0.05, "shade": 0.86 },
   "core":  { "colour": "#3a3c40", "radius": 1.15, "roughness": 0.5 },
   "black": { "colour": "#232528", "edge": "#2c2f33", "roughness": 0.36, "specular": 0.45, "coat": 0.35, "inner": "#17181b" }
 }
