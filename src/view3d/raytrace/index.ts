@@ -91,7 +91,7 @@ export function create(canvas: HTMLCanvasElement, options: Options = {}): CubeRe
   const quality = options.quality ?? 'full';
   const { density, ...fineness } = QUALITY[quality];
   const studio = options.studio ?? STUDIO;
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, depth: true, powerPreference: 'high-performance' });
+  const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('No WebGL 2');
   const wide = options.wide ?? (typeof matchMedia === 'function' && matchMedia('(color-gamut: p3)').matches);
   const canBeWide = wide && 'drawingBufferColorSpace' in gl;

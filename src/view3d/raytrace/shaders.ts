@@ -1,5 +1,5 @@
 import { BOUNCE_FRAGMENT, DIRECT_FRAGMENT, MAP_VERTEX } from './maps';
-import { VIEW_FRAGMENT, VIEW_VERTEX } from './pixels';
+import { FINISH_FRAGMENT, FINISH_VERTEX, VIEW_FRAGMENT, VIEW_VERTEX } from './pixels';
 import { SCENE, TRACE } from './trace';
 
 export interface Fineness {
@@ -19,7 +19,7 @@ const PARTS: Record<Fineness['parts'], string> = {
   6: '((s) ? vec2(0, (float(k) - 2.5) / 3.0) : vec2((float(k % 3) - 1.0) * 0.6667, float(k / 3) - 0.5))',
 };
 
-const STAGES = { map: MAP_VERTEX, direct: DIRECT_FRAGMENT, bounce: BOUNCE_FRAGMENT, view: VIEW_VERTEX, pixel: VIEW_FRAGMENT };
+const STAGES = { map: MAP_VERTEX, direct: DIRECT_FRAGMENT, bounce: BOUNCE_FRAGMENT, view: VIEW_VERTEX, pixel: VIEW_FRAGMENT, finish: FINISH_FRAGMENT, cover: FINISH_VERTEX };
 
 export const source = (stage: keyof typeof STAGES, { texels, bounceTexels, parts, rays }: Fineness, wide: boolean): string => `#version 300 es
 precision highp float;

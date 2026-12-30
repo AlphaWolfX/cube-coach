@@ -363,7 +363,27 @@ void main() {
   ny -= n;
   float shine = mirror(min(sqrt(nv * nv + 0.25 * min(dot(nx, nx) + dot(ny, ny), 0.5)), 1.0)), top = shine * plastic.z, under = plastic.y + (1.0 - plastic.y) * (shine - 0.04) / 0.96;
   under *= 1.0 - (0.683 + 0.76 * plastic.x) * pow(1.0 - nv, 4.78 - 11.1 * plastic.x);
-  vec3 colour = tone(coat * top + (1.0 - top) * (soft * under + (1.0 - under) * base * matt));
+  // Linear light, so the chip averages edges the way a camera does.
+  oColour = vec4(clamp(tone(coat * top + (1.0 - top) * (soft * under + (1.0 - under) * base * matt)), 0.0, 1.0), 1);
+}`;
+
+/**
+ * Last, once edges have been averaged. A camera's pixels overlap a little; so do these,
+ * which also takes the steps out of slanted outlines.
+ */
+export const FINISH_VERTEX = `
+void main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0, 1); }`;
+
+export const FINISH_FRAGMENT = /* glsl */ `
+uniform sampler2D uPicture;
+out vec4 oColour;
+const float SPREAD = 0.18;
+void main() {
+  vec2 size = vec2(textureSize(uPicture, 0)), at = gl_FragCoord.xy;
+  vec4 c = 0.25 * (texture(uPicture, (at + vec2(SPREAD, SPREAD)) / size) + texture(uPicture, (at + vec2(-SPREAD, SPREAD)) / size)
+    + texture(uPicture, (at + vec2(SPREAD, -SPREAD)) / size) + texture(uPicture, (at - vec2(SPREAD, SPREAD)) / size));
+  if (c.a < 0.002) { oColour = vec4(0); return; }
+  vec3 colour = c.rgb / c.a;
 #ifdef WIDE
   // The same colours, written for a Display P3 screen.
   colour = mat3(0.8225, 0.0332, 0.0171, 0.1774, 0.9669, 0.0724, 0.0, 0.0, 0.9108) * colour;
@@ -371,5 +391,5 @@ void main() {
   colour = mix(colour * 12.92, 1.055 * pow(max(colour, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, colour));
   // Half a step of fixed grain, so slow gradients don't show bands.
   colour += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
-  oColour = vec4(colour, 1);
+  oColour = vec4(clamp(colour, 0.0, 1.0) * c.a, c.a);
 }`;
