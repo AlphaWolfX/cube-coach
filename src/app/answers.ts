@@ -7,6 +7,7 @@ import { type CaseId, type DrillOptions, drill, learningOrder, nextToLearn, reco
 import { reviewSolve, summarise } from '../review';
 import type { ItemId } from '../training';
 import { catalogue, coachFor, quizCubes } from './coaches';
+import { lessonsOf } from './lessons';
 
 /**
  * Everything that can take more than a moment, answered by a worker: `await app.ask('planCross', state)`.
@@ -26,7 +27,7 @@ export const answers = {
   nextToLearn: (known: readonly CaseId[], learning?: ReadonlySet<CaseId>) => nextToLearn(known, learning),
   lastLayerDrill: (id: CaseId, options?: Omit<DrillOptions, 'random'>) => drill(id, options),
 
-  reviewSolve, summarise,
+  reviewSolve, summarise, lessonsOf,
 
   catalogue, quizCubes,
   solutions: (item: ItemId, state: string) => coachFor(item).solutions(item, state),

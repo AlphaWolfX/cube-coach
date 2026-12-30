@@ -49,6 +49,9 @@
 /* The bar hangs below the stage and needs its own room on a short screen. */
 .page-body > .cube-stage:has(.cube-stage-bar) { margin-bottom: max(26px, 12px + var(--spare) * .13); }
 .page-action { flex: none; padding: 0 var(--6); text-align: center; }
+/* A small button may stand beside the main one. */
+.page-action:has(> .icon-button) { display: flex; gap: var(--3); }
+.page-action > .icon-button { width: var(--button); height: var(--button); }
 .page-back, .page-corner { position: absolute; z-index: 6; top: var(--top); }
 .page-back { left: var(--3); }
 .page-corner { right: var(--4); }

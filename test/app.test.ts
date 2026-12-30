@@ -385,7 +385,8 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     await until(() => solving.screen.value === 'ready');
     await simulator.solve(0.2);
     await until(() => solving.screen.value === 'finished');
-    expect(solving.difference.value).toBeCloseTo(solving.finished.value!.time - usual);
+    expect(solving.difference.value!.than).toBe('usual');
+    expect(solving.difference.value!.ms).toBeCloseTo(solving.finished.value!.time - usual);
   });
 
   it('shows the same scramble again when the cube asks for it', async () => {
@@ -402,6 +403,43 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     for (const turn of ['L', "L'", 'L', "L'"]) { simulator.turn(turn); await new Promise((done) => setTimeout(done, 60)); }
     await until(() => solving.screen.value === 'scrambling' && solving.scramble.value.turns.join(' ') === scramble);
     expect(solving.scramble.value.done).toBe(0);
+  });
+
+  it('compares another try at the same scramble with the last one, and never calls it a record', async () => {
+    const { link, solving, simulator, progress, cues } = setUp();
+    const heard = vi.spyOn(cues, 'cue');
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.fill(20);
+    await until(() => progress.usual.value !== null && solving.screen.value === 'scrambling');
+    const attempt = async (seconds: number) => {
+      await simulator.scramble(1);
+      await until(() => solving.screen.value === 'ready');
+      await simulator.solve(seconds);
+      await until(() => solving.screen.value === 'finished' && solving.steps.value.steps.some(({ thinking }) => thinking));
+      return solving.finished.value!;
+    };
+    const first = await attempt(0.5);
+    expect(heard).toHaveBeenCalledWith('best', expect.anything());
+    const { steps } = solving.steps.value;
+    solving.again(first);
+    expect(solving.screen.value).not.toBe('finished');
+    // The ring shows that try, so that it can be beaten step by step.
+    await until(() => solving.steps.value.steps[0].usual === steps[0].time);
+    expect(solving.steps.value.steps.map(({ usual }) => usual)).toEqual(steps.map(({ time }) => time));
+    heard.mockClear();
+
+    const second = await attempt(0.3);
+    expect(second.scramble).toBe(first.scramble);
+    expect(solving.difference.value).toEqual({ ms: second.time - first.time, than: 'last try' });
+    expect(solving.steps.value.steps.map(({ usual }) => usual)).toEqual(steps.map(({ time }) => time));
+    expect(heard).toHaveBeenCalledWith('solved', undefined);
+    expect(heard.mock.calls.some(([cue]) => cue === 'best')).toBe(false);
+
+    // Then it's back to a new one, against what's usual.
+    const third = await attempt(0.3);
+    expect(third.scramble).not.toBe(first.scramble);
+    expect(solving.difference.value!.than).toBe('usual');
   });
 });
 

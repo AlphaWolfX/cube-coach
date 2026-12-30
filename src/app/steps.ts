@@ -20,3 +20,26 @@ export const stepsOf = ({ steps, finished, time }: Review, usual: readonly numbe
   })), usual),
   elapsed: () => time,
 });
+
+/** A stretch of a solve that went into one step, from when to when, and where it starts along the bar, which has every go at a pair in one place. */
+export interface Part { step: number; start: number; end: number; place: number }
+
+/** All of them, in the order of the bar. */
+export function partsOf({ steps }: Pick<Review, 'steps'>): Part[] {
+  let place = 0;
+  return steps.flatMap((one, step) => stretchesOf(one).filter(({ start, end }) => end > start).map(({ start, end }) => {
+    const part = { step, start, end, place };
+    place += end - start;
+    return part;
+  }));
+}
+
+/** From milliseconds along the bar to the moment in the solve, and back. */
+export function momentAt(parts: readonly Part[], place: number): number {
+  const part = parts.findLast((one) => one.place <= place) ?? parts[0];
+  return Math.min(part.end, part.start + place - part.place);
+}
+export function placeAt(parts: readonly Part[], moment: number): number {
+  const part = parts.find(({ start, end }) => moment >= start && moment < end) ?? (moment < 0 ? parts[0] : parts.reduce((a, b) => (b.end > a.end ? b : a)));
+  return part.place + Math.min(part.end, Math.max(part.start, moment)) - part.start;
+}

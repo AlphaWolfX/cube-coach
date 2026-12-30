@@ -1,4 +1,5 @@
 .review { display: flex; flex: 1; flex-direction: column; align-items: center; text-align: center; }
 /* Names a step in its tone from the bar. */
 .review-name { color: var(--tone, var(--text-2)); }
-.review-line { margin: auto 0; text-wrap: balance; }
+.review-line { margin-top: calc(var(--3) + var(--spare) * .1); text-wrap: balance; animation: review-in .25s ease-out; }
+@keyframes review-in { from { opacity: 0; } }

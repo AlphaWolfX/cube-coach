@@ -1,0 +1,10 @@
+.better { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; gap: var(--3); text-align: center; }
+.better .turn-row { margin: auto 0; }
+/* Two numbers and all still fit one line. */
+.better-headline { margin: 0 calc(-1 * var(--4)); white-space: nowrap; }
+/* Always two lines, so that what's below doesn't move from one idea to the next. */
+.better-line { min-height: 2lh; text-wrap: balance; animation: better-in .25s ease-out; }
+/* Takes no room, so the turns below don't move when it's gone. */
+.better-hold { position: absolute; inset: 0 0 auto; }
+.better > .turn-strip { margin: auto 0; }
+@keyframes better-in { from { opacity: 0; } }

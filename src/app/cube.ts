@@ -10,7 +10,7 @@ function draw(host: HTMLElement): DrawnCube {
   view.setLook(LOOK, true);
   return {
     show: (state) => view.show(state),
-    turn: (turn) => view.turn(turn),
+    turn: (turn, ms) => view.turn(turn, ms),
     setTurn: (face, progress) => view.setTurn(face, progress),
     hold: (orientation) => view.hold(orientation),
     setHold: (hold) => view.setHold(hold),

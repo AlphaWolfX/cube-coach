@@ -2,7 +2,9 @@ import type { Hold } from '../cube/hold';
 import { type Earlier, REVIEW_VERSION, type Review } from '../review';
 import type { Solve } from '../solve/solve';
 import type { Store } from '../storage/store';
+import type { ItemId } from '../training';
 import type { AskCoach } from './answers';
+import type { Lesson } from './lessons';
 import type { Library } from './library';
 
 /** What's kept of every review, so that a solve is always told the same way, and the next ones can be compared with it. */
@@ -23,6 +25,7 @@ export interface ReviewsOptions {
 /** The one place that reviews stored solves. Each is worked out once, in the background. */
 export class Reviews {
   private readonly whole = new Map<string, Promise<Review | null>>();
+  private readonly taught = new WeakMap<Review, Promise<Lesson[]>>();
   private readonly kept = new Map<string, Promise<Kept | null>>();
   /** How the cube was centred, as the last solve that showed it says. */
   private centre: { hold: Hold; since: number } | null = null;
@@ -43,7 +46,14 @@ export class Reviews {
     return review;
   }
 
-  /** The same, for a solve that has only just ended: until the cube is centred again, an earlier one may show how it was held. */
+  /** What a teacher would say about each of its steps. `knows` are the cases they do in one look. */
+  lessons(review: Review, knows: readonly ItemId[]): Promise<Lesson[]> {
+    let lessons = this.taught.get(review);
+    if (!lessons) this.taught.set(review, lessons = this.options.ask('lessonsOf', review, knows));
+    return lessons;
+  }
+
+  /** The same as `of`, for a solve that has only just ended: until the cube is centred again, an earlier one may show how it was held. */
   async justNow(solve: Solve): Promise<Review | null> {
     const since = this.options.tiltStart();
     const review = this.look(solve, this.centre?.since === since ? this.centre.hold : null);

@@ -2,7 +2,7 @@ import { type Hold, heldFace } from '../cube/hold';
 import { SOLVED, applyTurns } from '../cube/state';
 import { ELSEWHERE, type Level, caseOf, pairCases, spotsByCase, topTurned } from './cases';
 import {
-  SLOTS, type Slot, type Spots, TOP, type TurnCode, cornerSlot, crossDone, edgeSlot, mergeTurns, moveSpots,
+  SLOTS, type Slot, type Spot, type Spots, TOP, type TurnCode, cornerSlot, crossDone, edgeSlot, mergeTurns, moveSpots,
   pairName, readSpots, slotIndex, turnOf, undo,
 } from './pieces';
 import { statusOf, upright } from './read';
@@ -16,6 +16,8 @@ export interface PairWish {
   case?: string;
   /** Used when no case is given. */
   level?: Level;
+  /** Exactly as it lies in this cube, instead of any of those. Needs its cross done. */
+  like?: string;
 }
 
 /** A cube to practise on, with the cross done. */
@@ -54,6 +56,16 @@ function finish(state: string, turns: readonly TurnCode[], hold: Hold): PairPrac
 const withoutLeadingTop = (turns: readonly TurnCode[]): string =>
   turns.slice(turns.findIndex((turn) => Math.floor(turn / 3) !== TOP)).join();
 
+/** Where the pair may lie: any of these will do. */
+function goalsFor(slot: number, { like, case: asked, level: wanted }: PairWish, random: () => number): readonly Spot[] {
+  if (like) return [readSpots(like)[slot]];
+  const id = asked ?? pick(pairCases().filter(({ level }) => !wanted || level === wanted), random).id;
+  const targets = spotsByCase(slot).get(id);
+  if (!targets) throw new Error(`Not a pair case: "${id}"`);
+  // A case is one position with the top turned four ways. Trapped pieces have many, so choose one.
+  return id === ELSEWHERE ? topTurned(pick(targets, random)) : targets;
+}
+
 /**
  * Sets up one pair. The cross stays done, and so does every other solved pair, unless the
  * case needs a piece trapped in one. `random` gives numbers from 0 up to 1.
@@ -61,16 +73,12 @@ const withoutLeadingTop = (turns: readonly TurnCode[]): string =>
 export function practicePair(state: string, hold: Hold, wish: PairWish, random: () => number): OnePair {
   const held = upright(hold);
   const slot = wish.slot ? slotIndex(wish.slot) : Math.floor(random() * SLOTS.length);
-  const id = wish.case ?? pick(pairCases().filter(({ level }) => !wish.level || level === wish.level), random).id;
-  const targets = spotsByCase(slot).get(id);
-  if (!targets) throw new Error(`Not a pair case: "${id}"`);
-  // A case is one position with the top turned four ways. Trapped pieces have many, so choose one.
-  const goals = id === ELSEWHERE ? topTurned(pick(targets, random)) : targets;
+  const goals = goalsFor(slot, wish, random);
   const trapped = [cornerSlot(goals[0]), edgeSlot(goals[0])].filter((at) => at >= 0);
 
   const spots = readSpots(startFrom(state));
   const open = openSlots(spots) | slotSet([slot, ...trapped]);
-  const top = Math.floor(random() * 4);
+  const top = wish.like ? 0 : Math.floor(random() * 4);
   // Undoing the setup shouldn't be the answer. For a pair that's one opening from solved, it can't be helped.
   const givesAway = (turns: readonly TurnCode[]): boolean => {
     const [best] = findWays(moveSpots(spots, turns), slot, held, 0);

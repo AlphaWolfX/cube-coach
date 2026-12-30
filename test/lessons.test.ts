@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import { type Better, type Lesson, lessonsOf } from '../src/app/lessons';
+import { momentAt, partsOf, placeAt } from '../src/app/steps';
+import { readAlg } from '../src/cube/hold';
+import { SOLVED, type Turn, applyTurn, applyTurns, formatTurns, isSolved } from '../src/cube/state';
+import { SLOTS, crossDone, pairSolved, practicePair } from '../src/f2l';
+import { PLL, f2lSolved, oriented } from '../src/lastlayer';
+import { type Review, reviewSolve } from '../src/review';
+import { type Habits, doing, perform, randomScramble, seeded, solution } from '../src/review/synthetic';
+import type { ItemId } from '../src/training';
+
+const EVERY_PLL = PLL.map(({ id }): ItemId => `pll:${id}`);
+
+function reviewed(seed: number, habits: Habits = { crossExtra: 3, twoLookPll: true }): Review {
+  const random = seeded(seed);
+  const start = applyTurns(SOLVED, randomScramble(random));
+  const { solve, recording } = perform(start, solution(start, random, habits), random);
+  return reviewSolve(solve, recording)!;
+}
+const REVIEWS = Array.from({ length: 24 }, (_, seed) => reviewed(seed + 1));
+const turnsOf = ({ ideas }: Better): Turn[] => ideas.flatMap(({ turns }) => turns.flatMap((step) => step.turns));
+const after = (better: Better) => turnsOf(better).reduce(applyTurn, better.state);
+const all = (knows: readonly ItemId[] = []) => REVIEWS.flatMap((review) => lessonsOf(review, knows).map((lesson, i) => ({ review, i, lesson, step: review.steps[i] })));
+
+describe('what a teacher says about each step', () => {
+  it('is one short sentence or two', () => {
+    for (const { lesson, step } of all()) {
+      const texts = [lesson.text, ...lesson.better?.ideas.map(({ text }) => text) ?? []];
+      expect(lesson.text).not.toBe('');
+      for (const text of texts) {
+        if (!text) continue;
+        expect(text, step.kind).toMatch(/^[A-Z0-9].*\.$/);
+        expect(text.split(' ').length, text).toBeLessThanOrEqual(22);
+        expect(text).not.toMatch(/undefined|NaN|null/);
+      }
+    }
+  });
+
+  it('shows a better way that does the step, from the cube as it was', () => {
+    const shown = { cross: 0, pair: 0, oll: 0, pll: 0 };
+    for (const { review, i, lesson: { better }, step } of all(['oll:33', ...EVERY_PLL])) {
+      if (!better) continue;
+      shown[step.kind]++;
+      const end = after(better);
+      const start = step.state;
+      if (step.kind === 'cross') expect(crossDone(end)).toBe(true);
+      if (step.kind === 'pair') {
+        expect(pairSolved(end, better.practice.slot!)).toBe(true);
+        for (const slot of SLOTS) if (pairSolved(start, slot)) expect(pairSolved(end, slot)).toBe(true);
+      }
+      if (step.kind === 'oll') expect(f2lSolved(end) && oriented(end)).toBe(true);
+      if (step.kind === 'pll') expect(isSolved(end)).toBe(true);
+      // It may begin with the end of the step before, so that this one can be watched meanwhile.
+      if (better.state !== start) expect(review.states.slice(review.steps[i - 1].from, step.from)).toContain(better.state);
+      expect(better.practice.items.length).toBeGreaterThan(0);
+    }
+    for (const count of Object.values(shown)) expect(count).toBeGreaterThan(5);
+  });
+
+  it('writes the turns for the way the cube is held by then', () => {
+    for (const { lesson: { better } } of all(EVERY_PLL)) {
+      if (!better) continue;
+      const written = better.ideas.flatMap(({ turns }) => turns.map(({ text }) => text)).join(' ');
+      expect(formatTurns(readAlg(written, better.hold).flatMap(({ turns }) => turns))).toBe(formatTurns(turnsOf(better)));
+    }
+  });
+
+  it('never takes more turns than were used', () => {
+    for (const { lesson: { better } } of all(EVERY_PLL)) {
+      const [now, before] = better?.headline.map((text) => Number(/\d+/.exec(text)?.[0])) ?? [];
+      if (before) expect(now).toBeLessThan(before);
+    }
+  });
+
+  it('names the PLL that two looks were used for', () => {
+    // The T for the corners, then Ua for the edges.
+    const { solve, recording } = doing("F R U' R' U' R U R' F' R U R' U' R' F R F' U M2 U M U2 M' U M2");
+    const review = reviewSolve(solve, recording)!;
+    const { text, better } = lessonsOf(review, []).at(-1) as Lesson;
+    expect(text).toMatch(/^Two looks\. In one, this is the \w+ perm\.$/);
+    expect(better!.ideas[0].text).not.toBe('');
+    expect(isSolved(after(better!))).toBe(true);
+  });
+
+  it('leaves a good two-look OLL alone until every PLL is known', () => {
+    const line = doing("F R U R' U' F' U R U R' U R U2 R'");
+    const oll = (knows: readonly ItemId[]) => lessonsOf(reviewSolve(line.solve, line.recording)!, knows)[5];
+    expect(oll([])).toEqual({ text: 'Line, then Sune.', better: null });
+    expect(oll(EVERY_PLL).better!.practice.items).toHaveLength(1);
+  });
+});
+
+describe('trying it on the cube', () => {
+  it('brings back exactly the pair it was about, in a few turns', () => {
+    const random = seeded(9);
+    let state = SOLVED;
+    for (const { lesson: { better }, step } of all()) {
+      if (step.kind !== 'pair' || !better || better.practice.state !== step.state) continue;
+      const { setup, state: now } = practicePair(state, better.hold, { slot: better.practice.slot, like: step.state }, random);
+      expect(setup!.count).toBeLessThanOrEqual(15);
+      // What comes before is only there to be watched.
+      const ideas = better.state === step.state ? better.ideas : better.ideas.slice(1);
+      const end = turnsOf({ ...better, ideas }).reduce(applyTurn, now);
+      expect(pairSolved(end, better.practice.slot!)).toBe(true);
+      state = end;
+      if (!crossDone(state) || SLOTS.some((slot) => !pairSolved(state, slot))) state = SOLVED;
+    }
+  });
+});
+
+describe('the bar of a review', () => {
+  // A pair put in, taken out, and only put back after the next one.
+  const { solve, recording } = doing("U R U' R' R U R' L' U2 L R U R'", 300, { 4: 900 });
+  const review = reviewSolve(solve, recording)!;
+  const parts = partsOf(review);
+
+  it('has every moment once, with both goes at a pair in one place', () => {
+    expect(parts.reduce((sum, { start, end }) => sum + end - start, 0)).toBe(solve.time);
+    expect(parts.every(({ place }, i) => !i || place === parts[i - 1].place + parts[i - 1].end - parts[i - 1].start)).toBe(true);
+    const twice = parts.filter(({ step }, _, all) => all.filter((one) => one.step === step).length === 2);
+    expect(twice).toHaveLength(2);
+    expect(twice[1].start).toBeGreaterThan(twice[0].end);
+    expect(twice[1].place).toBe(twice[0].place + twice[0].end - twice[0].start);
+  });
+
+  it('goes from a place to its moment and back', () => {
+    for (let place = 0; place < solve.time; place += 50) expect(placeAt(parts, momentAt(parts, place))).toBe(place);
+    expect(placeAt(parts, -500)).toBe(parts[0].place);
+    expect(placeAt(parts, solve.time)).toBe(parts.at(-1)!.place + parts.at(-1)!.end - parts.at(-1)!.start);
+    expect(momentAt(parts, solve.time)).toBe(parts.at(-1)!.end);
+  });
+});

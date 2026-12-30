@@ -1,18 +1,18 @@
-import type { Quaternion } from 'three';
 import type { Hold } from '../cube/hold';
 import { type Face, SOLVED, type Turn, applyTurn } from '../cube/state';
 import type { StageCube } from '../ui';
-import type { Highlight } from '../view3d';
+import type { Highlight, Quat } from '../view3d';
 
 /** What the 3D cube can be told. Turns and states are in cube names. Pieces are named as in src/view3d: `UB` is the white-blue edge. */
 export interface CubePicture {
   /** Jump straight to a state. */
   show(state: string): void;
-  turn(turn: Turn): void;
-  /** Holds a layer part of the way through a turn: 1 is a clockwise quarter. 0, `show` and `turn` put it back. */
+  /** `ms` is how long it takes to see. Left out, it's as quick as the hands. */
+  turn(turn: Turn, ms?: number): void;
+  /** Holds a layer part of the way through a turn: 1 is a clockwise quarter. 0, `show` and `turn` put it back. The one opposite can be held too. */
   setTurn(face: Face, progress: number): void;
   /** How the cube is held, as Orientation gives it. */
-  hold(orientation: Quaternion): void;
+  hold(orientation: Quat): void;
   /** Turns the whole cube so that these sides are up and in front, for an example that no one is holding. */
   setHold(hold: Hold): void;
   /** Shows which turn to make next, or none. `wrong` if it only undoes a mistake. Call it again after each turn. */
@@ -30,18 +30,21 @@ export interface DrawnCube extends CubePicture { rest?(resting: boolean): void }
 
 /** Remembers what it was told, so it can be shown again after someone else had the picture. */
 class Remembered implements CubePicture {
-  private part: { face: Face; progress: number } | null = null;
+  private parts: [face: Face, progress: number][] = [];
   /** The turn being asked for. */
   coming: Turn | null = null;
   private wrong = false;
   private lit: Highlight | null = null;
   private looking: { pieces: readonly string[] | null; colour?: Face } = { pieces: null };
-  constructor(private readonly view: () => CubePicture | null, private state = SOLVED, private held: Quaternion | Hold | null = null) {}
+  constructor(private readonly view: () => CubePicture | null, private state = SOLVED, private held: Quat | Hold | null = null) {}
 
-  show(state: string): void { this.state = state; this.part = null; this.view()?.show(state); }
-  turn(turn: Turn): void { this.state = applyTurn(this.state, turn); this.part = null; this.view()?.turn(turn); }
-  setTurn(face: Face, progress: number): void { this.part = { face, progress }; this.view()?.setTurn(face, progress); }
-  hold(orientation: Quaternion): void { this.held = orientation; this.view()?.hold(orientation); }
+  show(state: string): void { this.state = state; this.parts = []; this.view()?.show(state); }
+  turn(turn: Turn, ms?: number): void { this.state = applyTurn(this.state, turn); this.parts = []; this.view()?.turn(turn, ms); }
+  setTurn(face: Face, progress: number): void {
+    this.parts = [...this.parts.filter(([side]) => side !== face), [face, progress]];
+    this.view()?.setTurn(face, progress);
+  }
+  hold(orientation: Quat): void { this.held = orientation; this.view()?.hold(orientation); }
   setHold(hold: Hold): void { this.held = hold; this.view()?.setHold(hold); }
   next(turn: Turn | null, wrong = false): void { this.coming = turn; this.wrong = wrong; this.view()?.next(turn, wrong); }
   highlight(highlight: Highlight | null): void { this.lit = highlight; this.view()?.highlight(highlight); }
@@ -60,7 +63,7 @@ class Remembered implements CubePicture {
     if (!view) return;
     if (cube) {
       view.show(this.state);
-      if (this.part) view.setTurn(this.part.face, this.part.progress);
+      for (const part of this.parts) view.setTurn(...part);
       if (this.held) 'up' in this.held ? view.setHold(this.held) : view.hold(this.held);
     }
     view.next(this.coming, this.wrong);

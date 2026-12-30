@@ -13,7 +13,7 @@ export interface TurnRowProps {
 }
 
 /** More turns than this are drawn smaller. */
-const FEW = 8;
+const FEW = 4;
 
 /** A few turns written out, for a route or an algorithm. */
 export function TurnRow({ turns, current, onTurn, chunks = [] }: TurnRowProps) {

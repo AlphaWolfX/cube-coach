@@ -7,10 +7,11 @@ import { Page } from '../app/Pages';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, NumberDisplay, Sheet, StepBar, StepRing, StepTimes, type StepGroup, TurnStrip, nextSpoken, turnText,
+  Button, CubeStage, Facts, IconButton, NumberDisplay, Sheet, StepBar, StepRing, StepTimes, type StepGroup, TurnStrip, nextSpoken, turnText,
 } from '../ui';
 import { CubeSign } from './CubeSign';
 import { averages, resultSpoken, resultText } from './numbers';
+import { useReviewed } from './reviewed';
 import { SolveSheet } from './SolveSheet';
 
 /** Hundredths can't be read while they run. */
@@ -27,6 +28,8 @@ export function SolvePage() {
   const held = useHeld();
   const [sheet, setSheet] = useState<'solve' | 'scramble' | null>(null);
   const [stopping, setStopping] = useState(false);
+  // Ready by the time anyone asks for the review.
+  useReviewed(solving.finished.value?.id);
   useCube(solving);
   useNextTurn(() => ({ turn: solving.turns.value[0], wait: solving.screen.value === 'finished' ? NEXT_AFTER_MS : 0 }));
   const { steps } = solving;
@@ -62,8 +65,14 @@ export function SolvePage() {
 
   let action: ComponentChildren = null;
   if (screen === 'solving') action = stopping && <Button kind="quiet" onPress={() => solving.stop()}>Stop</Button>;
-  else if (status === 'on') action = done && <Button onPress={() => review()}>Review</Button>;
-  else if (status !== 'unsupported') {
+  else if (status === 'on') {
+    action = done && (
+      <>
+        {done.scramble && <IconButton icon="again" label="Same scramble again" filled onPress={() => solving.again(done)} />}
+        <Button onPress={() => review()}>Review</Button>
+      </>
+    );
+  } else if (status !== 'unsupported') {
     action = <Button busy={status === 'connecting'} onPress={() => void link.connect()}>{status === 'connecting' ? 'Connecting' : 'Connect cube'}</Button>;
   }
 
@@ -81,7 +90,7 @@ export function SolvePage() {
         {done && (
           <div class="solve-after">
             <Difference />
-            <StepTimes data={steps} compare={progress.usual.value !== null} onStep={open} />
+            <StepTimes data={steps} compare={progress.usual.value !== null || solving.difference.value?.than === 'last try'} onStep={open} />
           </div>
         )}
         {screen === 'scrambling' && (
@@ -90,7 +99,7 @@ export function SolvePage() {
             <TurnStrip turns={turns} onPress={() => setSheet('scramble')} />
           </>
         )}
-        {(done || !timed) && <Line onStep={review} />}
+        {(done || !timed) && <Line onReview={() => review()} />}
       </div>
       <p class="sr" role="status">
         {screen === 'scrambling' ? nextSpoken(turns) : screen === 'ready' ? 'Ready' : done ? `${resultSpoken(done)}. ${turns.length ? nextSpoken(turns) : ''}` : ''}
@@ -115,13 +124,18 @@ function countdown(left: number | null, inspection: boolean): string {
   return ms > 0 ? String(Math.ceil(ms / 1_000)) : '+2';
 }
 
-/** How much faster or slower than usual it was. Most solves have nothing else to say about them. */
+/** How much faster or slower it was than usual, or than the last try. Most solves have nothing else to say about them. */
 function Difference() {
   const difference = useApp().solving.difference.value;
   if (difference === null) return null;
-  const amount = (Math.abs(difference) / 1_000).toFixed(1);
-  const faster = difference < 0;
-  return <p class="number second centre" aria-label={`${amount} seconds ${faster ? 'faster' : 'slower'} than usual`}>{faster ? '−' : '+'}{amount}</p>;
+  const { ms, than } = difference;
+  const amount = (Math.abs(ms) / 1_000).toFixed(1);
+  const faster = ms < 0;
+  return (
+    <p class="number second centre" aria-label={`${amount} seconds ${faster ? 'faster' : 'slower'} than ${than === 'usual' ? than : 'the last try'}`}>
+      {faster ? '−' : '+'}{amount}{than === 'last try' && <span class="body"> on your last try</span>}
+    </p>
+  );
 }
 
 /** Every turn of the scramble, with those already done faded. */
@@ -136,7 +150,7 @@ function WholeScramble() {
 }
 
 /** The one sentence a screen may have: what's wrong first, then the one thing to say about the solve. */
-function Line({ onStep }: { onStep: (step: number) => void }) {
+function Line({ onReview }: { onReview: () => void }) {
   const { link, solving, library, open } = useApp();
   const status = link.status.value;
   const screen = solving.screen.value;
@@ -158,5 +172,5 @@ function Line({ onStep }: { onStep: (step: number) => void }) {
     return <p class={`solve-line body second centre${solving.problem.value ? '' : ' solve-late'}`} role="status">{solving.problem.value || 'Making a scramble'}</p>;
   }
   if (screen !== 'finished' || !takeaway) return null;
-  return <button type="button" class="solve-line solve-takeaway body centre" onClick={() => onStep(takeaway.step)}>{takeaway.text}</button>;
+  return <button type="button" class="solve-line solve-takeaway body centre" onClick={onReview}>{takeaway.text}</button>;
 }

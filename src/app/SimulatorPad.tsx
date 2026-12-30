@@ -23,6 +23,8 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
             {button('Follow turns', () => simulator.follow())}
             {button('Solve in 50 s', () => simulator.solve(50))}
             {button('Solve in 15 s', () => simulator.solve(15))}
+            {button('Clumsily in 50 s', () => simulator.solveClumsily(50))}
+            {button('Clumsily in 15 s', () => simulator.solveClumsily(15))}
             {button('Stop halfway', () => simulator.solve(15, 7))}
             {button('Add 60 solves', () => simulator.fill())}
           </div>

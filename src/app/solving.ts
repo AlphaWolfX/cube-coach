@@ -8,7 +8,7 @@ import { type Phase, SolveFlow } from '../solve/flow';
 import type { Recording, Solve } from '../solve/solve';
 import { result } from '../solve/stats';
 import type { Quat } from '../solve/tilt';
-import type { SolveSteps, StripTurn } from '../ui';
+import type { SolveSteps, StepTime, StripTurn } from '../ui';
 import type { Library } from './library';
 import type { CubeListener } from './link';
 import type { Progress } from './progress';
@@ -58,20 +58,27 @@ export class Solving implements CubeListener {
   });
   /** The one thing to say about it, if anything. It comes a moment after the solve has ended. */
   readonly takeaway = computed<Takeaway | null>(() => (this.finished.value && this.ended.value?.takeaway) ?? null);
-  /** Milliseconds over what was usual before it. Null for a DNF, and until it's known what's usual. */
-  readonly difference = computed<number | null>(() => {
-    const [solve, usual] = [this.finished.value, this.ended.value?.usual];
-    return solve && usual && solve.penalty !== 'DNF' ? result(solve) - usual : null;
+  /** Milliseconds over what was usual before it, or over the last try at the same scramble. Null for a DNF, and until there's something to compare with. */
+  readonly difference = computed<{ ms: number; than: 'usual' | 'last try' } | null>(() => {
+    const [solve, before] = [this.finished.value, this.ended.value?.before];
+    return solve && before && solve.penalty !== 'DNF' ? { ms: result(solve) - before.time, than: before.than } : null;
   });
   /** Opens the review of the solve that just ended, for someone who asks for it with the cube. Set by the page that can. */
   review: ((solve: Solve) => void) | null = null;
 
   private readonly finishedId = signal<string | null>(null);
-  /** About the solve that just ended. `usual` is null until it's known. */
-  private readonly ended = signal<{ steps: SolveSteps; takeaway: Takeaway | null; usual: number | null } | null>(null);
+  /** About the solve that just ended, and the time to compare it with. */
+  private readonly ended = signal<{ steps: SolveSteps; takeaway: Takeaway | null; before: { time: number; than: 'usual' | 'last try' } | null } | null>(null);
+  /** The solve whose scramble is being done once more, and how long its steps took once that's known. */
+  private readonly lastTry = signal<{ solve: Solve; steps: readonly StepTime[] } | null>(null);
+  /** How long each step took in the last try, or usually takes. */
+  private readonly pace = computed(() => {
+    const [usual, steps] = [this.options.progress.pace.value, this.lastTry.value?.steps];
+    return usual.map((time, i) => steps?.[i]?.time ?? time);
+  });
   /** The steps of the solve that's running, or null before one. */
   private readonly live = signal<SolveSteps | null>(null);
-  private readonly running = computed(() => this.live.value ?? stepsBefore(this.options.progress.pace.value));
+  private readonly running = computed(() => this.live.value ?? stepsBefore(this.pace.value));
   private readonly flow: SolveFlow;
   private following: LiveSteps | null = null;
   private cube = '';
@@ -97,9 +104,21 @@ export class Solving implements CubeListener {
   };
 
   /** Another scramble instead of this one. */
-  skip(): void { this.next(); this.flow.skipScramble(); }
-  /** The scramble of the last solve once more. */
-  again(): void { this.next(); this.flow.sameScramble(); }
+  skip(): void {
+    this.next();
+    this.lastTry.value = null;
+    this.flow.use();
+  }
+  /** The same scramble once more, to do better. */
+  again(solve: Solve): void {
+    if (!solve.scramble) return;
+    this.next();
+    this.lastTry.value = { solve, steps: [] };
+    this.flow.use(solve.scramble);
+    void this.options.reviews.of(solve).then((review) => {
+      if (review && this.lastTry.peek()?.solve === solve) this.lastTry.value = { solve, steps: stepsOf(review, []).steps };
+    });
+  }
   /** Done looking at the solve that just ended. */
   next(): void { this.finishedId.value = null; }
   /** Give up. The solve is kept as a DNF, unless even its cross wasn't done: then it was only a knock or a false start. */
@@ -144,7 +163,7 @@ export class Solving implements CubeListener {
     const steps = this.following.turn(parseTurn(turn), this.flow.elapsed, state);
     const before = this.running.peek().steps;
     if (first || before.some(({ time }, i) => time !== (steps[i]?.time ?? null))) {
-      this.live.value = { status: 'solving', steps: timesOf(steps, this.options.progress.pace.peek()), elapsed: this.elapsed };
+      this.live.value = { status: 'solving', steps: timesOf(steps, this.pace.peek()), elapsed: this.elapsed };
     }
   }
 
@@ -155,21 +174,26 @@ export class Solving implements CubeListener {
 
   private save(solve: Solve, recording: Recording): void {
     const { library, progress, reviews, cues } = this.options;
-    const pace = progress.pace.peek();
+    const pace = this.pace.peek();
+    const lastTry = this.lastTry.peek()?.solve;
+    const usual = progress.usualTime;
+    const before = lastTry ? lastTry.penalty !== 'DNF' && { time: result(lastTry), than: 'last try' as const } : usual && { time: usual, than: 'usual' as const };
     const best = progress.averages.solves.length >= RECORD_FROM ? progress.averages.best(1)?.value ?? 0 : 0;
-    const isBest = result(solve) < best;
+    // Knowing the scramble is no record.
+    const isBest = !lastTry && result(solve) < best;
     batch(() => {
       // The steps as they were seen, until the review has looked closer.
       const { steps } = this.running.peek();
       const status = steps.every(({ time }) => time !== null) ? 'done' : 'stopped';
-      this.ended.value = { steps: { status, steps, elapsed: () => solve.time }, takeaway: null, usual: progress.usualTime };
+      this.ended.value = { steps: { status, steps, elapsed: () => solve.time }, takeaway: null, before: before || null };
       this.forgetSteps();
+      this.lastTry.value = null;
       this.finishedId.value = solve.id;
       void library.add(solve, recording).catch(console.error);
     });
     if (solve.penalty !== 'DNF') {
       cues?.cue(isBest ? 'best' : 'solved', isBest ? newBest(result(solve)) : undefined);
-      cues?.openControl(SOLVED, { next: () => this.next(), again: () => this.again(), more: () => this.review?.(solve) });
+      cues?.openControl(SOLVED, { next: () => this.next(), again: () => this.again(solve), more: () => this.review?.(solve) });
     }
     void reviews.justNow(solve).then((review) => {
       if (!review || this.finished.peek()?.id !== solve.id) return;

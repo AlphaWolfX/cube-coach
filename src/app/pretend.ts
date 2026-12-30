@@ -2,6 +2,7 @@ import { signal } from '@preact/signals';
 import type { SimulatedCube } from '../bluetooth/simulated';
 import { type AskAddress, CubeError, type CubeTransport, normaliseAddress } from '../bluetooth/transport';
 import { SOLVING_HOLD, algTurns } from '../cube/hold';
+import type { RawQuaternion } from '../cube/orientation';
 import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
 import type { Scrambler } from '../scramble/scrambler';
 import { type SolveEntry, countTurns } from '../solve/solve';
@@ -210,13 +211,29 @@ export class Simulator {
       return;
     }
     this.cube.tilt(YELLOW_UP);
-    const total = known.turns[known.turns.length - 1].at;
+    await this.play(known.turns, [], seconds, until);
+  }
+
+  /** The same with a cross that's too long, stops, a last layer in two looks and hands that are never still, from any cube. */
+  async solveClumsily(seconds = 50, until = Infinity): Promise<void> {
+    const { perform, solution } = await import('../review/synthetic');
+    const { state } = this.cube;
+    const { turns, times, tilt } = perform(state, solution(state, this.random, { crossExtra: 3, twoLookPll: true }), this.random).recording;
+    const poses = Array.from({ length: tilt.length / 5 }, (_, i) => {
+      const [at, x, y, z, w] = tilt.slice(i * 5, i * 5 + 5);
+      return { at, q: { x: x / 1_000, y: -z / 1_000, z: y / 1_000, w: w / 1_000 } };
+    });
+    await this.play(turns.split(' ').map((turn, i) => ({ turn, at: times[i] })), poses.filter(({ at }) => at >= 0), seconds, until);
+  }
+
+  private async play(turns: PretendSolve['turns'], poses: readonly { at: number; q: RawQuaternion }[], seconds: number, until: number): Promise<void> {
+    const scale = (seconds * 1_000) / turns[turns.length - 1].at;
     const began = performance.now();
-    for (const { turn, at } of known.turns) {
-      const due = (at / total) * seconds * 1_000;
-      if (due > until * 1_000) return;
-      await wait(due - (performance.now() - began));
-      this.cube.turn(turn);
+    for (const one of [...poses, ...turns].sort((a, b) => a.at - b.at)) {
+      if (one.at * scale > until * 1_000) return;
+      await wait(one.at * scale - (performance.now() - began));
+      if ('turn' in one) this.cube.turn(one.turn);
+      else this.cube.tilt(one.q);
     }
   }
 }

@@ -49,8 +49,6 @@ export class SolveFlow {
 
   private cube: string | null = null;
   private state = SOLVED;
-  /** The scramble of the last solve. */
-  private last = '';
   private asked = 0;
 
   private readyAt = 0;
@@ -153,13 +151,8 @@ export class SolveFlow {
     void this.prepare();
   }
 
-  skipScramble(): void { this.use(''); }
-
-  /** The scramble of the last solve once more. */
-  sameScramble(): void { if (this.last) this.use(this.last); }
-
-  /** Without a scramble, a new one is made. */
-  private use(scramble: string): void {
+  /** Goes on with this scramble. Without one, a new one is made. */
+  use(scramble = ''): void {
     if (this.phase === 'solving') return;
     this.scramble = scramble;
     if (scramble) this.target = applyTurns(SOLVED, scramble);
@@ -245,7 +238,6 @@ export class SolveFlow {
   private finish(penalty: Penalty, time?: number): void {
     const { solve, recording } = this.entry(penalty || (this.late ? '+2' : ''), time);
     this.options.save(solve, recording!);
-    this.last = this.scramble;
     this.scramble = '';
     void this.prepare();
   }
