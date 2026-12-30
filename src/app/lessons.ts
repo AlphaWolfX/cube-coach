@@ -9,7 +9,7 @@ import {
 import { type Mistake, type Review, type Span, type StepReview, type Takeaway, type Topic, mistakeWords, pairSlot } from '../review';
 import { SLOTS, plainToSee } from '../review/facts';
 import { type Search, searchToShow } from '../review/takeaway';
-import { apart, helpWords, ollLookWords, seconds } from '../review/words';
+import { apart, helpWords, ollLookWords, seconds, typed } from '../review/words';
 import type { ItemId } from '../training';
 import type { Highlight } from '../view3d';
 import type { AheadStart } from './ahead';
@@ -141,6 +141,9 @@ export function lessonsOf(review: Review, knows: readonly ItemId[], preferred: P
 function asSaid(review: Review, { topic, text, at, saving }: Takeaway, lesson: Lesson, preferred: Preferred): Partial<Lesson> | null {
   const step = review.steps[review.takeaway!.step];
   const { fact, line } = apart(text);
+  /** The pattern it names, which may be cut in another way in the row. */
+  const named = /^You stopped (.+ s) \w+ \((.+)\)\.$/.exec(text);
+  const isInRow = named && lesson.yours?.groups.some((texts) => typed(texts.join(' ')) === named[2]);
   // One look at a pair is told by the pair, whatever the others took.
   const isSaid = lesson.fact === fact || lesson.line === fact || !!lesson.better?.ahead;
   if (isSaid || SHOWN_ANYWAY.has(topic) && lesson.line) return null;
@@ -151,7 +154,7 @@ function asSaid(review: Review, { topic, text, at, saving }: Takeaway, lesson: L
   const next = review.moves.find(({ from }) => from >= turns);
   const isStop = STOPS.has(topic) && turns > step.from;
   return {
-    ...said, ...(line ? { fact, line } : { fact: undefined, line: fact }),
+    ...said, ...(line ? { fact, line } : { fact: undefined, line: named && !isInRow ? `You stopped for ${named[1]} here.` : fact }),
     ...(isStop && {
       stand: { turns, hold: held(review, turns, step.hold), lit: litFor(step), ...(next?.turns.length === 1 && { next: next.turns[0] }) },
       ...(!line && lesson.yours && { yours: onlyAt(lesson.yours, turns) }),
@@ -407,6 +410,12 @@ function heldReady({ state, hold }: Pick<StepReview, 'state' | 'hold'>): Hold {
 const seen = ({ ideas }: Walk): Highlight | null => ideas.find(({ turns, about }) => !turns.length && about.length)?.lit ?? null;
 /** An OLL without a name is known by what it looks like. */
 const isNamed = ({ id, name, step }: Case) => step === 'pll' || name !== id;
+/** What fits beside the count on a small phone, in letters. */
+const LONGEST_NAME = 28;
+function looksText(names: readonly (string | null)[]): string {
+  const text = names.map((name, i) => name ?? `${i ? 'your' : 'Your'} own way`).join(', then ');
+  return text.length > LONGEST_NAME ? 'Your own way' : text;
+}
 const knownBy = (it: Case) => (isNamed(it) ? `${it.name}. ${it.look}` : it.look);
 
 function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], preferred: Preferred): Partial<Lesson> {
@@ -424,7 +433,7 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], p
   // PLL in one look comes first, and until that's known, OLL in two is the right way.
   const whole = kind === 'pll' || knows.includes(itemOf(kind, reading.id)) || PLL.every(({ id }) => knows.includes(itemOf('pll', id)));
   const yours = isOne ? ownLook(review, step, looks[0], reading, turns)
-    : { name: looks.map(({ id }) => (id ? nameOf(id) : 'your own way')).join(', then '), groups: [], at: [], count: turns };
+    : { name: looksText(looks.map(({ id }) => id && nameOf(id))), groups: [], at: [], count: turns };
 
   const way = whole ? inOne.better : lastLayerWay(ready, false, preferred)!.better;
   const walk = joined(way.walks);
