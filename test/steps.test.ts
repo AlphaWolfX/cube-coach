@@ -27,10 +27,12 @@ describe('how the steps share the ring', () => {
     expect(sum(filled)).toBe(0);
   });
 
-  it('leaves the end open when ahead, by exactly the time won', () => {
+  it('is whole when ahead too: every part gets more room', () => {
     const { lengths, filled } = shares(data('solving', [5_000, 6_000], 12_000));
-    expect(sum(lengths)).toBeCloseTo((50 - 3 - 1) / 50);
-    expect(filled[2]).toBeCloseTo(1 / 50);
+    expect(sum(lengths)).toBeCloseTo(1);
+    expect(filled[2]).toBeCloseTo(1 / 46);
+    // Way ahead, with only the last step left.
+    expect(sum(shares(data('solving', [1_000, 2_000, 2_000, 2_000, 2_000, 1_000], 11_000)).lengths)).toBeCloseTo(1);
   });
 
   it('is filled completely, and no more, when behind', () => {
@@ -51,7 +53,6 @@ describe('how the steps share the ring', () => {
     const own = shares(data('done', times, 35_000), 'own');
     expect(own.lengths).toEqual(times.map((time) => time / 35_000));
     expect(own.filled).toEqual(own.lengths);
-    expect(sum(shares(data('done', times, 35_000)).lengths)).toBeCloseTo(35 / 50);
   });
 
   it('keeps what wasn’t reached empty after giving up', () => {

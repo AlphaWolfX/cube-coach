@@ -27,9 +27,9 @@ export interface StepRingProps {
 }
 
 /**
- * The steps of a solve as a thin ring, starting at the top. While solving, a whole circle is the solver's usual
- * time, with two small marks: a dot at the end of what's filled, and a tick where the usual pace would be. When
- * it's over the ring closes, and each part is as long as that step took.
+ * The steps of a solve as a thin ring, starting at the top, and always a whole circle. While solving there are two
+ * small marks: a dot at the end of what's filled, and a tick where the usual pace would be. When it's over, each
+ * part is as long as that step took.
  */
 export function StepRing({ data, onStep, hidden }: StepRingProps) {
   const end = useRef<SVGGElement>(null);

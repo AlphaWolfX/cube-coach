@@ -31,11 +31,11 @@ Tapping the time opens penalties and delete, with the averages of 5 and 12.
 
 ### The step ring
 
-A thin ring close around the cube, in sections: cross, the four pairs together as F2L with small gaps between them, OLL, PLL. It fills in real time as the cube is solved.
+A thin ring close around the cube, always a whole circle, in sections: cross, the four pairs together as F2L with small gaps between them, OLL, PLL. It fills in real time as the cube is solved.
 
-- Before the solve, each section is as long as that step usually takes this solver, so the ring is their own pace. While solving, the current section fills; a finished one settles to the time it really took. Being ahead or behind must be visible at a glance, without reading: a small white tick runs along the ring at the usual pace, and the coloured end is ahead of it or behind it.
+- Before the solve, each section is as long as that step usually takes this solver, so the ring is their own pace. While solving, the current section fills; a finished one settles to the time it really took, and the others share the rest of the circle. Being ahead or behind must be visible at a glance, without reading: a small white tick runs along the ring at the usual pace, and the coloured end is ahead of it or behind it.
 - The time stays in exactly the same place and size while solving and when finished; nothing jumps at the end.
-- When the solve ends, the ring always closes into a whole circle, gliding there: each section is as long as that step really took. The comparison with the usual time is in the line under the clock. A solve that was given up is a whole circle of the steps it reached.
+- When the solve ends, each section is as long as that step really took. The comparison with the usual time is in the line under the clock. A solve that was given up is a whole circle of the steps it reached.
 - Each step's time and name (Cross, F2L as one, OLL, PLL) then stand beside their own part of the ring. The cube and its ring step back for them, to about four fifths of their size, and grow back for the next scramble; nothing else on the page moves. The times never touch each other, the ring, the clock, the battery or the edge, for any split (`standAround` in `src/ui/steps.ts`, `stepBack` in `src/ui/CubeStage.tsx`). A step that took no time says "Skip"; one that wasn't reached has no time. Tapping a time or a section opens that step in the review.
 - What had to be done again after a mistake is a red piece of its own, where it happened, with "Redo" beside it. No step's time includes it, and tapping it opens the moment it went wrong.
 - The cube never covers any of the ring, however it's held or turned (`src/ui/CubeStage.tsx`), and the ring itself never needs more room than the cube's own square: a few points thick, just outside the cube's furthest corners.

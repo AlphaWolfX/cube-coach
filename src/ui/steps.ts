@@ -69,10 +69,9 @@ export interface Shares {
 }
 
 /**
- * `pace` compares with the usual total: a finished step is as long as it took, the
- * one being done is at least as long as usual, and later ones wait at their usual length.
- * So being sooner than usual leaves the end open.
- * `own` gives the whole length to what really happened, once a solve is over.
+ * A finished step is as long as it took, the one being done is at least as long as usual, and later ones wait at
+ * their usual length. Together they're always the whole length: whoever is sooner than usual gives every part more room.
+ * `own` leaves out what a solve that was given up never got to.
  */
 export function shares(data: SolveSteps, fit: 'pace' | 'own' = 'pace', elapsed = data.elapsed()): Shares {
   const now = currentStep(data);
@@ -87,8 +86,7 @@ export function shares(data: SolveSteps, fit: 'pace' | 'own' = 'pace', elapsed =
     return own && data.status === 'stopped' ? filled[i] : i === now ? Math.max(usual, spent) : usual;
   });
   const total = lengths.reduce((a, b) => a + b, 0);
-  const usual = data.steps.reduce((sum, step) => sum + step.usual, 0);
-  const scale = Math.max(1, own ? total : Math.max(total, usual));
+  const scale = Math.max(1, total);
   return { lengths: lengths.map((length) => length / scale), filled: filled.map((length) => length / scale) };
 }
 
