@@ -123,7 +123,8 @@ float sharpStrip(int i, vec3 p, vec3 d, vec3 dx, vec3 dy) {
 float softStrip(int i, vec3 p, vec3 n, vec3 v, float row) {
   float nv = clamp(dot(n, v), 0.02, 1.0);
   vec4 t = texture(uShine, vec2(sqrt(1.0 - nv) * (15.0 / 16.0) + 0.5 / 16.0, row));
-  vec3 x = normalize(v - n * dot(n, v)), y = cross(n, x);
+  // The nudge gives a direction to pick when looking straight down at the surface.
+  vec3 x = normalize(v - n * dot(n, v) + 1e-4 * cross(n, vec3(0, 1, 0))), y = cross(n, x);
   mat3 m = mat3(vec3(t.x, 0, t.y), vec3(0, 1, 0), vec3(t.z, 0, t.w)) * transpose(mat3(x, y, n));
   vec3 c = m * (uPanelAt[i].xyz - p), a = m * uPanelU[i].xyz, b = m * uPanelV[i].xyz;
   vec3 q0 = normalize(c - a - b), q1 = normalize(c + a - b), q2 = normalize(c + a + b), q3 = normalize(c - a + b);
