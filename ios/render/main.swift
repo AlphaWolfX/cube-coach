@@ -114,10 +114,14 @@ checkRules()
 
 let renderer = try CubeRenderer(device: device, library: device.makeLibrary(URL: arguments[1]), mesh: Data(contentsOf: arguments[2]))
 let work = try renderer.makeWorkspace()
+let crooked = renderer.studio.crooked
+renderer.studio.crooked = 0
 let shots = try JSONSerialization.jsonObject(with: Data(contentsOf: arguments[0])) as! [String: [String: Any]]
 for (name, shot) in shots.sorted(by: { $0.key < $1.key }) {
     save(try renderer.picture(pose(shot, yaw: renderer.studio.yaw), size: 900, in: work, wideColour: false), arguments[3].appendingPathComponent("\(name).png"))
 }
+
+renderer.studio.crooked = crooked
 
 let scrambled = pose(shots["scrambled"]!, yaw: renderer.studio.yaw)
 let first = try renderer.picture(scrambled, size: 900, in: work)

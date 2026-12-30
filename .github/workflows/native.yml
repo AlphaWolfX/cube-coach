@@ -25,12 +25,14 @@ jobs:
       - name: Get ready
         run: |
           mkdir -p shots
-          DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone 1[78] Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot "$DEVICE"
           npm ci
           npm test
+          # Takes a while, so it starts early.
+          DEVICE=$(xcrun simctl list devices available | grep -E 'iPhone 1[78] Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$DEVICE"
       # The same shaders and the same drawing code as the app, on the Mac's own graphics chip.
       - name: Draw the test pictures
+        if: always()
         run: |
           set -o pipefail
           CUBE=ios/App/App/Cube

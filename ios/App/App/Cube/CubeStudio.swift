@@ -31,13 +31,20 @@ struct CubeStudio {
     var sheen: Float = 0.03
     /// How strongly black pieces reflect it all. Nothing white may show in them.
     var blackShine: Float = 1
+    /// How much of the lights the flat sides of black pieces mirror at angles where they could.
+    var blackMirror: Float = 0
 
     var colours: [Character: String] = ["U": "eeeeec", "D": "ffec00", "F": "12bf1c", "B": "0063d8", "R": "d8100c", "L": "ff7600"]
     var mark = "0b3fe6"
     var shell = (roughness: Float(0.34), ior: Float(1.49), coat: Float(1), coatIor: Float(1.5))
-    var inner = (colour: "76797e", roughness: Float(0.55), coat: Float(0.15), reflected: Float(0.012))
+    var inner = (colour: "d6d7da", roughness: Float(0.55), coat: Float(0.15), reflected: Float(0.012))
     var core = "3a3c40"
     var black = (colour: "232528", edge: "2c2f33", inner: "17181b", roughness: Float(0.36), specular: Float(0.45), coat: Float(0.35))
+
+    /// The hidden walls let light through: how much, and how far in it reaches. Corners also have a faint honeycomb.
+    var frost = (through: Float(0.25), reach: Float(0.25), honeycomb: Float(0.012))
+    /// No real piece sits perfectly straight. In degrees; 0 for comparing with Blender.
+    var crooked: Float = 0.12
 
     var exposure: Float = 1
     /// How far a lens spreads an edge, in pixels.
@@ -153,9 +160,20 @@ extension CubeStudio {
             func side(_ axis: SIMD3<Float>) -> SIMD4<Float> {
                 pose.state.letter(slot: slot, side: SIMD3<Int>(axis, rounding: .toNearestOrAwayFromZero)).flatMap { paint[$0] } ?? [0, 0, 0, 0]
             }
-            let dark = pose.black[pose.state.name(slot: slot)] ?? 0
-            return PieceRow(place: Self.rigid(turn * own, turn * SIMD3<Float>(slot)), x: side(own.columns.0), y: side(own.columns.1),
+            let name = pose.state.name(slot: slot), dark = pose.black[name] ?? 0
+            let lean = Self.lean(name, slot, pose.state) * (crooked * .pi / 180)
+            let tipped = simd_float3x3(simd_quatf(ix: lean.x / 2, iy: lean.y / 2, iz: lean.z / 2, r: 1).normalized)
+            return PieceRow(place: Self.rigid(turn * tipped * own, turn * SIMD3<Float>(slot)), x: side(own.columns.0), y: side(own.columns.1),
                             z: side(own.columns.2), look: [Float(kind), dark, marked * (1 - dark), 0])
+        }
+    }
+
+    /// Which way a piece leans, up to 1 round each side it shows. Every piece has its own way and takes it along.
+    private static func lean(_ name: String, _ slot: SIMD3<Int>, _ state: CubeState) -> SIMD3<Float> {
+        CubeState.normals.values.reduce([0, 0, 0]) { sum, side in
+            guard let letter = state.letter(slot: slot, side: side) else { return sum }
+            let seed = (name + String(letter)).unicodeScalars.reduce(UInt32(17)) { ($0 ^ $1.value) &* 16_777_619 }
+            return sum + SIMD3<Float>(side) * (Float(seed >> 8 & 1023) / 511.5 - 1)
         }
     }
 
@@ -197,7 +215,8 @@ extension CubeStudio {
             SIMD4(Self.linear(black.colour), square(black.roughness)),
             SIMD4(Self.linear(black.edge), black.coat),
             SIMD4(Self.linear(black.inner), (1 + mirror.squareRoot()) / (1 - mirror.squareRoot())),
-            [inner.coat, inner.reflected, blackShine, 0],
+            [inner.coat, inner.reflected, blackShine, blackMirror],
+            [frost.through, frost.reach, frost.honeycomb, 0],
             SIMD4(Self.linear(mark), 0),
             [exposure, wideColour ? 1 : 0, 0, softness],
         ]

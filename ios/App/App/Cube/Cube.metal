@@ -27,7 +27,7 @@ struct Piece {
 
 struct Studio {
   float4x4 view;    // studio to screen
-  float4 eye;       // w: how much finer detail to add
+  float4 eye;
   float4 slab[9];   // three rotations, three columns each: layers -1, 0 and 1 along the axis
   float4 axis;      // turning axis in the cube's own axes; w: 1 while something is turned
   float4 count;     // panel points, sky points, sky light, skip depth maps where nothing is in the way
@@ -39,7 +39,8 @@ struct Studio {
   float4 black;     // colour, alpha
   float4 blackEdge; // colour, coat
   float4 blackInner;// colour, ior
-  float4 more;      // coat of the inner plastic, how it looks in reflections, how strongly black pieces reflect, 0
+  float4 more;      // coat of the inner plastic, how it looks in reflections, how strongly black pieces reflect, and the lights in their flat sides
+  float4 frost;     // hidden walls: how much of the shell's light comes through, how far, how deep the honeycomb is, 0
   float4 mark;      // colour
   float4 finish;    // exposure, 1 for Display P3, 0, softness
 };
@@ -49,6 +50,7 @@ struct MeshVertex { short at[4]; };
 constant float H = 0.4945;
 constant int CORE = 13;
 constant float GRAZE = 0.03;
+constant float2 DIMPLE = float2(0.31, 0.065);  // how far from the middle, and how wide
 
 // MARK: The exact shape of the pieces, folded so that every piece points outward along +
 
@@ -71,7 +73,7 @@ static float shape(int kind, float3 q) {
   }
   if (kind == 1) {
     float y = abs(q.y) - H;
-    float tongue = max(squircle(-q.x - H, y, 0.43, 2.4), squircle(-q.z - H, y, 0.43, 2.4));
+    float tongue = max(squircle(-q.x - H, y, 0.39, 2.4), squircle(-q.z - H, y, 0.39, 2.4));
     return rounded(float3(q.z - H + k * (s.x + s.y), q.x - H + k * (s.y + s.z), tongue) + r, r);
   }
   if (kind == 2) {
@@ -87,7 +89,7 @@ static float shape(int kind, float3 q) {
 static float detailed(int kind, float3 q) {
   float d = shape(kind, q);
   if (kind != 2) return d;
-  float hollow = 0.058f - length(float3(abs(q.x) - 0.272f, abs(q.y) - 0.272f, q.z - 0.5f));
+  float hollow = DIMPLE.y - length(float3(abs(q.x) - DIMPLE.x, abs(q.y) - DIMPLE.x, q.z - 0.5f));
   float2 u = float2(d, hollow) + 0.012f;
   return length(max(u, 0.0f)) + min(max(u.x, u.y), 0.0f) - 0.012f;
 }
@@ -189,6 +191,25 @@ static float3 inside(constant Piece &piece, float3 p) {
 
 // MARK: Plastic
 
+/// 1 on the thin raised lines of a honeycomb, 0 inside its cells.
+static float ridge(float2 p) {
+  const float r3 = 1.7320508;
+  float2 a = abs(p - float2(1, r3) * rint(p / float2(1, r3)));
+  float2 b = abs(float2(0.5, r3 / 2) - a);
+  float d = min(max(a.x * 0.5f + a.y * r3 / 2, a.x), max(b.x * 0.5f + b.y * r3 / 2, b.x));
+  return smoothstep(0.42f, 0.48f, d);
+}
+
+/// The same way the surface faces, with the honeycomb that's moulded into the hidden walls. `w` is the size of a pixel.
+static float3 moulded(float3 q, float3 qn, float w, float depth) {
+  float3 a = abs(qn);
+  int side = a.x > a.y && a.x > a.z ? 0 : a.y > a.z ? 1 : 2;
+  float2 p = (side == 0 ? q.yz : side == 1 ? q.zx : q.xy) * 7;
+  float e = max(0.02f, 3.5f * w);
+  float2 g = depth * saturate(1.6f - 14 * w) / e * float2(ridge(p + float2(e, 0)) - ridge(p - float2(e, 0)), ridge(p + float2(0, e)) - ridge(p - float2(0, e)));
+  return normalize(qn - (side == 0 ? float3(0, g) : side == 1 ? float3(g.y, 0, g.x) : float3(g, 0)));
+}
+
 struct Plastic { float3 colour; float alpha, ior, coat, skin; };
 
 static float fresnel(float c, float n) {
@@ -279,7 +300,10 @@ static Lit gatherLight(constant Studio &s, constant Light *lights, depth2d<float
     if (nl <= 0 && strip < 0) continue;
     float open = clear ? 1 : seen(maps, lights[i], p, l, nl);
     if (dent.w > 0) open *= intoDimple(p, l, dent, out);
-    if (strip >= 0) r.strips[strip] += open * max(0.0f, 1 - abs(along[strip] - lights[i].strip.y) / lights[i].strip.z);
+    if (strip >= 0) {
+      float gap = lights[i].strip.z, last = 1 - gap / 2;
+      r.strips[strip] += open * max(0.0f, 1 - abs(clamp(along[strip], -last, last) - lights[i].strip.y) / gap);
+    }
     if (nl <= 0) continue;
     r.clear = r.clear && open == 1;
     float size = max(-dot(l, lights[i].facing.xyz), 0.0f) / d2 * open;
@@ -492,6 +516,20 @@ vertex CubeOut cubeVertex(uint id [[vertex_id]], uint instance [[instance_id]], 
   return o;
 }
 
+/// Light that comes through the frosted plastic of a hidden wall. It has passed the coloured shell on its way in,
+/// so a wall takes on a little of each sticker beside it.
+static float3 through(constant Studio &s, constant Piece &piece, texture2d<float> direct, uint index, float3 q) {
+  float3 sum = float3(0);
+  for (int a = 0; a < 3; a++) {
+    float3 colour = a == 0 ? piece.x.xyz : a == 1 ? piece.y.xyz : piece.z.xyz;
+    if (max3(colour.x, colour.y, colour.z) == 0) continue;
+    float3 outside = q * 0.8f;
+    outside[a] = H;
+    sum += mix(colour, float3(1), 0.25f) * stored(direct, index, outside) * exp((q[a] - H) / s.frost.y);
+  }
+  return sum * (s.frost.x / M_PI_F);
+}
+
 static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *lights, depth2d<float> maps,
                     texture2d<float> direct, texture2d<float> bounced,
                     uint index, float3 p, float3 n, float3 q, float3 qn, float3 nx, float3 ny, float w, float mark) {
@@ -499,6 +537,8 @@ static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *
   float black = piece.look.y;
   float3 v = normalize(s.eye.xyz - p);
   Plastic m = plastic(s, piece, q, qn, w, mark);
+  // Only corners have the honeycomb.
+  if (m.skin < 1 && piece.look.x < 0.5f) n = (piece.place * float4(moulded(q, qn, w, s.frost.z * (1 - m.skin)), 0)).xyz;
   float nv = clamp(dot(n, v), 0.02f, 1.0f);
 
   float3 r = 2 * dot(n, v) * n - v;
@@ -509,8 +549,8 @@ static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *
   // The four dimples in a centre piece.
   float4 dent = float4(0);
   if (int(piece.look.x) == 2) {
-    float3 c = float3(q.x > 0 ? 0.272f : -0.272f, q.y > 0 ? 0.272f : -0.272f, 0.5);
-    dent = float4((piece.place * float4(c, 1)).xyz, saturate((0.066f - length(q - c)) / 0.008f));
+    float3 c = float3(q.x > 0 ? DIMPLE.x : -DIMPLE.x, q.y > 0 ? DIMPLE.x : -DIMPLE.x, 0.5);
+    dent = float4((piece.place * float4(c, 1)).xyz, saturate((DIMPLE.y + 0.008f - length(q - c)) / 0.008f));
   }
 
   // Tight curves turn within a pixel, which spreads the soft gloss.
@@ -549,11 +589,14 @@ static float3 shade(constant Studio &s, constant Piece *pieces, constant Light *
     softly = min(softly, free);
   }
   float strength = mix(1.0f, s.more.z, black);
+  // No tilt may show a white light in the flat side of a black piece. Its rounded edges still catch a thin line.
+  cover *= mix(1.0f, max(s.more.w, smoothstep(0.0005f, 0.01f, 1 - max3(abs(qn.x), abs(qn.y), abs(qn.z)))), black);
   float3 shine = mix(mirrored, float3(patches(s, r, 0)), clear);
   float3 glow = mix(mirrored, float3(patches(s, r, 1.5f * m.alpha * m.alpha)), softly);
   shine += (cover.x * s.strip[0].w * lit.strips.x + cover.y * s.strip[4].w * lit.strips.y);
 
   float3 body = m.colour / M_PI_F * (lit.light + soft);
+  if (m.skin < 1 && black < 1) body += (1 - m.skin) * (1 - black) * through(s, piece, direct, index, q);
   return strength * coat * shine + (1 - coat) * (strength * (lit.gloss + base * glow) + (1 - base) * body);
 }
 
