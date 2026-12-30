@@ -3,7 +3,7 @@ import { FACELETS, FACES, SOLVED, applyTurn, applyTurns, isSolved, type Face } f
 import { HOLDS, cubeFace } from '../src/cube/hold';
 import { holdRotation, whoIsWhere } from '../src/view3d/raytrace/index';
 import {
-  SEATS, SIDES, SceneData, about, apply, cellOf, compose, fitFlux, flux, fromQuaternion, kindOf, layers, slotOf,
+  SceneData, about, apply, cellOf, compose, fitFlux, flux, fromQuaternion, kindOf, layers, seatOf, slotOf,
 } from '../src/view3d/raytrace/scene';
 import { chartPoint, distance, normal, type Kind, type P3 } from '../src/view3d/raytrace/shape';
 import { STUDIO, type Triple } from '../src/view3d/raytrace/studio';
@@ -21,9 +21,10 @@ function drawn(scene: SceneData): Map<string, string> {
   for (let slot = 0; slot < 27; slot++) {
     const cell = cellOf(slot);
     const layer = all.find((l) => cell.every((v, i) => v >= l.low[i] && v <= l.high[i]))!;
-    SIDES[slot].forEach((facelet, side) => {
+    const { turned, sides } = seatOf(scene.state, slot);
+    sides.forEach((facelet, side) => {
       if (facelet < 0) return;
-      const place = [...apply(layer.turned, cell), ...apply(layer.turned, SEATS[slot][side])];
+      const place = [...apply(layer.turned, cell), ...apply(layer.turned, turned[side])];
       seen.set(place.map((v) => Math.round(v) + 0).join(), scene.state[facelet]);
     });
   }
@@ -50,6 +51,22 @@ describe('the traced cube', () => {
       const after = applyTurn(scene.state, { face, quarters: 1 });
       const seen = drawn(scene);
       for (let i = 0; i < 54; i++) expect(seen.get(spot(i))).toBe(after[i]);
+    }
+  });
+
+  it('sits every edge and corner so that it stays itself through a turn', () => {
+    for (const face of FACES) {
+      const before = scramble();
+      const after = applyTurn(before, { face, quarters: 1 });
+      const layer = layers([{ face, quarters: 1 }])[1];
+      for (let slot = 0; slot < 27; slot++) {
+        const cell = cellOf(slot);
+        if (kindOf(slot) < 2 || !cell.every((v, i) => v >= layer.low[i] && v <= layer.high[i])) continue;
+        const then = slotOf(apply(layer.turned, cell));
+        const [a, b] = [seatOf(before, slot), seatOf(after, then)];
+        expect(a.sides.map((i) => before[i])).toEqual(b.sides.map((i) => after[i]));
+        for (let i = 0; i < 3; i++) expect(near(apply(layer.turned, a.turned[i]), b.turned[i])).toBe(true);
+      }
     }
   });
 
@@ -123,10 +140,10 @@ describe('the shapes behind it', () => {
   it('gives every slot a piece of its own kind, sitting square', () => {
     for (let slot = 0; slot < 27; slot++) {
       expect(slotOf(cellOf(slot))).toBe(slot);
-      expect(SIDES[slot].filter((f) => f >= 0).length).toBe(kindOf(slot));
-      expect(near(apply(SEATS[slot], [1, 1, 1]).map(Math.abs), [1, 1, 1])).toBe(true);
+      const { turned, sides } = seatOf(SOLVED, slot);
+      expect(sides.filter((f) => f >= 0).length).toBe(kindOf(slot));
+      expect(near(apply(turned, [1, 1, 1]).map(Math.abs), [1, 1, 1])).toBe(true);
     }
-    expect(new Set(SIDES.flat().filter((f) => f >= 0)).size).toBe(54);
   });
 
   it('keeps rotations as rotations', () => {

@@ -175,15 +175,20 @@ vec2 filled(vec3 o, vec3 d, int self, vec2 wide, out int slot, out vec3 at) {
   return 1.0 - left;
 }
 
-// A piece's colours as a blurred reflection shows them: sides run into each other.
+// The colour of a piece's shell, with neighbouring sides run together over a width of blur.
+vec3 shellColour(int slot, vec3 q, float blur) {
+  int i = slot * 3, kind = int(uPieceX[slot].w);
+  if (kind == 1) return uSide[i + 2].rgb;
+  if (kind == 2) return mix(uSide[i].rgb, uSide[i + 2].rgb, clamp(0.5 + (q.z - q.x) / blur, 0.0, 1.0));
+  vec3 w = clamp(0.5 + (q - max(q.yzx, q.zxy)) / blur, 0.0, 1.0);
+  return (w.x * uSide[i].rgb + w.y * uSide[i + 1].rgb + w.z * uSide[i + 2].rgb) / max(w.x + w.y + w.z, 1e-3);
+}
+
+// A piece as a blurred reflection shows it.
 vec3 blurredAlbedo(int slot, vec3 q, float blur) {
   if (slot == 13) return uCore.rgb;
   int side;
-  float on = shell(int(uPieceX[slot].w), q, blur, side);
-  vec3 w = clamp(0.5 + (q - max(q.yzx, q.zxy)) / blur, 0.0, 1.0);
-  int i = slot * 3;
-  vec3 colour = (w.x * uSide[i].rgb + w.y * uSide[i + 1].rgb + w.z * uSide[i + 2].rgb) / max(w.x + w.y + w.z, 1e-3);
-  return mix(vec3(uBlackInside.w), colour, on);
+  return mix(vec3(uAir.y), shellColour(slot, q, blur), shell(int(uPieceX[slot].w), q, blur, side));
 }
 
 void reflection(vec3 world, vec3 n, vec3 nx, vec3 ny, vec3 away, int slot, vec4 plastic, float row, vec4 panels, out vec3 coat, out vec3 soft) {
@@ -201,7 +206,7 @@ void reflection(vec3 world, vec3 n, vec3 nx, vec3 ny, vec3 away, int slot, vec4 
     if (hit < 0) { hit = near; where = at; }
     if (hit >= 0) {
       vec3 light = lightOn(hit, where) * 0.93;
-      coat = albedo(hit, where, vec3(uBlackInside.w)) * light * cube.y;
+      coat = albedo(hit, where, vec3(uAir.y)) * light * cube.y;
       soft = blurredAlbedo(hit, where, 0.02 + 2.0 * wide.x * min(t, 1.0)) * light * cube.x;
     }
   }
@@ -271,6 +276,15 @@ vec3 tone(vec3 c) {
   return mix(vec3(now), c * (now / peak), 1.0 / (0.15 * (peak - now) + 1.0));
 }
 
+// 1 on the lines of the honeycomb on a corner's flat inner sides.
+float honeycomb(vec3 q, vec3 facing_, float pixel) {
+  if (max(facing_.x, max(facing_.y, facing_.z)) < 0.9) return 0.0;
+  vec2 p = (facing_.x > 0.9 ? q.yz : facing_.y > 0.9 ? q.zx : q.xy) * uCells.x, r = vec2(1, 1.7320508);
+  vec2 a = mod(p, r) - 0.5 * r, b = mod(p - 0.5 * r, r) - 0.5 * r, c = abs(dot(a, a) < dot(b, b) ? a : b);
+  float edge = 0.5 - max(c.x, dot(c, vec2(0.5, 0.8660254))), wide = max(uCells.y, pixel * uCells.x * 1.5);
+  return (1.0 - smoothstep(0.0, wide, edge)) * uCells.y / wide;
+}
+
 void main() {
   int slot = vTile.x, kind = vTile.z, layer = vTile.w;
   vec3 cell = slotCell(slot), q = vWhere, g;
@@ -316,18 +330,20 @@ void main() {
   if (slot != 13) {
     int side;
     float on = shell(kind, q, min(uEye.w / nv, 0.03), side);
-    vec4 face = uSide[slot * 3 + side];
-    black = face.w;
+    black = uSide[slot * 3].w;
     inside = 1.0 - on;
     // Black pieces are a touch lighter where they curve, so their shape reads.
     float bend = clamp((0.985 - max(abs(g.x), max(abs(g.y), abs(g.z)))) / 0.185, 0.0, 1.0);
-    base = mix(insideOf(slot), mix(face.rgb, uRim.rgb, bend * black), on);
+    vec3 frosted = uInside[slot].rgb;
+    if (kind == 3 && on < 1.0) frosted *= mix(1.0, uCells.z, honeycomb(q, abs(g), uEye.w / nv) * (1.0 - black));
+    base = mix(frosted, mix(shellColour(slot, q, min(1.5 * uEye.w / nv, 0.04)), uRim.rgb, bend * black), on);
     if (uPieceZ[slot].w > 0.5 && q.z > 0.45) {
       vec2 flip = vec2(1, -1);
       base = mix(base, uMark.rgb, textureGrad(uMarkMap, 0.5 + q.xy * flip, dFdx(vWhere.xy) * flip, dFdy(vWhere.xy) * flip).r);
     }
   }
   vec4 plastic = slot == 13 ? uPlastic[3] : mix(mix(uPlastic[0], uPlastic[2], inside), uPlastic[1], black);
+  if (slot != 13) plastic.x *= uInside[slot].w;
 
   // Matt light, from the maps.
   vec4 seen = smoothly(uSeen, slot, q, float(N));
@@ -347,8 +363,26 @@ void main() {
   }
   for (int i = 0; i < 4; i++) matt += seen[i] * uPanelAt[i].w * facing(flux[i], n);
 
+  // The frosted inside glows a little with light that came in through the coloured sides.
+  if (slot != 13 && inside > 0.0 && uAir.z > 0.0) {
+    for (int i = 0; i < 3; i++) {
+      if (kind < 3 - (i == 0 ? 1 : i == 1 ? 0 : 2)) continue;
+      vec3 outer = clamp(q, -0.44, 0.44);
+      outer[i] = H;
+      matt += inside * uAir.z * exp2(-3.5 * (H - q[i])) * uSide[slot * 3 + i].rgb * lightOn(slot, outer);
+    }
+  }
+
+  // Moulded plastic is never quite flat: the gloss leans a little, differently on each piece.
+  vec3 gloss = n;
+  if (slot != 13 && uAir.w > 0.0) {
+    vec3 own = uInside[slot].w * vec3(300, 511, 733);
+    gloss = normalize(n + uAir.w * layerOut(layer, pieceOut(slot, sin(q.yzx * 4.0 + own) + 0.5 * sin(q.zxy * 9.0 + own.yzx))));
+    nx += gloss - n;
+    ny += gloss - n;
+  }
   vec3 coat, soft;
-  reflection(world, n, nx, ny, away, slot, plastic, black > 0.5 ? 0.5 : inside > 0.5 ? 0.8333 : 0.1667, seen, coat, soft);
+  reflection(world, gloss, nx, ny, away, slot, plastic, black > 0.5 ? 0.5 : inside > 0.5 ? 0.8333 : 0.1667, seen, coat, soft);
   vec3 rim = vec3(abs(q.xy) - ${f(CAP.dimple)}, q.z - 0.5) / ${f(CAP.dimpleRadius)};
   if (kind == 1 && q.z > 0.4 && dot(rim, rim) < 1.3) {
     // A dimple and its lip mirror the dimple itself.
@@ -359,8 +393,8 @@ void main() {
     soft = mix(soft, base * matt, own);
   }
   // A pixel on a rounded edge covers many angles; without this, outlines sparkle.
-  nx -= n;
-  ny -= n;
+  nx -= gloss;
+  ny -= gloss;
   float shine = mirror(min(sqrt(nv * nv + 0.25 * min(dot(nx, nx) + dot(ny, ny), 0.5)), 1.0)), top = shine * plastic.z, under = plastic.y + (1.0 - plastic.y) * (shine - 0.04) / 0.96;
   under *= 1.0 - (0.683 + 0.76 * plastic.x) * pow(1.0 - nv, 4.78 - 11.1 * plastic.x);
   // Linear light, so the chip averages edges the way a camera does.

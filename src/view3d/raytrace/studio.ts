@@ -39,9 +39,24 @@ export interface Studio {
   mark: string;
   shell: { ior: number; roughness: number; coat: number };
   /** `reflectedAs` is how light the frosted inner plastic looks in the gloss beside it (linear grey). */
-  inner: { colour: string; reflectedAs: number; roughness: number; coat: number };
+  inner: { colour: string; /** Share of the piece's own colours mixed in. */ tint: number; reflectedAs: number; roughness: number; coat: number };
+  /** Pressed into the flat hidden sides of corners: cells to a cubie, width of a line in cells, how dark it is. */
+  honeycomb: { cells: number; line: number; shade: number };
   core: { colour: string; roughness: number };
   black: { colour: string; edge: string; roughness: number; specular: number; coat: number; inner: string };
+  /** What a real cube has and the Blender pictures leave out. */
+  flaws?: Flaws;
+}
+
+export interface Flaws {
+  /** How much light the frosted inside passes on from the piece's coloured sides. */
+  glow: number;
+  /** How far, in radians, a piece may sit from straight. */
+  tilt: number;
+  /** How far the gloss leans to and fro across a side, in radians. */
+  waves: number;
+  /** How much rougher or smoother than usual one piece may be. */
+  polish: number;
 }
 
 export const STUDIO: Studio = {
@@ -65,9 +80,11 @@ export const STUDIO: Studio = {
   colours: { W: '#eeeeec', Y: '#ffec00', G: '#12bf1c', B: '#0063d8', R: '#d8100c', O: '#ff7600' },
   mark: '#0b3fe6',
   shell: { ior: 1.49, roughness: 0.34, coat: 1 },
-  inner: { colour: '#76797e', reflectedAs: 0.012, roughness: 0.55, coat: 0.15 },
+  inner: { colour: '#dcdad8', tint: 0.1, reflectedAs: 0.012, roughness: 0.55, coat: 0.15 },
+  honeycomb: { cells: 7, line: 0.05, shade: 0.86 },
   core: { colour: '#3a3c40', roughness: 0.5 },
   black: { colour: '#232528', edge: '#2c2f33', roughness: 0.36, specular: 0.45, coat: 0.35, inner: '#17181b' },
+  flaws: { glow: 0.3, tilt: 0.005, waves: 0.004, polish: 0.08 },
 };
 
 /** sRGB hex to linear light. */

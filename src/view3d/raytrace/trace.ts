@@ -31,8 +31,9 @@ layout(std140) uniform Scene {
   vec4 uPatch[3];      // direction, tightness
   vec4 uPatchPower;    // strengths; w = base
   vec4 uPlastic[4];    // coloured, black, inside, core: blur (GGX alpha), reflectance, coat
-  vec4 uInside;        // rgb; w = light from everywhere
-  vec4 uBlackInside;   // rgb of a black piece's inside; w = grey that reflections show for any inside
+  vec4 uInside[27];    // each piece's frosted inside; w = how rough the piece is, 1 being usual
+  vec4 uAir;           // light from everywhere; grey that reflections show for an inside; glow; waves
+  vec4 uCells;         // honeycomb: cells to a cubie, width of a line, how dark it is
   vec4 uCore;
   vec4 uRim;
   vec4 uMark;
@@ -247,8 +248,6 @@ float shell(int kind, vec3 q, float blur, out int side) {
   }
   return clamp((top - H + depth) / blur + 0.5, 0.0, 1.0);
 }
-
-vec3 insideOf(int slot) { return uSide[slot * 3].w > 0.5 ? uBlackInside.rgb : uInside.rgb; }
 
 vec3 albedo(int slot, vec3 q, vec3 inside) {
   if (slot == 13) return uCore.rgb;

@@ -39,13 +39,36 @@ const AXES = Object.values(NORMALS) as Triple[];
 const HOME: Record<number, Triple> = { 0: [0, 0, 0], 1: [0, 0, 1], 2: [1, 0, 1], 3: [1, 1, 1] };
 const ROTATIONS: Turned[] = AXES.flatMap((x) => AXES.filter((y) => dot(x, y) === 0).map((y): Turned => [x, y, cross(x, y)]));
 
-/** How a piece sits in each slot, so that its outward sides point out. */
-export const SEATS: readonly Turned[] = Array.from({ length: 27 }, (_, slot) =>
-  ROTATIONS.find((r) => Math.hypot(...add(apply(r, HOME[kindOf(slot)]), scale(cellOf(slot), -1))) < 1e-6)!);
+/** A way to sit in a slot, and the facelet that then shows on the piece's own +x, +y and +z side, or -1. */
+export interface Seat { turned: Turned; sides: readonly number[] }
 
-/** For each slot, the facelet shown on its +x, +y and +z side, or -1. */
-export const SIDES: readonly (readonly number[])[] = SEATS.map((seat, slot) => seat.map((axis) =>
-  FACELETS.findIndex(({ position, normal }) => slotOf(position) === slot && dot(normal, axis) > 0.9)));
+/** Every way a piece can sit in each slot with its outward sides pointing out. */
+const SEATS: readonly (readonly Seat[])[] = Array.from({ length: 27 }, (_, slot) =>
+  ROTATIONS.filter((r) => Math.hypot(...add(apply(r, HOME[kindOf(slot)]), scale(cellOf(slot), -1))) < 1e-6).map((turned) => ({
+    turned,
+    sides: turned.map((axis) => FACELETS.findIndex(({ position, normal }) => slotOf(position) === slot && dot(normal, axis) > 0.9)),
+  })));
+
+/**
+ * How the piece now in a slot really sits there: its white or yellow side, or else its green
+ * or blue one, is always on its own +z. So whatever sets a piece apart turns with it.
+ */
+export function seatOf(state: string, slot: number): Seat {
+  const letters = SEATS[slot][0].sides.map((i) => state[i] ?? '');
+  const first = letters.find((l) => 'UD'.includes(l) && l) ?? letters.find((l) => 'FB'.includes(l) && l);
+  return SEATS[slot].find(({ sides }) => !first || state[sides[2]] === first)!;
+}
+
+/** Three steady numbers from -1 to 1 for each piece, whichever slot it's in. */
+export function chance(piece: string): Triple {
+  let seed = [...piece].sort().reduce((n, c) => n * 31 + c.charCodeAt(0), 7);
+  const next = () => {
+    seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x3ad8025f | 0;
+    return ((seed >>> 8) & 0xffff) / 0x7fff - 1;
+  };
+  next();
+  return [next(), next(), next()];
+}
 
 /** A turning layer: which face, and how far, in clockwise quarter turns. */
 export interface Turning { face: Face; quarters: number }
@@ -153,7 +176,7 @@ class Block {
 
 const LAYOUT = {
   clip: 4, eye: 1, layerX: 3, layerY: 3, layerZ: 3, low: 3, high: 3, pieceX: 27, pieceY: 27, pieceZ: 27, side: 81,
-  panelAt: 4, panelU: 4, panelV: 4, flux: 40, patch: 3, patchPower: 1, plastic: 4, inside: 1, blackInside: 1, core: 1, rim: 1, mark: 1, count: 1,
+  panelAt: 4, panelU: 4, panelV: 4, flux: 40, patch: 3, patchPower: 1, plastic: 4, inside: 27, air: 1, cells: 1, core: 1, rim: 1, mark: 1, count: 1,
 };
 
 export const MOST_TILES = 27 * 6;
@@ -236,17 +259,20 @@ export class SceneData {
     block.set('plastic', 1, [spread(black.roughness), base * black.specular, black.coat]);
     block.set('plastic', 2, [spread(inner.roughness), base, inner.coat]);
     block.set('plastic', 3, [spread(core.roughness), reflectance(1.45), 0]);
-    block.set('inside', 0, linear(inner.colour), light.ambient);
-    block.set('blackInside', 0, linear(black.inner), inner.reflectedAs);
+    const { cells, line, shade } = studio.honeycomb;
+    block.set('air', 0, [light.ambient, inner.reflectedAs, studio.flaws?.glow ?? 0, studio.flaws?.waves ?? 0]);
+    block.set('cells', 0, [cells, line, shade]);
     block.set('core', 0, linear(core.colour));
     block.set('rim', 0, linear(black.edge));
     block.set('mark', 0, linear(studio.mark));
     this.blackColour = linear(black.colour);
     this.insideColour = linear(inner.colour);
+    this.blackInside = linear(black.inner);
   }
 
   private blackColour: Triple = [0, 0, 0];
   private insideColour: Triple = [0, 0, 0];
+  private blackInside: Triple = [0, 0, 0];
   private layerOf = new Int8Array(27);
   private turned: Turned[] = [];
   private centres: Triple[] = [];
@@ -270,20 +296,30 @@ export class SceneData {
       const layer = all.findIndex((l) => cell.every((v, i) => v >= l.low[i] && v <= l.high[i]));
       this.layerOf[slot] = layer;
       this.centres[slot] = apply(this.turned[layer], cell);
-      let seat = SEATS[slot];
+      const { turned, sides } = seatOf(this.state, slot);
+      const letters = sides.map((i) => this.state[i] as Face | undefined);
+      const name = letters.join('');
+      const [bend, lean, polish] = chance(name);
+      const { tilt = 0, polish: rough = 0 } = this.studio.flaws ?? {};
+      let seat = turned;
       if (slot === MARK_SLOT) {
         const up = apply(about(NORMALS.U, (-this.markTurns * Math.PI) / 2), NORMALS.B).map(Math.round) as unknown as Triple;
         seat = [cross(up, NORMALS.U), up, NORMALS.U];
       }
+      // A centre's own turns aren't known, so it sits straight: leaning would show them.
+      if (kindOf(slot) > 1 && tilt) seat = compose(seat, compose(about([1, 0, 0], bend * tilt), about([0, 1, 0], lean * tilt)));
       this.seats[slot] = seat;
       const black = this.coloured !== null && !this.coloured.has(slot);
       block.set('pieceX', slot, seat[0], kindOf(slot));
       block.set('pieceY', slot, seat[1], layer);
       block.set('pieceZ', slot, seat[2], slot === MARK_SLOT && !black ? 1 : 0);
-      SIDES[slot].forEach((facelet, i) => {
-        // A side with nothing on it borrows the colour behind it; only outward sides show.
-        const colour = black ? this.blackColour : facelet < 0 ? this.insideColour : this.faceColour[this.state[facelet] as Face];
-        block.set('side', slot * 3 + i, colour, black ? 1 : 0);
+      // The frosted inside lets a little of the piece's own colours through.
+      const { tint } = this.studio.inner;
+      const own = letters.filter((l): l is Face => !!l).map((l) => this.faceColour[l]);
+      const inside = this.insideColour.map((v, c) => v + (own.reduce((sum, o) => sum + o[c], 0) / (own.length || 1) - v) * tint);
+      block.set('inside', slot, black ? this.blackInside : inside, 1 + polish * rough);
+      letters.forEach((letter, i) => {
+        block.set('side', slot * 3 + i, black ? this.blackColour : letter ? this.faceColour[letter] : this.insideColour, black ? 1 : 0);
       });
     }
   }

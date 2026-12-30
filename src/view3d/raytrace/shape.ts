@@ -10,10 +10,10 @@
 export const HALF = 0.4945;
 export const ROUND = 0.05;
 export const CROWN = 0.014;
-export const TONGUE = { radius: 0.43, power: 2.4 };
+export const TONGUE = { radius: 0.39, power: 2.4 };
 export const CAP = {
   half: 0.4895, radius: 0.4, power: 2.25, top: 0.503, round: 0.06, dome: 0.045, bottom: 0.42,
-  dimple: 0.272, dimpleRadius: 0.058, dimpleRound: 0.012,
+  dimple: 0.31, dimpleRadius: 0.065, dimpleRound: 0.012,
 };
 export const CORE_RADIUS = 1.15;
 
