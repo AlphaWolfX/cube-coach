@@ -1,9 +1,10 @@
 import { type Hold, SOLVING_HOLD } from '../cube/hold';
 import { SOLVED } from '../cube/state';
 import { type Alg, turnsOf } from './algs';
-import { type Case, type CaseId, DOT_MOVE, LINE_MOVE, L_MOVE, OLL, PLL, caseOf } from './cases';
+import { type CaseId, DOT_MOVE, LINE_MOVE, L_MOVE, caseOf, perCase } from './cases';
 import { readyState } from './effects';
 import { recognise } from './recognise';
+import { type Hint, hintFor } from './say';
 import { type Quarters, edgesOriented, oriented, run, sideColours, topTurn, yellowUp, yellows } from './top';
 
 /** The ways the top edges can look before they're all yellow. */
@@ -11,21 +12,23 @@ export type EdgeShape = 'line' | 'L' | 'dot';
 
 export interface Look {
   /** The edge shape, or the case. */
-  name: EdgeShape | CaseId;
-  see: string;
+  id: EdgeShape | CaseId;
+  hint: Hint;
   alg: Alg;
   before: Quarters;
   /** The state once this look is done. */
   then: string;
 }
 
-const dotMove = caseOf(DOT_MOVE);
 /** One algorithm for each edge shape. The dot does the line's and then the L's. */
-export const EDGE_MOVES: Record<EdgeShape, { alg: Alg; see: string }> = {
-  line: { alg: caseOf(LINE_MOVE).algs[0], see: 'Line, left to right.' },
-  L: { alg: caseOf(L_MOVE).algs[0], see: 'L, front and right.' },
-  dot: { alg: dotMove.algs.find((alg) => alg.text.includes("F' f"))!, see: 'Dot.' },
+const EDGE_MOVES: Record<EdgeShape, { name: string; alg: Alg; see: string }> = {
+  line: { name: 'Line', alg: caseOf(LINE_MOVE).algs[0], see: 'Line, left to right.' },
+  L: { name: 'L', alg: caseOf(L_MOVE).algs[0], see: 'L, front and right.' },
+  dot: { name: 'Dot', alg: caseOf(DOT_MOVE).algs[0], see: 'Dot.' },
 };
+
+/** What to call a look on screen. */
+export const nameOf = (id: EdgeShape | CaseId): string => (EDGE_MOVES[id as EdgeShape] ?? caseOf(id as CaseId)).name;
 
 export function edgeShape(state: string): EdgeShape {
   const top = yellows(state, SOLVING_HOLD);
@@ -44,18 +47,20 @@ const angles = (state: string, hold: Hold, alg: Alg, good: (after: string) => bo
     return good(then) ? [{ before, then }] : [];
   });
 
+const lookAt = (id: Look['id'], see: string, way: Pick<Look, 'alg' | 'before' | 'then'>): Look => ({ id, hint: hintFor(see, way), ...way });
+
 /** Everything that would be the right first look: a line works from two sides, a dot from any. */
 function firstLooks(state: string, hold: Hold): Look[] {
   if (!oriented(state)) {
-    const name = edgeShape(state);
-    const { alg, see } = EDGE_MOVES[name];
-    return angles(state, hold, alg, edgesOriented).map((angle) => ({ name, see, alg, ...angle }));
+    const id = edgeShape(state);
+    const { alg, see } = EDGE_MOVES[id];
+    return angles(state, hold, alg, edgesOriented).map((angle) => lookAt(id, see, { alg, ...angle }));
   }
-  const [name, see] = sideColours(state, hold).some((side) => side[0] === side[2])
-    ? ['T', 'Two corners match. Hold them on the left.'] as const
-    : ['Y', 'No two corners match, on any side.'] as const;
-  const [alg] = caseOf(name).algs;
-  return angles(state, hold, alg, cornersPlaced).map((angle) => ({ name, see, alg, ...angle }));
+  const [id, see] = sideColours(state, hold).some((side) => side[0] === side[2])
+    ? ['T', 'Two matching corners on the left.'] as const
+    : ['Y', 'No side has two matching corners.'] as const;
+  const [alg] = caseOf(id).algs;
+  return angles(state, hold, alg, cornersPlaced).map((angle) => lookAt(id, see, { alg, ...angle }));
 }
 
 const needsTwo = (state: string) => (oriented(state) ? !cornersPlaced(state) : !edgesOriented(state));
@@ -75,12 +80,12 @@ export function twoLook(state: string, held: Hold = SOLVING_HOLD): Look[] {
   const next = recognise(now, hold);
   if (next.step !== start.step) return looks;
   const [{ alg, before }] = next.ways;
-  looks.push({ name: next.case.id, see: next.case.look, alg, before, then: run(now, [...topTurn(before), ...turnsOf(alg, hold)]) });
+  looks.push(lookAt(next.case.id, next.case.look, { alg, before, then: run(now, [...topTurn(before), ...turnsOf(alg, hold)]) }));
   return looks;
 }
 
 /** What a case costs in two looks, on average over the angles that work. Top turns aren't counted. */
-export function twoLookCost(c: Case): { moves: number; looks: number } {
+export const twoLookCost = perCase((c): { moves: number; looks: number } => {
   const state = readyState(c);
   if (!needsTwo(state)) return { moves: c.algs[0].moves, looks: 1 };
   const costs = firstLooks(state, SOLVING_HOLD).map(({ alg, then }) => {
@@ -89,4 +94,4 @@ export function twoLookCost(c: Case): { moves: number; looks: number } {
   });
   const average = (of: (cost: (typeof costs)[number]) => number) => costs.reduce((sum, cost) => sum + of(cost), 0) / costs.length;
   return { moves: average((cost) => cost.moves), looks: average((cost) => cost.looks) };
-}
+});

@@ -3,7 +3,7 @@ import { type Face, SOLVED, type Turn, invertTurn } from '../cube/state';
 import { type Alg, turnsOf } from './algs';
 import { type Case, OLL, PLL } from './cases';
 import { FRONTS, type Quarters, f2lSolved, oriented, run, sideColours, topTurn, yellowUp, yellows } from './top';
-import { core } from './turns';
+import { signature } from './turns';
 
 /** One way to do a case: turn the top, do the algorithm, turn the top. All as the cube is held now. */
 export interface Way { alg: Alg; before: Quarters; /** 0 for OLL, because it depends on the PLL. */ after: Quarters }
@@ -75,8 +75,6 @@ export function recognise(state: string, held: Hold = SOLVING_HOLD): Reading {
 /** All the turns for one way, in cube names. */
 export const wayTurns = (way: Way, hold: Hold): Turn[] =>
   [...topTurn(way.before), ...turnsOf(way.alg, yellowUp(hold)), ...topTurn(way.after)];
-
-const signature = (turns: readonly Turn[]) => core(turns).map(({ face, quarters }) => face + quarters).join('');
 
 let written: Map<string, { case: Case; alg: Alg }> | undefined;
 

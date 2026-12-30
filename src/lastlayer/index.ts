@@ -9,8 +9,8 @@ export { type Drill, type DrillOptions, type Random, drill, randomCase, setupTur
 export { type Reading, type Way, matchAlg, recognise, wayTurns } from './recognise';
 export { type Relation, related, twins } from './related';
 export { type LastLayerReview, type LastLayerTurns, type LookTaken, type StepReview, reviewLastLayer } from './review';
-export { type ReviewContext, hint, reviewLine } from './say';
+export { type Hint, type ReviewContext, hint, reviewLine } from './say';
 export { CORNERS, EDGES, type Quarters, f2lSolved, oriented, yellows } from './top';
 export { tidy } from './turns';
-export { type EdgeShape, type Look, edgeShape, twoLook, twoLookCost } from './twolook';
+export { type EdgeShape, type Look, edgeShape, nameOf, twoLook, twoLookCost } from './twolook';
 export { type Fit, type Glance, couldBe, twoSides } from './twosides';

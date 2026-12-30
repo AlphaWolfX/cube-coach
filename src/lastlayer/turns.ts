@@ -38,3 +38,6 @@ export function core(turns: readonly Turn[]): Turn[] {
   for (const end of [list[0], list.at(-1)]) if (end?.axis === top) end.quarters[AXES[top].indexOf(TOP)] = 0;
   return flat(list);
 }
+
+/** The same text for the same algorithm from the same hold, whatever slips and top turns came with it. */
+export const signature = (turns: readonly Turn[]): string => core(turns).map(({ face, quarters }) => face + quarters).join('');

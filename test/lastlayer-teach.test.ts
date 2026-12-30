@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type Hold, OPPOSITE, SOLVING_HOLD, algTurns } from '../src/cube/hold';
-import { type Face, SOLVED, applyTurn, applyTurns } from '../src/cube/state';
+import { type Hold, OPPOSITE, SOLVING_HOLD, algTurns, readAlg } from '../src/cube/hold';
+import { type Face, SOLVED, applyTurn, applyTurns, toPieces } from '../src/cube/state';
 import {
-  CASES, type CaseId, OLL, PLL, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf, couldBe, does, follow, hint, learningOrder,
-  matchAlg, mentions, nextToLearn, readyState, recipe, recognise, related, secondsSaved, swaps, twoLook, twoSides,
+  CASES, type CaseId, OLL, PLL, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf, couldBe, does, f2lSolved, follow, hint, learningOrder,
+  matchAlg, mentions, misturned, nameOf, nextToLearn, oriented, readyState, recipe, recognise, related, secondsSaved, swaps,
+  tidy, twoLook, twoSides,
 } from '../src/lastlayer';
 
 /** The top layer by place, for yellow up and green in front, typed by hand so it doesn't depend on the code's geometry. */
@@ -24,10 +25,10 @@ const side = (state: string, name: Side) => SIDES[name].map((i) => state[i]);
 const PLACE: Record<string, Side> = { 'in front': 'F', 'on the right': 'R', 'at the back': 'B', 'on the left': 'L' };
 const CORNER: Record<string, number> = { 'back-left': 0, 'back-right': 2, 'front-left': 6, 'front-right': 8 };
 const sideIn = (text: string) => PLACE[Object.keys(PLACE).find((place) => text.endsWith(place))!];
-const NUMBER: Record<string, number> = { one: 1, two: 2, four: 4 };
+const NUMBER: Record<string, number> = { no: 0, one: 1, two: 2 };
 
 const SHAPES: Record<string, string> = {
-  'Small lightning': '.Y./YY./Y..', Fish: 'YY./YY./..Y', 'Small fish': '.Y./YY./..Y', Awkward: '.YY/YY./..Y', P: 'YYY/YY./...',
+  'Small lightning': '.Y./YY./Y..', Fish: 'YY./YY./..Y', 'Small fish': '.Y./YY./..Y', P: 'YYY/YY./...',
   T: 'Y../YYY/Y..', C: 'Y.Y/YYY/...', W: '.YY/YY./Y..', 'Big lightning': '..Y/YYY/Y..', 'Small L': '.Y./YY./...',
   Square: 'YY./YY./...',
 };
@@ -52,6 +53,7 @@ function ollPhrase(phrase: string, state: string): boolean {
   if (SHAPES[phrase]) return looksLike(top, SHAPES[phrase]);
   if (phrase === 'Dot') return edges.length === 0;
   if (phrase === 'Cross') return edges.length === 4;
+  if (phrase === 'L') return edges.length === 2 && !['3,5', '1,7'].includes(edges.join());
   if (phrase === 'Line left to right') return top === '...YYY...';
   if (phrase === 'Line front to back') return top === '.Y..Y..Y.';
   if (phrase === 'no bar') return count('YYY') === 0;
@@ -90,14 +92,15 @@ function ollPhrase(phrase: string, state: string): boolean {
     const off = [match[1], match[2]].map((name) => ({ back: 1, left: 3, right: 5, front: 7 })[name]);
     return [...top].every((c, i) => (c === 'Y') !== off.includes(i));
   }
-  if ((match = /^(front|back) edge yellow$/.exec(phrase))) return top[match[1] === 'front' ? 7 : 1] === 'Y';
-  if (phrase.startsWith('no yellow ')) return total(sideIn(phrase)) === 0;
-  if ((match = /^(one|two) yellows? in front( and on the right)?$/.exec(phrase))) {
-    const amount = NUMBER[match[1]];
-    return total('F') === amount && (!match[2] || total('R') === amount);
+  if ((match = /^(front|back) and (left|right)$/.exec(phrase))) {
+    return edges.join() === [{ front: 7, back: 1 }[match[1]]!, { left: 3, right: 5 }[match[2]]!].sort((a, b) => a - b).join();
   }
+  // "In front" alone would also mean the front row of the top, so counting stickers has to say which side.
+  if ((match = /^(no|one|two) yellows? on the (front|right|back|left) side$/.exec(phrase))) {
+    return total(match[2][0].toUpperCase() as Side) === NUMBER[match[1]];
+  }
+  if (phrase === 'two yellows each on the front and right sides') return total('F') === 2 && total('R') === 2;
   if (phrase.startsWith('two yellow corners ')) return corners.length === 2 && at(sideIn(phrase)).every((i) => top[i] === 'Y');
-  if (phrase.startsWith('two yellows ')) return total(sideIn(phrase)) === 2;
   if (phrase.startsWith('bar ') || phrase in PLACE) return yellow(sideIn(phrase)) === 'YYY';
   if (phrase.startsWith('headlights ')) return yellow(sideIn(phrase)) === 'Y.Y';
   throw new Error(`Can't check “${phrase}”`);
@@ -122,7 +125,7 @@ function pllPhrase(phrase: string, state: string): boolean {
     case 'opposite colour between': return ALL.every((name) => side(state, name)[1] === OPPOSITE[side(state, name)[0] as Face]);
     case 'front and right edges swapped': return side(state, 'F')[1] === homeOf('R') && side(state, 'R')[1] === homeOf('F');
     case 'No headlights': return !kinds.includes('headlights') && !kinds.includes('bar');
-    case 'Nothing matches on any side': return kinds.every((k) => k === 'nothing');
+    case 'No blocks or headlights': return kinds.every((k) => k === 'nothing');
     case 'nothing else matches': return kinds.filter((k) => k === 'nothing').length === 3;
     case 'blocks touching them in front and at the back': return main === 'L' && touching('L').length === 2 && blocks === 2;
     case 'touching them': return touching(main).length === 1;
@@ -138,7 +141,7 @@ function pllPhrase(phrase: string, state: string): boolean {
     case 'at the left end': return kinds.every((k) => k === 'left block');
     case 'The front edge belongs on the right': return side(state, 'F')[1] === homeOf('R');
     case 'The front edge belongs on the left': return side(state, 'F')[1] === homeOf('L');
-    case 'Each front corner matches the edge on the next side':
+    case 'The front’s corner colours are on the left and right edges':
       return side(state, 'F')[0] === side(state, 'L')[1] && side(state, 'F')[2] === side(state, 'R')[1];
   }
   if (phrase.startsWith('one block ')) return blocks === 1 && kind(sideIn(phrase)).includes('block');
@@ -163,8 +166,11 @@ describe('what to look for', () => {
       const fits = views.filter(({ state }) => phrases.every((phrase) => holds(phrase, state)));
       const others = [...new Set(fits.map(({ id }) => id))].filter((id) => id !== c.id);
       if (others.length) return [`${c.id}: ${c.look} Also fits ${others.join()}`];
-      const ways = new Set(fits.map(({ state }) => sight(state))).size;
-      return ways > 1 ? [`${c.id}: ${c.look} Fits held ${ways} ways`] : [];
+      const waysToHold = (list: typeof views) => new Set(list.map(({ state }) => sight(state))).size;
+      if (waysToHold(fits) > 1) return [`${c.id}: ${c.look} Fits held ${waysToHold(fits)} ways`];
+      // After the shape, every phrase has to be needed.
+      return phrases.filter((_, i) => i > 0 && waysToHold(views.filter(({ state }) => phrases.every((phrase, k) => k === i || holds(phrase, state)))) === 1)
+        .map((phrase) => `${c.id}: ${c.look} Doesn’t need “${phrase}”`);
     });
     expect(problems).toEqual([]);
   });
@@ -196,121 +202,230 @@ const solves = (alg: string) => {
   return 'case' in reading ? reading.case.id : null;
 };
 
-/** Every `idea` makes a claim. This checks each of them. */
-const IDEAS: Partial<Record<CaseId, () => boolean>> = {
-  'OLL 1': () => whole('OLL 1').endsWith(`${SLEDGE} U2 ${SLEDGE}`) && whole('OLL 17').endsWith(`${SLEDGE} U2 ${SLEDGE}`),
-  'OLL 2': () => first('OLL 2') === `F ${SEXY} S ${SEXY} f'` && run("F' f") === run('S') && run(`${LINE} ${L}`) === run(first('OLL 2')),
-  'OLL 3': () => first('OLL 3') === `${L} U' ${LINE}`,
-  'OLL 4': () => first('OLL 4') === `${L} U ${LINE}`,
-  'OLL 5': () => first('OLL 5') === backwards(first('OLL 8')),
-  'OLL 6': () => first('OLL 6') === backwards(first('OLL 7')),
-  'OLL 7': () => first('OLL 7') === SUNE.replace(/^R/, 'r').replace(/R'$/, "r'"),
-  'OLL 8': () => first('OLL 8') === flipped(first('OLL 7')),
-  'OLL 9': () => whole('OLL 9') === `${SEXY} R' F R ${SEXY} F'`,
-  'OLL 10': () => whole('OLL 10') === `R U R' U ${SLEDGE} R U2 R'`,
-  'OLL 11': () => first('OLL 11') === `M ${SUNE} U M'`,
-  'OLL 12': () => first('OLL 12') === flipped(first('OLL 11')),
-  'OLL 13': () => run(first('OLL 13')) === run(backwards(first('OLL 9'))),
-  'OLL 14': () => out('OLL 14').join() === '3,3,3,' && whole('OLL 14').startsWith("R' F R ") && whole('OLL 14').endsWith(" F U' F'"),
-  'OLL 15': () => first('OLL 15') === flipped(first('OLL 16')),
-  'OLL 16': () => first('OLL 16') === `r U r' ${SEXY} r U' r'`,
-  'OLL 17': () => whole('OLL 17') === `R U R' U ${SLEDGE} U2 ${SLEDGE}`,
-  'OLL 18': () => whole('OLL 18') === `${first('OLL 7')} ${first('OLL 8')}`,
-  'OLL 19': () => first('OLL 19') === `M U ${SEXY} M' ${SLEDGE}`,
-  'OLL 20': () => first('OLL 20').startsWith(first('OLL 28').replace(' M ', ' M2 ')),
-  'OLL 21': () => first('OLL 21') === `R U R' U R U' R' U R U2 R'`,
-  'OLL 22': () => first('OLL 22').split(' ').reverse().join(' ') === first('OLL 22'),
+const movesThreeCorners = (alg: string) => {
+  const { cp, ep } = toPieces(run(alg));
+  return cp.filter((piece, i) => piece !== i).length === 3 && ep.every((piece, i) => piece === i);
+};
+const wideEnds = (alg: string) => alg.replace(/^R/, 'r').replace(/R'$/, "r'");
+/** The F2L pairs with a piece in the top layer after each turn. The corner and edge of each are typed by hand, in cube places. */
+const PAIRS = [[1, 9], [2, 10], [3, 11], [0, 8]];
+const up = (id: CaseId) => {
+  let state = SOLVED;
+  return readAlg(whole(id), SOLVING_HOLD).map(({ turns }) => {
+    state = turns.reduce(applyTurn, state);
+    const { cp, ep } = toPieces(state);
+    const inTop = (place: number) => place > 3 && place < 8;
+    return PAIRS.flatMap(([corner, edge], i) => (inTop(cp.indexOf(corner)) || inTop(ep.indexOf(edge)) ? [i] : [])).join('');
+  });
+};
+/**
+ * The rule for the U and Z perms: both quarter turns of the top go the way the front edge has to. From the same
+ * hold, `other` turns the top the other way, and is right when the front edge has to go the other way.
+ */
+const followsTheEdge = (id: CaseId, turn: string, way: 'left' | 'right', other: string) => {
+  const topQuarters = (alg: string) => alg.split(' ').filter((t) => /^U'?$/.test(t)).join(' ');
+  const sees = (alg: string, to: string) => [phrasesOf(caseOf(id).look)[0], `The front edge belongs on the ${to}`]
+    .every((phrase) => pllPhrase(phrase, run(backwards(alg))));
+  return topQuarters(first(id)) === `${turn} ${turn}` && topQuarters(other) === flipped(`${turn} ${turn}`)
+    && first(id).replaceAll("U'", 'U') === other.replaceAll("U'", 'U') && sees(first(id), way) && sees(other, way === 'left' ? 'right' : 'left');
+};
+
+/**
+ * The turns an `idea` spells out, or null if it only says how one algorithm is like another. Leaving a turn out
+ * breaks the first two layers for anyone who follows the words.
+ */
+function spelled(idea: string, middleOut: string): string | null {
+  const parts = idea.replace(/\.$/, '').split(/\. |, (?:then )?| and /).filter((part) => part !== 'Don’t stop between them');
+  const beginning = parts[0].replace(/ first$/, '');
+  const words: Record<string, string> = {
+    'sexy move': SEXY, 'undo the sexy move': backwards(SEXY), 'a sledgehammer': SLEDGE, sune: SUNE, 'back sune': BACK_SUNE,
+    'the line move': LINE, 'the l move': L, 'middle out': middleOut, 'middle back': flip(middleOut), 'undo the start': backwards(beginning),
+    't corners': whole('OLL 24'), 'the t perm': whole('T'), jb: whole('Jb'), 'oll 7': whole('OLL 7'), 'oll 8': whole('OLL 8'),
+  };
+  const read = (part: string): string | undefined => (/^(?:[URFDLBMrf][2']? ?)+$/.test(part) ? part : words[part.toLowerCase()]);
+  const turns = parts.map((part) => {
+    const [, known, added] = /^(.+) with (.+?)(?: added)? in the middle$/.exec(part) ?? [];
+    if (!known) return read(part.replace(/ first$/, ''));
+    // With two halves something goes between them. With a middle already there, it's replaced.
+    const halves = known === 'Sune' ? ["R U R' U", "R U2 R'"] : caseOf(known as CaseId).algs[0].chunks.map((chunk) => chunk.text);
+    return [halves[0], read(added), halves.at(-1)].join(' ');
+  });
+  return turns.includes(undefined) ? null : turns.join(' ');
+}
+
+/** Every `idea` makes a claim. This checks each of them, word for word: new words need a new check. */
+const IDEAS: Record<string, () => boolean> = {
+  'OLL 1: Ends like OLL 17.':
+    () => whole('OLL 1').endsWith(`${SLEDGE} U2 ${SLEDGE}`) && whole('OLL 17').endsWith(`${SLEDGE} U2 ${SLEDGE}`),
+  'OLL 2: The line move, then the L move.':
+    () => first('OLL 2') === `${LINE} ${L}`,
+  "OLL 3: The L move, U', then the line move.":
+    () => first('OLL 3') === `${L} U' ${LINE}`,
+  'OLL 4: The L move, U, then the line move.':
+    () => first('OLL 4') === `${L} U ${LINE}`,
+  'OLL 5: OLL 8 backwards.':
+    () => first('OLL 5') === backwards(first('OLL 8')),
+  'OLL 6: Antisune with r at both ends, so edges flip too.':
+    () => first('OLL 6') === wideEnds(backwards(SUNE)) && misturned(caseOf('OLL 6'))[1].length > 0,
+  'OLL 7: Sune with r at both ends, so edges flip too.':
+    () => first('OLL 7') === wideEnds(SUNE) && misturned(caseOf('OLL 7'))[1].length > 0,
+  'OLL 8: OLL 7 with every turn the other way.':
+    () => first('OLL 8') === flipped(first('OLL 7')),
+  'OLL 10: Sune with a sledgehammer in the middle.':
+    () => whole('OLL 10') === `R U R' U ${SLEDGE} R U2 R'`,
+  'OLL 11: Middle out, Sune, U, middle back.':
+    () => first('OLL 11') === `M ${SUNE} U M'`,
+  'OLL 12: OLL 11 with every turn the other way.':
+    () => first('OLL 12') === flipped(first('OLL 11')),
+  'OLL 13: OLL 9 backwards.':
+    () => run(first('OLL 13')) === run(backwards(first('OLL 9'))),
+  "OLL 14: R' F R takes the front-left pair out, F U' F' puts it back.":
+    () => out('OLL 14').join() === '3,3,3,' && whole('OLL 14').startsWith("R' F R ") && whole('OLL 14').endsWith(" F U' F'"),
+  'OLL 15: OLL 16 with every turn the other way.':
+    () => first('OLL 15') === flipped(first('OLL 16')),
+  'OLL 18: OLL 7, then OLL 8.':
+    () => whole('OLL 18') === `${first('OLL 7')} ${first('OLL 8')}`,
+  "OLL 19: M U, then OLL 33 with M' in the middle.":
+    () => first('OLL 19') === `M U ${SEXY} M' ${SLEDGE}`,
+  "OLL 20: OLL 28 with M2 in the middle, then U' M'.":
+    () => run(first('OLL 20')) === run(`${whole('OLL 28').replace(' M ', ' M2 ')} U' M'`),
+  "OLL 21: Sune with R U' R' U added in the middle.":
+    () => first('OLL 21') === `R U R' U R U' R' U R U2 R'`,
+  'OLL 22: Reads the same from both ends.':
+    () => first('OLL 22').split(' ').reverse().join(' ') === first('OLL 22'),
   // In the top layer, R D R' changes the back-right corner and nothing else.
-  'OLL 23': () => first('OLL 23') === "R2 D R' U2 R D' R' U2 R'"
+  "OLL 23: R D R' takes a corner out, U2 brings another over, R D' R' undoes it.":
+    () => first('OLL 23') === "R2 D R' U2 R D' R' U2 R'"
     && [...TOP, ...Object.values(SIDES).flat()].every((i) => run("R D R'")[i] === SOLVED[i] || [TOP[2], SIDES.R[2], SIDES.B[0]].includes(i)),
-  'OLL 24': () => first('OLL 24').replaceAll('r', 'R') === `${SEXY} ${SLEDGE}`,
-  'OLL 25': () => `${first('OLL 25').replace(/^F' /, '')} F'` === first('OLL 24'),
-  'OLL 26': () => first('OLL 26') === backwards(SUNE),
-  'OLL 27': () => first('OLL 27') === SUNE && [1, 2, 3].every((pair) => !out('OLL 27').join().includes(`${pair}`)),
-  'OLL 28': () => run(first('OLL 28')) === run(`r U R' U' M ${backwards(SEXY)}`) && run("r M") === run('R'),
-  'OLL 29': () => out('OLL 29').join() === '0,0,0,' && whole('OLL 29').endsWith("R U R'"),
-  'OLL 31': () => first('OLL 31') === `R' U' F ${backwards(SEXY)} F' R`,
-  'OLL 32': () => run(first('OLL 32')) === run(`S ${SEXY} ${SLEDGE} S'`),
-  'OLL 33': () => whole('Y').endsWith(first('OLL 33')) && out('OLL 33').join() === '0,',
-  'OLL 35': () => whole('OLL 35') === `R U2 R' ${SLEDGE} R U2 R'`,
-  'OLL 36': () => first('OLL 36') === otherHand(first('OLL 38')),
-  'OLL 37': () => whole('Y').startsWith(first('OLL 37')),
-  'OLL 38': () => first('OLL 38').startsWith("R U R' U ") && first('OLL 38').endsWith(SLEDGE),
-  'OLL 39': () => first('OLL 39') === otherHand(first('OLL 40')),
-  'OLL 40': () => first('OLL 40') === `R' ${LINE} U R`,
-  'OLL 41': () => first('OLL 41') === `${SUNE} ${LINE}`,
-  'OLL 42': () => first('OLL 42') === `${BACK_SUNE} ${LINE}`,
-  'OLL 43': () => solves(otherHand(first('OLL 44'))) === 'OLL 43',
-  'OLL 44': () => first('OLL 44') === L,
-  'OLL 45': () => first('OLL 45') === LINE,
-  'OLL 46': () => first('OLL 46') === `R' U' ${SLEDGE} U R`,
-  'OLL 47': () => first('OLL 47') === `R' U' ${SLEDGE} ${SLEDGE} U R`,
-  'OLL 48': () => first('OLL 48') === `F ${SEXY} ${SEXY} F'`,
-  'OLL 49': () => first('OLL 49') === flipped(first('OLL 50')),
-  'OLL 50': () => first('OLL 50').split(' ').reverse().join(' ') === first('OLL 50'),
-  'OLL 51': () => first('OLL 51') === `f ${SEXY} ${SEXY} f'`,
-  'OLL 52': () => out('OLL 52').join() === '01,01,01,01,' && /^R' .* R$/.test(whole('OLL 52')),
-  'OLL 53': () => first('OLL 53') === flipped(first('OLL 54')),
-  'OLL 54': () => first('OLL 54').replaceAll('r', 'R') === first('OLL 21'),
-  'OLL 55': () => out('OLL 55').join() === '0,1,1,',
-  'OLL 56': () => first('OLL 56') === `${LINE} ${first('OLL 24')}`,
-  'OLL 57': () => run(first('OLL 57')) === run(`${SEXY} M' ${backwards(SEXY)} M`),
+  'OLL 25: T corners with the last turn moved to the front.':
+    () => `${first('OLL 25').replace(/^F' /, '')} F'` === first('OLL 24'),
+  'OLL 26: Sune backwards.':
+    () => first('OLL 26') === backwards(SUNE),
+  'OLL 27: The front-right pair comes out, goes round the top and drops back in.':
+    () => first('OLL 27') === SUNE && up('OLL 27').join() === '0,0,0,0,0,0,',
+  'OLL 28: A sexy move that takes the middle along. Middle back, then undo the sexy move.':
+    () => run(first('OLL 28')) === run(`r U R' U' M ${backwards(SEXY)}`) && run("r M") === run('R'),
+  "OLL 29: Only the front-right pair comes out. The last R U R' drops it back in.":
+    () => up('OLL 29').join('') === '0'.repeat(12) && whole('OLL 29').endsWith("R U R'"),
+  'OLL 32: OLL 33 with S added at the start and undone at the end.':
+    () => run(first('OLL 32')) === run(`S ${SEXY} ${SLEDGE} S'`),
+  'OLL 33: The second half of the Y perm. The front-right pair comes out and goes back another way.':
+    () => whole('Y').endsWith(first('OLL 33')) && out('OLL 33').join() === '0,',
+  'OLL 36: OLL 38 with the left hand.':
+    () => first('OLL 36') === otherHand(first('OLL 38')),
+  'OLL 37: The first half of the Y perm.':
+    () => whole('Y').startsWith(first('OLL 37')),
+  'OLL 39: OLL 40 with the left hand.':
+    () => first('OLL 39') === otherHand(first('OLL 40')),
+  "OLL 40: The line move between R' and U R.":
+    () => first('OLL 40') === `R' ${LINE} U R`,
+  'OLL 41: Sune, then the line move.':
+    () => first('OLL 41') === `${SUNE} ${LINE}`,
+  'OLL 42: Back Sune, then the line move.':
+    () => first('OLL 42') === `${BACK_SUNE} ${LINE}`,
+  'OLL 44: The L move on its own.':
+    () => first('OLL 44') === L,
+  'OLL 45: The line move on its own.':
+    () => first('OLL 45') === LINE,
+  'OLL 47: OLL 46 with two sledgehammers.':
+    () => first('OLL 47') === `R' U' ${SLEDGE} ${SLEDGE} U R`,
+  'OLL 48: The line move with two sexy moves.':
+    () => first('OLL 48') === `F ${SEXY} ${SEXY} F'`,
+  'OLL 49: OLL 50 with every turn the other way.':
+    () => first('OLL 49') === flipped(first('OLL 50')),
+  'OLL 50: Reads the same from both ends.':
+    () => first('OLL 50').split(' ').reverse().join(' ') === first('OLL 50'),
+  'OLL 51: The L move with two sexy moves.':
+    () => first('OLL 51') === `f ${SEXY} ${SEXY} f'`,
+  "OLL 52: R' brings the back-right pair up top. The last R drops it back in.":
+    () => up('OLL 52').join('') === '1'.repeat(9) && /^R' .* R$/.test(whole('OLL 52')),
+  'OLL 53: OLL 54 with every turn the other way.':
+    () => first('OLL 53') === flipped(first('OLL 54')),
+  'OLL 54: H corners with r at both ends, so edges flip too.':
+    () => first('OLL 54') === wideEnds(first('OLL 21')) && misturned(caseOf('OLL 54'))[1].length > 0,
+  'OLL 55: Both right pairs come out. The front-right one goes back first.':
+    () => up('OLL 55').includes('01') && up('OLL 55').findLastIndex((now) => now.includes('0')) < up('OLL 55').findLastIndex((now) => now.includes('1')),
+  'OLL 56: The line move, then T corners. Don’t stop between them.':
+    () => first('OLL 56') === `${LINE} ${first('OLL 24')}`,
+  'OLL 57: Sexy move, middle out, undo the sexy move, middle back.':
+    () => run(first('OLL 57')) === run(`${SEXY} M' ${backwards(SEXY)} M`),
   // One corner out (R U R'), the next one over (D2), the first one back (R U' R'), all inside x R2 D2 and R2 x'.
-  Ab: () => run(first('Ab')) === run("x R2 D2 R U R' D2 R U' R' R2 x'") && first('OLL 23').includes("D R' U2 R D' R'"),
-  Aa: () => run(first('Aa')) === run(backwards("x R2 D2 R U R' D2 R U' R' R2 x'").replace(/^x' /, 'x ').replace(/ x'?$/, " x'")),
-  E: () => whole('E') === "x' R U' R' D R U R' D' R U R' D R U' R' D' x",
-  F: () => run(first('F')) === run(`R' U' F' ${first('T')} F U R`),
-  Ga: () => first('Ga') === flipped(first('Gc')),
-  Gb: () => run(first('Gb')) === run(backwards(first('Ga'))),
-  Gd: () => run(first('Gd')) === run(backwards(first('Gc'))),
-  H: () => {
-    // M turns the centres too, so "down" means away from the yellow corners. The pairs are a yellow place and the side next to it.
-    const white = [[1, 46], [3, 37], [5, 10], [7, 19]];
-    const yellow = [[28, 25], [30, 16], [32, 43], [34, 52]];
-    const withCorners = (alg: string) => {
-      const state = run(alg);
-      const layer = [0, 2, 6, 8].every((i) => state[i] === 'D') ? white : yellow;
-      return layer.filter(([up, out]) => state[up] === 'D' && 'FB'.includes(state[out])).length;
-    };
-    return first('H') === 'M2 U M2 U2 M2 U M2' && withCorners('M2') === 0 && withCorners('M2 U M2') === 2;
-  },
-  Ja: () => solves(otherHand(first('Jb'))) === 'Ja',
-  Jb: () => `${first('Jb').replace(/^R U R' F' /, '')} U' R U R' F'` === first('T'),
-  Na: () => run(first('Na')) === run(`R U R' U ${first('Jb')} U' ${backwards("R U R' U")}`),
-  Nb: () => solves(otherHand(first('Na'))) === 'Nb',
-  Rb: () => whole('Rb').includes(` R' F ${SEXY} R' F' `),
-  Ra: () => solves(otherHand(first('Rb'))) === 'Ra',
-  T: () => first('T').startsWith(SEXY) && out('T')[0] === '0' && out('T').at(-1) === '',
-  Ua: () => first('Ua') === first('Ub').replaceAll("U'", 'u').replaceAll(/U(?!2)/g, "U'").replaceAll('u', 'U'),
-  Ub: () => swaps(caseOf('Ub').algs[0]).edges[0].join() === '0,3,1' && first('Ub').startsWith("M2 U'"),
-  // From the same hold, the other algorithm is ready when the front and left edges have to swap.
-  Z: () => {
-    const other = readyState(caseOf('Z'), caseOf('Z').algs[1]);
-    return first('Z').startsWith("M' U'") && caseOf('Z').algs[1].text === first('Z').replaceAll("U'", 'U')
-      && pllPhrase('The front edge belongs on the right', readyState(caseOf('Z'))) && pllPhrase('The front edge belongs on the left', other);
-  },
-  Y: () => whole('Y') === `F R U' R' U' R U R' F' ${SEXY} ${SLEDGE}`,
+  'Ab: Same trick as Headlights: one corner out, the next one over, the first one back.':
+    () => run(first('Ab')) === run("x R2 D2 R U R' D2 R U' R' R2 x'") && first('OLL 23').includes("D R' U2 R D' R'"),
+  'Aa: Same trick as Headlights: one corner out, the next one over, the first one back.':
+    () => run(first('Aa')) === run(backwards("x R2 D2 R U R' D2 R U' R' R2 x'").replace(/^x' /, 'x ').replace(/ x'?$/, " x'")),
+  "E: The trick in Aa twice: with R U' R' first, then with R U R'.":
+    () => whole('E') === "x' R U' R' D R U R' D' R U R' D R U' R' D' x"
+      && ["x' R U' R' D R U R' D' x", "x' R U R' D R U' R' D' x", whole('Aa')].every((alg) => movesThreeCorners(alg)),
+  "F: R' U' F' first, then the T perm, then undo the start.":
+    () => run(first('F')) === run(`R' U' F' ${first('T')} F U R`),
+  'Ga: Gc with every turn the other way.':
+    () => first('Ga') === flipped(first('Gc')),
+  'Gb: Ga backwards.':
+    () => run(first('Gb')) === run(backwards(first('Ga'))),
+  'Gd: Gc backwards.':
+    () => run(first('Gd')) === run(backwards(first('Gc'))),
+  'H: M2 takes two edges down, the top turns, M2 brings them back.':
+    () => {
+      // M turns the centres too, so "down" means away from the yellow corners. The pairs are a yellow place and the side next to it.
+      const white = [[1, 46], [3, 37], [5, 10], [7, 19]];
+      const yellow = [[28, 25], [30, 16], [32, 43], [34, 52]];
+      const withCorners = (alg: string) => {
+        const state = run(alg);
+        const layer = [0, 2, 6, 8].every((i) => state[i] === 'D') ? white : yellow;
+        return layer.filter(([up, out]) => state[up] === 'D' && 'FB'.includes(state[out])).length;
+      };
+      return first('H') === 'M2 U M2 U2 M2 U M2' && withCorners('M2') === 0 && withCorners('M2 U M2') === 2;
+    },
+  'Jb: T perm with its last four turns moved to the front.':
+    () => `${first('Jb').replace(/^R U R' F' /, '')} U' R U R' F'` === first('T'),
+  "Na: R U R' U first, then Jb and U', then undo the start.":
+    () => run(first('Na')) === run(`R U R' U ${first('Jb')} U' ${backwards("R U R' U")}`),
+  'T: The sexy move takes the front-right pair out, the rest puts it back.':
+    () => first('T').startsWith(SEXY) && out('T')[0] === '0' && out('T').at(-1) === '',
+  "Ua: The front edge goes right, so U both times. If it goes left, U'.":
+    () => followsTheEdge('Ua', 'U', 'right', first('Ub')),
+  "Ub: The front edge goes left, so U' both times. If it goes right, U.":
+    () => followsTheEdge('Ub', "U'", 'left', first('Ua')),
+  "Z: The front edge goes right, so U both times. If it goes left, U'.":
+    () => followsTheEdge('Z', 'U', 'right', caseOf('Z').algs[1].text),
+  "Y: Two halves. The first ends at F'.":
+    () => whole('Y') === `F R U' R' U' R U R' F' ${SEXY} ${SLEDGE}` && solves("F R U' R' U' R U R' F'") === 'OLL 37' && solves(`${SEXY} ${SLEDGE}`) === 'OLL 33',
 };
 
 describe('what each algorithm does', () => {
   it('only claims what’s true', () => {
-    for (const c of CASES) {
-      if (!c.idea) continue;
-      expect(IDEAS[c.id], `${c.id}: ${c.idea}`).toBeDefined();
-      expect(IDEAS[c.id]!(), `${c.id}: ${c.idea}`).toBe(true);
-    }
+    const ideas = CASES.flatMap((c) => (c.idea ? [`${c.id}: ${c.idea}`] : []));
+    expect(Object.keys(IDEAS).sort()).toEqual([...ideas].sort());
+    expect(ideas.filter((idea) => !IDEAS[idea]())).toEqual([]);
+  });
+
+  it('leaves no turn out when it spells an algorithm out', () => {
+    const solved = (c: (typeof CASES)[number], words: string) => QUARTERS.some((q) => turnTop(run(words, readyState(c)), q) === SOLVED);
+    const ids = CASES.flatMap((c) => {
+      const said = c.idea ? ['M', "M'"].flatMap((out) => spelled(c.idea!, out) ?? []) : [];
+      if (said.length) expect(said.some((words) => solved(c, words)), `${c.id}: ${c.idea}`).toBe(true);
+      return said.length ? [c.id] : [];
+    });
+    expect(ids).toEqual(['F', 'Na', ...[2, 3, 4, 10, 11, 18, 19, 20, 21, 41, 42, 56, 57].map((n) => `OLL ${n}`)]);
+    // The check itself notices a missing turn.
+    expect(solved(caseOf('OLL 11'), spelled('Middle out, Sune, middle back.', 'M')!)).toBe(false);
   });
 
   it('is explained only with cases that come first', () => {
     const known: CaseId[] = [];
     for (const { id } of learningOrder([])) {
-      if (!TWO_LOOK_OLL.includes(id) && !TWO_LOOK_PLL.includes(id)) for (const other of mentions(caseOf(id))) expect(known, id).toContain(other);
+      for (const other of mentions(caseOf(id))) expect(known, id).toContain(other);
       known.push(id);
     }
     expect(mentions(caseOf('OLL 36'))).toEqual(['OLL 38']);
     expect(mentions(caseOf('OLL 49'))).toEqual(['OLL 50']);
     expect(mentions(caseOf('Na'))).toEqual(['Jb']);
     expect(mentions(caseOf('Y'))).toEqual([]);
+    expect(mentions(caseOf('Jb'))).toEqual(['T']);
+    expect(mentions(caseOf('Aa'))).toEqual(['OLL 23']);
+    expect(mentions(caseOf('OLL 56'))).toEqual(['OLL 45', 'OLL 24']);
+    expect(mentions(caseOf('OLL 42'))).toEqual(['OLL 45']);
   });
 
   it('says which pieces move, in one sentence', () => {
@@ -338,17 +453,63 @@ describe('what each algorithm does', () => {
     for (const { algs } of CASES) for (const alg of algs) expect(follow(alg).at(-1)!.out, alg.text).toEqual([]);
     // A turn of the whole cube moves nothing, but a wide turn does.
     expect(follow(caseOf('V').algs[0]).map((step) => step.out.join(''))[1]).toBe(follow(caseOf('V').algs[0]).map((step) => step.out.join(''))[0]);
-    expect(out('OLL 53')[0]).toBe('01');
+    expect(out('OLL 53')[0]).toBe('1');
   });
 
   it('can be said in a few words', () => {
     expect(recipe(caseOf('OLL 33').algs[0])).toBe('Sexy move, sledgehammer');
     expect(recipe(caseOf('OLL 48').algs[0])).toBe("F, sexy move twice, F'");
+    expect(recipe(caseOf('OLL 6').algs[0])).toBe('Wide Antisune');
     expect(hint(recognise(turnTop(start('OLL 48'), 3)))).toEqual({
-      see: 'Small L, back edge yellow, headlights on the left, no bar.', do: "U, then F, sexy move twice, F'.",
+      turn: 'U', see: 'Small L, back and left, headlights on the left, no bar.', do: "F, sexy move twice, F'.",
     });
-    expect(hint(recognise(turnTop(start('OLL 27'), 2)))?.do).toBe('U2, then Sune.');
+    expect(hint(recognise(start('OLL 27')))).toMatchObject({ turn: null, do: 'Sune.' });
     expect(hint(recognise(SOLVED))).toBeNull();
+  });
+
+  it('describes the cube in the solver’s hands, once the top turn before it is done', () => {
+    const top = { U: 1, U2: 2, "U'": 3 };
+    const EDGES_SEEN: Record<string, (state: string) => boolean> = {
+      'Line, left to right.': (state) => [1, 3, 5, 7].filter((i) => state[TOP[i]] === 'D').join() === '3,5',
+      'L, front and right.': (state) => ollPhrase('L', state) && ollPhrase('front and right', state),
+      'Dot.': (state) => ollPhrase('Dot', state),
+      'Two matching corners on the left.': (state) => side(state, 'L')[0] === side(state, 'L')[2],
+      'No side has two matching corners.': (state) => ALL.every((name) => side(state, name)[0] !== side(state, name)[2]),
+    };
+    for (const c of CASES) for (const q of QUARTERS) {
+      const state = turnTop(readyState(c), q);
+      const isTrue = (see: string, now: string) => (EDGES_SEEN[see] ? EDGES_SEEN[see](now)
+        : phrasesOf(see).every((phrase) => (c.step === 'oll' ? ollPhrase : pllPhrase)(phrase, now)));
+      const { turn, see, do: moves } = hint(recognise(state))!;
+      expect(isTrue(see, turnTop(state, turn ? top[turn] : 0)), `${c.id} ${turn} ${see}`).toBe(true);
+      expect(moves).toBe(`${recipe(c.algs[0])}.`);
+      let now = state;
+      for (const look of twoLook(state)) {
+        const { turn: first, see: seen } = look.hint;
+        expect(isTrue(seen, turnTop(now, first ? top[first] : 0)), `${c.id} ${first} ${seen}`).toBe(true);
+        now = look.then;
+      }
+    }
+  });
+
+  it('calls the seven crosses by the names people know them by', () => {
+    expect([21, 22, 23, 24, 25, 26, 27].map((n) => caseOf(`OLL ${n}`).name))
+      .toEqual(['H corners', 'Pi', 'Headlights', 'T corners', 'Bowtie', 'Antisune', 'Sune']);
+    expect(new Set(CASES.map((c) => c.name)).size).toBe(78);
+    expect([nameOf('line'), nameOf('L'), nameOf('OLL 27'), nameOf('OLL 33'), nameOf('Jb')]).toEqual(['Line', 'L', 'Sune', 'OLL 33', 'Jb']);
+  });
+
+  it('says when an algorithm is only another grip', () => {
+    const onlyGrips = CASES.filter((c) => c.algs.slice(1).every((alg) => alg.sameTurns)).map((c) => c.id);
+    expect(onlyGrips).toEqual([5, 6, 14, 15, 16, 43, 44, 48, 49, 50, 51].map((n) => `OLL ${n}`));
+    for (const c of CASES) {
+      expect(c.algs[0].sameTurns).toBe(false);
+      c.algs.forEach((alg, n) => {
+        const turns = (text: string, hold: Hold) => JSON.stringify(tidy(algTurns(text, hold)).filter((turn, i, all) => turn.face !== 'D' || (i > 0 && i < all.length - 1)));
+        const again = c.algs.slice(0, n).some((other) => FRONTS.some((hold) => turns(other.text, hold) === turns(alg.text, SOLVING_HOLD)));
+        expect(alg.sameTurns, `${c.id} ${alg.text}`).toBe(again);
+      });
+    }
   });
 });
 
@@ -418,8 +579,8 @@ describe('two looks', () => {
       const looks = twoLook(state, hold);
       expect(looks.length).toBeGreaterThan(0);
       expect(looks.length).toBeLessThanOrEqual(2);
-      for (const { alg, before, name, then } of looks) {
-        if (!['line', 'L', 'dot'].includes(name)) expect(c.step === 'oll' ? oll : TWO_LOOK_PLL).toContain(name);
+      for (const { alg, before, id, then } of looks) {
+        if (!['line', 'L', 'dot'].includes(id)) expect(c.step === 'oll' ? oll : TWO_LOOK_PLL).toContain(id);
         state = algTurns(alg.text, hold).reduce(applyTurn, turnTop(state, before));
         expect(state).toBe(then);
       }
@@ -429,10 +590,10 @@ describe('two looks', () => {
   });
 
   it('looks at the edges first, then the corners, and the other way round for PLL', () => {
-    expect(twoLook(start('OLL 33')).map((look) => look.name)).toEqual(['line', 'OLL 24']);
-    expect(twoLook(start('OLL 35')).map((look) => look.name)).toEqual(['L', 'OLL 27']);
-    expect(twoLook(start('Jb')).map((look) => look.name)).toEqual(['T', 'Ua']);
-    expect(twoLook(start('E')).map((look) => look.name)[0]).toBe('Y');
+    expect(twoLook(start('OLL 33')).map((look) => look.id)).toEqual(['line', 'OLL 24']);
+    expect(twoLook(start('OLL 35')).map((look) => look.id)).toEqual(['L', 'OLL 27']);
+    expect(twoLook(start('Jb')).map((look) => look.id)).toEqual(['T', 'Ua']);
+    expect(twoLook(start('E')).map((look) => look.id)[0]).toBe('Y');
     expect(twoLook(SOLVED)).toEqual([]);
   });
 });
@@ -441,18 +602,18 @@ describe('what to learn next', () => {
   const order = learningOrder();
   const ids = order.map((pick) => pick.id);
 
-  it('puts 2-look first, then the halves of Y, then the common PLLs', () => {
+  it('puts 2-look first, then the common PLLs, then the halves of the Y perm', () => {
     expect(ids.slice(0, 6)).toEqual(['T', 'Ua', 'Ub', 'Y', 'Z', 'H']);
-    expect(ids.slice(6, 8)).toEqual(['OLL 33', 'OLL 37']);
     const common = PLL.filter((c) => c.chance === 4 && !TWO_LOOK_PLL.includes(c.id)).map((c) => c.id);
-    expect(new Set(ids.slice(8, 8 + common.length))).toEqual(new Set(common));
+    expect(new Set(ids.slice(6, 6 + common.length))).toEqual(new Set(common));
+    expect(ids.slice(6 + common.length).slice(0, 2)).toEqual(['OLL 33', 'OLL 37']);
     expect(new Set([...ids, ...TWO_LOOK_OLL]).size).toBe(78);
     expect(ids.length).toBe(78 - TWO_LOOK_OLL.length);
   });
 
   it('puts the 2-look PLLs in the order they’re needed', () => {
     const uses: Partial<Record<CaseId, number>> = {};
-    for (const c of PLL) for (const { name } of twoLook(readyState(c))) uses[name as CaseId] = (uses[name as CaseId] ?? 0) + c.chance;
+    for (const c of PLL) for (const { id } of twoLook(readyState(c))) uses[id as CaseId] = (uses[id as CaseId] ?? 0) + c.chance;
     const counts = TWO_LOOK_PLL.map((id) => uses[id]!);
     expect(counts[0]).toBe(Math.max(...counts));
     expect(counts.at(-1)).toBe(Math.min(...counts));
@@ -473,6 +634,19 @@ describe('what to learn next', () => {
     expect([next.id, twin.id].sort()).toEqual(['Aa', 'Ab']);
     expect(['Aa', 'Ab']).not.toContain(nextToLearn(known, new Set([next.id]))!.id);
     expect(nextToLearn(new Set(CASES.map((c) => c.id)))).toBeNull();
+  });
+
+  it('never suggests a case explained by one the solver hasn’t met, all the way to the last', () => {
+    const known = new Set<CaseId>([...TWO_LOOK_OLL, ...TWO_LOOK_PLL]);
+    for (let now = nextToLearn(known); now;) {
+      const next = nextToLearn(known, new Set([now.id]));
+      known.add(now.id);
+      if (next) for (const other of mentions(caseOf(next.id))) expect([...known], `${next.id} while learning ${now.id}`).toContain(other);
+      now = next;
+    }
+    expect(known.size).toBe(78);
+    // Gb is explained by Ga, and OLL 18 by 7 and 8.
+    expect(nextToLearn(new Set([...CASES.map((c) => c.id)].filter((id) => !['Ga', 'Gb', 'Gc', 'E'].includes(id))), new Set(['Gc']))!.id).toBe('E');
   });
 
   it('links cases that belong together', () => {

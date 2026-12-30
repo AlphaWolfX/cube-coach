@@ -24,12 +24,31 @@ describe('reviewing a last layer', () => {
       const step = review[c.step]!;
       expect(review.solved).toBe(true);
       expect(step.case).toBe(c.id);
-      expect(step.looks.map((look) => look.name), alg.text).toEqual([c.id]);
+      expect(step.looks.map((look) => look.id), alg.text).toEqual([c.id]);
       expect(step.used, alg.text).not.toBe('unknown');
       if (n === 0) expect(step.used).toBe('first');
       expect([step.looks[0].from, step.looks[0].to]).toEqual([0, turns.length]);
-      expect(step.best.turns).toBeLessThanOrEqual(c.algs[0].turns + 2);
     });
+  });
+
+  it('knows the fewest turns one look takes, whichever side is held in front', () => {
+    const ends = QUARTERS.map((after) => applyTurns(SOLVED, 'D '.repeat((4 - after) % 4)));
+    for (const c of CASES) for (const after of c.step === 'pll' ? QUARTERS : [0 as const]) {
+      const [alg] = c.algs;
+      const { state } = drill(c.id, { before: 1, after });
+      const counts = FRONTS.flatMap((hold) => QUARTERS.flatMap((first) => {
+        const end = [...top(first), ...algTurns(alg.text, hold)].reduce(applyTurn, state);
+        const last = c.step === 'pll' ? ends.indexOf(end) : [27, 28, 29, 30, 31, 32, 33, 34, 35].every((i) => end[i] === 'D') ? 0 : -1;
+        return last < 0 ? [] : [alg.turns + Number(first > 0) + Number(last > 0)];
+      }));
+      expect(reviewLastLayer({ start: state, turns: 'D' })![c.step]!.best, `${c.id} ${after}`).toEqual({ alg, turns: Math.min(...counts) });
+    }
+    // The usual algorithm with no top turns is the best there is, from any side.
+    for (const c of CASES) for (const hold of FRONTS) {
+      const { state } = drill(c.id, { before: 0, after: 0, hold });
+      const step = reviewLastLayer({ start: state, turns: algTurns(c.algs[0].text, hold) })![c.step]!;
+      expect([step.used, step.best.turns], c.id).toEqual(['first', step.turns]);
+    }
   });
 
   it('sees two looks for a 2-look solve of any case', () => {
@@ -41,7 +60,7 @@ describe('reviewing a last layer', () => {
       const step = reviewLastLayer({ start: state, turns })![c.step]!;
       // The line move and then 24 is the algorithm for 56, so without times it counts as one look.
       const oneAlgorithm = looks.length === 1 || c.id === 'OLL 56';
-      expect(step.looks.map((look) => look.name), c.id).toEqual(oneAlgorithm ? [c.id] : looks.map((look) => look.name));
+      expect(step.looks.map((look) => look.id), c.id).toEqual(oneAlgorithm ? [c.id] : looks.map((look) => look.id));
     }
   });
 
@@ -52,11 +71,22 @@ describe('reviewing a last layer', () => {
     })!;
     expect(review.oll).toMatchObject({ case: 'OLL 33', turns: 15, best: { turns: 8 }, used: null });
     expect(review.pll).toMatchObject({ case: 'Jb', turns: 27, best: { turns: 14 }, used: null });
-    expect(review.oll!.looks.map((look) => look.name)).toEqual(['line', 'OLL 24']);
-    expect(review.pll!.looks.map((look) => [look.name, look.turns])).toEqual([['T', 15], ['Ua', 12]]);
+    expect(review.oll!.looks.map((look) => look.id)).toEqual(['line', 'OLL 24']);
+    expect(review.pll!.looks.map((look) => [look.id, look.turns])).toEqual([['T', 15], ['Ua', 12]]);
     expect(reviewLine(review, { known: everyKnown })).toBe('Jb: bar on the left, block in front away from it. 14 turns, not 27.');
     expect(reviewLine(review, { next: 'Jb' })).toBe('That was Jb, your next one: bar on the left, block in front away from it.');
     expect(reviewLine(review)).toBeNull();
+  });
+
+  it('uses the names people know, in a whole sentence', () => {
+    const slowly = (id: CaseId) => {
+      const turns = algTurns(caseOf(id).algs[0].text, SOLVING_HOLD);
+      const { state } = drill(id, { before: 0, after: 0 });
+      return reviewLine(reviewLastLayer({ start: state, turns, times: turns.map((_, i) => 3000 + i * 100), since: 0 })!, { known: everyKnown });
+    };
+    expect(slowly('OLL 27')).toBe('Sune took 3.0 s to spot: cross, one yellow corner, front-left. The front-right one faces you.');
+    expect(slowly('Na')).toBe('Na took 3.0 s to spot: a block on every side, at the right end.');
+    expect(slowly('OLL 41')).toBe('OLL 41 took 3.0 s to spot: L, back and left, two yellow corners in front, headlights at the back.');
   });
 
   it('counts slices once, whichever way the cube reports them, and forgives a slip', () => {
@@ -81,9 +111,9 @@ describe('reviewing a last layer', () => {
     const steady = turns.map((_, i) => 1000 + i * 200);
     const paused = steady.map((time, i) => (i < 6 ? time : time + 900));
     const flowing = reviewLastLayer({ start: state, turns, times: steady, since: 0 })!;
-    expect(flowing.oll!.looks).toMatchObject([{ name: 'OLL 56', looking: 1000, turning: 13 * 200 }]);
+    expect(flowing.oll!.looks).toMatchObject([{ id: 'OLL 56', looking: 1000, turning: 13 * 200 }]);
     const stopped = reviewLastLayer({ start: state, turns, times: paused, since: 0 })!;
-    expect(stopped.oll!.looks).toMatchObject([{ name: 'line', looking: 1000, turning: 1000 }, { name: 'OLL 24', looking: 1100, turning: 1400 }]);
+    expect(stopped.oll!.looks).toMatchObject([{ id: 'line', looking: 1000, turning: 1000 }, { id: 'OLL 24', looking: 1100, turning: 1400 }]);
     expect(reviewLine(stopped, { known: everyKnown })).toMatch(/One look, not two\.$/);
   });
 
@@ -106,7 +136,7 @@ describe('reviewing a last layer', () => {
     expect(reviewOf(other.text).pll).toMatchObject({ used: 'another', looks: [{ alg: other }] });
     // T with six sexy moves inside, which do nothing together.
     const long = reviewOf(usual.text.replace("R U R' U'", `R ${"R U R' U' ".repeat(6)} U R' U'`));
-    expect(long).toMatchObject({ solved: true, pll: { used: 'unknown', looks: [{ name: null, alg: null }], best: { turns: 14 } } });
+    expect(long).toMatchObject({ solved: true, pll: { used: 'unknown', looks: [{ id: null, alg: null }], best: { turns: 14 } } });
     expect(reviewLine(long)).toBe(`T the long way: 14 turns, not ${long.pll!.turns}.`);
   });
 
@@ -116,7 +146,7 @@ describe('reviewing a last layer', () => {
     expect(reviewLastLayer({ start: applyTurns(SOLVED, 'D'), turns: "D'" })).toEqual({ oll: null, pll: null, solved: true });
     const { state } = drill('OLL 33', { before: 0 });
     const stopped = reviewLastLayer({ start: state, turns: 'L D' })!;
-    expect(stopped).toMatchObject({ oll: { case: 'OLL 33', looks: [{ name: null }] }, pll: null, solved: false });
+    expect(stopped).toMatchObject({ oll: { case: 'OLL 33', looks: [{ id: null }] }, pll: null, solved: false });
   });
 });
 

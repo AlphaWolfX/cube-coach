@@ -1,6 +1,6 @@
 import { type Face, SOLVED, type Turn, invertTurn } from '../cube/state';
 import { turnsOf } from './algs';
-import { CASES, type Case, type CaseId, OLL } from './cases';
+import { CASES, type Case, type CaseId, OLL, perCase } from './cases';
 import { readyState } from './effects';
 import { matchAlg, recognise } from './recognise';
 import { FRONTS, run, yellows } from './top';
@@ -26,10 +26,13 @@ function caseAfter(turns: readonly Turn[]): CaseId | null {
   return 'case' in reading ? reading.case.id : null;
 }
 
-const written = (c: Case) => ` ${c.algs[0].chunks.map((chunk) => chunk.text).join(' ')} `;
+const written = perCase((c) => ` ${c.algs[0].chunks.map((chunk) => chunk.text).join(' ')} `);
 
 /** The top nine stickers, the same whichever way the cube is held. */
-const topShape = (c: Case) => FRONTS.map((hold) => yellows(readyState(c), hold).slice(0, 9)).sort()[0];
+const topShape = perCase((c) => {
+  const state = readyState(c);
+  return FRONTS.map((hold) => yellows(state, hold).slice(0, 9)).sort()[0];
+});
 
 function relate(c: Case): Relation[] {
   const list: Relation[] = [];
@@ -43,13 +46,8 @@ function relate(c: Case): Relation[] {
   return list;
 }
 
-const relations = new Map<CaseId, Relation[]>();
-
 /** Cases worth learning, or telling apart, together with this one. */
-export function related(c: Case): Relation[] {
-  if (!relations.has(c.id)) relations.set(c.id, relate(c));
-  return relations.get(c.id)!;
-}
+export const related = perCase(relate);
 
 /** Cases that are easy to mix up while both are new: a mirror image, or the same loop of pieces the other way round. */
 export const twins = (c: Case): CaseId[] =>

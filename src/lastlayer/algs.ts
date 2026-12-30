@@ -15,12 +15,13 @@ const TRIGGERS: Record<string, string> = {
   "R U2 R' U' R U' R'": 'Antisune',
   "R' U' R U' R' U2 R": 'back Sune',
   "r U R' U R U2 r'": 'wide Sune',
+  "r U2 R' U' R U' r'": 'wide Antisune',
   "r' U' R U' R' U2 r": 'wide back Sune',
 };
 
 export interface Chunk { text: string; name: string | null }
 
-export interface Alg {
+export interface Written {
   /** As it's turned, in held names: neighbouring turns of one side are already joined. */
   text: string;
   /** The same algorithm in the pieces worth learning. */
@@ -29,6 +30,11 @@ export interface Alg {
   turns: number;
   /** Movements of the hands: a slice counts as one, and turning the whole cube as none. */
   moves: number;
+}
+
+export interface Alg extends Written {
+  /** The same turns as an algorithm before it in the list, held another way. Not worth offering as a different one. */
+  sameTurns: boolean;
 }
 
 const NAME = /^([URFDLBurfdlbMESxyz])(2|')?$/;
@@ -63,7 +69,7 @@ function markTriggers(written: string): string {
 }
 
 /** Reads an algorithm. [ ] goes around chunks that aren't a trigger, or where a trigger would split it badly. */
-export function readChunks(written: string): Alg {
+export function readChunks(written: string): Written {
   const marked = written.includes('[') ? written : markTriggers(written);
   const chunks = marked.split(/[[\]]/).map((part) => part.trim()).filter(Boolean)
     .map((text): Chunk => ({ text, name: TRIGGERS[text] ?? null }));
@@ -73,7 +79,7 @@ export function readChunks(written: string): Alg {
 }
 
 /** An algorithm's turns in cube names, from a hold with yellow on top. */
-export const turnsOf = (alg: Alg, hold = SOLVING_HOLD): Turn[] => algTurns(alg.text, hold);
+export const turnsOf = (alg: Written, hold = SOLVING_HOLD): Turn[] => algTurns(alg.text, hold);
 
 /** What to do in the fewest words: "Sexy move, sledgehammer", or "F, sexy move twice, F'". */
 export function recipe({ chunks }: Alg): string {

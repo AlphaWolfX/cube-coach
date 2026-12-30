@@ -1,9 +1,8 @@
-import { SOLVING_HOLD } from '../cube/hold';
 import { type Turn, applyTurn, parseTurns } from '../cube/state';
 import type { Alg } from './algs';
 import { type CaseId, DOT_MOVE, LINE_MOVE, L_MOVE } from './cases';
 import { matchAlg, recognise, wayTurns } from './recognise';
-import { f2lSolved, oriented } from './top';
+import { FRONTS, f2lSolved, oriented } from './top';
 import { TOP, core, tidy } from './turns';
 import type { EdgeShape } from './twolook';
 
@@ -21,7 +20,7 @@ export interface LastLayerTurns {
 
 export interface LookTaken {
   /** The edge shape, if more was needed after it. Otherwise the case its algorithm is for. Null if the algorithm isn't a known one. */
-  name: EdgeShape | CaseId | null;
+  id: EdgeShape | CaseId | null;
   alg: Alg | null;
   /** The turns it took, as places in the list: up to but not including `to`. */
   from: number;
@@ -37,7 +36,7 @@ export interface StepReview {
   looks: LookTaken[];
   /** All turns used in this step, with top turns. */
   turns: number;
-  /** The first algorithm for this case, and what it would have taken from the same position with its top turns. */
+  /** The first algorithm for this case, and the fewest turns it takes from the same position, top turns included. */
   best: { alg: Alg; turns: number };
   /** Whether a single look used the first algorithm, another one for the same case, or one that isn't known. Null for more looks. */
   used: 'first' | 'another' | 'unknown' | null;
@@ -92,7 +91,7 @@ function findLooks({ states, turns, times, since }: Solve, start: number, end: n
     const lookedFrom = stops[from] ? times?.[stops[from] - 1] : since;
     const edges = match && !oriented(states[stops[to]]) ? EDGE_LOOKS.get(match.case.id) : undefined;
     looks.unshift({
-      name: match ? edges ?? match.case.id : null,
+      id: match ? edges ?? match.case.id : null,
       alg: match?.alg ?? null,
       from: stops[from],
       to: stops[to],
@@ -104,18 +103,24 @@ function findLooks({ states, turns, times, since }: Solve, start: number, end: n
   return looks;
 }
 
+/** Turning the whole cube costs no turns, so whichever side in front needs the fewest is what counts. */
+const fewestTurns = (state: string): number => Math.min(...FRONTS.flatMap((hold) => {
+  const reading = recognise(state, hold);
+  return 'case' in reading ? [tidy(wayTurns(reading.ways[0], hold)).length] : [];
+}));
+
 function reviewStep(solve: Solve, start: number, end: number): StepReview | null {
   const reading = recognise(solve.states[start]);
   if (!('case' in reading) || start === end) return null;
   const looks = findLooks(solve, start, end);
-  const [first] = reading.ways;
+  const [first] = reading.case.algs;
   const [only] = looks;
   return {
     case: reading.case.id,
     looks,
     turns: tidy(solve.turns.slice(start, end)).length,
-    best: { alg: first.alg, turns: tidy(wayTurns(first, SOLVING_HOLD)).length },
-    used: looks.length > 1 ? null : only.alg === first.alg ? 'first' : only.name === reading.case.id ? 'another' : 'unknown',
+    best: { alg: first, turns: fewestTurns(solve.states[start]) },
+    used: looks.length > 1 ? null : only.alg === first ? 'first' : only.id === reading.case.id ? 'another' : 'unknown',
   };
 }
 
