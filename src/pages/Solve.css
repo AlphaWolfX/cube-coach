@@ -1,6 +1,5 @@
 .solve { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; gap: calc(var(--1) + var(--spare) * .04); }
-.solve > .turn-strip, .solve > .turn-row { margin: auto 0; }
-.solve > .turn-row { margin-inline: calc(-1 * var(--6)); }
+.solve > .turn-strip { margin: auto 0; }
 .solve-line[data-wrong] { color: var(--red); }
 /* All of it stays where it is, with or without a hint and with or without help. */
 .solve-line.solve-stuck { min-height: 0; margin: var(--4) 0 0; }

@@ -1,19 +1,35 @@
 /* What's below the cube while something is taught or practised: one line on top, and one thing in the middle. */
 .coach { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.coach > .turn-strip, .coach > .turn-row, .coach > .made, .coach > .beat, .coach > .clock, .coach > .places { margin: auto 0; }
-.coach > .turn-row { margin-inline: calc(-1 * var(--6)); }
+.coach > .turn-strip, .coach > .patterns, .coach > .made, .coach > .beat, .coach > .clock, .coach > .places { margin-block: auto; }
+.coach .patterns { justify-content: center; }
+.coach .turn-strip { --size-turn: 72px; }
 /* Room for the quiet button, so nothing moves when it comes and goes. */
 .page-body:last-child:has(> .coach) { padding-bottom: var(--touch); }
 /* As high as two lines, so nothing below it moves when the words change. */
 .coach-line { display: grid; align-content: center; min-height: 46px; text-wrap: balance; }
-.coach-line[data-wrong] { color: var(--red); }
-/* Which edges to look at, above what the turn does with them. Both have their room, so nothing moves from turn to turn. */
-.coach-look { min-height: 23px; }
-.coach-look + .coach-line { min-height: 69px; align-content: start; }
 .coach > .facts { margin-bottom: var(--4); }
 .coach-choice { margin: auto 0 var(--4); }
 /* A short screen has no room for the times below the longest algorithms. */
 @media (max-height: 700px) { .coach .facts { display: none; } }
+
+/* On the real cube, words and turns stay in the same places from the first set-up to the last result, with a button below them or without. */
+.coach-go { padding-block: calc(var(--spare) * .06) calc(var(--spare) * .1); }
+.coach-words { flex: none; height: 88px; text-wrap: balance; }
+.coach-words > .body:first-child { height: 22px; margin-bottom: 2px; }
+.coach-words .headline { min-height: 0; }
+.coach-thought { font-size: var(--size-number); font-weight: 600; line-height: 28px; font-variant-numeric: tabular-nums; }
+.coach-thought[data-long] { font-size: var(--size-body); line-height: 1.25; }
+.coach-thought[data-wrong] { color: var(--red); }
+/* The pattern that's due stands where the turns of the set-up were, and all of them below it. */
+.coach-alg { display: grid; flex: 1; justify-items: center; margin-inline: calc(-1 * var(--3)); }
+.coach-alg:not([data-step]) { align-content: center; }
+.coach-alg[data-step] { grid-template-rows: minmax(0, 1fr) 80px minmax(0, 1fr); }
+.coach-alg[data-step] > .pattern-row { grid-row: 2; }
+.coach-alg[data-step] > .patterns { grid-row: 3; align-self: start; }
+.coach-keep { position: relative; margin-block: auto; }
+.coach-keep > p { min-height: 22px; margin-top: var(--2); }
+.page-body:last-child:has(> .coach-go) { padding-bottom: var(--button); }
+.page:has(.coach-go) .page-action { min-height: var(--button); align-content: center; }
 
 /* Two numbers and all still fit one line. */
 .headline { min-height: var(--touch); margin: 0 calc(-1 * var(--4)); white-space: nowrap; animation: coach-in .35s ease-out; }

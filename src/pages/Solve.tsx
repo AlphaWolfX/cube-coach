@@ -7,13 +7,13 @@ import { Page } from '../app/Pages';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, NumberDisplay, PatternRow, Patterns, RingTimes, Sheet, StepRing, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
+  Button, CubeStage, Facts, NumberDisplay, RingTimes, Sheet, StepRing, type StepGroup, TurnStrip, isPrime, nextSpoken, turnText,
 } from '../ui';
 import { remove } from './changes';
 import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
 import { useReviewed } from './review/reviewed';
-import { ConnectButton } from './coach/parts';
+import { AlgTurns, ConnectButton } from './coach/parts';
 import { SolveSheet } from './SolveSheet';
 
 /** The solved cube is only a solved cube for this long. Then it shows how the next scramble begins. */
@@ -136,20 +136,8 @@ function WayOut() {
     <>
       <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : stuck.name.value}</p>
       <p class="solve-line solve-hint body second centre" role="status">{next?.wrong ? '' : turnText(stuck.hint.value)}</p>
-      {alg && <Alg {...alg} step={stuck.helping.value} />}
+      {alg && <div class="solve-alg"><AlgTurns {...alg} step={stuck.helping.value} /></div>}
     </>
-  );
-}
-
-function Alg({ patterns, done, step }: { patterns: readonly (readonly string[])[]; done: number; step: boolean }) {
-  const ends = patterns.map((_, i) => patterns.slice(0, i + 1).flat().length);
-  const due = ends.findIndex((end) => end > done);
-  const { length } = patterns.flat();
-  return (
-    <div class="solve-alg">
-      {step && due >= 0 && <PatternRow key={due} turns={patterns[due]} done={done - (ends[due - 1] ?? 0)} />}
-      {(!step || patterns.length > 1) && <Patterns groups={patterns} size={step ? 17 : length > 16 ? 24 : 28} at={done} />}
-    </div>
   );
 }
 

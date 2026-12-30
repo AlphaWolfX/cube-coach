@@ -1,14 +1,15 @@
 import { type ReadonlySignal, batch, computed, effect, signal, untracked } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
-import { type Hold, SOLVING_HOLD, heldText } from '../cube/hold';
-import { SOLVED, type Turn, formatTurns, parseTurn } from '../cube/state';
+import { type AlgStep, type Hold, SOLVING_HOLD, heldText } from '../cube/hold';
+import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, parseTurn, parseTurns } from '../cube/state';
 import { DOT_MOVE, LINE_MOVE } from '../lastlayer';
 import { type Attempt, type ItemId, isLastLayer, kindOf } from '../training';
 import type { Highlight } from '../view3d';
+import { type Bite, bitesFor, hintIn, spokenText, spokenTurn, spokenTurns } from './bites';
 import { type Preferred, itemOf } from './coaches';
 import type { CubeLink, CubeListener } from './link';
-import { Practice, type PracticeOptions } from './practice';
-import { type Hint, type Idea, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, drillLesson, litFor, turnsIn } from './walks';
+import { Practice, type PracticeOptions, quartersIn } from './practice';
+import { type Hint, type Idea, LAST_LAYER, type Plan, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, stateAfter, turnsIn } from './walks';
 
 export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   link: Pick<CubeLink, 'hold' | 'asked'>;
@@ -17,20 +18,67 @@ export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   lit?: Highlight | null;
 }
 
-/** After a result, the cube on screen stays as it is for this long before it shows how the next one is set up. */
-const NEXT_AFTER_MS = 2_000;
+/** What the coach says about the next turn: the one thought and, quietly above it, what it's part of. Or that they went wrong. */
+export type Said = Hint & Pick<Idea, 'look'> & { wrong?: boolean };
+
+/** After turns that were shown: all of them once more, from where it began, to remember. */
+export interface Summary {
+  item: ItemId;
+  walk: Walk;
+  /** Its own pieces, and the centers they belong to. */
+  lit: Highlight | null;
+  /** How many turns it took them alone, from the same cube. */
+  used?: number;
+}
+
 /** The second half of a double turn usually follows at once. */
 const HALF_MS = 500;
-
-/**
- * Without a turn for this long, the coach says what to look at and what the idea is, without being asked: long enough to
- * see it alone, too short to get stuck.
- */
-const TELL_AFTER_MS = { looking: 3_000, turning: 2_000 };
+/** Without a turn for this long, the coach gives a hint without being asked: long enough to see it alone, too short to get stuck. */
+const LOOKING_MS = { f2l: 5_000, oll: 3_000, pll: 3_000, look: 3_000 };
+/** The cross is planned as a whole, so that takes longer the more turns it has. */
+const PLANNING_MS = { turn: 2_000, least: 4_000 };
+const TURNING_MS = { cross: 3_000, f2l: 2_000, oll: 2_000, pll: 2_000, look: 2_000 };
+/** What there is to remember has the screen for this long before the way back begins. */
+const SUMMARY_MS = 2_000;
+/** Hands take a moment to come to rest, or they line up the top. After that, a turn means they want to go on. */
+const REST_MS = 1_000;
+/** Whoever is being told what to turn, and turns nothing for this long, may not have heard it. But not for ever. */
+const AGAIN_MS = 7_000;
+const MOST_TIMES = 3;
+/** Most people notice a wrong turn themselves. */
+const WRONG_MS = 500;
+const CENTERS = ['F', 'R', 'B', 'L'];
+/** Patterns that everyone knows by a name. */
+const NAMES: Record<string, string> = { "R U R' U'": 'Sexy move', "R' F R F'": 'Sledgehammer' };
 /** In two looks, these are done the same from any side that shows a line or a dot. Only one of those is the whole case. */
 const STRAIGHT: readonly ItemId[] = [LINE_MOVE, DOT_MOVE].map((id) => itemOf('oll', id));
 
-/** Practice with a coach beside it: hints before, a sentence for every turn that's shown, and a look back afterwards. Give it to `useCube`. */
+/** A way, and how many of its turns are done. */
+interface At { walk: Walk; done: number }
+/** All of its turns, in patterns. They stay in view until they're done. `step`: they take one pattern at a time. */
+export interface Alg { patterns: readonly (readonly string[])[]; done: number; step: boolean }
+
+/** The turns of a walk, in the patterns they're taught in. */
+export function patternsOf(step: Parameters<typeof bitesFor>[0], walk: Walk): string[][] {
+  const texts = turnsIn(walk).map(({ text }) => text);
+  return bitesFor(step, walk).map(({ from, to }) => texts.slice(from, to));
+}
+
+/** Without the turns of the whole cube that come next: the cube doesn't report those. */
+const surelyDone = (steps: readonly AlgStep[], done: number): number => steps.slice(0, done).findLastIndex(({ turns }) => turns.length) + 1;
+/** Those are due until they hold it that way, or go on. */
+function seenDone(steps: readonly AlgStep[], done: number, hold: Hold | null): number {
+  let seen = surelyDone(steps, done);
+  while (seen < done && hold?.front === steps[seen].hold.front && hold.up === steps[seen].hold.up) seen++;
+  return seen;
+}
+
+/**
+ * Practice with a coach beside it: one thought once they stop, the turns if they ask, and a look back afterwards. By
+ * itself it never shows a turn or makes a sound. "Hint" and "Help" are the same two helpers as in a solve: a hint is
+ * the thought alone, and help is the turns, a pattern at a time, which stay until they're done. Whoever says so hears
+ * it as well, whoever taps only sees it. Give it to `useCube`.
+ */
 export class Coached implements CubeListener {
   readonly hold = SOLVING_HOLD;
   readonly practice: Practice;
@@ -40,6 +88,10 @@ export class Coached implements CubeListener {
   readonly story = signal<Story | null>(null);
   /** What to play of it. While there's a story and `practice.stays`, it has the screen to itself. */
   readonly walks = signal<readonly Walk[]>([]);
+  /** They were shown the turns, and this is what to keep of them. */
+  readonly summary = signal<Summary | null>(null);
+  /** They had to stop in a cross: what came next there. */
+  readonly missed = signal<Said | null>(null);
   /** What this go is about, in colour. Null is everything. */
   readonly lit = signal<Highlight | null>(null);
   /** The turns of this go, and how many it takes. */
@@ -48,30 +100,59 @@ export class Coached implements CubeListener {
     return task && turns.length ? countedText(task.item, turns).split(' ').filter(Boolean) : [];
   });
   readonly needed = signal(0);
-  /** What to look at and the idea, from the cube as it is now. It comes by itself, a moment after the last turn. */
-  readonly hint = signal<(Hint & Pick<Idea, 'look'>) | null>(null);
-  /** The turns can be shown: they aren't yet, and there's a way to show. */
-  readonly canShow = computed(() => {
-    const { task, hint } = this.practice;
-    return !hint.value.length && !!task.value && kindOf(task.value.item) !== 'look' && task.value.mode !== 'blind';
+  /** There's something to show in this go, for whoever asks. */
+  readonly canAsk = computed(() => {
+    const { phase, task } = this.practice;
+    return ['ready', 'turning'].includes(phase.value) && !!task.value && kindOf(task.value.item) !== 'look' && task.value.mode !== 'blind';
   });
-  /** The way that's shown as help, and how many of its turns are done. */
-  readonly shown: ReadonlySignal<{ walk: Walk; done: number } | null>;
+  /** What they asked for. Help is for whoever is led, too. */
+  readonly wants = signal<'nothing' | 'hint' | 'help'>('nothing');
+  /** There's more to say than what's in view. */
+  readonly canHint = computed(() => this.canAsk.value && !this.practice.isShown.value && this.giving.value !== 'thought');
+  /** One thought, while no turns are in view. It comes by itself a while after the last turn, or when they ask, and goes on with every turn that follows it. */
+  readonly hint: ReadonlySignal<Said | null>;
+  /** The way that's in view, and how many of its turns are done. */
+  readonly shown: ReadonlySignal<At | null>;
+  readonly alg: ReadonlySignal<Alg | null>;
+  /** The set-up, where that's the algorithm itself. */
+  readonly twice: ReadonlySignal<Alg | null>;
+  /** The thought for what's due of it. */
+  readonly idea: ReadonlySignal<Said | null>;
   /** The turn to show on the cube, and how many milliseconds it can wait, for `useNextTurn`. */
   readonly next = computed(() => {
-    const { next: { value: turn }, phase } = this.practice;
-    return { turn, wait: turn?.whole ? HALF_MS : phase.value === 'setup' && this.last.value ? NEXT_AFTER_MS : 0 };
+    const { value: turn } = this.practice.next;
+    return { turn, wait: turn?.whole ? HALF_MS : 0 };
   });
-  /** The part of it that's due. */
-  readonly idea: ReadonlySignal<(Hint & Pick<Idea, 'look'>) | null>;
 
+  /** Where they are, whether that's in view or not. */
+  private readonly at: ReadonlySignal<At | null>;
+  private readonly bite: ReadonlySignal<Bite | null>;
   /** Quarter turns, as they were called when they were made. */
   private readonly turned = signal<readonly Turn[]>([]);
+  /** In the last layer, lining up the top is still looking. */
+  private readonly begun = signal(false);
+  /** The hint that's in view: `first` is what to see, or a whole pair in one breath, and `thought` is for what's due. */
+  private readonly giving = signal<'nothing' | 'first' | 'thought'>('nothing');
+  private readonly first = signal<Said | null>(null);
+  /** Turns were in view during this go. */
+  private wereShown = false;
+  /** The last one they did without. */
+  private alone: { start: string; used: number } | null = null;
+  private overAt = 0;
+
   private readonly asked = new Map<string, Promise<Plan | null>>();
-  /** What came of it. */
+  /** The ways that are taught, by item and cube. */
   private readonly plans = new Map<string, Plan>();
   private state = SOLVED;
   private soon: ReturnType<typeof setTimeout> | undefined;
+  private onward: ReturnType<typeof setTimeout> | undefined;
+
+  /** They asked out loud, so it answers out loud. */
+  private isAloud = false;
+  /** What was said last, and how often. */
+  private said = '';
+  private times = 0;
+  private repeat: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly options: CoachedOptions) {
     this.lit.value = options.lit ?? null;
@@ -81,59 +162,101 @@ export class Coached implements CubeListener {
       way: async (item, state) => {
         // All four pairs can go in any order, so there are hints but no one way.
         const plan = kindOf(item) === 'look' ? null : await this.planFor(item, state);
+        if (plan) this.plans.set(`${item} ${state}`, plan);
         return plan && heldText(SOLVING_HOLD, formatTurns(turnsIn(plan.walk).flatMap(({ turns }) => turns)));
       },
     });
+    const { link, preferred, cues } = options;
 
-    const { link, preferred } = options;
     const way = computed(() => { const { value } = practice.way; return value && `${value.alg} ${value.top} ${value.front} ${value.from}`; });
     // Not again for every turn.
     const walk = computed((): Walk | null => {
       if (!way.value) return null;
-      const [{ item }, shown] = [practice.task.peek()!, practice.way.peek()!];
-      return isLastLayer(item) ? drillLesson(item, shown, preferred) : this.plans.get(shown.from)?.walk ?? null;
+      const [{ item }, on] = [practice.task.peek()!, practice.way.peek()!];
+      return isLastLayer(item) ? handLesson(item, on, preferred) : this.plans.get(`${item} ${on.from}`)?.walk ?? null;
     });
     /** The walk begins by turning the whole cube, and that hasn't been done yet. */
     const isBefore = computed(() => {
       const turned = practice.phase.value === 'ready' && walk.value?.ideas[0].turns.at(-1);
       return !!turned && !turned.turns.length && link.hold.value?.front !== turned.hold.front;
     });
-    let latest: { walk: Walk; done: number } | null = null;
+    this.at = computed(() => walk.value && { walk: walk.value, done: isBefore.value ? 0 : doneOf(turnsIn(walk.value), practice.way.value!.done) });
+    let latest: At | null = null;
     this.shown = computed(() => {
-      if (walk.value) return latest = { walk: walk.value, done: isBefore.value ? 0 : doneOf(turnsIn(walk.value), practice.way.value!.done) };
+      if (practice.isShown.value && this.at.value) return latest = this.at.value;
       // A finished one stays in view for a moment.
       return latest = latest && ['done', 'preparing'].includes(practice.phase.value) ? { walk: latest.walk, done: countIn(latest.walk) } : null;
     });
+    const latestWalk = computed(() => walk.value ?? this.shown.value?.walk);
+    const bites = computed(() => (latestWalk.value ? bitesFor(this.step, latestWalk.value) : []));
+    const patterns = computed(() => (latestWalk.value ? patternsOf(this.step, latestWalk.value) : []));
+    const biteAt = ({ done }: At) => bites.value.find(({ to }) => to > done) ?? bites.value.at(-1) ?? null;
+    const thoughtAt = (at: At) => this.thoughtAt(at, patterns.value[bites.value.indexOf(biteAt(at)!)]?.join(' '));
+    this.bite = computed(() => this.at.value && biteAt(this.at.value));
+    this.alg = computed(() => {
+      const { value: shown } = this.shown;
+      return shown && { patterns: patterns.value, done: seenDone(turnsIn(shown.walk), shown.done, link.hold.value) - (bites.value[0]?.from ?? 0), step: this.wants.value === 'help' || practice.task.value?.mode === 'learn' };
+    });
+    this.twice = computed(() => {
+      const [{ value: twice }, { value: from }] = [practice.twice, practice.start];
+      if (!twice || !from) return null;
+      const first = handLesson(practice.task.peek()!.item, { alg: 0, top: 0, front: SOLVING_HOLD.front, done: 0, from }, preferred);
+      const steps = turnsIn(first);
+      // The top may have to be turned before the second time.
+      const isMore = quartersIn(twice.turns) > quartersIn(steps.flatMap(({ turns }) => turns));
+      const more = isMore ? [[heldText(SOLVING_HOLD, formatTurn(twice.turns.at(-1)!))]] : [];
+      return { patterns: [...patternsOf('pll', first), ...more], done: seenDone(steps, doneOf(steps, twice.done), link.hold.value), step: true };
+    });
     this.idea = computed(() => {
-      if (!this.shown.value) return null;
-      const { walk: { ideas }, done } = this.shown.value;
-      let count = 0;
-      const due = ideas.findIndex(({ turns: { length } }) => (length ? (count += length) > done : count === done));
-      const all = due < 0 ? ideas : ideas.slice(0, due + 1);
-      return { ...all.at(-1)!, text: all.findLast(({ text }) => text)?.text ?? '' };
+      const { value: shown } = this.shown;
+      if (!shown) return null;
+      return thoughtAt(shown);
+    });
+    this.hint = computed(() => {
+      if (this.giving.value === 'nothing' || practice.hint.value.length) return null;
+      if (this.giving.value === 'first') return this.first.value;
+      const [said, { value: count }] = [this.at.value && thoughtAt(this.at.value), practice.astray];
+      return said && count ? { ...said, look: '', text: count === 1 ? 'The last turn was wrong.' : `The last ${count} turns were wrong.`, wrong: true } : said;
     });
 
     effect(() => {
       const [phase, start, task] = [practice.phase.value, practice.start.value, practice.task.value];
       if (phase === 'preparing') untracked(() => this.clear());
+      if (phase === 'done') untracked(() => { practice.choice.value = null; practice.offered.value = false; });
       if (!start || !task || (phase !== 'setup' && phase !== 'ready')) return;
       untracked(() => batch(() => {
         this.lit.value = litFor(task.item, start);
-        const plan = this.plans.get(start);
+        const plan = this.plans.get(`${task.item} ${start}`);
         this.needed.value = plan ? countOf(plan.walk) : 0;
       }));
     });
+    effect(() => { if (practice.phase.value === 'ready' && practice.choice.value === 'led') untracked(() => { this.wants.value = 'help'; void practice.show(true); }); });
+    effect(() => { if (practice.isShown.value) this.wereShown = true; });
     effect(() => {
+      const isQuiet = !practice.hint.value.length && this.giving.value === 'nothing' && !practice.asks.value;
       const [phase, { value: task }] = [practice.phase.value, practice.task];
-      const [isShown, isChoosing] = [practice.hint.value.length > 0, practice.asks.value];
       this.turned.value;
       clearTimeout(this.soon);
-      if ((phase !== 'ready' && phase !== 'turning') || !task || isShown || isChoosing || task.mode === 'blind') return;
-      this.soon = setTimeout(() => void this.tell(), phase === 'ready' ? TELL_AFTER_MS.looking : TELL_AFTER_MS.turning);
+      if (isQuiet && task && task.mode !== 'blind' && (phase === 'ready' || phase === 'turning')) this.soon = setTimeout(() => void this.tell(), this.patience(task.item));
     });
     effect(() => {
       const last = practice.last.value;
       if (last) untracked(() => void this.lookBack(last));
+    });
+    // They can say it as well, for as long as they're at it.
+    effect(() => {
+      if (!this.canAsk.value || !cues) return;
+      untracked(() => this.listen());
+      return () => {
+        cues.listen(null);
+        if (this.isAloud) cues.talk('');
+        clearTimeout(this.repeat);
+        [this.isAloud, this.said] = [false, ''];
+      };
+    });
+    effect(() => {
+      [practice.hint.value, this.shown.value];
+      untracked(() => this.say());
     });
   }
 
@@ -145,48 +268,234 @@ export class Coached implements CubeListener {
     });
   }
 
-  /** Says what to look at and what the idea is from here. */
-  private async tell(): Promise<void> {
-    const { state, practice } = this;
-    const plan = await this.planFor(practice.task.peek()!.item, state).catch(console.error);
-    // A sentence is only true for its own turns, so a later one wouldn't do.
-    if (!plan || this.state !== state || practice.hint.peek().length || !['ready', 'turning'].includes(practice.phase.peek())) return;
-    const said = plan.hints.filter(({ text }) => text);
-    if (said.length) this.hint.value = { ...said.at(-1)!, ...(said.length > 1 && { look: said[0].text }) };
+  /** They'd rather find it themselves: one thought, and no turns. The second time it says more than what to look for. */
+  async giveHint(isAloud = false): Promise<void> {
+    const { practice, wants } = this;
+    if (!this.canAsk.peek()) return;
+    if (practice.asks.peek()) practice.choice.value = 'alone';
+    if (wants.peek() !== 'help') {
+      this.answer(isAloud);
+      wants.value = 'hint';
+      if (!practice.isShown.peek()) await this.tell(true);
+    }
+    if (!isAloud) return;
+    const said = this.idea.peek() ?? this.hint.peek();
+    if (said) this.speak(said.text);
+    else this.listen();
+  }
+
+  /** They want to be taken through the turns, a pattern at a time. */
+  help(isAloud = false): void {
+    const { practice, wants } = this;
+    if (!this.canAsk.peek() || (wants.peek() === 'help' && (this.isAloud || !isAloud))) return;
+    this.answer(isAloud);
+    const isLed = practice.asks.peek();
+    wants.value = 'help';
+    if (isLed) practice.choice.value = 'led';
+    else if (practice.isShown.peek()) this.say();
+    else void practice.show();
+  }
+
+  /** They know the way now. All of it stays in view. */
+  stopHelp(): void {
+    this.answer(false);
+    this.wants.value = 'hint';
+  }
+
+  /** The same once more, from the same start. If it `offers` a choice, that's made once it's set up. */
+  again(choice: 'alone' | 'led' | null = null, offers = this.practice.offered.peek()): void {
+    const { practice } = this;
+    // The way there is in view already.
+    if (choice === 'alone' && this.summary.peek() && practice.phase.peek() === 'setup') return this.close(true);
+    batch(() => {
+      practice.choice.value = choice;
+      practice.offered.value = offers;
+      practice.again();
+    });
+  }
+
+  /** On to the next one. */
+  skip(): void {
+    const { practice } = this;
+    batch(() => {
+      this.close(true);
+      practice.choice.value = null;
+      practice.offered.value = false;
+      practice.skip();
+    });
   }
 
   cubeState(state: string): void {
     this.state = state;
     this.practice.cubeState(state);
   }
-  cubeTurn(move: CubeMove): void {
-    const { link: { hold, asked } } = this.options;
-    const phase = this.practice.phase.peek();
-    this.state = move.state;
-    if (phase === 'setup' && this.isAsAsked(move)) this.close(true);
-    if (phase === 'ready' || phase === 'turning') {
-      const turn = parseTurn(heldText(hold.peek() ?? asked.peek(), move.turn));
-      this.turned.value = phase === 'ready' ? [turn] : [...this.turned.peek(), turn];
-      this.hint.value = null;
-    }
-    this.practice.cubeTurn(move);
-  }
+  cubeTurn(move: CubeMove): void { batch(() => this.turn(move)); }
   cubeTilt(): void {}
   cubeGone(): void { this.practice.cubeGone(); }
+
+  /** Everything that comes of one turn comes at once, so what stays in view never blinks. */
+  private turn(move: CubeMove): void {
+    const { practice, options: { link: { hold, asked } } } = this;
+    const phase = practice.phase.peek();
+    this.state = move.state;
+    if (phase === 'done') {
+      practice.cubeTurn(move);
+      if (practice.stays.peek() && !this.summary.peek() && performance.now() - this.overAt > REST_MS) this.again(null, practice.task.peek()!.mode !== 'blind');
+      return;
+    }
+    if (phase === 'setup') {
+      const isAsked = this.isAsAsked(move);
+      if (isAsked) this.close(true);
+      practice.cubeTurn(move);
+      // Nobody has begun yet, so there's nothing to take back.
+      if (!isAsked && this.summary.peek()) practice.reroute();
+      return;
+    }
+    if (phase !== 'ready' && phase !== 'turning') return practice.cubeTurn(move);
+
+    if (practice.asks.peek()) practice.choice.value = 'alone';
+    const { face } = parseTurn(move.turn);
+    const turn = parseTurn(heldText(hold.peek() ?? asked.peek(), move.turn));
+    this.turned.value = phase === 'ready' ? [turn] : [...this.turned.peek(), turn];
+    if (face !== SOLVING_HOLD.up || !isLastLayer(practice.task.peek()!.item)) this.begun.value = true;
+    const bite = this.bite.peek();
+    practice.cubeTurn(move);
+    this.goOn(bite);
+  }
+
+  /** What becomes of a hint after a turn. `bite` is what was due before it. */
+  private goOn(bite: Bite | null): void {
+    const { practice, giving } = this;
+    if (!['ready', 'turning'].includes(practice.phase.peek())) return void (giving.value = 'nothing');
+    const isLast = isLastLayer(practice.task.peek()!.item);
+    /** An algorithm goes on by itself unless they asked, because from here on they may know it again. */
+    const isWanted = !isLast || this.wants.peek() === 'hint';
+    // There may be another way on from here, so that takes another look.
+    if (practice.astray.peek() && !(isLast && isWanted)) return void (giving.value = 'nothing');
+    const isPast = !!bite && (this.at.peek()?.done ?? 0) >= bite.to;
+    // It's another look at the same case.
+    if (isLast && !this.begun.peek() && giving.peek() === 'first') return void this.tell();
+    if (giving.peek() === 'first') this.think(isWanted);
+    else if (isLast && isPast && !isWanted) giving.value = 'nothing';
+  }
+
+  /** The thought for what's due. In an algorithm it says what comes next, so they didn't know it alone. */
+  private think(isWanted = true): void {
+    if (isWanted && isLastLayer(this.practice.task.peek()!.item)) this.practice.told();
+    this.giving.value = isWanted ? 'thought' : 'nothing';
+  }
+
+  /** How long they can stop before there's a hint. */
+  private patience(item: ItemId): number {
+    const kind = kindOf(item);
+    const isLooking = isLastLayer(item) ? !this.begun.value : this.practice.phase.value === 'ready';
+    if (!isLooking) return TURNING_MS[kind];
+    return kind === 'cross' ? Math.max(PLANNING_MS.least, PLANNING_MS.turn * this.needed.peek()) : LOOKING_MS[kind];
+  }
+
+  /** Says one thing about the cube as it is now, whether they asked or not. */
+  private async tell(isAsked = false): Promise<void> {
+    const { state, practice, plans } = this;
+    const isMore = isAsked && this.giving.peek() === 'first';
+    const { item } = practice.task.peek()!;
+    const isLast = isLastLayer(item);
+    // A sentence is only true for its own turns, so a later one wouldn't do.
+    const isLate = () => this.state !== state || !!practice.hint.peek().length || !['ready', 'turning'].includes(practice.phase.peek());
+    const give = (first: Said) => batch(() => { [this.first.value, this.giving.value] = [first, 'first']; });
+
+    if (kindOf(item) === 'look' || (isLast && !isMore && !this.begun.peek())) {
+      const plan = await this.planFor(item, state).catch(console.error);
+      const said = plan?.hints.filter(({ text }) => text) ?? [];
+      if (said.length && !isLate()) give({ ...said.at(-1)!, ...(said.length > 1 && { look: said[0].text }) });
+      return;
+    }
+    if (practice.astray.peek()) {
+      // Their own turns may lead there as well. If not, that's only for whoever asks.
+      const isOnTheWay = !isLast && await practice.goOnFromHere();
+      if (isLate() || (!isOnTheWay && !isAsked)) return;
+    }
+    const { value: at } = this.at;
+    if (!at) return;
+    const recap = !isMore && !this.turned.peek().length && plans.get(`${item} ${state}`)?.walk.recap;
+    if (recap) return give({ ...this.thoughtAt(at), look: '', text: recap });
+    this.think();
+  }
+
+  /** The thought for what's due. In the last layer it's the same for a whole pattern, which may have a name. */
+  private thoughtAt({ walk, done }: At, pattern = ''): Said {
+    if (isLastLayer(this.practice.task.peek()!.item)) {
+      const { text, lit } = hintIn(walk, done);
+      const name = NAMES[pattern] ?? '';
+      return { look: text.toLowerCase().includes(name.toLowerCase()) ? '' : name && `${name}.`, text, lit, about: [] };
+    }
+    const { ideas } = walk;
+    let count = walk.before.length;
+    const due = ideas.findIndex(({ turns: { length } }) => (length ? (count += length) > done : count === done));
+    const all = due < 0 ? ideas : ideas.slice(0, due + 1);
+    const { look = '', lit, about } = all.at(-1)!;
+    return { look: this.step === 'f2l' ? look : '', text: all.findLast(({ text }) => text)?.text ?? '', lit, about };
+  }
+
+  private get step(): 'cross' | 'f2l' | 'oll' | 'pll' {
+    const kind = kindOf(this.practice.task.peek()!.item);
+    return kind === 'look' ? 'f2l' : kind;
+  }
+
+  /** Whoever taps is answered without a sound, and may still say it instead. */
+  private answer(isAloud: boolean): void {
+    const { cues } = this.options;
+    [this.isAloud, this.said] = [isAloud, ''];
+    if (isAloud) return cues?.listen(null);
+    clearTimeout(this.repeat);
+    cues?.talk('');
+    this.listen();
+  }
+
+  private listen(): void {
+    this.options.cues?.listen((word) => { if (word === 'help') this.help(true); else void this.giveHint(true); });
+  }
+
+  /** Listens afterwards. Not while it's talking: it would hear itself. */
+  private speak(text: string): void {
+    this.options.cues?.talk(spokenText(text), () => { if (this.canAsk.peek() && !(this.isAloud && this.wants.peek() === 'help')) this.listen(); });
+  }
+
+  /** The pattern that's due, as soon as the one before it is done, and then it waits. */
+  private say(): void {
+    clearTimeout(this.repeat);
+    const { practice, options: { cues, link } } = this;
+    const [{ value: shown }, bite, [next]] = [this.shown, this.bite.peek(), practice.hint.peek()];
+    if (!this.isAloud || this.wants.peek() !== 'help' || !this.canAsk.peek() || !next) return;
+    const back = next.wrong && heldText(link.hold.peek() ?? link.asked.peek(), next.text);
+    if (!back && (!shown || !bite)) return;
+    const what = back ? `back ${back}` : `${bite!.from}`;
+    const isNew = what !== this.said;
+    if (isNew) [this.said, this.times] = [what, 0];
+    const steps = shown ? turnsIn(shown.walk) : [];
+    const tell = () => {
+      cues?.talk(back ? `Back. ${spokenTurn(back)}.` : `${spokenTurns(steps.slice(Math.max(bite!.from, surelyDone(steps, shown!.done)), bite!.to).map(({ text }) => text))}.`);
+      if (++this.times < MOST_TIMES) this.repeat = setTimeout(tell, AGAIN_MS);
+    };
+    if (isNew && !back) tell();
+    else if (this.times < MOST_TIMES) this.repeat = setTimeout(tell, isNew ? WRONG_MS : AGAIN_MS);
+  }
 
   /** The next one is about to be set up. */
   private clear(): void {
     this.close();
     this.asked.clear();
-    this.plans.clear();
+    this.wereShown = false;
+    this.wants.value = 'nothing';
     this.turned.value = [];
-    this.hint.value = null;
+    this.begun.value = false;
+    this.giving.value = 'nothing';
   }
 
-  /** The last one is over. A good result stays in view until the next one is `begun`. */
+  /** The last one is over. What there is to see of it stays in view until the next one is `begun`. */
   private close(begun = false): void {
+    clearTimeout(this.onward);
     batch(() => {
-      if (begun || this.practice.stays.peek()) this.story.value = this.last.value = null;
+      if (begun || this.practice.stays.peek()) this.story.value = this.last.value = this.summary.value = this.missed.value = null;
       this.walks.value = [];
       this.practice.stays.value = false;
     });
@@ -198,16 +507,14 @@ export class Coached implements CubeListener {
     return face === asked.face && (quarters === asked.quarters || asked.quarters === 2);
   }
 
-  private async planFor(item: ItemId, state: string): Promise<Plan | null> {
+  private planFor(item: ItemId, state: string): Promise<Plan | null> {
     let asked = this.asked.get(state);
     if (!asked) {
       const { options: { ask, preferred }, practice: { phase, start } } = this;
       const from = phase.peek() === 'preparing' ? state : start.peek()!;
       this.asked.set(state, asked = ask('planFor', item, from, state, this.heldNow, preferred));
     }
-    const plan = await asked;
-    if (plan) this.plans.set(state, plan);
-    return plan;
+    return asked;
   }
 
   /** Yellow up in any case: the coaches teach it that way round. */
@@ -217,23 +524,54 @@ export class Coached implements CubeListener {
   }
 
   private async lookBack(last: Attempt): Promise<void> {
-    const { practice } = this;
+    const { practice, wereShown } = this;
     // They began again in the middle.
     if (practice.phase.peek() !== 'done') return;
-    batch(() => { [this.last.value, this.story.value] = [last, null]; });
-    // Not how the go was kept: after a long wait it counts for less, but there's as much to say.
+    const { item } = last;
     const { mode } = practice.task.peek()!;
-    if (isLastLayer(last.item)) practice.stays.value = !!this.options.offers && (last.helped || !last.ok);
-    if (mode === 'learn' || isLastLayer(last.item) || kindOf(last.item) === 'look') return;
-    practice.stays.value = true;
-    const story = await this.options.ask('storyOf', last.item, practice.made!, this.heldNow).catch(console.error) ?? null;
-    if (practice.last.peek() !== last || practice.phase.peek() !== 'done') return;
+    const made = practice.made!;
+    const whole = this.shown.peek()?.walk;
+    this.overAt = performance.now();
     batch(() => {
-      this.story.value = story;
-      // Someone who asked for the turns should do it once more alone.
-      const wasAsked = last.helped && mode === 'test';
-      if (!story || (story.fine && !wasAsked)) practice.stays.value = false;
-      else this.walks.value = story.fine ? [] : [story.yours, story.better].filter((walk) => !!walk);
+      this.last.value = last;
+      this.story.value = this.missed.value = this.summary.value = null;
+      const used = this.alone?.start === made.start ? this.alone.used : undefined;
+      if (wereShown && last.ok && whole) this.summary.value = { item, walk: this.plans.get(`${item} ${made.start}`)?.walk ?? whole, lit: isLastLayer(item) ? { pieces: [...LAST_LAYER, ...CENTERS] } : litFor(item, made.start), used };
     });
+    if (kindOf(item) === 'look') return;
+    if (this.summary.peek()) {
+      // Learning a case goes on as planned. Everything else is theirs to do once more, alone.
+      if (mode === 'learn' || (isLastLayer(item) && !this.options.offers)) return;
+      practice.stays.value = true;
+      this.onward = setTimeout(() => {
+        practice.stays.value = false;
+        this.again('alone');
+      }, SUMMARY_MS);
+      return;
+    }
+    // The same turns once more finish it, so that comes first.
+    if (isLastLayer(item)) return void (practice.stays.value = !last.ok && !practice.repeats);
+    practice.stays.value = true;
+    const story = await this.options.ask('storyOf', item, made, this.heldNow).catch(console.error) ?? null;
+    const isPlanned = kindOf(item) !== 'cross' || mode === 'blind' || made.planned === undefined;
+    const missed = !story?.fine || isPlanned ? null : await this.missedIn(item, made.start, applyTurns(made.start, formatTurns(parseTurns(made.turns).slice(0, made.planned))));
+    if (practice.last.peek() !== last || practice.phase.peek() !== 'done') return;
+    if (story) this.alone = { start: made.start, used: story.used };
+    batch(() => {
+      [this.story.value, this.missed.value] = [story, missed];
+      if (!story || story.fine) practice.stays.value = false;
+      else this.walks.value = [story.yours, story.better].filter((walk) => !!walk);
+    });
+  }
+
+  /** What they hadn't planned yet when they stopped there. */
+  private async missedIn(item: ItemId, start: string, state: string): Promise<Said | null> {
+    // On the way that's taught, it's the next thing there. From anywhere else, it's how to begin.
+    const taught = this.plans.get(`${item} ${start}`)?.walk;
+    const steps = taught ? turnsIn(taught) : [];
+    const done = steps.findIndex((_, i) => stateAfter(start, steps.slice(0, i)) === state);
+    if (taught && done > 0) return this.thoughtAt({ walk: taught, done });
+    const plan = await this.planFor(item, state).catch(console.error);
+    return plan ? this.thoughtAt({ walk: plan.walk, done: 0 }) : null;
   }
 }

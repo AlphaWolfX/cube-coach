@@ -10,7 +10,7 @@ export const kindOf = (item: ItemId): Kind => item.slice(0, item.indexOf(':')) a
 export const isLastLayer = (item: ItemId): boolean => /^(oll|pll):/.test(item);
 
 /**
- * learn: every turn is shown. help: turns are shown only after a pause.
+ * learn: every turn is shown. help: they do it alone, with an idea after a pause, and turns for whoever asks.
  * test: silent. blind: silent, and the cube on screen is hidden once turning starts.
  */
 export type Mode = 'learn' | 'help' | 'test' | 'blind';

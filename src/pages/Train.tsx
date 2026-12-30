@@ -53,7 +53,7 @@ export function TrainPage() {
     <Page tabs corner={<CubeSign />} action={(
       <>
         <p class="body centre second train-why">{why}</p>
-        <Button disabled={!training} onPress={() => router.go('train/session')}>{session ? 'Carry on' : 'Practice'}</Button>
+        <Button disabled={!training} onPress={() => router.go('train/session')}>{session ? 'Continue' : 'Practice'}</Button>
       </>
     )}>
       <button type="button" class="result train-goal" aria-label={`Goal: under ${formatSeconds(goal)} seconds. Change it`} onClick={() => setChoosing(true)}>
