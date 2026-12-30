@@ -36,6 +36,7 @@ A thin ring close around the cube, in sections: cross, the four pairs together a
 - The time stays in exactly the same place and size while solving and when finished; nothing jumps at the end.
 - When the solve ends, the ring always closes into a whole circle, gliding there: each section is as long as that step really took. The comparison with the usual time is in the line under the clock. A solve that was given up is a whole circle of the steps it reached.
 - Each step's time and name (Cross, F2L as one, OLL, PLL) then stand beside their own part of the ring. The cube and its ring step back for them, to about four fifths of their size, and grow back for the next scramble; nothing else on the page moves. The times never touch each other, the ring, the clock, the battery or the edge, for any split (`standAround` in `src/ui/steps.ts`, `stepBack` in `src/ui/CubeStage.tsx`). A step that took no time says "Skip"; one that wasn't reached has no time. Tapping a time or a section opens that step in the review.
+- What had to be done again after a mistake is a red piece of its own, where it happened, with "Redo" beside it. No step's time includes it, and tapping it opens the moment it went wrong.
 - The cube never covers any of the ring, however it's held or turned (`src/ui/CubeStage.tsx`), and the ring itself never needs more room than the cube's own square: a few points thick, just outside the cube's furthest corners.
 - Skipped steps, DNFs and a cube held at any angle must still look right.
 
@@ -44,6 +45,8 @@ A thin ring close around the cube, in sections: cross, the four pairs together a
 The cube replays the solve as fast as it was and held as it was, waiting included. Below it, one bar made of the steps (cross, four pairs, OLL, PLL), as wide as the time they took, pale for thinking and solid for turning. Drag its knob and a layer turns part of the way under the finger, then falls into place.
 
 Under the bar, every step by name in its colour: Cross, 1 to 4, OLL, PLL. Tap one there or in the bar to play it, or the same one again for the whole solve. While the cross or a pair is looked at on its own, only its pieces are in colour, so "the corner" can't be mistaken. The whole solve, OLL and PLL are in full colour.
+
+A mistake (`src/review/mistakes.ts`) is a red step of its own, "!", between the others: something that broke what was already done, so that it had to be done again. It lasts from where the step it happened in began until everything was whole again, so the step itself is only the go that did it, and the steps and mistakes add up to the solve. It says which turn went wrong, if that's sure, and what had to be redone. An algorithm or a pair that breaks things only on the way isn't one, nor is a wrong turn taken back. The film opens a second before the slip.
 
 It opens at the moment the takeaway is about, or on the step that was tapped. For the chosen step:
 
@@ -97,7 +100,7 @@ From the top, each only when there's enough to say it honestly:
 - The average of 50 (12 or 5 until then). Tapping it shows every average with its best, and the days practised.
 - One line: what changed most, if something really did; otherwise how often the goal was already reached; otherwise nothing.
 - "Last 50" or "All", from 100 solves. The steps, their sheets and the chart all go by it.
-- What cross, F2L, OLL and PLL take on average: seconds looking, seconds turning and both together, over a bar of the two in the step's colour, looking pale and turning solid. All bars are on one scale. It goes by solves whose turns are known, without DNFs, and a skipped step counts as nothing, so the four add up.
+- What cross, F2L, OLL and PLL take on average: seconds looking, seconds turning and both together, over a bar of the two in the step's colour, looking pale and turning solid. All bars are on one scale. It goes by solves whose turns are known, without DNFs, and a skipped step counts as nothing, so the four and the mistakes add up. How many mistakes there were, and what one costs, is one line below, only if there were any.
 - Tapping a step opens its sheet: the average, looking, turning, turns and turns a second; the four pairs, for F2L; looking and turning over time in at most 16 columns, which read out when touched; what to get it to for the next goal, and whether by looking less or turning faster if one clearly has more in it (from 20 solves); and "Practise".
 - "Algorithms", with how many of the 78 are known. It opens every PLL or OLL as a small cube, in groups with the worst first: mess up, slow, learning, known, good, never done in one look. Below each are how often it was done in solves and the average; tapping one opens its case page.
 - Every solve as a dot, a line through them, a band where 8 in 10 lie, and a ring for each record. The goal is a dotted line that says how many weeks it's away, but only when the last six weeks show it. Tapping that changes the goal; touching the chart reads a solve.

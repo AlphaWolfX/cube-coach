@@ -8,7 +8,7 @@ import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, pa
 import { chooseNext, crossDone } from '../f2l';
 import { type CaseId, caseOf } from '../lastlayer';
 import type { Scrambler } from '../scramble/scrambler';
-import { type SolveEntry, countTurns } from '../solve/solve';
+import { type Recording, type SolveEntry, countTurns } from '../solve/solve';
 
 /** A made-up CFOP solve, for trying the app without a cube and for the gallery. */
 export interface PretendSolve {
@@ -198,11 +198,12 @@ export class Simulator {
   }
 
   /** A whole solve from wherever the cube is: scrambles it first, unless a solve is running. */
-  async whole(seconds: number, clumsily = false): Promise<void> {
+  async whole(seconds: number, how: 'well' | 'clumsily' | 'with a slip' = 'well'): Promise<void> {
     if (this.app.isSolving()) return this.solveClumsily(seconds);
     await this.scramble(90);
     await this.wait(1_000);
-    return clumsily || !this.solves.has(this.cube.state) ? this.solveClumsily(seconds) : this.solve(seconds);
+    if (how === 'with a slip') return this.solveWithSlip(seconds);
+    return how === 'clumsily' || !this.solves.has(this.cube.state) ? this.solveClumsily(seconds) : this.solve(seconds);
   }
 
   /** Finds the pretend cube, or runs into the trouble that was asked for. */
@@ -355,12 +356,21 @@ export class Simulator {
   async solveClumsily(seconds = 50, until = Infinity): Promise<void> {
     const { perform, solution } = await import('../review/synthetic');
     const { state } = this.cube;
-    const { turns, times, tilt } = perform(state, solution(state, this.random, { crossExtra: 3, twoLookPll: true }), this.random).recording;
+    await this.playRecording(perform(state, solution(state, this.random, { crossExtra: 3, twoLookPll: true }), this.random).recording, seconds, until);
+  }
+
+  /** The same with a wrong turn in PLL, so that pairs, OLL and PLL have to be done again. */
+  async solveWithSlip(seconds = 50): Promise<void> {
+    const { performSlip } = await import('../review/synthetic');
+    await this.playRecording(performSlip(this.cube.state, this.random).recording, seconds);
+  }
+
+  private playRecording({ turns, times, tilt }: Recording, seconds: number, until = Infinity): Promise<void> {
     const poses = Array.from({ length: tilt.length / 5 }, (_, i) => {
       const [at, x, y, z, w] = tilt.slice(i * 5, i * 5 + 5);
       return { at, q: { x: x / 1_000, y: -z / 1_000, z: y / 1_000, w: w / 1_000 } };
     });
-    await this.play(turns.split(' ').map((turn, i) => ({ turn, at: times[i] })), poses.filter(({ at }) => at >= 0), seconds, until);
+    return this.play(turns.split(' ').map((turn, i) => ({ turn, at: times[i] })), poses.filter(({ at }) => at >= 0), seconds, until);
   }
 
   private async play(turns: PretendSolve['turns'], poses: readonly { at: number; q: RawQuaternion }[], seconds: number, until: number): Promise<void> {

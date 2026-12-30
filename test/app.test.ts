@@ -92,7 +92,7 @@ describe('the buttons of the pretend cube', () => {
     void simulator.press('Solve', () => simulator.whole(30));
     await until(() => solving.phase.value === 'solving');
     const turned = () => link.turns.value.length;
-    await simulator.press('Clumsy solve', () => simulator.whole(0.3, true));
+    await simulator.press('Clumsy solve', () => simulator.whole(0.3, 'clumsily'));
     await until(() => solving.screen.value === 'finished');
     const slow = simulator.press('Scramble', () => simulator.scramble(300));
     await until(() => solving.phase.value === 'scrambling' && turned() > 0);

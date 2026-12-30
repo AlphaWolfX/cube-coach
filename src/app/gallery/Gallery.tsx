@@ -13,7 +13,7 @@ import {
 } from '../../ui';
 import { createPicture } from '../cube';
 import { repeatable } from '../pretend';
-import { Playback, type Story, stepsAt } from './playback';
+import { Playback, type Story, stepsAt, withMistake } from './playback';
 
 /** Every component in every state. Only while developing, at ?gallery. */
 export function Gallery() {
@@ -121,6 +121,8 @@ const SPLITS: [string, SolveSteps][] = [
   ['two minutes, mostly F2L', stepsAt({ status: 'done', ends: [6_800, 40_600, 66_500, 97_900, 118_100, 121_800, 124_900], at: 124_900 })],
   ['long cross', stepsAt({ status: 'done', ends: [19_800, 25_600, 31_500, 37_900, 42_100, 44_800, 47_300], at: 47_300 })],
   ['both last steps skipped', stepsAt({ status: 'done', ends: [7_800, 15_600, 21_500, 27_900, 32_100, 32_100, 32_100], at: 32_100 })],
+  ['a mistake in PLL', withMistake({ status: 'done', ends: [6_800, 14_600, 21_500, 27_900, 34_100, 39_800, 58_200, 66_900], at: 66_900 }, 6)],
+  ['given up after a mistake in F2L', withMistake({ status: 'stopped', ends: [6_800, 14_600, 21_500], at: 38_000 }, 3)],
   ['quick last layer', stepsAt({ status: 'done', ends: [9_800, 25_600, 41_500, 57_900, 72_100, 73_400, 75_000], at: 75_000 })],
 ];
 /** Nothing in it, because only the places matter here. */
@@ -134,7 +136,7 @@ function RingEnds({ data, name, width, height, stage, top }: { data: SolveSteps;
     <StagesContext.Provider value={stages}>
       <PageContext.Provider value="phone">
         <div class="gallery-phone" data-page style={{ '--stage': `${stage}px`, width: `${width}px`, height: `${height}px`, flex: 'none', padding: `${top}px 24px 0`, outline: '1px solid var(--line)', outlineOffset: '-1px' }}>
-          <CubeStage ring={<StepRing data={data} />} around={(room) => <RingTimes data={data} compare room={room} onStep={(step) => toast(step)} />} />
+          <CubeStage ring={<StepRing data={data} />} around={(room) => <RingTimes data={data} compare room={room} onStep={(step) => toast(String(step))} />} />
           <CubeLayer cube={NO_CUBE} />
           <div class="solve"><NumberDisplay read={() => formatTime(data.elapsed())} /><p class="small second centre">{name}</p></div>
         </div>

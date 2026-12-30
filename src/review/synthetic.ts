@@ -12,6 +12,7 @@ import { type Recording, type Solve, countTurns } from '../solve/solve';
 import { TiltLog } from '../solve/tilt';
 import { crossTurnsLeft } from '../cross';
 import { type Facts, SLOTS, factsOf, slotFaces } from './facts';
+import { summarise } from './review';
 import { holdRotation } from './tilt';
 
 export type Random = () => number;
@@ -387,6 +388,15 @@ function tiltOf(
     log.add(time + lateMs, wrongCentre.clone().multiply(pose).multiply(straight(time)));
   }
   return log.pack(0);
+}
+
+/** A solve with a wrong turn in PLL, so that pairs, OLL and PLL have to be done again. */
+export function performSlip(start: string, random: Random): Performance {
+  const once = () => perform(start, solution(start, random, { slip: { during: 'pll', more: 3 } }), random, { stuck: 0 });
+  let made = once();
+  // Now and then PLL is skipped, or the wrong turn does no harm.
+  for (let i = 0; i < 20 && !summarise(made.solve, made.recording)?.mistakes.length; i++) made = once();
+  return made;
 }
 
 /**

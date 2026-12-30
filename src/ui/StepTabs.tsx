@@ -11,7 +11,7 @@ export interface StepTabsProps {
   onStep: (index: number) => void;
 }
 
-/** Every step of a solve to choose from, in the colours of the bar: Cross, the four pairs, OLL and PLL. */
+/** Every step of a solve to choose from, in the colours of the bar: Cross, the four pairs, OLL and PLL. A mistake is an exclamation mark between them. */
 export function StepTabs({ data: { steps }, selected, now, onStep }: StepTabsProps) {
   const playing = now?.value;
   return (
@@ -20,7 +20,7 @@ export function StepTabs({ data: { steps }, selected, now, onStep }: StepTabsPro
         const name = stepName(steps, i);
         return (
           <button key={i} type="button" data-step={step.kind} data-now={i === playing || undefined} aria-label={name} aria-pressed={selected?.includes(i) ?? false}
-            disabled={step.time === null && steps[i - 1]?.time === null} onClick={() => onStep(i)}><span>{name.replace('Pair ', '')}</span></button>
+            disabled={step.time === null && steps[i - 1]?.time === null} onClick={() => onStep(i)}><span>{step.kind === 'mistake' ? '!' : name.replace('Pair ', '')}</span></button>
         );
       })}
     </div>

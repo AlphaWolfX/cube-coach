@@ -52,7 +52,8 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
           <div class="simulator-main">
             {button('Scramble', solving(() => simulator.scramble(150)))}
             {button('Solve', solving(() => simulator.whole(15)))}
-            {button('Clumsy solve', solving(() => simulator.whole(20, true)))}
+            {button('Clumsy solve', solving(() => simulator.whole(20, 'clumsily')))}
+            {button('Solve with a slip', solving(() => simulator.whole(25, 'with a slip')))}
             {button('Do what it asks', () => simulator.follow())}
             {plain('Add 60 solves', () => simulator.fill())}
             {plain('Use my real cube', () => location.assign(location.pathname))}

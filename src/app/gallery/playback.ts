@@ -1,5 +1,5 @@
 import { computed, signal } from '@preact/signals';
-import { type SolveSteps, onFrame } from '../../ui';
+import { type SolveSteps, type StepKind, onFrame } from '../../ui';
 import { type PretendSolve, pretendSolve, repeatable } from '../pretend';
 import { parseTurn } from '../../cube/state';
 import { LiveSteps } from '../../review';
@@ -86,6 +86,11 @@ export class Playback {
 }
 
 /** One moment of a solve, standing still. */
-export const stepsAt = ({ status, ends, at }: Moment): SolveSteps => ({
-  status, steps: timesOf(ends.map((end, i) => ({ kind: STEP_ORDER[i], time: end - (ends[i - 1] ?? 0) })), FIRST_PACE), elapsed: () => at,
-});
+export const stepsAt = (moment: Moment): SolveSteps => stepsOf(moment, STEP_ORDER);
+/** The same with a mistake in this place. */
+export const withMistake = (moment: Moment, place: number): SolveSteps => stepsOf(moment, STEP_ORDER.toSpliced(place, 0, 'mistake'));
+
+function stepsOf({ status, ends, at }: Moment, kinds: readonly StepKind[]): SolveSteps {
+  const begun = kinds.slice(0, ends.length + 1).map((kind, i) => ({ kind, time: i < ends.length ? ends[i] - (ends[i - 1] ?? 0) : null }));
+  return { status, steps: timesOf(begun, FIRST_PACE), elapsed: () => at };
+}

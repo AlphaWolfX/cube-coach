@@ -354,6 +354,11 @@ it('says where the time of the latest 50 goes, all of it', () => {
   const pairs = average.pairs.reduce((sum, { thinking, turning }) => sum + thinking + turning, 0);
   expect(pairs).toBeCloseTo(average.f2l.thinking + average.f2l.turning);
   expect(stepAverages(reviewed.slice(0, 4))).toBeNull();
+  // What had to be done again is in none of the steps.
+  expect(average.mistakes).toBeNull();
+  const redo = (seconds: number) => ({ thinking: 400 * seconds, turning: 600 * seconds, turns: 20 });
+  const slipped = reviewed.map((one, i) => (i % 25 ? one : { ...one, steps: { ...one.steps, mistakes: [redo(20), redo(10)] } }));
+  expect(stepAverages(slipped)).toEqual({ ...average, mistakes: { count: 4, solves: 50, cost: 15_000 } });
   const all = stepAverages(reviewed, Infinity)!;
   expect(all.oll.turning).toBeCloseTo(reviewed.reduce((sum, { steps }) => sum + steps.oll.turning, 0) / reviewed.length);
 });

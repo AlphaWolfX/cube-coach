@@ -11,7 +11,7 @@ import { Page } from '../app/Pages';
 import { caseWalk, turnsIn } from '../app/walks';
 import { caseOf } from '../lastlayer';
 import { hasDate } from '../progress';
-import { type Review, slipMoment } from '../review';
+import type { Review } from '../review';
 import { formatTime } from '../solve/stats';
 import { isLastLayer, kindOf } from '../training';
 import {
@@ -32,7 +32,7 @@ const chosenBy = (steps: SolveSteps, asked: string): number[] =>
 const cut = (ms: number) => Math.floor(ms / 100) * 100;
 
 /** How long nothing was turned in these steps, or in all of them: before the first turn, and wherever they stopped. */
-const lookingIn = ({ steps }: Review, chosen: readonly number[] | null): number => steps.filter(({ done }, i) => done && (!chosen || chosen.includes(i)))
+const lookingIn = ({ steps }: Review, chosen: readonly number[] | null): number => steps.filter((_, i) => !chosen || chosen.includes(i))
   .reduce((sum, { thinking, pauses }) => pauses.reduce((all, { length }) => all + length, sum + thinking), 0);
 
 /** The algorithms a last layer needed. Each leads to its case in Train. */
@@ -98,8 +98,8 @@ export function ReviewPage({ params }: PageProps) {
 
   if (!solve) return <Page back>{null}</Page>;
   const [first] = chosen ?? [];
-  const shown = steps?.steps.filter((_, i) => !chosen || chosen.includes(i)) ?? [];
-  const time = shown.reduce((sum, step) => sum + (step.time ?? 0), 0);
+  const shown = review?.steps.filter((_, i) => !chosen || chosen.includes(i)) ?? [];
+  const time = shown.reduce((sum, { start, end }) => sum + end - start, 0);
   const looking = review ? lookingIn(review, chosen) : 0;
   const takeaway = review?.takeaway;
   const lesson = chosen?.length === 1 ? lessons?.[first] : undefined;

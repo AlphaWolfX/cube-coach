@@ -1,6 +1,8 @@
+.step-tabs { display: flex; width: 100%; max-width: 380px; }
 /* A little more for the words than for the numbers. */
-.step-tabs { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr) 1.25fr 1.25fr; width: 100%; max-width: 380px; }
-.step-tabs button { display: grid; place-items: center; height: var(--touch); }
+.step-tabs button { display: grid; flex: 1 1 0; place-items: center; min-width: 0; height: var(--touch); }
+.step-tabs [data-step='cross'] { flex-grow: 1.4; }
+.step-tabs :is([data-step='oll'], [data-step='pll']) { flex-grow: 1.25; }
 .step-tabs span {
   display: grid;
   place-items: center;

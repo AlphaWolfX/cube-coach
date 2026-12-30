@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { TRACK } from '../src/ui/StepRing';
 import { stepBack } from '../src/ui/CubeStage';
 import {
-  type Box, GROUP_NAMES, type SolveSteps, type StepGroup, type Track, currentStep, fractionAt, groupTime, middleOf, pacePoint, place, pointAt, reached, shares, slowest,
-  standAround, stepAt, stepName, stepStart,
+  type Box, GROUP_NAMES, PORTIONS, type SolveSteps, type StepGroup, type Track, currentStep, fractionAt, groupTime, middleOf, pacePoint, place, pointAt, reached, shares, slowest,
+  standAround, stepAt, stepName, stepStart, worstMistake,
 } from '../src/ui/steps';
 
 const KINDS = ['cross', 'pair', 'pair', 'pair', 'pair', 'oll', 'pll'] as const;
 const USUAL = [8, 7, 7, 6, 6, 8, 8].map((s) => s * 1_000);
 const data = (status: SolveSteps['status'], times: number[], elapsed: number): SolveSteps => ({
   status, elapsed: () => elapsed, steps: KINDS.map((kind, i) => ({ kind, usual: USUAL[i], time: times[i] ?? null })),
+});
+/** The same with a mistake in this place, among the times as well. */
+const slipped = (status: SolveSteps['status'], times: number[], elapsed: number, place: number): SolveSteps => ({
+  status, elapsed: () => elapsed, steps: KINDS.toSpliced(place, 0, 'mistake' as never).map((kind, i) => ({ kind, usual: kind === 'mistake' as never ? 0 : USUAL[i > place ? i - 1 : i], time: times[i] ?? null })),
 });
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 const BAR: Track = { size: 345, thickness: 6, gap: 6, pairGap: 2.5, closed: false };
@@ -156,6 +160,27 @@ describe('the ring once a solve is over', () => {
   });
 });
 
+describe('a mistake', () => {
+  const solve = slipped('done', [7_000, 8_000, 8_000, 7_000, 7_000, 9_000, 30_000, 8_000], 84_000, 6);
+
+  it('has a time of its own, and is what cost the most', () => {
+    expect(PORTIONS.map((group) => groupTime(solve.steps, group, 84_000).text)).toEqual(['7.0', '30.0', '9.0', '8.0', '30.0']);
+    expect(slowest(solve.steps)).toBe('mistake');
+    expect([worstMistake(solve.steps), worstMistake(data('done', USUAL, 0).steps)]).toEqual([6, -1]);
+    expect([stepName(solve.steps, 6), stepName(solve.steps, 7)]).toEqual(['Mistake', 'PLL']);
+    expect(sum(shares(solve, 'own').lengths)).toBeCloseTo(1);
+    // Where the usual pace would be has nothing to do with it.
+    expect(pacePoint(solve, place(solve.steps.map(({ kind }) => kind), shares(solve), RING), 49_000)).toBeGreaterThan(RING.size * 0.9);
+  });
+
+  it('that ended the solve isn’t part of the step it was in', () => {
+    const { steps } = reached(slipped('stopped', [7_000, 8_000, 8_000], 60_000, 3));
+    expect(groupTime(steps, 'f2l', 60_000)).toEqual({ text: '16.0', spoken: '16.0 seconds, not finished' });
+    expect(groupTime(steps, 'mistake', 60_000)).toEqual({ text: '37.0', spoken: '37.0 seconds, not finished' });
+    expect([worstMistake(steps), steps.length]).toEqual([3, 4]);
+  });
+});
+
 describe('the times around the ring', () => {
   const CLEAR = 7;
   /** As they are on an iPhone 18 Pro and on a small one: where the stage is, and what's around it. From the corner of the page, below the clock. */
@@ -165,12 +190,12 @@ describe('the times around the ring', () => {
   };
   const LABEL: Box = { width: 38, height: 40 };
 
-  function check(times: number[], phone: typeof PHONES[keyof typeof PHONES], status: 'done' | 'stopped' = 'done') {
+  function check(times: number[], phone: typeof PHONES[keyof typeof PHONES], status: 'done' | 'stopped' = 'done', mistake?: number) {
     const { radius, down } = stepBack(phone);
-    const solve = reached(data(status, times, sum(times)));
+    const solve = reached(mistake === undefined ? data(status, times, sum(times)) : slipped(status, times, sum(times), mistake));
     const spans = place(solve.steps.map(({ kind }) => kind), shares(solve, 'own'), TRACK);
-    const groups = (Object.keys(GROUP_NAMES) as StepGroup[]).filter((group) => groupTime(solve.steps, group, solve.elapsed()).text !== null);
-    const points = groups.map((group) => middleOf(solve.steps, group, spans, TRACK));
+    const groups = PORTIONS.filter((group) => groupTime(solve.steps, group, solve.elapsed()).text !== null);
+    const points = groups.map((group) => middleOf(solve.steps, group, spans, TRACK)).sort((a, b) => a - b);
     const spots = standAround(points, groups.map(() => LABEL), radius + CLEAR);
     spots.forEach(({ x, y }, i) => {
       const [left, right, top, bottom] = [x - LABEL.width / 2, x + LABEL.width / 2, y - LABEL.height / 2, y + LABEL.height / 2];
@@ -199,6 +224,13 @@ describe('the times around the ring', () => {
         if (cross + pair + oll + pll) check([cross, pair, pair, pair, pair, oll, pll], phone);
       }
       check([8_000, 7_000], phone, 'stopped');
+    });
+
+    it(`leave room for a mistake anywhere, on an ${name}`, () => {
+      const parts = [400, 4_000, 20_000];
+      for (const cross of parts) for (const pair of parts) for (const oll of parts) for (const pll of parts) for (const mistake of [2_000, 12_000, 60_000]) {
+        for (const at of [1, 3, 5, 6]) check([cross, pair, pair, pair, pair, oll, pll].toSpliced(at, 0, mistake), phone, 'done', at);
+      }
     });
 
     it(`keep the cube of an ${name} nearly as large as it was`, () => {

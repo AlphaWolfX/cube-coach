@@ -2,7 +2,7 @@ import { batch, computed, signal } from '@preact/signals';
 import type { CubeMove } from '../bluetooth/session';
 import { type Cues, newBest } from '../cues';
 import { type Face, SOLVED, formatTurn, parseTurn } from '../cube/state';
-import { LiveSteps, type Takeaway } from '../review';
+import { LiveSteps, type Takeaway, mistakeWords } from '../review';
 import type { Scrambler } from '../scramble/scrambler';
 import { type Phase, SolveFlow } from '../solve/flow';
 import type { Recording, Solve } from '../solve/solve';
@@ -218,7 +218,9 @@ export class Solving implements CubeListener {
       // With turns missing it can't be taken apart again, and the steps as they were seen are the better ones.
       if (!review?.steps.length || this.finished.peek()?.id !== solve.id) return;
       this.ended.value = { ...this.ended.peek()!, steps: stepsOf(review, pace), takeaway: review.takeaway };
-      if (review.takeaway && !isBest) cues?.cue('explain', review.takeaway.text);
+      if (!review.takeaway || isBest) return;
+      const { mistake, ...step } = review.steps[review.takeaway.step];
+      cues?.cue('explain', mistake ? mistakeWords({ ...step, mistake }, true) : review.takeaway.text);
     }, console.error);
   }
 

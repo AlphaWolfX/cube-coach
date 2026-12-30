@@ -37,12 +37,17 @@ export function usualSteps(reviewed: readonly Reviewed[]): UsualSteps | null {
 }
 
 /** What goes into each step of an average solve. */
-export interface StepAverages extends Record<StepName, StepTotals> { /** In the order they're solved. */ pairs: StepTotals[] }
+export interface StepAverages extends Record<StepName, StepTotals> {
+  /** In the order they're solved. */
+  pairs: StepTotals[];
+  /** How many there were in how many solves, and what one costs on average. Null if there were none. */
+  mistakes: { count: number; solves: number; cost: number } | null;
+}
 
 /** As many as the longest average that says what a solver is worth now. */
 export const LATEST = 50;
 
-/** What the latest solves took on average, step by step. Skipped steps count as nothing, so the four add up to a whole solve. Null under five. */
+/** What the latest solves took on average, step by step. Skipped steps count as nothing, so the four and the mistakes add up to a whole solve. Null under five. */
 export function stepAverages(reviewed: readonly Reviewed[], last = LATEST): StepAverages | null {
   const latest = reviewed.slice(-last);
   if (latest.length < 5) return null;
@@ -58,7 +63,11 @@ export function stepAverages(reviewed: readonly Reviewed[], last = LATEST): Step
     return { thinking: sum.thinking / latest.length, turning: sum.turning / latest.length, turns: sum.turns / latest.length };
   };
   const steps = STEP_NAMES.map((name) => [name, average(({ steps }) => steps[name])]);
-  return { ...(Object.fromEntries(steps) as Record<StepName, StepTotals>), pairs: [0, 1, 2, 3].map((i) => average(({ steps }) => steps.pairs[i])) };
+  const mistakes = latest.flatMap((one) => one.steps.mistakes.map(timeOf));
+  return {
+    ...(Object.fromEntries(steps) as Record<StepName, StepTotals>), pairs: [0, 1, 2, 3].map((i) => average(({ steps }) => steps.pairs[i])),
+    mistakes: mistakes.length ? { count: mistakes.length, solves: latest.length, cost: mistakes.reduce((sum, time) => sum + time, 0) / mistakes.length } : null,
+  };
 }
 
 /** How many of the latest solves `level` goes by. */

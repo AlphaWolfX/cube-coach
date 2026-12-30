@@ -3,6 +3,7 @@
 :is([data-step='pair'], [data-step='f2l']) { --tone: var(--f2l); }
 [data-step='oll'] { --tone: var(--oll); }
 [data-step='pll'] { --tone: var(--pll); }
+[data-step='mistake'] { --tone: var(--red); }
 
 .steps path:not(.step-hit) { stroke: var(--tone); transition: opacity var(--fade); }
 .step-room { opacity: var(--unfilled); }

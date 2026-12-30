@@ -1,8 +1,9 @@
 import './progress/Progress.css';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
+import { plural } from '../app/words';
 import { Page } from '../app/Pages';
-import { LATEST, formatSeconds, hasDate, levelSize, stepAverages, towardsTarget } from '../progress';
+import { LATEST, type StepAverages, formatSeconds, hasDate, levelSize, stepAverages, towardsTarget } from '../progress';
 import type { Solve } from '../solve/solve';
 import { formatTime } from '../solve/stats';
 import { weeksText } from '../training';
@@ -10,7 +11,7 @@ import { Button, CubeStage, GROUP_NAMES, Icon, LongList, NumberDisplay, Row, Seg
 import { remove } from './changes';
 import { CubeSign } from './CubeSign';
 import { GoalSheet } from './GoalSheet';
-import { resultSpoken, resultText, when } from './numbers';
+import { resultSpoken, resultText, tenths, when } from './numbers';
 import { AlgorithmsRow } from './progress/Algorithms';
 import { AveragesSheet } from './progress/Averages';
 import { StepSheet } from './progress/Step';
@@ -102,6 +103,7 @@ function Overview() {
       {(steps || isComing) && (
         <div class="progress-steps" data-coming={!steps || undefined}>
           <SplitChart rows={groups.map((kind) => ({ kind, name: GROUP_NAMES[kind], ...(steps?.[kind] ?? NOTHING) }))} onRow={(i) => setSheet(groups[i])} />
+          {steps?.mistakes && <Mistakes {...steps.mistakes} />}
         </div>
       )}
       <AlgorithmsRow />
@@ -120,6 +122,11 @@ function Overview() {
     </div>
   );
 }
+
+/** What they cost isn't in the steps above. */
+const Mistakes = ({ count, solves, cost }: NonNullable<StepAverages['mistakes']>) => (
+  <p class="small second progress-mistakes">{plural(count, 'mistake')} in {solves} solves, {tenths(cost)} s{count > 1 && ' each'}</p>
+);
 
 /** Only one phone has them. That's worth saying once there's something to lose. */
 const WORTH_KEEPING = 25;

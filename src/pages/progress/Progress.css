@@ -7,6 +7,7 @@
 .progress-line { margin-top: calc(-1 * var(--2)); padding: 0 var(--4); text-wrap: balance; }
 /* Its room is kept while the steps are still being worked out. */
 .progress-steps { transition: opacity var(--fade); }
+.progress-mistakes { margin-top: var(--3); }
 .progress-steps[data-coming] { visibility: hidden; opacity: 0; }
 /* Close to the steps, as one more of them. */
 .progress-top > .list { margin-block: calc(-1 * var(--4)); }

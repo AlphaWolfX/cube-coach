@@ -5,6 +5,8 @@
 export type StepKind = 'cross' | 'pair' | 'oll' | 'pll' | 'mistake';
 /** The four names people time themselves by: F2L is all the pairs together. */
 export type StepGroup = 'cross' | 'f2l' | 'oll' | 'pll';
+/** What a finished solve's time went into: the four, and all its mistakes together. */
+export type Portion = StepGroup | 'mistake';
 
 export interface StepTime {
   kind: StepKind;
@@ -26,17 +28,17 @@ export interface SolveSteps {
 }
 
 export const GROUP_NAMES: Record<StepGroup, string> = { cross: 'Cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL' };
-/** Null for a mistake, which is in none of them. */
-export const groupOf = (kind: StepKind): StepGroup | null => (kind === 'pair' ? 'f2l' : kind === 'mistake' ? null : kind);
+export const PORTIONS: readonly Portion[] = [...(Object.keys(GROUP_NAMES) as StepGroup[]), 'mistake'];
+export const groupOf = (kind: StepKind): Portion => (kind === 'pair' ? 'f2l' : kind);
 
-/** Places of a group's steps: four for F2L, one for the others. */
-export const inGroup = (steps: readonly StepTime[], group: StepGroup): number[] =>
+/** Places of a group's steps: four for F2L, one for the others. As many as there were mistakes. */
+export const inGroup = (steps: readonly StepTime[], group: Portion): number[] =>
   steps.flatMap(({ kind }, i) => (groupOf(kind) === group ? [i] : []));
 
 /** What to call each step aloud. */
 export function stepName(steps: readonly StepTime[], index: number): string {
   const group = groupOf(steps[index].kind);
-  return group === 'f2l' ? `Pair ${steps.slice(0, index + 1).filter(({ kind }) => kind === 'pair').length}` : group ? GROUP_NAMES[group] : 'Mistake';
+  return group === 'f2l' ? `Pair ${steps.slice(0, index + 1).filter(({ kind }) => kind === 'pair').length}` : group === 'mistake' ? 'Mistake' : GROUP_NAMES[group];
 }
 
 /** The unfinished step the solver is on, or -1. */
@@ -157,11 +159,11 @@ export function pacePoint({ steps }: Pick<SolveSteps, 'steps'>, spans: readonly 
   return spans[spans.length - 1].to;
 }
 
-/** Of the four steps, the one that took the most longer than usual. Null if none did. */
-export function slowest(steps: readonly StepTime[]): StepGroup | null {
-  let worst: StepGroup | null = null;
+/** Of the four steps, the one that took the most longer than usual, or the mistakes, if they cost more than that. Null if none did. */
+export function slowest(steps: readonly StepTime[]): Portion | null {
+  let worst: Portion | null = null;
   let most = 0;
-  for (const group of Object.keys(GROUP_NAMES) as StepGroup[]) {
+  for (const group of PORTIONS) {
     const over = inGroup(steps, group).reduce((sum, i) => sum + (steps[i].time ?? 0) - steps[i].usual, 0);
     if (over > most) [worst, most] = [group, over];
   }
@@ -180,21 +182,27 @@ export function reached(data: SolveSteps): SolveSteps {
 /** Tenths of a second, cut like the clock, so a step never seems to take longer than it did. */
 export const cutTenths = (ms: number): string => (Math.floor(ms / 100) / 10).toFixed(1);
 
+/** The mistake that cost the most, or the one that ended the solve. -1 without one. */
+export const worstMistake = (steps: readonly StepTime[]): number => {
+  const cost = (i: number) => steps[i].time ?? Infinity;
+  return inGroup(steps, 'mistake').reduce((worst, i) => (worst < 0 || cost(i) > cost(worst) ? i : worst), -1);
+};
+
 /** One of the four steps, as it's written beside it. One that wasn't finished has the time it had taken by `elapsed`. */
-export function groupTime(steps: readonly StepTime[], group: StepGroup, elapsed: number): { text: string | null; spoken: string } {
+export function groupTime(steps: readonly StepTime[], group: Portion, elapsed: number): { text: string | null; spoken: string } {
   const times = inGroup(steps, group).map((i) => steps[i].time);
   if (!times.length) return { text: null, spoken: 'not reached' };
   const spent = steps.reduce((sum, { time }) => sum + (time ?? 0), 0);
   const isCut = times.includes(null) || (group === 'f2l' && times.length < 4);
-  const ms = times.reduce<number>((sum, time) => sum + (time ?? 0), 0) + (isCut ? Math.max(0, elapsed - spent) : 0);
+  const ms = times.reduce<number>((sum, time) => sum + (time ?? 0), 0) + (times.includes(null) ? Math.max(0, elapsed - spent) : 0);
   // Tenths of a second mean nothing in a step this long, and there's no room for them beside the ring.
   const text = ms ? (ms < 100_000 ? cutTenths(ms) : String(Math.floor(ms / 1_000))) : 'Skip';
   return { text, spoken: !ms ? 'skipped' : isCut ? `${text} seconds, not finished` : `${text} seconds` };
 }
 
-/** The middle of a group's sections, as a fraction of the way along the line. */
-export function middleOf(steps: readonly StepTime[], group: StepGroup, spans: readonly Span[], track: Track): number {
-  const own = inGroup(steps, group).map((i) => spans[i]);
+/** The middle of a group's sections, as a fraction of the way along the line. For mistakes, of the worst. */
+export function middleOf(steps: readonly StepTime[], group: Portion, spans: readonly Span[], track: Track): number {
+  const own = (group === 'mistake' ? [worstMistake(steps)] : inGroup(steps, group)).map((i) => spans[i]);
   return (own[0].from + own[own.length - 1].to) / 2 / track.size;
 }
 

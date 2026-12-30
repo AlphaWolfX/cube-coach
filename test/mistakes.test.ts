@@ -6,7 +6,7 @@ import { SOLVED, applyTurns, parseTurns } from '../src/cube/state';
 import { SOLVING_HOLD } from '../src/cube/hold';
 import { SLOTS, waysToSolve } from '../src/f2l';
 import { CASES } from '../src/lastlayer';
-import { type Habits, type Manner, PLL, doing, perform, randomScramble, seeded, solution } from '../src/review/synthetic';
+import { type Habits, type Manner, PLL, doing, perform, performSlip, randomScramble, seeded, solution } from '../src/review/synthetic';
 import type { Recording, Solve } from '../src/solve/solve';
 
 vi.setConfig({ testTimeout: 40_000 });
@@ -100,6 +100,15 @@ describe('a mistake', () => {
     }
     expect(found).toBeGreaterThan(22);
     expect(named).toBeGreaterThan(8);
+  });
+
+  it('is always in the solve that shows what one looks like', () => {
+    for (let seed = 1; seed <= 15; seed++) {
+      const random = seeded(seed);
+      const now = addsUp(performSlip(applyTurns(SOLVED, randomScramble(random)), random));
+      expect(kinds(now)).toBe(`${SEVEN.slice(0, SEVEN.lastIndexOf(' '))} mistake pll`);
+      expect(now.takeaway).toMatchObject({ topic: 'mistake', step: 6 });
+    }
   });
 
   it('in OLL is kept out of OLL', () => {
