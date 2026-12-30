@@ -5,7 +5,7 @@ import type { Coached } from '../../app/coached';
 import { useApp, useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
 import type { PageProps } from '../../app/router';
-import { firstLookOf, itemOf, withCorners } from '../../app/coaches';
+import { bracketIn, firstLookOf, habitOf, itemOf, partFirst, withCorners } from '../../app/coaches';
 import type { Player } from '../../app/player';
 import type { Training } from '../../app/training';
 import { type CaseNotes, caseNotes, caseWalk, choicesFor } from '../../app/walks';
@@ -26,14 +26,18 @@ export function CasePage({ params }: PageProps) {
   const item = training?.catalogue.find(({ id }) => id === params.id)?.id;
   if (!training || !item) return <Page back>{null}</Page>;
   if (kindOf(item) === 'f2l') return <PairTrainer training={training} item={item} />;
-  return coached ? <Trainer coached={coached} corner={<Dots practice={coached.practice} item={item} />} onOver={() => setCoached(null)} />
+  const now = coached?.practice.task.value?.item;
+  return coached ? <Trainer coached={coached} corner={<Dots practice={coached.practice} item={now && bracketIn(now) ? now : item} />} onOver={() => setCoached(null)} />
     : <CaseLesson training={training} item={item} onPractise={() => setCoached(practiceOf(training, item))} onKnown={() => router.back()} />;
 }
 
-/** One case until it goes right. After the first of two looks, the corners it leaves come next. */
+/** One case until it goes right, the part that keeps going wrong first. After the first of two looks, the corners it leaves come next. */
 function practiceOf(training: Training, item: ItemId): Coached {
-  if (!firstLookOf(item)) return training.learn(item);
+  const part = habitOf(item, training.goesAt(item), training.taught.peek())?.part;
+  if (!part && !firstLookOf(item)) return training.learn(item);
   const goes = training.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '' });
+  // From the middle of an algorithm there's only one side it can go on from.
+  if (part) return training.practise({ next: partFirst(part, goes), coach: { straight: (one) => bracketIn(one) > 0 } });
   const coached: Coached = training.practise({ next: withCorners(goes, () => coached.practice.made, (corners) => training.knows.peek().includes(corners)) });
   return coached;
 }
@@ -45,13 +49,15 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
   const { link } = useApp();
   const [preferred, taught] = [training.preferred.value[item], training.taught.value[item]];
   const known = training.knows.value;
+  const skill = training.skills.value.get(item)!;
   const [walks, notes] = useMemo(() => {
     const knows = (id: CaseId) => known.includes(itemOf(caseOf(id).step as 'oll' | 'pll', id));
-    return [[caseWalk(item, taught, knows)], caseNotes(item, taught, knows)];
-  }, [item, taught, known]);
+    const all = caseNotes(item, taught, knows);
+    const habit = habitOf(item, training.goesAt(item), training.taught.peek());
+    return [[caseWalk(item, taught, knows)], habit ? { ...all, idea: habit.said } : all];
+  }, [item, taught, known, skill]);
   const [choosing, setChoosing] = useState(false);
   // Until the first go there's only their word for it.
-  const skill = training.skills.value.get(item)!;
   const { goes } = skill;
   const record = training.records.value.get(item);
   const isKnown = training.says.value.includes(item);

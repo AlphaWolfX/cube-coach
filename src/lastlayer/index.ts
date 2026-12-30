@@ -1,5 +1,6 @@
 /** Everything the app knows about the last layer. All angles and turns say whether they're as held or in cube names. */
 export { type Alg, type Chunk, type Written, readChunks, recipe, turnsOf } from './algs';
+export { type Slip, fromBracket, habitIn } from './brackets';
 export { HANDLES, type Handle } from './handles';
 export { lineUp } from './lineup';
 export { type Suggestion, describe, nameOfWay, nameWay, suggestion } from './better';

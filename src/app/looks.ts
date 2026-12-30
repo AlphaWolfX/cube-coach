@@ -6,7 +6,7 @@ import {
 } from '../lastlayer';
 import { type Attempt, type ItemId, type ShownWay, type UsualWay, kindOf, usualWay } from '../training';
 import type { Highlight } from '../view3d';
-import { type Preferred, caseIn, itemOf } from './coaches';
+import { type Preferred, bracketIn, caseIn, chunksOf, itemOf } from './coaches';
 import { type Hint, type Idea, LAST_LAYER, type Plan, type Walk, endOf, written } from './walk';
 
 const TOPS = ['', 'U', 'U2', "U'"];
@@ -238,8 +238,25 @@ export function drilled(item: ItemId, { alg: index, top, front, from }: ShownWay
   return walkFor(it, { ...alg, ...afterTop(alg, top) }, from, { up: SOLVING_HOLD.up, front }, { knows, edges: edgesOriented(from) ? null : edgesFor(it.id) });
 }
 
+/** The end of an algorithm from here, a bracket at a time. There's nothing to see: it begins in the middle. */
+function partWalk(item: ItemId, start: string, hold: Hold, preferred: Preferred): Walk {
+  const it = caseOf(caseIn(item));
+  const from = bracketIn(item);
+  const [alg] = algorithms(it, preferred[itemOf(it.step, it.id)]);
+  let now = hold;
+  return {
+    start, hold, before: [],
+    ideas: chunksOf(item, preferred).slice(from).map(({ text }, i) => {
+      const turns = readAlg(text, now);
+      now = turns.at(-1)!.hold;
+      return { text: thoughtsOf(it, alg).parts[from + i] ?? '', look: '', turns, lit: watched(it, alg.key, hold), about: [] };
+    }),
+  };
+}
+
 /** The same for the cube in their hands: lining up the top, and then the pieces that a hand makes in one go, each with one thing to think. */
 export function handLesson(item: ItemId, way: ShownWay, preferred: Preferred, knows?: Knows): Walk {
+  if (bracketIn(item)) return partWalk(item, way.from, { up: SOLVING_HOLD.up, front: way.front }, preferred);
   const walk = drilled(item, way, preferred, knows);
   const at = walk.ideas.findIndex(({ turns }) => !turns.length);
   const [tops, seen, pieces] = [walk.ideas.slice(0, at), walk.ideas[at], walk.ideas.slice(at + 1)];
@@ -272,6 +289,10 @@ export function lastLayerLight(item: ItemId, _start: string): Highlight | null {
 
 /** The case on this cube, and what to say about it before its turns. `item`: what's practised, if that's only the first of two looks. */
 export function lastLayerPlan(state: string, hold: Hold, preferred: Preferred, item?: ItemId): Plan | null {
+  if (item && bracketIn(item)) {
+    const walk = partWalk(item, state, SOLVING_HOLD, preferred);
+    return { walk, hints: [walk.ideas[0]] };
+  }
   const isFirst = item && lastLayerLight(item, state) && !edgesOriented(state);
   const look = isFirst ? firstLook(state, hold) : wholeLook(state, hold, preferred);
   if (!look) return null;

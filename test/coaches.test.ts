@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { answers, warmUps } from '../src/app/answers';
-import { catalogue, caseIn, caseOn, coachFor, firstLookOf, itemOf, quizCubes, withCorners } from '../src/app/coaches';
+import { catalogue, caseIn, caseOn, chunksOf, coachFor, firstLookOf, habitOf, itemOf, partFirst, partOf, quizCubes, withCorners } from '../src/app/coaches';
+import { handLesson } from '../src/app/walks';
 import { crossTurnsLeft } from '../src/cross';
 import { SOLVED, applyTurns, formatTurns } from '../src/cube/state';
 import { SLOTS, caseOf, crossDone, pairSolved, waysToSolve } from '../src/f2l';
 import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
-import { CASES, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf as caseOfLast, edgeShape, edgesOriented, f2lSolved, readyState } from '../src/lastlayer';
+import { CASES, HANDLES, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf as caseOfLast, edgeShape, edgesOriented, f2lSolved, fromBracket, readyState } from '../src/lastlayer';
 import { type Attempt, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, Quiz, isLastLayer, whereIs } from '../src/training';
 import { Follower } from '../src/training/follow';
 import { remark } from '../src/training/say';
@@ -180,6 +181,64 @@ describe('one case taken for another', () => {
       expect(lined).toHaveLength(1);
       expect([id, front.some((i) => lined[0][i] === 'D')]).toEqual([id, isYellow]);
     }
+  });
+});
+
+describe('the part of an algorithm that keeps going wrong', () => {
+  const PREFERRED = {};
+  const slip = (item: ItemId, step: number, did: string, i = 0) => {
+    const due = chunksOf(item, PREFERRED).flatMap(({ text }) => text.split(' ')).filter((turn) => !/^[xyz]/.test(turn))[step];
+    return goAt(item, 0, i, { ok: false, mistake: { kind: 'turn', step, due, did } });
+  };
+
+  it('says which bracket and which turn, once it went wrong there twice', () => {
+    expect(chunksOf('pll:Jb', PREFERRED).map(({ text }) => text)).toEqual(["R U R' F'", "R U R' U'", "R' F", "R2 U' R'"]);
+    expect(habitOf('pll:Jb', [slip('pll:Jb', 11, 'U')], PREFERRED)).toBeNull();
+    const twice = [slip('pll:Jb', 11, 'U'), slip('pll:Jb', 2, 'R'), slip('pll:Jb', 11, 'U', 1)];
+    expect(habitOf('pll:Jb', twice, PREFERRED)).toEqual({ said: "In (R2 U' R') it’s U', not U.", part: 'pll:Jb/2' });
+    // Not any more, once it goes right.
+    expect(habitOf('pll:Jb', [...twice, ...Array.from({ length: 7 }, (_, i) => goAt('pll:Jb', 1, i))], PREFERRED)).toBeNull();
+    // The bracket before the second is the beginning, and that's the whole algorithm.
+    expect(habitOf('pll:Jb', [4, 4].map((step) => slip('pll:Jb', step, 'F')), PREFERRED)?.part).toBeNull();
+    // Those turns are from another algorithm.
+    expect(habitOf('pll:Jb', [0, 1].map((i) => goAt('pll:Jb', 0, i, { ok: false, mistake: { kind: 'turn', step: 11, due: 'M2', did: 'M' } })), PREFERRED)).toBeNull();
+  });
+
+  it('sets the cube up so that the rest of the algorithm finishes it, for every algorithm it can begin in', () => {
+    let count = 0;
+    for (const { id, step } of CASES) {
+      const whole = itemOf(step, id);
+      chunksOf(whole, PREFERRED).forEach((_, i) => {
+        const part = partOf(whole, i);
+        if (!i || fromBracket(chunksOf(whole, PREFERRED), i) === null) return;
+        count++;
+        const coach = coachFor(part);
+        const [rest] = coach.solutions(part, '');
+        const start = coach.start(part);
+        const end = applyTurns(start, formatTurns(algTurns(rest, SOLVING_HOLD)));
+        expect([part, coach.goal(part, start)(end), coach.goal(part, start)(start), caseIn(part)]).toEqual([part, true, false, id]);
+        // What's said follows the turns.
+        const lesson = handLesson(part, { alg: 0, top: 0, front: 'F', done: 0, from: start }, PREFERRED);
+        expect(lesson.ideas.flatMap(({ turns }) => turns.map(({ text }) => text)).join(' ')).toBe(rest);
+      });
+    }
+    expect(count).toBeGreaterThan(80);
+    const lesson = handLesson('pll:Jb/2', { alg: 0, top: 0, front: 'F', done: 0, from: coachFor('pll:Jb/2').start('pll:Jb/2') }, PREFERRED);
+    expect(lesson.ideas.map(({ text }) => text)).toEqual(HANDLES.Jb.parts.slice(2).map(([, thought]) => thought));
+    expect(coachFor('pll:Jb/2').setups('pll:Jb/2', SOLVED)[0].split(' ').length).toBeLessThan(8);
+  });
+
+  it('comes first, until it went right three times, and then the whole', () => {
+    const played = (ok: (i: number) => boolean) => {
+      const next = partFirst('pll:Jb/2', (goes) => (goes.length < 2 ? { item: 'pll:Jb', mode: 'test' } : null));
+      const done: Attempt[] = [];
+      for (let task = next(done); task; task = next(done)) done.push(goAt(task.item, 0, done.length, { mode: task.mode, ok: ok(done.length) }));
+      return done.map(({ item, mode }) => `${item.slice(4)} ${mode}`).join(', ');
+    };
+    expect(played(() => true)).toBe('Jb/2 help, Jb/2 test, Jb/2 test, Jb test, Jb test');
+    expect(played((i) => i !== 1)).toBe('Jb/2 help, Jb/2 test, Jb/2 help, Jb/2 test, Jb/2 test, Jb test, Jb test');
+    const next = partFirst('pll:Jb/2', () => ({ item: 'pll:Jb', mode: 'test' }));
+    expect([next([], { item: 'pll:Jb/2', mode: 'help' }), next([])]).toMatchObject([{ item: 'pll:Jb' }, { item: 'pll:Jb' }]);
   });
 });
 

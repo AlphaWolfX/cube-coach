@@ -3,16 +3,31 @@ import { SOLVED, type Turn, applyTurns } from '../cube/state';
 import { nextCross, planCross } from '../cross';
 import { SLOTS, type Slot, caseOf as pairCaseOf, chooseNext, crossDone, pairCases, pairSolved, practiceAll, practicePair, waysToSolve } from '../f2l';
 import {
-  CASES, type CaseId, type EdgeShape, OLL, TWO_LOOK_OLL, algorithms, caseOf, edgeLook, edgeShape, edgesFor, edgesOriented, f2lSolved, learningOrder, lookCase, matchAlg, nameOf, oriented,
+  CASES, type CaseId, type Chunk, type EdgeShape, OLL, TWO_LOOK_OLL, algorithms, caseOf, edgeLook, edgeShape, edgesFor, edgesOriented, f2lSolved, fromBracket, habitIn, learningOrder, lookCase, matchAlg, nameOf, oriented,
   readyState, recognise, twins, twoLook,
 } from '../lastlayer';
-import { type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, type NextTask, type QuizSource, algCoach, isLastLayer, kindOf } from '../training';
+import { type Attempt, type CatalogueItem, type Coach, IN_A_ROW, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, type NextTask, type QuizSource, algCoach, isClean, isLastLayer, kindOf } from '../training';
 import { shuffled } from '../training/random';
 
 /** The names practice uses for cases: `f2l:top-front/right-r`, `oll:27`, `pll:T`. */
 export const itemOf = (step: 'f2l' | 'oll' | 'pll', id: string): ItemId => `${step}:${step === 'oll' ? id.slice(4) : id}`;
 /** Which OLL or PLL an item is. */
-export const caseIn = (item: ItemId): CaseId => (kindOf(item) === 'oll' ? `OLL ${item.slice(4)}` : item.slice(4)) as CaseId;
+export const caseIn = (item: ItemId): CaseId => (kindOf(item) === 'oll' ? `OLL ${wholeOf(item).slice(4)}` : wholeOf(item).slice(4)) as CaseId;
+
+/** The end of an algorithm is an item of its own, such as `pll:Jb/2` from the third bracket on: doing that isn't knowing the case. */
+export const partOf = (item: ItemId, bracket: number): ItemId => `${item}/${bracket}`;
+const wholeOf = (item: ItemId): ItemId => item.split('/')[0] as ItemId;
+/** The bracket it begins at. */
+export const bracketIn = (item: ItemId): number => (isLastLayer(item) ? Number(item.split('/')[1] ?? 0) : 0);
+/** The algorithm they use, in its brackets. */
+export const chunksOf = (item: ItemId, preferred: Preferred): readonly Chunk[] => {
+  const [{ chunks }] = algorithms(caseOf(caseIn(item)), preferred[wholeOf(item)]);
+  return /^U[2']?$/.test(chunks[0].text) ? chunks.slice(1) : chunks;
+};
+const parts = (preferred: Preferred): DirectCoach => {
+  const { goal, over } = lastLayer(preferred);
+  return algCoach({ algs: (item) => [fromBracket(chunksOf(item, preferred), bracketIn(item))!], goal, over });
+};
 
 /** One that never makes anyone wait. */
 interface DirectCoach extends Coach { setups(item: ItemId, state: string): readonly string[]; start(item: ItemId): string }
@@ -78,6 +93,26 @@ const firstLooks = (preferred: Preferred): DirectCoach => {
     setups, start: (item) => applyTurns(SOLVED, setups(item, SOLVED)[0]),
   };
 };
+
+/** What keeps going wrong in an algorithm: the sentence about it, and the part to practise, from the bracket before it. */
+export function habitOf(item: ItemId, goes: readonly Attempt[], preferred: Preferred): { said: string; part: ItemId | null } | null {
+  const chunks = chunksOf(item, preferred);
+  const found = habitIn(chunks, goes.slice(-RECENT_GOES).flatMap(({ mistake }) => (mistake?.kind === 'turn' ? [mistake] : [])));
+  return found && { said: found.said, part: fromBracket(chunks, found.bracket - 1) === null ? null : partOf(item, found.bracket - 1) };
+}
+const RECENT_GOES = 8;
+
+/** The part that goes wrong until it's gone right three times in a row, and then the whole. */
+export function partFirst(part: ItemId, next: NextTask): NextTask {
+  let isOver = false;
+  return (done, skipped) => {
+    const goes = done.filter(({ item }) => item === part);
+    const isRight = goes.length >= IN_A_ROW && goes.slice(-IN_A_ROW).every(isClean);
+    isOver ||= isRight || goes.length >= RECENT_GOES || skipped?.item === part;
+    if (!isOver) return { item: part, mode: goes.length && isClean(goes.at(-1)!) ? 'test' : 'help' };
+    return next(done.filter((go) => !goes.includes(go)), skipped?.item === part ? undefined : skipped);
+  };
+}
 
 /** After the first look comes whatever it left, from where the cube is: that's how it goes in a solve. `made` is the last go. */
 export function withCorners(next: NextTask, made: () => Made | null, isKnown: (item: ItemId) => boolean): NextTask {
@@ -169,7 +204,7 @@ const firstPair: DirectCoach = {
 
 /** Teaches, sets up and judges one thing to practise. All but `goal` can be slow, so on screen `practiceCoach` asks the worker for those. */
 export const coachFor = (item: ItemId, preferred: Preferred = {}): DirectCoach =>
-  (firstLookOf(item) ? firstLooks(preferred) : isLastLayer(item) ? wholeCases(preferred) : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : kindOf(item) === 'cross' ? crosses : pairs);
+  (bracketIn(item) ? parts(preferred) : firstLookOf(item) ? firstLooks(preferred) : isLastLayer(item) ? wholeCases(preferred) : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : kindOf(item) === 'cross' ? crosses : pairs);
 
 type QuizPair = { state: string } & NonNullable<ReturnType<QuizSource['next']>>;
 /** Cubes for the quiz, each solved pair by pair, with the pieces of the pair after it to look for. */
