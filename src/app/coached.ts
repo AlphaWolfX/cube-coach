@@ -284,11 +284,14 @@ export class Coached implements CubeListener {
     });
   }
 
+  /** On to the next one. */
   skip(): void {
+    const { practice } = this;
     batch(() => {
-      this.practice.choice.value = null;
-      this.practice.offered.value = false;
-      this.practice.skip();
+      this.close(true);
+      practice.choice.value = null;
+      practice.offered.value = false;
+      practice.skip();
     });
   }
 
