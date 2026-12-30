@@ -24,6 +24,9 @@ So by default, coach slower and smoother turning, planning the whole cross befor
 - As little text as possible. No titles, subtitles, captions, taglines or section labels unless something would be unclear without them. If a label can go, it goes.
 - Calm, exact and finished, like Apple's or Airbnb's own apps. One obvious action per screen. Details appear when asked for.
 - Coaching text is one short sentence at a time, tied to what the cube is showing.
+- **Dark only.** Build one theme, on near-black. No light theme, no theme switch, and don't spend effort on other backgrounds.
+- When coaching, every piece that doesn't matter right now goes black and only the ones that do keep their colour. The owner loves this: it shows exactly what's going on. Those black pieces must look like soft, matte black plastic: **no white light panel or bright patch reflected in them**, just a faint edge so their shape can be read. Coloured pieces keep their gloss, but no reflection may wash out a colour or make a side look white.
+- The steps of a solve (cross, each pair, OLL, PLL) fill in **live** as the cube is solved, in a thin ring around the cube or a slim bar under it. So the current step has to be known on every turn, not only after the solve: `src/review` provides a live tracker (one turn in, current step and times out, cheap enough to run on each turn) that agrees with the full review afterwards.
 
 ## Names of turns
 
