@@ -24,6 +24,14 @@ const main = $<HTMLElement>('main');
 const screen = $<HTMLElement>('.screen');
 
 async function run(): Promise<void> {
+  let frames = 0;
+  let counting = true;
+  const count = () => { frames++; if (counting) requestAnimationFrame(count); };
+  await wait(1000);
+  count();
+  await wait(2000);
+  counting = false;
+  say('result', 'the page draws', frames / 2, 'times a second');
   for (const [i, state] of [scrambled, SOLVED, applyTurns(SOLVED, "R U R' U'"), scrambled].entries()) {
     const img = new Image();
     img.src = await still({ state, size: 64, highlight: i === 3 ? ['UF', 'UR', 'UB', 'UL', 'U', 'R', 'F', 'L', 'B'] : null });
