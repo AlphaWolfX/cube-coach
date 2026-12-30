@@ -27,7 +27,7 @@ So by default, coach slower and smoother turning, planning the whole cross befor
 - **Dark only.** Build one theme, on near-black. No light theme, no theme switch, and don't spend effort on other backgrounds.
 - When coaching, every piece that doesn't matter right now goes black and only the ones that do keep their colour. The owner loves this: it shows exactly what's going on. They may be glossy or matte, whichever looks better, but **no large white light may be reflected in them**: at most a soft, dim sheen that shows their shape. Coloured pieces keep their gloss, but no reflection may wash out a colour or make a side look white.
 - **The cube should pass for a photograph, live, on a phone.** That's the owner's biggest worry, so it's the bar for `src/view3d`. One real-time renderer is used on every screen, moving or still. Never switch between two kinds of picture: any change of look between screens, or when the cube stops moving, would look bad. That also rules out images that sharpen or change a moment after the cube stops.
-- Work done ahead of time (soft shadows in the gaps, light bouncing between pieces, calculated in Blender and stored with the pieces) is welcome, because it looks the same from every angle at all times. Several real-time methods are being compared, including Apple's own graphics in native code (Metal, RealityKit) drawn behind the web page; what counts is how each looks and runs in the installed app. Whichever wins must also draw the small cubes in lists; keep the renderer behind the small API of `src/view3d` so the winner can be dropped in.
+- Work done ahead of time (soft shadows in the gaps, light bouncing between pieces, calculated in Blender and stored with the pieces) is welcome, because it looks the same from every angle at all times. The owner compared several on their own phone, Apple's native graphics among them, and chose this one, drawn with three.js. It also draws the small cubes in lists.
 - The steps of a solve (cross, each pair, OLL, PLL) fill in **live** as the cube is solved, in a thin ring around the cube or a slim bar under it. So the current step has to be known on every turn, not only after the solve: `src/review` provides a live tracker (one turn in, current step and times out, cheap enough to run on each turn) that agrees with the full review afterwards.
 
 ## Names of turns
@@ -79,6 +79,12 @@ Everything outside `src/view3d`, `src/ui`, `src/app`, `src/pages` and `src/cues`
 - Anything else worth keeping is a `Note` with a `kind`, through `store.saveNote(kind, data, id?)`. Notes are backed up like solves. Use a fixed `id` for things there is only one of.
 - A backup goes out in files of up to a million characters, each only ticked off once it has arrived. Thousands of imported solves become a few files, not hundreds.
 - Anything that can be worked out from a recording isn't stored, or is stored only as a cache.
+
+## The iPhone app
+
+- `ios` is the project. `MainViewController.swift` and a key in `Info.plist` lift the 60 frames a second iOS holds web pages to. Never change the app id, `io.github.alphawolfx.cubecoach`: the phone would treat it as another app, without the old solves.
+- The **iPhone app** workflow (`.github/workflows/iphone.yml`) is the only way a version reaches the phone. It builds, opens the finished version three times in a simulated iPhone, goes through it with a pretend cube (`ios/check/tour.js`), and only then replaces the file behind the download link. Always test that Release build: the compiler once made a mistake that was only in it, and the app closed at every launch.
+- When a page the tour visits changes, change the tour with it. Its pictures are on the branch `iphone-pictures`.
 
 ## Rules
 
