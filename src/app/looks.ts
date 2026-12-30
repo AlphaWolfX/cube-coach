@@ -163,6 +163,32 @@ export function caseWalk(item: ItemId, preferred?: string, knows?: Knows): Walk 
   });
 }
 
+/** A case and its algorithm as they're read, with nothing said twice. */
+export interface CaseNotes {
+  name: string;
+  /** What to look for. */
+  see: string;
+  /** What the algorithm is like as a whole. Empty if there's nothing to say that they'd understand. */
+  idea: string;
+  /** The turns in the order of the walk, a bracket at a time, and what to think for each. */
+  parts: readonly { turns: readonly string[]; thought: string }[];
+}
+
+export function caseNotes(item: ItemId, preferred?: string, knows?: Knows): CaseNotes {
+  const it = caseOf(caseIn(item));
+  const [alg] = algorithms(it, preferred);
+  const edges = edgesFor(it.id);
+  const { name, see } = edges ? edgeLook(edges) : { name: it.name, see: it.look };
+  const { idea, parts } = thoughtsOf(it, alg, knows);
+  const pieces = caseWalk(item, preferred, knows).ideas.slice(1).map(({ turns }) => turns.map(({ text }) => text));
+  const top = isTop(pieces[0].join(' ')) ? 1 : 0;
+  // One that goes by its shape has said that much already.
+  const rest = see.startsWith(name) && /^[,.] /.test(see.slice(name.length)) ? see.slice(name.length + 2) : see;
+  // Beside its turns, a thought that only names them is one too many.
+  const beside = (turns: readonly string[], thought = '') => (thought.replaceAll(/[.,]/g, '') === turns.join(' ') ? '' : thought);
+  return { name, see: `${rest[0].toUpperCase()}${rest.slice(1)}`, idea, parts: pieces.map((turns, i) => ({ turns, thought: beside(turns, parts[i - top]) })) };
+}
+
 /** The algorithm someone uses for a last-layer case, and how. `goes` are those at this case, oldest first. */
 export function waysOf(item: ItemId, goes: readonly Attempt[]): { usual: UsualWay; /** Null until it's clear. */ theirs: string | null } {
   const usual = usualWay(goes, nameOfWay);

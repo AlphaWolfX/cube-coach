@@ -14,8 +14,8 @@ export interface WalkPageProps {
   walks: readonly Walk[];
   /** What they did and what was better, from the same cube, to compare. */
   sides?: { yours: Walk; used: number; better: Walk; best: number };
-  /** It's played as a whole, and goes back to its beginning. For a case to be recognised. */
-  waits?: boolean;
+  /** For a case to be recognised: the first walk is played as a whole, and goes back to its beginning. This is what stands below the cube then. */
+  lesson?: (player: Player) => ComponentChildren;
   /** Above the sentence, if there's nothing to compare. */
   headline?: ComponentChildren;
   corner?: ComponentChildren;
@@ -26,17 +26,18 @@ export interface WalkPageProps {
 }
 
 /** Something to learn: one sentence, the pieces it's about, and an arrow for its turn. Nobody has to watch it, but it plays if they like. */
-export function WalkPage({ walks, sides, waits, headline, corner, action, children }: WalkPageProps) {
+export function WalkPage({ walks, sides, lesson, headline, corner, action, children }: WalkPageProps) {
   const { cues, settings } = useApp();
   const speed = settings.of('lessonSpeed', 1, readSpeed);
+  const isLesson = !!lesson;
   const player = useMemo(() => new Player(() => speed.peek()), [speed]);
   usePicture((cube) => {
     player.on(cube);
     if (!walks.length) return;
-    if (waits) player.open(walks[0]);
+    if (isLesson) player.open(walks[0]);
     else player.guide(walks, sides?.yours);
     return () => player.stop();
-  }, [player, walks, waits]);
+  }, [player, walks, isLesson]);
   const walk = player.walk.value;
   const playing = player.playing.value;
   const toggle = () => player.toggle();
@@ -57,8 +58,12 @@ export function WalkPage({ walks, sides, waits, headline, corner, action, childr
               options={[{ value: 'yours', text: `Yours: ${plural(sides.used, 'turn')}` }, { value: 'better', text: `Better: ${plural(sides.best, 'turn')}` }]} />
           </div>
         ) : headline}
-        <Line>{player.text.value}</Line>
-        {walk && <WalkTurns walk={walk} at={player.at.value} onTurn={(at) => player.look(at)} />}
+        {lesson ? lesson(player) : (
+          <>
+            <Line>{player.text.value}</Line>
+            {walk && <WalkTurns walk={walk} at={player.at.value} onTurn={(at) => player.look(at)} />}
+          </>
+        )}
         {children}
         {walks.length > 0 && <SpeedSlider speed={speed} onTick={() => cues.feel('tap')} />}
       </div>

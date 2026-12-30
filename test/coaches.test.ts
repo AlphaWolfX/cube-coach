@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { answers, warmUps } from '../src/app/answers';
-import { catalogue, caseIn, coachFor, itemOf, quizCubes } from '../src/app/coaches';
+import { catalogue, caseIn, caseOn, coachFor, firstLookOf, itemOf, quizCubes, withCorners } from '../src/app/coaches';
 import { crossTurnsLeft } from '../src/cross';
 import { SOLVED, applyTurns, formatTurns } from '../src/cube/state';
 import { SLOTS, caseOf, crossDone, pairSolved, waysToSolve } from '../src/f2l';
-import { SOLVING_HOLD } from '../src/cube/hold';
-import { CASES, TWO_LOOK_OLL, TWO_LOOK_PLL } from '../src/lastlayer';
-import { type ItemId, LOOK_FIRST, LOOK_PAIRS, Quiz, isLastLayer, whereIs } from '../src/training';
+import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
+import { CASES, TWO_LOOK_OLL, TWO_LOOK_PLL, caseOf as caseOfLast, edgeShape, edgesOriented, f2lSolved, readyState } from '../src/lastlayer';
+import { type Attempt, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, Quiz, isLastLayer, whereIs } from '../src/training';
 import { run } from './training-bench';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -83,6 +83,58 @@ describe('setting things up', () => {
       expect([crossDone(crossed), isDone(crossed)]).toEqual([true, false]);
       expect(isDone(applyTurns(crossed, waysToSolve(crossed, open(crossed)[0], SOLVING_HOLD)[0].turns))).toBe(true);
     }
+  });
+});
+
+describe('the first of two looks', () => {
+  const FIRST: ItemId[] = ['oll:45', 'oll:44', 'oll:2'];
+  const yellow = (state: string) => [...state].map((sticker) => (sticker === 'D' ? 'D' : '.')).join('');
+  const around = (start: string, alg: string) => ['', 'U', 'U2', "U'"].map((top) => run(start, `${top} ${alg}`));
+
+  it('has other corners each time, and is over once the edges are yellow', () => {
+    for (const item of FIRST) {
+      const shape = firstLookOf(item)!;
+      let state = SOLVED;
+      const pictures = new Set<string>();
+      for (let i = 0; i < 10; i++) {
+        const coach = coachFor(item);
+        const start = applyTurns(state, coach.setups(item, state)[0]);
+        pictures.add(yellow(start));
+        expect([f2lSolved(start), edgesOriented(start), edgeShape(start)]).toEqual([true, false, shape]);
+        const isDone = coach.goal(item, start);
+        expect(isDone(start)).toBe(false);
+        const end = around(start, coach.solutions(item, start)[0]).find(isDone)!;
+        expect(edgesOriented(end) && f2lSolved(end)).toBe(true);
+        // Half of the time they do the corners too, and half of the time they go on from here.
+        state = i % 2 ? end : SOLVED;
+      }
+      expect([item, pictures.size >= 5]).toEqual([item, true]);
+    }
+  });
+
+  it('comes as often as in a solve', () => {
+    let some = 0;
+    for (let i = 0; i < 300; i++) if (caseOn(applyTurns(SOLVED, coachFor('oll:2').setups('oll:2', SOLVED)[0])) === 'oll:20') some++;
+    // One Dot in 27 has all its corners yellow.
+    expect(some).toBeLessThan(30);
+  });
+
+  it('goes on with the corners it leaves, from where the cube is, and counts only its own goes', () => {
+    const go = (item: ItemId, ok = true) => ({ item, ok, mode: 'test' }) as Attempt;
+    const start = applyTurns(SOLVED, formatTurns(algTurns("F R U' R' U' R U R' F'", SOLVING_HOLD)));
+    const seen: ItemId[][] = [];
+    let made: Made | null = null;
+    const next = withCorners((done) => { seen.push(done.map(({ item }) => item)); return { item: 'oll:45', mode: 'help' }; }, () => made, (item) => item === 'oll:27');
+    expect(next([])).toEqual({ item: 'oll:45', mode: 'help' });
+    const sune = readyState(caseOfLast('OLL 27'));
+    made = { start, turns: '', times: [] };
+    // This cube isn't one with its edges done, so nothing comes in between.
+    expect(next([go('oll:27')])).toEqual({ item: 'oll:45', mode: 'help' });
+    made = { start: applyTurns(sune, "R U'"), turns: "U R'", times: [] };
+    expect(next([go('oll:27'), go('oll:45')])).toEqual({ item: 'oll:27', start: sune, mode: 'test' });
+    expect(coachFor('oll:27').setups('oll:27', sune)).toEqual(['']);
+    expect(next([go('oll:27'), go('oll:45'), go('oll:27')])).toEqual({ item: 'oll:45', mode: 'help' });
+    expect(seen).toEqual([[], ['oll:27'], ['oll:27', 'oll:45']]);
   });
 });
 

@@ -26,7 +26,7 @@ export const HANDLES: Readonly<Record<CaseId, Handle>> = {
   },
   F: {
     idea: 'Three primes, then the T perm with another ending.',
-    parts: [["R' U' F'", 'Three primes.'], ["R U R' U'", 'The real sexy move.'], ["R' F", 'The sledgehammer, only begun.'], ["R2 U' R' U'", 'R2, then three primes.'], ["R U R' U R", 'The first five turns of Sune.']],
+    parts: [["R' U' F'", 'Three primes.'], ["R U R' U'", 'The real sexy move.'], ["R' F", 'Sledgehammer, only begun.'], ["R2 U' R' U'", 'R2, then three primes.'], ["R U R' U R", 'The first five turns of Sune.']],
   },
   Ga: {
     idea: 'Top after every right turn: left, left, right, right.',
@@ -54,12 +54,12 @@ export const HANDLES: Readonly<Record<CaseId, Handle>> = {
   },
   Jb: {
     idea: 'The T perm, but its ending comes first.',
-    parts: [["R U R' F'", "Sexy move, but F' at the end."], ["R U R' U'", 'Now the real one.'], ["R' F", 'The sledgehammer, only begun.'], ["R2 U' R'", 'R2, then two primes.']],
+    parts: [["R U R' F'", "Sexy move, but F' at the end."], ["R U R' U'", 'Now the real one.'], ["R' F", 'Sledgehammer, only begun.'], ["R2 U' R'", 'R2, then two primes.']],
   },
   Na: {
     idea: 'Pair out to the back, Jb perm, pair back in.',
     follow: 'front-right',
-    parts: [["R U R' U", 'Pair out to the back.'], ["R U R' F'", "Sexy move, but F' at the end."], ["R U R' U'", 'Now the real one.'], ["R' F", 'The sledgehammer, only begun.'], ["R2 U' R'", 'R2, then two primes.'], ["U2 R U' R'", 'Top twice, and the pair goes in.']],
+    parts: [["R U R' U", 'Pair out to the back.'], ["R U R' F'", "Sexy move, but F' at the end."], ["R U R' U'", 'Now the real one.'], ["R' F", 'Sledgehammer, only begun.'], ["R2 U' R'", 'R2, then two primes.'], ["U2 R U' R'", 'Top twice, and the pair goes in.']],
   },
   Nb: {
     idea: 'In the middle: front, right, front. Each goes there and back.',
@@ -71,11 +71,11 @@ export const HANDLES: Readonly<Record<CaseId, Handle>> = {
   },
   Rb: {
     idea: 'Top twice, and again. Then a sexy move in the middle.',
-    parts: [["R' U2 R U2", ''], ["R' F", 'The sledgehammer, only begun.'], ["R U R' U'", 'The real sexy move.'], ["R' F' R2", "R' again, now with F'. R2 closes it."]],
+    parts: [["R' U2 R U2", ''], ["R' F", 'Sledgehammer, only begun.'], ["R U R' U'", 'The real sexy move.'], ["R' F' R2", "R' again, now with F'. R2 closes it."]],
   },
   T: {
     idea: "Starts with a sexy move. Ends with one too, but F' closes it.",
-    parts: [["R U R' U'", ''], ["R' F", 'The sledgehammer, only begun.'], ["R2 U' R' U'", 'R2, then three primes.'], ["R U R' F'", "Sexy move, but F' at the end."]],
+    parts: [["R U R' U'", ''], ["R' F", 'Sledgehammer, only begun.'], ["R2 U' R' U'", 'R2, then three primes.'], ["R U R' F'", "Sexy move, but F' at the end."]],
   },
   Ua: {
     idea: 'The front edge goes right, so the right side comes to you.',
@@ -220,7 +220,7 @@ export const HANDLES: Readonly<Record<CaseId, Handle>> = {
   },
   'OLL 34': {
     idea: 'Two sexy moves, each with one R changed.',
-    parts: [["R U R2 U'", ''], ["R' F", 'The sledgehammer, only begun.'], ["R U R U' F'", 'Sexy move, but R both times. The front closes.']],
+    parts: [["R U R2 U'", ''], ["R' F", 'Sledgehammer, only begun.'], ["R U R U' F'", 'Sexy move, but R both times. The front closes.']],
   },
   'OLL 32': {
     idea: 'S first, then sexy move, sledgehammer. The last turn is wide.',

@@ -3,9 +3,11 @@ import { SOLVED, applyTurns } from '../cube/state';
 import { nextCross, planCross } from '../cross';
 import { SLOTS, type Slot, caseOf as pairCaseOf, chooseNext, crossDone, pairCases, pairSolved, practiceAll, practicePair, waysToSolve } from '../f2l';
 import {
-  CASES, type CaseId, TWO_LOOK_OLL, algorithms, caseOf, f2lSolved, learningOrder, lookCase, nameOf, oriented, readyState, twins, twoLook,
+  CASES, type CaseId, type EdgeShape, OLL, TWO_LOOK_OLL, algorithms, caseOf, edgeLook, edgeShape, edgesFor, edgesOriented, f2lSolved, learningOrder, lookCase, nameOf, oriented,
+  readyState, recognise, twins, twoLook,
 } from '../lastlayer';
-import { type CatalogueItem, type Coach, type ItemId, LOOK_FIRST, LOOK_PAIRS, type QuizSource, algCoach, isLastLayer, kindOf } from '../training';
+import { type Attempt, type CatalogueItem, type Coach, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, type NextTask, type QuizSource, algCoach, isLastLayer, kindOf } from '../training';
+import { shuffled } from '../training/random';
 
 /** The names practice uses for cases: `f2l:top-front/right-r`, `oll:27`, `pll:T`. */
 export const itemOf = (step: 'f2l' | 'oll' | 'pll', id: string): ItemId => `${step}:${step === 'oll' ? id.slice(4) : id}`;
@@ -31,6 +33,60 @@ const lastLayer = (preferred: Preferred) => algCoach({
   },
   angle: (item) => caseOf(caseIn(item)).look,
 });
+
+/** The last-layer case on this cube. */
+export function caseOn(state: string): ItemId | null {
+  const reading = recognise(state, SOLVING_HOLD);
+  return 'case' in reading ? itemOf(reading.case.step, reading.case.id) : null;
+}
+const wholeCases = (preferred: Preferred): DirectCoach => {
+  const coach = lastLayer(preferred);
+  // What the last go left behind may be just what comes next.
+  return { ...coach, setups: (item, state) => (caseOn(state) === item ? [''] : coach.setups(item, state)) };
+};
+
+/** An OLL of the two that's only about its edges, and which ones those are. */
+export const firstLookOf = (item: ItemId): EdgeShape | null => (kindOf(item) === 'oll' ? edgesFor(caseIn(item)) : null);
+const edgesDone = (state: string) => f2lSolved(state) && edgesOriented(state);
+/**
+ * The first of two looks: the corners may lie any way, so they do. A solved top becomes one of the cases with these
+ * edges, as often as each comes up. With corners left over, undoing the algorithm from another side makes a new one.
+ */
+const firstLooks = (preferred: Preferred): DirectCoach => {
+  const whole = lastLayer(preferred);
+  const own = algCoach({ algs: whole.solutions as (item: ItemId) => readonly string[], goal: () => edgesDone });
+  const setups = (item: ItemId, state: string): string[] => {
+    if (!f2lSolved(state) || !oriented(state)) return shuffled(own.setups(item, state), Math.random);
+    const cases = OLL.filter((c) => edgeShape(readyState(c)) === firstLookOf(item) && !edgesOriented(readyState(c)));
+    let left = Math.random() * cases.reduce((sum, { chance }) => sum + chance, 0);
+    return whole.setups(itemOf('oll', (cases.find(({ chance }) => (left -= chance) < 0) ?? cases[0]).id), state);
+  };
+  return {
+    solutions: whole.solutions, goal: () => edgesDone, over: f2lSolved, angle: (item) => edgeLook(firstLookOf(item)!).see,
+    setups, start: (item) => applyTurns(SOLVED, setups(item, SOLVED)[0]),
+  };
+};
+
+/** After the first look comes whatever it left, from where the cube is: that's how it goes in a solve. `made` is the last go. */
+export function withCorners(next: NextTask, made: () => Made | null, isKnown: (item: ItemId) => boolean): NextTask {
+  /** The goes that only came along. `next` doesn't have to know about them. */
+  const added = new Set<Attempt>();
+  let along: ItemId | null = null;
+  return (done, skipped) => {
+    const last = done.at(-1);
+    const came = along;
+    along = null;
+    if (last && last.item === came) added.add(last);
+    const end = !came && last?.ok && firstLookOf(last.item) ? made() : null;
+    const start = end && applyTurns(end.start, end.turns);
+    const item = start && caseOn(start);
+    if (item && kindOf(item) === 'oll') {
+      along = item;
+      return { item, start, mode: isKnown(item) ? 'test' : 'help' };
+    }
+    return next(done.filter((go) => !added.has(go)), skipped?.item === came ? undefined : skipped);
+  };
+}
 
 export const open = (state: string): Slot[] => SLOTS.filter((slot) => !pairSolved(state, slot));
 /** The unsolved pairs that lie as asked, or all of them if none does. */
@@ -101,7 +157,7 @@ const firstPair: DirectCoach = {
 
 /** Teaches, sets up and judges one thing to practise. All but `goal` can be slow, so on screen `practiceCoach` asks the worker for those. */
 export const coachFor = (item: ItemId, preferred: Preferred = {}): DirectCoach =>
-  (isLastLayer(item) ? lastLayer(preferred) : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : kindOf(item) === 'cross' ? crosses : pairs);
+  (firstLookOf(item) ? firstLooks(preferred) : isLastLayer(item) ? wholeCases(preferred) : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : kindOf(item) === 'cross' ? crosses : pairs);
 
 type QuizPair = { state: string } & NonNullable<ReturnType<QuizSource['next']>>;
 /** Cubes for the quiz, each solved pair by pair, with the pieces of the pair after it to look for. */
