@@ -34,8 +34,9 @@ final class MainViewController: CAPBridgeViewController {
     }
 }
 
-/// Reads lines aloud with the most natural English voice on the phone. A web page is only offered the plain ones,
-/// not those that can be downloaded in Settings. src/cues/speaker.ts is the other side of it.
+/// Reads lines aloud with the most natural English voice on the phone, or the one they chose. A web page is only offered
+/// the plain ones, not those that can be downloaded in Settings. Siri's voices aren't for apps, not even when one is chosen
+/// there: Apple says so in "Create a seamless speech experience in your apps" (WWDC20). src/cues/speaker.ts is the other side of it.
 @objc(SpeechPlugin)
 final class SpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDelegate {
     let identifier = "SpeechPlugin"
@@ -43,84 +44,164 @@ final class SpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDelega
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "say", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "voice", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "voices", returnType: CAPPluginReturnPromise)
     ]
 
-    private let synthesizer = AVSpeechSynthesizer()
-    // Both are only touched on the main thread.
-    /// The best voice there is. Looking through all of them takes a moment, so it isn't done for every line.
-    private var chosen: AVSpeechSynthesisVoice?
-    /// What's being said, and who waits for the end of it.
-    private var current: (utterance: AVSpeechUtterance, call: CAPPluginCall)?
-
-    override func load() {
-        synthesizer.delegate = self
-        // Music only gets quieter for a moment, instead of stopping.
-        synthesizer.usesApplicationAudioSession = false
-        choose()
-        // Another one may have been downloaded meanwhile.
-        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in self?.choose() }
+    /// What to say, and who waits for the end of it.
+    private struct Line {
+        let utterance: AVSpeechUtterance
+        let call: CAPPluginCall
     }
 
-    /// Says `words` instead of whatever is being said. Answers once it's over, with whether all of it was said.
+    // All of these are only touched on the main thread.
+    private var synthesizer = AVSpeechSynthesizer()
+    /// The best one first. Looking through all of them takes a moment, so it isn't done for every line.
+    private var known: [AVSpeechSynthesisVoice]?
+    /// What's being said.
+    private var current: Line?
+    /// What was cut off, and is still at its last word.
+    private var ending: AVSpeechUtterance?
+    /// What's said right after that.
+    private var next: Line?
+
+    override func load() {
+        setUp()
+        look()
+        // Another one may have been downloaded meanwhile. Newer phones tell when it's there, which can be long after they've come back.
+        observe(UIApplication.willEnterForegroundNotification) { $0.look() }
+        if #available(iOS 17.0, *) {
+            observe(AVSpeechSynthesizer.availableVoicesDidChangeNotification) { plugin in
+                plugin.look { plugin.notifyListeners("voices", data: [:]) }
+            }
+        }
+        // After that, nothing that was made before makes a sound.
+        observe(AVAudioSession.mediaServicesWereResetNotification) { plugin in
+            plugin.setUp()
+            plugin.look()
+        }
+    }
+
+    private func observe(_ name: Notification.Name, then: @escaping (SpeechPlugin) -> Void) {
+        NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            if let self { then(self) }
+        }
+    }
+
+    private func setUp() {
+        synthesizer = AVSpeechSynthesizer()
+        synthesizer.delegate = self
+        // Music only gets quieter for a moment, instead of stopping. It also keeps the microphone's settings out of it.
+        synthesizer.usesApplicationAudioSession = false
+        ending = nil
+        if let line = current { over(line.utterance, said: false) }
+    }
+
+    /// Says `words` instead of whatever is being said, with the voice that has the id `voice`, or the best one if there's none.
+    /// Answers once it's over, with whether all of it was said.
     @objc func say(_ call: CAPPluginCall) {
         guard let words = call.getString("words"), !words.isEmpty else { return call.reject("Nothing to say") }
+        let wanted = call.getString("voice")
         DispatchQueue.main.async {
-            self.end(said: false)
+            // Right after the app has opened it's still looking for them.
+            guard let known = self.known else { return self.look { self.say(call) } }
             let utterance = AVSpeechUtterance(string: words)
-            utterance.voice = self.chosen ?? AVSpeechSynthesisVoice(language: "en-US")
-            self.current = (utterance, call)
-            self.synthesizer.speak(utterance)
+            utterance.voice = known.first { $0.identifier == wanted } ?? known.first ?? AVSpeechSynthesisVoice(language: "en-US")
+            self.cut()
+            self.next = Line(utterance: utterance, call: call)
+            self.goOn()
         }
     }
 
     @objc func stop(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            self.end(said: false)
+            self.cut()
             call.resolve()
         }
     }
 
-    /// The voice it would use now, and whether it's one of the natural ones.
-    @objc func voice(_ call: CAPPluginCall) {
-        choose { voice in call.resolve(["name": voice?.name ?? "", "natural": (voice?.quality ?? .default) != .default]) }
+    /// The English voices that apps can use, the best first.
+    @objc func voices(_ call: CAPPluginCall) {
+        look {
+            let list = (self.known ?? []).map { voice -> [String: Any] in
+                ["id": voice.identifier, "name": voice.name, "language": voice.language, "grade": Self.grade(voice)]
+            }
+            call.resolve(["voices": list])
+        }
     }
 
-    private func choose(then: ((AVSpeechSynthesisVoice?) -> Void)? = nil) {
+    private func look(then: (() -> Void)? = nil) {
         DispatchQueue.global(qos: .userInitiated).async {
-            let voice = Self.best()
+            let known = Self.offered()
             DispatchQueue.main.async {
-                self.chosen = voice
-                then?(voice)
+                self.known = known
+                then?()
             }
         }
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        DispatchQueue.main.async {
-            if self.current?.utterance === utterance { self.end(said: true) }
+        DispatchQueue.main.async { self.over(utterance, said: true) }
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        DispatchQueue.main.async { self.over(utterance, said: false) }
+    }
+
+    /// Ends what's being said after the word it's at. Cut off in the middle of one, it sounds broken.
+    private func cut() {
+        next?.call.resolve(["said": false])
+        next = nil
+        guard let line = current else { return }
+        current = nil
+        line.call.resolve(["said": false])
+        ending = line.utterance
+        guard synthesizer.stopSpeaking(at: .word) else { return over(line.utterance, said: false) }
+        // It doesn't always tell, for example if the line hadn't really begun.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            guard self.ending === line.utterance else { return }
+            self.synthesizer.stopSpeaking(at: .immediate)
+            self.over(line.utterance, said: false)
         }
     }
 
-    private func end(said: Bool) {
-        let call = current?.call
-        current = nil
-        if !said, synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
-        call?.resolve(["said": said])
+    private func over(_ utterance: AVSpeechUtterance, said: Bool) {
+        if ending === utterance { ending = nil }
+        if let line = current, line.utterance === utterance {
+            current = nil
+            line.call.resolve(["said": said])
+        }
+        goOn()
     }
 
-    /// The best quality first, then the phone's own kind of English, then American. Without a downloaded one it's the phone's usual voice.
-    private static func best() -> AVSpeechSynthesisVoice? {
+    private func goOn() {
+        guard ending == nil, current == nil, let line = next else { return }
+        next = nil
+        current = line
+        synthesizer.speak(line.utterance)
+    }
+
+    /// The best quality first, then what's chosen in the phone's settings, then the phone's own kind of English, then American.
+    private static func offered() -> [AVSpeechSynthesisVoice] {
         let own = AVSpeechSynthesisVoice.currentLanguageCode()
-        let language = own.hasPrefix("en") ? own : "en-US"
-        let natural = AVSpeechSynthesisVoice.speechVoices().filter { voice in
-            guard voice.language.hasPrefix("en"), voice.quality != .default else { return false }
+        let english = AVSpeechSynthesisVoice.speechVoices().filter { voice in
+            // The joke voices and the very robotic ones.
+            guard voice.language.hasPrefix("en"), !voice.identifier.contains("eloquence"), !voice.identifier.contains("speech.synthesis.voice") else { return false }
             if #available(iOS 17.0, *) { return !voice.voiceTraits.contains(.isNoveltyVoice) }
             return true
         }
+        // For each kind of English. Some versions of iOS 26 are reported to give the usual one here, whatever is chosen.
+        let chosen = Set(Set(english.map { $0.language }).compactMap { AVSpeechSynthesisVoice(language: $0)?.identifier })
         func rank(_ voice: AVSpeechSynthesisVoice) -> Int {
-            voice.quality.rawValue * 10 + (voice.language == language ? 2 : voice.language == "en-US" ? 1 : 0)
+            let near = voice.language == own ? 2 : voice.language == "en-US" ? 1 : 0
+            return grade(voice) * 10 + (chosen.contains(voice.identifier) ? 4 : 0) + near
         }
-        return natural.max { rank($0) < rank($1) } ?? AVSpeechSynthesisVoice(language: language)
+        return english.sorted { rank($0) == rank($1) ? $0.name < $1.name : rank($0) > rank($1) }
+    }
+
+    /// 3 is premium and 2 enhanced, and both were downloaded. Should iOS not say so of one, its identifier still does.
+    private static func grade(_ voice: AVSpeechSynthesisVoice) -> Int {
+        let id = voice.identifier
+        if id.contains("super-compact") { return 0 }
+        return max(voice.quality.rawValue, id.contains("voice.premium") ? 3 : id.contains("voice.enhanced") ? 2 : 1)
     }
 }

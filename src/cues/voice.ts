@@ -1,57 +1,41 @@
 import { safely } from './safely';
 import { type Speaker, speaker } from './speaker';
+import { ownLanguage, pickVoice, region } from './voices';
 
 /** Some phones lose a line that starts right after another was cut off. */
 const AFTER_CANCEL_MS = 60;
-/** iPhones sometimes never say that a line has ended. */
+/** iPhones sometimes never say that a line has ended. No voice takes longer than this, or than so long for each letter. */
 const GIVE_UP_AFTER_MS = 10_000;
+const LETTER_MS = 150;
 
-/** The most natural voice that comes with every iPhone, for each kind of English. */
-const PREFERRED: Record<string, string> = {
-  US: 'Samantha', GB: 'Daniel', AU: 'Karen', IE: 'Moira', IN: 'Rishi', ZA: 'Tessa',
-};
-/** Joke voices and very robotic ones that come with Apple devices, as listed by github.com/readium/speech. */
-const AVOID = new Set((
-  'Albert,Bad News,Bahh,Bells,Boing,Bubbles,Cellos,Good News,Jester,Organ,Superstar,Trinoids,Whisper,Wobble,Zarvox,'
-  + 'Fred,Junior,Kathy,Ralph,Eddy,Flo,Grandma,Grandpa,Jacques,Reed,Rocko,Sandy,Shelley'
-).split(','));
-
-type VoiceInfo = Pick<SpeechSynthesisVoice, 'name' | 'lang' | 'voiceURI' | 'localService'>;
-
-const region = (language: string): string => /^en[-_]([a-z]{2})/i.exec(language)?.[1].toUpperCase() ?? '';
-
-/** An English voice in the phone's own accent if there is one, otherwise American. */
-export function pickVoice<T extends VoiceInfo>(voices: readonly T[], language: string): T | null {
-  // Names can be followed by a quality or a place: "Samantha (Enhanced)", "Eddy (English (US))".
-  const name = (voice: T) => voice.name.replace(/\s*\(.*$/, '');
-  const usable = voices.filter((voice) => /^en\b/i.test(voice.lang.replace('_', '-'))
-    && !AVOID.has(name(voice)) && !/eloquence|espeak/i.test(`${voice.voiceURI} ${voice.name}`));
-  for (const place of [region(language), 'US']) {
-    const local = usable.filter((voice) => region(voice.lang) === place);
-    const best = local.find((voice) => name(voice) === PREFERRED[place]) ?? local.find((voice) => voice.localService) ?? local[0];
-    if (best) return best;
-  }
-  return usable[0] ?? null;
-}
+/** What to say. A function is asked when it's about to be said, for what's right by then, and '' if there's nothing to say any more. */
+export type Words = string | (() => string);
 
 interface Line {
-  words: string;
+  words: Words;
   /** Called when it's over, said or not, but not if another line took its place. */
   over: (() => void) | undefined;
-  timer: ReturnType<typeof setTimeout> | undefined;
+  /** It's being said. Until then a newer one can still take its place. */
+  isOut: boolean;
+  timer?: ReturnType<typeof setTimeout>;
   /** Kept, because browsers drop the end event of a line nothing refers to. */
-  utterance: SpeechSynthesisUtterance | null;
+  utterance?: SpeechSynthesisUtterance;
 }
 
-/** Says one short line at a time. Nothing waits its turn: a line is said now or not at all. */
+/** Says one line at a time, to its end. In the meantime only the newest one waits: whoever turns faster than it speaks doesn't want to hear what they've done already. */
 export class Voice {
+  /** The one they chose, or empty for the best there is. */
+  chosen = '';
   private line: Line | null = null;
+  private waiting: Line | null = null;
   private unlocked = false;
   /** The installed app speaks by itself, everything else through the browser. */
   private readonly native = speaker();
 
   /** Whether the phone has voices. The list can be empty at first, so asking also makes it load. */
   get ready(): boolean { return !!this.native || supported() && speechSynthesis.getVoices().length > 0; }
+  /** Something is being said, or about to be. */
+  get isTalking(): boolean { return !!this.line; }
 
   /** iPhone browsers only allow speech once some has started in a real tap, so call this in every one. */
   unlock(): void {
@@ -63,83 +47,97 @@ export class Voice {
     speechSynthesis.getVoices();
   }
 
-  /** Replaces whatever is being said. */
-  say(words: string, over?: () => void): void {
-    if (this.native) return this.sayNatively(this.native, words, over);
-    if (!supported()) return;
-    const wait = this.stop() ? AFTER_CANCEL_MS : 0;
-    const line: Line = { words, over, timer: undefined, utterance: null };
-    line.timer = setTimeout(() => safely(() => this.speak(line)), wait);
-    this.line = line;
+  /** Says it once the line before it has ended, unless there's a newer one by then. */
+  say(words: Words, over?: () => void): void {
+    if (this.line?.utterance && !isBusy()) this.end(this.line);
+    const { line } = this;
+    if (line?.isOut) this.waiting = { words, over, isOut: false };
+    else if (line) Object.assign(line, { words, over });
+    else this.begin({ words, over, isOut: false });
   }
 
-  /** Stops talking. True if something was being said. */
-  stop(): boolean {
+  /** Says it instead of whatever is being said. */
+  interrupt(words: string, over?: () => void): void { this.begin({ words, over, isOut: true }); }
+
+  /** What's being said is the last of it. */
+  finish(): void {
+    this.waiting = null;
+    if (this.line?.isOut) return;
     clearTimeout(this.line?.timer);
-    if (this.native) {
-      const talking = !!this.line;
-      this.line = null;
-      if (talking) this.native.stop().catch(console.error);
-      return talking;
-    }
     this.line = null;
-    const talking = supported() && (speechSynthesis.speaking || speechSynthesis.pending);
-    if (talking) speechSynthesis.cancel();
-    return talking;
   }
 
-  private sayNatively(native: Speaker, words: string, over?: () => void): void {
-    const line: Line = { words, over, timer: undefined, utterance: null };
-    this.line = line;
-    const done = () => safely(() => {
-      clearTimeout(line.timer);
-      if (this.line !== line) return;
-      this.line = null;
-      line.over?.();
-    });
+  /** Stops talking at once. */
+  stop(): void {
+    const { line } = this;
+    clearTimeout(line?.timer);
+    [this.line, this.waiting] = [null, null];
+    if (this.native && line?.isOut) this.native.stop().catch(console.error);
+    this.silence();
+  }
+
+  private begin(line: Line): void {
+    if (!this.native && !supported()) return;
+    clearTimeout(this.line?.timer);
+    [this.line, this.waiting] = [line, null];
+    line.timer = setTimeout(() => safely(() => this.start(line)), this.silence() ? AFTER_CANCEL_MS : 0);
+  }
+
+  private start(line: Line): void {
+    const words = typeof line.words === 'string' ? line.words : line.words();
+    if (!words) return this.end(line);
+    line.isOut = true;
     // A phone call ends it without a word.
-    line.timer = setTimeout(done, GIVE_UP_AFTER_MS);
-    native.say({ words }).catch(console.error).then(done);
+    this.giveUpLater(line, words);
+    if (this.native) this.sayNatively(this.native, words, line);
+    else this.speak(words, line);
   }
 
-  private speak(line: Line): void {
-    const language = globalThis.navigator?.language ?? 'en-US';
-    const voice = pickVoice(speechSynthesis.getVoices(), language);
-    const utterance = new SpeechSynthesisUtterance(line.words);
+  private end(line: Line): void {
+    clearTimeout(line.timer);
+    if (this.line !== line) return;
+    this.line = null;
+    if (this.waiting) this.begin(this.waiting);
+    line.over?.();
+  }
+
+  private giveUpLater(line: Line, words: string): void {
+    clearTimeout(line.timer);
+    line.timer = setTimeout(() => safely(() => this.end(line)), Math.max(GIVE_UP_AFTER_MS, words.length * LETTER_MS));
+  }
+
+  /** Cuts off what the browser is saying. The phone does that itself. True if there was something. */
+  private silence(): boolean {
+    const wasBusy = !this.native && isBusy();
+    if (wasBusy) speechSynthesis.cancel();
+    return wasBusy;
+  }
+
+  private sayNatively(native: Speaker, words: string, line: Line): void {
+    native.say({ words, voice: this.chosen }).catch(console.error).then(() => safely(() => this.end(line)));
+  }
+
+  private speak(words: string, line: Line): void {
+    const language = ownLanguage();
+    const voice = pickVoice(speechSynthesis.getVoices(), language, this.chosen);
+    const utterance = line.utterance = new SpeechSynthesisUtterance(words);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang ?? (region(language) ? language : 'en-US');
-    const giveUp = () => safely(() => {
-      if (this.line !== line) return;
-      this.stop();
-      line.over?.();
-    });
-    const within = (ms: number) => {
-      clearTimeout(line.timer);
-      line.timer = setTimeout(giveUp, ms);
-    };
-    utterance.onstart = () => {
-      if (this.line === line) within(GIVE_UP_AFTER_MS);
-    };
-    utterance.onend = () => {
-      if (this.line !== line) return;
-      clearTimeout(line.timer);
-      this.line = null;
-      line.over?.();
-    };
+    utterance.onstart = () => { if (this.line === line) this.giveUpLater(line, words); };
+    utterance.onend = () => this.end(line);
     utterance.onerror = ({ error }) => {
       if (error === 'not-allowed') this.unlocked = false;
-      giveUp();
+      this.end(line);
     };
-    line.utterance = utterance;
-    within(GIVE_UP_AFTER_MS);
-    if (!accepted(utterance)) giveUp();
+    if (!accepted(utterance)) this.end(line);
   }
 }
 
 /** Speaks. False if the phone ignored it, which is all an iPhone browser does before the first tap: there's no error. */
 function accepted(utterance: SpeechSynthesisUtterance): boolean {
   speechSynthesis.speak(utterance);
-  return speechSynthesis.speaking || speechSynthesis.pending;
+  return isBusy();
 }
 
 const supported = (): boolean => 'speechSynthesis' in globalThis && 'SpeechSynthesisUtterance' in globalThis;
+const isBusy = (): boolean => supported() && (speechSynthesis.speaking || speechSynthesis.pending);

@@ -3,6 +3,7 @@ import { CROSS_PIECES, countOf, pairPieces, planFor, turnsIn } from '../src/app/
 import { spokenTurn } from '../src/app/bites';
 import type { Coached } from '../src/app/coached';
 import { caseIn } from '../src/app/coaches';
+import type { Cues } from '../src/cues';
 import { SOLVING_HOLD, algTurns, heldText } from '../src/cube/hold';
 import { SOLVED, applyTurns, formatTurns, isSolved } from '../src/cube/state';
 import { planCross } from '../src/cross';
@@ -545,6 +546,16 @@ it('says how a pair goes on when they’re stuck, and goes on with every turn', 
   expect(coached.hint.value).not.toBeNull();
 });
 
+/** What's said from now on. */
+function hearing(cues: Cues): string[] {
+  const heard: string[] = [];
+  vi.spyOn(cues, 'talk').mockImplementation((words) => {
+    const now = typeof words === 'string' ? words : words();
+    if (now) heard.push(now);
+  });
+  return heard;
+}
+
 describe('hint and help', () => {
   /** All that can be seen. */
   const inView = ({ hint, alg, idea, practice }: Coached) =>
@@ -557,7 +568,7 @@ describe('hint and help', () => {
         for (const isSaid of [false, true]) {
           vi.spyOn(Math, 'random').mockImplementation(seeded(2));
           const { coached, hands, cues } = await begin(() => ({ item: 'pll:T', mode: 'test' }), { offers });
-          const talk = vi.spyOn(cues, 'talk');
+          const heard = hearing(cues);
           let hear: ((word: 'hint' | 'help') => void) | null = null;
           vi.spyOn(cues, 'listen').mockImplementation((heard) => { hear = heard; });
           await hands.setUp();
@@ -575,11 +586,9 @@ describe('hint and help', () => {
           }
           expect(all !== undefined).toBe(word === 'help');
           seen.push(views);
-          const heard = talk.mock.calls.map(([words]) => words).filter(Boolean);
           expect(heard.length > 0, `${word} ${isSaid ? 'said' : 'tapped'}`).toBe(isSaid);
           // Help is the pattern alone, and it waits for that one.
           if (isSaid) expect(heard[0]).toMatch(word === 'help' ? /^((U( two| prime)?|sexy move)(, )?)+\.$/ : /[a-z]{4}/);
-          talk.mockRestore();
         }
         expect(seen[0]).toEqual(seen[1]);
       }
@@ -616,28 +625,28 @@ describe('hint and help', () => {
 
   it('says and shows it when the whole cube has to be turned', async () => {
     const { coached, hands, cues } = await begin(() => ({ item: 'pll:Ja', mode: 'test', start: applyTurns(SOLVED, formatTurns(algTurns("x R2 F R F' R U2 r' U r U2 x'", SOLVING_HOLD))) }));
-    const talk = vi.spyOn(cues, 'talk');
+    const heard = hearing(cues);
     await hands.setUp();
     coached.help(true);
     await vi.advanceTimersByTimeAsync(20);
-    expect([due(coached), talk.mock.calls.at(-1)![0]]).toEqual(['x', expect.stringMatching(/^roll it away, R two/)]);
+    expect([due(coached), heard.at(-1)]).toEqual(['x', expect.stringMatching(/^roll it away, R two/)]);
     await hands.turn(formatTurns(coached.practice.ahead.slice(0, 1)));
     expect(due(coached)).toBe('F');
   });
 
   it('says a wrong turn, and a pattern again after a while, but not for ever', async () => {
     const { coached, practice, hands, cues } = await begin(() => ({ item: 'pll:T', mode: 'test' }));
-    const talk = vi.spyOn(cues, 'talk');
+    const heard = hearing(cues);
     await hands.setUp();
     coached.help(true);
     await vi.advanceTimersByTimeAsync(20);
-    expect(talk).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(talk.mock.calls.map(([words]) => words)).toEqual(Array(3).fill(talk.mock.calls[0][0]));
+    expect(heard).toEqual(Array(3).fill(heard[0]));
     const wrong = practice.hint.value[0].text[0] === 'R' ? 'F' : 'R';
     await hands.turn(wrong);
     await vi.advanceTimersByTimeAsync(600);
-    expect(talk.mock.calls.at(-1)![0]).toBe(`Back. ${spokenTurn(heldText(SOLVING_HOLD, `${wrong}'`) as never)}.`);
+    expect(heard.at(-1)).toBe(`Back. ${spokenTurn(heldText(SOLVING_HOLD, `${wrong}'`) as never)}.`);
   });
 });
 

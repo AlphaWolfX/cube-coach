@@ -2,12 +2,12 @@ import { Capacitor } from '@capacitor/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Speaker } from '../src/cues/speaker';
 
-const native = vi.hoisted(() => ({ say: vi.fn<Speaker['say']>(), stop: vi.fn<Speaker['stop']>(), voice: vi.fn<Speaker['voice']>() }));
+const native = vi.hoisted(() => ({ say: vi.fn<Speaker['say']>(), stop: vi.fn<Speaker['stop']>(), voices: vi.fn<Speaker['voices']>(), addListener: vi.fn<Speaker['addListener']>() }));
 vi.mock('@capacitor/core', async (original) => {
   const real = await original<typeof import('@capacitor/core')>();
   return { ...real, registerPlugin: (name: string, ...rest: []) => (name === 'Speech' ? native : real.registerPlugin(name, ...rest)) };
 });
-const { Cues } = await import('../src/cues');
+const { CUE_SETTINGS, Cues, voiceInUse, watchVoices } = await import('../src/cues');
 
 /** Ends the line that's being said. */
 let end: (said: boolean) => void = () => {};
@@ -20,7 +20,6 @@ beforeEach(() => {
     return new Promise((resolve) => { end = (said) => resolve({ said }); });
   });
   native.stop.mockReset().mockImplementation(async () => end(false));
-  native.voice.mockReset().mockResolvedValue({ name: 'Ava', natural: true });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -40,17 +39,21 @@ it('speaks with the phone’s own voice in the installed app, and knows when tha
   expect(over).toHaveBeenCalledOnce();
 });
 
-it('goes by the newest line only, and stops when it’s told to', async () => {
-  const [first, second] = [vi.fn(), vi.fn()];
+it('lets a line end before the newest one, and stops when it’s told to', async () => {
   const cues = new Cues();
-  cues.talk('M two, U.', first);
+  cues.talk('M two, U.');
   await vi.advanceTimersByTimeAsync(200);
-  cues.talk('M two, U two.', second);
+  cues.talk('M two, U two.');
+  cues.talk('M two, U.');
   await vi.advanceTimersByTimeAsync(200);
-  expect([said(), first.mock.calls.length, second.mock.calls.length, native.stop.mock.calls.length]).toEqual([['M two, U.', 'M two, U two.'], 0, 0, 0]);
+  expect(said()).toEqual(['M two, U.']);
+  end(true);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(said()).toEqual(['M two, U.', 'M two, U.']);
+  cues.talk('M two.');
   cues.talk('');
   await vi.advanceTimersByTimeAsync(20_000);
-  expect([first.mock.calls.length, second.mock.calls.length, native.stop.mock.calls.length]).toEqual([0, 0, 1]);
+  expect([said().length, native.stop.mock.calls.length]).toEqual([2, 1]);
   cues.hush();
   expect(native.stop).toHaveBeenCalledOnce();
 });
@@ -68,11 +71,38 @@ it('goes on if the phone never says that a line has ended, or can’t say it', a
   expect(over).toHaveBeenCalledTimes(2);
 });
 
-it('knows whether the voice is a natural one, and that a browser has nothing to choose', async () => {
-  const cues = new Cues();
-  expect(await cues.speaksNaturally()).toBe(true);
-  native.voice.mockResolvedValue({ name: 'Samantha', natural: false });
-  expect(await cues.speaksNaturally()).toBe(false);
-  vi.mocked(Capacitor.isNativePlatform).mockReturnValue(false);
-  expect(await cues.speaksNaturally()).toBeNull();
+const AVA = { id: 'premium.Ava', name: 'Ava (Premium)', language: 'en-US', grade: 3 };
+const SERENA = { id: 'enhanced.Serena', name: 'Serena (Enhanced)', language: 'en-GB', grade: 2 };
+const SAMANTHA = { id: 'compact.Samantha', name: 'Samantha', language: 'en-US', grade: 1 };
+
+it('speaks with the one they chose', async () => {
+  const cues = new Cues({ ...CUE_SETTINGS, speaksWith: SERENA.id });
+  cues.talk('Sune.');
+  await vi.advanceTimersByTimeAsync(10);
+  end(true);
+  cues.settings = CUE_SETTINGS;
+  cues.talk('Antisune.');
+  await vi.advanceTimersByTimeAsync(10);
+  expect(native.say.mock.calls.map(([line]) => line)).toEqual([{ words: 'Sune.', voice: SERENA.id }, { words: 'Antisune.', voice: '' }]);
+});
+
+it('tells which voices the phone has, best first, also once one was downloaded', async () => {
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  let change = () => {};
+  const remove = vi.fn(async () => {});
+  native.addListener.mockReset().mockImplementation(async (_, tell) => { change = tell; return { remove }; });
+  native.voices.mockReset().mockResolvedValue({ voices: [SAMANTHA] });
+  const lists: Parameters<Parameters<typeof watchVoices>[0]>[0][] = [];
+  const stop = watchVoices((voices) => { lists.push(voices); });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(voiceInUse(lists[0], SERENA.id)).toEqual({ id: SAMANTHA.id, name: 'Samantha', about: 'American', isPlain: true });
+  native.voices.mockResolvedValue({ voices: [AVA, SERENA, SAMANTHA] });
+  change();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(voiceInUse(lists[1], '')).toEqual({ id: AVA.id, name: 'Ava', about: 'Premium, American', isPlain: false });
+  expect(voiceInUse(lists[1], SERENA.id)).toMatchObject({ name: 'Serena', about: 'Enhanced, British', isPlain: false });
+  stop();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(remove).toHaveBeenCalledOnce();
+  vi.unstubAllGlobals();
 });

@@ -30,7 +30,13 @@ function someone({ stands = {}, voice = true, hold = SOLVING_HOLD, helper = { on
   const stuck = new Stuck({
     ask,
     cues: {
-      talk: (words, over) => { if (words && voice) said.push(words); over?.(); },
+      talk: (words, over) => {
+        const now = typeof words === 'string' ? words : words();
+        if (now && voice) said.push(now);
+        over?.();
+      },
+      finish: () => {},
+      isTalking: false,
       listen: (listener) => { heard = voice ? listener : null; },
     },
     link: { hold: held, asked: signal(SOLVING_HOLD) },

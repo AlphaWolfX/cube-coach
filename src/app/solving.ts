@@ -143,6 +143,7 @@ export class Solving implements CubeListener {
   /** Give up. The solve is kept as a DNF, unless even its cross wasn't done: then it was only a knock or a false start, and there's nothing to return. */
   stop(): Solve | null {
     if (this.phase.peek() !== 'solving') return null;
+    this.options.cues?.talk('');
     if (this.running.peek().steps[0].time !== null) {
       this.flow.stop();
       return this.finished.peek();
@@ -186,7 +187,7 @@ export class Solving implements CubeListener {
 
   private follow({ turn, state }: CubeMove): void {
     const first = !this.following;
-    if (first) this.options.cues?.talk('');
+    if (first) this.options.cues?.finish();
     this.following ??= new LiveSteps(this.flow.target);
     const steps = timesOf(this.following.turn(parseTurn(turn), this.flow.elapsed, state), this.pace.peek());
     const before = this.running.peek().steps;

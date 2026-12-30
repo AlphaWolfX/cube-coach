@@ -19,7 +19,7 @@ import { type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handL
 
 export interface StuckOptions {
   ask: AskCoach;
-  cues: Pick<Cues, 'talk' | 'listen'>;
+  cues: Pick<Cues, 'talk' | 'finish' | 'isTalking' | 'listen'>;
   link: Pick<CubeLink, 'hold' | 'asked'>;
   /** What's known about them. Null while that isn't loaded. */
   training: () => Pick<Training, 'records' | 'taught'> | null;
@@ -193,7 +193,10 @@ export class Stuck {
   }
 
   /** They've seen enough. */
-  hide(): void { this.forget(); }
+  hide(): void {
+    this.options.cues.talk('');
+    this.forget();
+  }
 
   /** All of it at once is enough. */
   stopHelp(): void {
@@ -214,7 +217,7 @@ export class Stuck {
     const idea = (met.step === 'cross' ? ideaAt : hintIn)(walk, doneOf(turnsIn(walk), met.follower.way?.done ?? 0));
     batch(() => { [this.hint.value, this.lit.value] = [idea.text, (!this.begun && met.see?.()) || idea.lit]; });
     this.show();
-    if (isAloud) this.speak(idea.text);
+    if (isAloud) this.tell(() => (this.met && this.hint.peek() ? this.introduce(this.hint.peek()) : ''));
   }
 
   /** Before the first answer: how they hold it now, or where they are by now, may not be what it was. */
@@ -417,7 +420,7 @@ export class Stuck {
     // Turns that were in view say nothing about knowing a case.
     if (met.item) this.helped.add(met.step);
     this.called = met.spoken;
-    this.tell(this.isTold ? this.hint.peek() : `${met.spoken}.`);
+    this.tell(() => (!this.isOffered || this.called !== met.spoken ? '' : this.isTold ? this.hint.peek() : `${met.spoken}.`));
   }
 
   /** While the hands put one pair in, the eyes can look for the next. So that's when it says which. A case is named as soon as it's there to see. */
@@ -431,13 +434,13 @@ export class Stuck {
       this.timer = setTimeout(() => {
         this.told = met.item!;
         batch(() => { [this.coming.value, this.lit.value] = [met.name, met.see?.() ?? null]; });
-        this.tell(`${met.spoken}.`);
+        this.tell(() => (this.met?.item === met.item && !this.begun && !this.name.peek() ? `${met.spoken}.` : ''));
       }, NAME_MS);
       return;
     }
     if (crossDone(state)) this.left = open(state).length;
     // If it wasn't clear before that a pair was going in, it's still worth saying after.
-    const [soon, isOpen] = [soonDone(state, this.hadCross, this.left), (now: string) => open(now).some((slot) => this.coming.peek().includes(`${pairName(slot)} pair`))];
+    const [soon, isOpen] = [soonDone(state, this.hadCross, this.left), (now: string) => this.isOpen(now)];
     // Another one than they were told to look for may lie ready as well. If they do put that in, it's soon enough to say more once it is.
     const after = (this.coming.peek() ? soon.find((then) => !isOpen(then)) : soon[0]) ?? (crossDone(state) ? state : null);
     if (!after) return;
@@ -452,18 +455,21 @@ export class Stuck {
     if (length < this.toldLeft || isIn) void this.sayWhatsNext(after);
   }
 
+  /** The pair they were told to look for isn't in yet. */
+  private isOpen(state: string): boolean { return open(state).some((slot) => this.coming.peek().includes(`${pairName(slot)} pair`)); }
+
   private async sayWhatsNext(after: string): Promise<void> {
     const { length: left } = open(after);
     this.toldLeft = left;
     const next = await this.options.ask('nextUp', after, { up: SOLVING_HOLD.up, front: this.front }, true).catch(console.error);
     // The solve is over, that pair is in as well, or they've asked in the meantime.
     if (!next || !this.state || this.toldLeft !== left || open(this.state).length < left || this.name.peek()) return;
-    this.coming.value = `Look for the ${next.name[0].toLowerCase()}${next.name.slice(1)}`;
-    this.tell(`${this.coming.value}.`);
+    const coming = this.coming.value = `Look for the ${next.name[0].toLowerCase()}${next.name.slice(1)}`;
+    this.tell(() => (this.coming.peek() === coming && this.state && this.isOpen(this.state) && !this.name.peek() ? `${coming}.` : ''));
   }
 
-  private speak(words: string): void { this.tell(this.introduce(words)); }
-  private tell(words: string): void { this.options.cues.talk(spokenText(words)); }
+  /** Another line may have to end first, so `words` tells what's right by then. */
+  private tell(words: () => string): void { this.options.cues.talk(() => spokenText(words())); }
   /** What it's about comes first, once. */
   private introduce(words: string): string {
     const { spoken } = this.met!;
@@ -523,14 +529,22 @@ export class Stuck {
     const idea = !back && this.isTold ? ideaAt(walk, done).text : '';
     const what = back ? `back ${back}` : idea ? `${done}` : `${bite!.from}`;
     const isNew = this.said !== what;
-    const tell = () => {
-      const steps = turnsIn(walk);
-      if (idea) this.tell(idea);
-      else cues.talk(back ? `Back. ${spokenTurn(back)}.` : this.introduce(`${spokenTurns(due(steps))}.`));
-      [this.said, this.times, this.isDue] = [what, isNew ? 1 : this.times + 1, false];
-      if (this.times < MOST_TIMES) this.timer = setTimeout(() => { this.isDue = true; this.update(); }, AGAIN_MS);
+    const again = () => {
+      this.timer = setTimeout(() => {
+        if (cues.isTalking) return again();
+        this.isDue = true;
+        this.update();
+      }, AGAIN_MS);
     };
-    const due = (steps: readonly AlgStep[]) => {
+    const tell = () => {
+      [this.said, this.times, this.isDue] = [what, isNew ? 1 : this.times + 1, false];
+      cues.talk(() => {
+        if (!this.isStill(what)) return '';
+        return idea ? spokenText(idea) : back ? `Back. ${spokenTurn(back)}.` : this.introduce(`${spokenTurns(due(turnsIn(walk), this.at!.done))}.`);
+      });
+      if (this.times < MOST_TIMES) again();
+    };
+    const due = (steps: readonly AlgStep[], done: number) => {
       // Turning the whole cube goes with the turn after it. At the very end there's no need for it.
       const from = Math.max(bite!.from, steps.slice(0, done).findLastIndex(({ turns }) => turns.length) + 1);
       const to = steps.slice(0, bite!.to).findLastIndex(({ turns }) => turns.length) + 1;
@@ -538,7 +552,16 @@ export class Stuck {
     };
     if (back && isNew) this.timer = setTimeout(tell, WRONG_MS);
     else if (isNew || this.isDue) tell();
-    else if (this.times < MOST_TIMES) this.timer = setTimeout(() => { this.isDue = true; this.update(); }, AGAIN_MS);
+    else if (this.times < MOST_TIMES) again();
+  }
+
+  /** Nothing else has come up since. If something has, this is told again once it's due again. */
+  private isStill(what: string): boolean {
+    const { next: { value: next }, options: { link } } = this;
+    if (this.said !== what) return false;
+    if (next?.wrong ? what === `back ${heldText(link.hold.peek() ?? link.asked.peek(), next.text)}` : !what.startsWith('back')) return true;
+    this.said = '';
+    return false;
   }
 
   private forgetName(): void {
@@ -556,7 +579,7 @@ export class Stuck {
     const isTalking = this.name.peek() !== '' || this.helping.peek();
     this.forgetName();
     [this.helping.value, this.isAloud, this.isShowing, this.isOffered, this.called] = [false, false, false, false, ''];
-    if (isTalking) this.options.cues.talk('');
+    if (isTalking) this.options.cues.finish();
     [this.met, this.said, this.times, this.isDue, this.begun, this.astray] = [null, '', 0, false, false, 0];
   }
 }
