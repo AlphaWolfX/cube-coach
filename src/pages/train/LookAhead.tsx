@@ -3,7 +3,6 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
 import { Ahead, type AheadStart, GOOD_MS, TARGET_MS } from '../../app/ahead';
 import type { Coached } from '../../app/coached';
-import { open } from '../../app/coaches';
 import { useApp } from '../../app/context';
 import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../../app/hooks';
 import { Page } from '../../app/Pages';
@@ -81,18 +80,17 @@ const mean = (list: readonly number[]) => list.reduce((sum, value) => sum + valu
 
 /** From the first turn until the last pair is in. Everything has its place from the start, so nothing moves while they turn. */
 function Going({ ahead, was, isDone }: { ahead: Ahead; was?: number; isDone: boolean }) {
-  const { link } = useApp();
   const held = useHeld();
   const { gaps: { value: gaps }, left: { value: [due] }, first, coached } = ahead;
   const isAverage = isDone && was === undefined;
-  const time = !gaps.length ? '' : isAverage ? `${tenths(mean(gaps))} s on average.` : `${tenths(gaps.at(-1)!)} s between them.`;
-  const pairs = SLOTS.length - open(link.state.value).length;
+  const time = !gaps.length || ahead.missed.value ? '' : isAverage ? `${tenths(mean(gaps))} s on average.` : `${tenths(gaps.at(-1)!)} s between them.`;
+  const pairs = SLOTS.length - ahead.out.value;
   return (
     <>
       <div key={time && gaps.length}><Headline now={time} /></div>
       <p class="look-beside body centre second">{time && (was === undefined ? `Target ${tenths(TARGET_MS)}.` : `Was ${tenths(was)}.`)}</p>
       <Line wrong={due?.wrong}>{isDone ? '' : due?.wrong ? `Undo with ${held(due.text)}` : lineFor(ahead)}</Line>
-      {due ? <PatternRow turns={first.map(held)} done={first.length - ahead.left.value.filter(({ wrong }) => !wrong).length} />
+      {due ? <div class="look-first"><PatternRow turns={first.map(held)} done={first.length - ahead.left.value.filter(({ wrong }) => !wrong).length} /></div>
         : was === undefined && (
           <div class="beat" role="img" aria-label={`${pairs} of ${SLOTS.length} pairs`}>
             {SLOTS.map((_, i) => <span key={i} data-state={i < pairs ? 'done' : undefined} />)}
@@ -108,7 +106,8 @@ function lineFor({ eyes, gaps, missed, stuck, left, first, coached }: Ahead): st
   if (missed.value) return missed.value;
   if (stuck.value && coached.hint.value) return coached.hint.value.text;
   if (left.value.length) return `Keep your eyes on ${pairName(watch!)}.`;
-  if (first.length || !due) return '';
+  if (first.length) return `Now ${pairName((watch ?? due)!)}.`;
+  if (!due) return '';
   if (gaps.value.length) return watch ? `Now watch ${pairName(watch)}.` : 'Last one.';
   return `Turn slowly. Put ${pairName(due)} in${watch ? `, eyes on ${pairName(watch)}` : ''}.`;
 }

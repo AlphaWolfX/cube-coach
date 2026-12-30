@@ -48,6 +48,8 @@ export class Ahead implements CubeListener {
   readonly missed = signal('');
   /** They don't get any further with a pair. */
   readonly stuck = signal(false);
+  /** Pairs that are still out. One that's broken up for a moment to put the next one in isn't. */
+  readonly out = signal<number>(SLOTS.length);
   /** Of the turns to begin with: those that are left. A wrong one is taken back first. */
   readonly left = signal<readonly StripTurn[]>([]);
   /** All of those turns, a half turn as one. */
@@ -58,8 +60,6 @@ export class Ahead implements CubeListener {
   /** The cube when the last pair was in, and the turns since. */
   private from = '';
   private turns: Turn[] = [];
-  /** Pairs that are still out. */
-  private out = 0;
   /** The turn that ended the last pair, until they go on. */
   private closed: TimedTurn | null = null;
   private then: Eyes | null = null;
@@ -113,10 +113,10 @@ export class Ahead implements CubeListener {
   private async begin(state: string): Promise<void> {
     const { start } = this.options;
     clearTimeout(this.timer);
-    [this.from, this.turns, this.out, this.closed, this.then] = [state, [], open(state).length, null, null];
+    [this.from, this.turns, this.closed, this.then] = [state, [], null, null];
     this.guide = start ? new ScrambleGuide(this.first.join(' ')) : null;
     batch(() => {
-      [this.gaps.value, this.missed.value, this.stuck.value] = [[], '', false];
+      [this.gaps.value, this.missed.value, this.stuck.value, this.out.value] = [[], '', false, open(state).length];
       this.left.value = this.guide ? stripOf(this.guide, []) : [];
       this.eyes.value = { due: null, watch: start?.slot ?? null };
     });
@@ -155,8 +155,8 @@ export class Ahead implements CubeListener {
     const out = open(move.state).length;
     // Every slot counts as open while the cross isn't whole, so a pair that's in for a moment isn't one that went in.
     if (this.guide) return;
-    if (out < this.out) {
-      this.out = out;
+    if (out < this.out.peek()) {
+      this.out.value = out;
       if (out) this.pairIn(move.state, timed);
     } else this.timer = setTimeout(() => { this.stuck.value = true; }, STUCK_MS);
   }

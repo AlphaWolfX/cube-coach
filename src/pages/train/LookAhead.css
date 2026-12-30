@@ -1,2 +1,3 @@
 /* What to get to, or what it was, below the time it belongs to. */
-.look-beside { min-height: 23px; margin-top: calc(-1 * var(--2)); }
+.look-beside { min-height: 23px; margin-bottom: var(--1); }
+.coach > .look-first { margin: auto 0; }
