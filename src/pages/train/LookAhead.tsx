@@ -1,127 +1,133 @@
 import './LookAhead.css';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useMemo } from 'preact/hooks';
+import { Ahead, type AheadStart, GOOD_MS, TARGET_MS } from '../../app/ahead';
+import type { Coached } from '../../app/coached';
+import { open } from '../../app/coaches';
 import { useApp } from '../../app/context';
-import { usePicture } from '../../app/hooks';
-import type { BorrowedPicture } from '../../app/picture';
-import { showPieces } from '../../app/player';
-import { pairPieces } from '../../app/walks';
+import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../../app/hooks';
+import { Page } from '../../app/Pages';
+import type { Training } from '../../app/training';
 import { SOLVING_HOLD } from '../../cube/hold';
-import { type Turn, applyTurns, formatTurns, invertTurns, parseTurns } from '../../cube/state';
-import { type Question, type Quiz, movedTo, pieceName, pieceText, placeText } from '../../training';
-import { CubeStage } from '../../ui';
-import { still } from '../../view3d';
-import { Line } from '../coach/parts';
+import { SLOTS, pairName } from '../../f2l';
+import { Button, CubeStage, IconButton, PatternRow, TurnStrip, nextSpoken } from '../../ui';
+import { ConnectButton, Headline, Line } from '../coach/parts';
+import { tenths } from '../numbers';
 
-const READ_MS = 1_800;
-const TURN_MS = 850;
-const QUICK_MS = 180;
-const SEEN_MS = 1_200;
-const CENTRES = ['F', 'R', 'B', 'L'];
+export interface LookAheadProps {
+  training: Training;
+  /** Begin with the turns before one pair of a real solve, and end with that pair. Left out, it's all four pairs after a cross, over and over. */
+  start?: AheadStart;
+  /** How long it took them there, in milliseconds. */
+  was?: number;
+  /** One part of a session, instead of as many as they like. */
+  coached?: Coached;
+  /** At the bottom while nothing is running. */
+  choice?: ComponentChildren;
+  /** What it's for, said before the first one. */
+  why?: string;
+  /** There's nothing left to do, or, with `start`, it went well enough. */
+  onOver?: () => void;
+}
 
-type Stage = 'look' | 'follow' | 'choose' | 'answered';
+/** One pair goes in slowly while the eyes are on the next one. What counts is the time between them. */
+export function LookAhead({ training, start, was = 0, coached: given, choice, why = '', onOver }: LookAheadProps) {
+  const { ask, link } = useApp();
+  const ahead = useMemo(() => new Ahead(given ?? training.ahead({ start }), { ask, link, start }), [training, given, start]);
+  const { coached, coached: { practice } } = ahead;
+  const phase = practice.phase.value;
+  const isRunning = phase === 'ready' || phase === 'turning';
+  useCube(ahead);
+  // No arrow for the turns to begin with: the eyes are on the pair.
+  useNextTurn(() => (['ready', 'turning'].includes(practice.phase.value) ? { turn: ahead.left.value.find(({ wrong }) => wrong) } : coached.next.value));
+  useHighlight(ahead.lit.value);
+  useImmersive(phase === 'turning');
+  useEffect(() => { if (phase === 'finished') onOver?.(); }, [phase]);
 
-/**
- * One piece of the next pair goes dark while the pair before it is solved. Where is it now? It's all on screen:
- * the real cube isn't needed. `over` is called after the last question.
- */
-export function LookAhead({ quiz, over }: { quiz: Quiz; over?: () => void }) {
-  const { ask, cues } = useApp();
-  const [shown, setShown] = useState<{ stage: Stage; question: Question } | null>(null);
-  const answered = useRef<(ok: boolean) => void>(() => {});
+  if (link.status.value !== 'on') {
+    return (
+      <Page back action={<ConnectButton />}>
+        <CubeStage label="Your cube" />
+        <div class="coach">
+          <Line quiet={!!link.problem.value}>{link.problem.value || why}</Line>
+          {choice && <div class="coach-choice">{choice}</div>}
+        </div>
+      </Page>
+    );
+  }
+  const isOver = phase === 'done' && !!start;
+  const again = () => practice.again();
+  return (
+    <Page back
+      corner={phase === 'turning' ? <IconButton icon="again" label="Start over" onPress={again} />
+        : !start && (phase === 'ready' || practice.problem.value) && <IconButton icon="next" label="Next one" onPress={() => practice.skip()} />}
+      action={isOver ? <Onward isGood={ahead.gaps.value[0] <= GOOD_MS} onAgain={again} onDone={() => onOver?.()} /> : !isRunning && choice}>
+      <CubeStage label="Your cube" />
+      <div class="coach">
+        {isRunning || phase === 'done' ? <Going ahead={ahead} was={start && was} isDone={phase === 'done'} /> : <Setup ahead={ahead} why={why} />}
+      </div>
+    </Page>
+  );
+}
 
-  usePicture((cube) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let hasLeft = false;
-    const wait = (ms: number) => new Promise<void>((done) => { if (!hasLeft) timer = setTimeout(done, ms); });
-    const turn = async (turns: readonly Turn[], ms: number) => {
-      for (const one of turns) {
-        cube.turn(one);
-        await wait(ms);
-      }
-    };
-    const play = async () => {
-      if (quiz.chosen !== null) quiz.next();
-      for (; quiz.question; quiz.next()) {
-        const { question, state } = quiz;
-        const { turns } = question;
-        const now = (await ask('chooseNext', state, SOLVING_HOLD))!;
-        const [pair, piece] = [pairPieces(now.slot), pieceName(question.piece)];
-        await see(cube, state, [piece, ...CENTRES]);
-        setShown({ stage: 'look', question });
-        await wait(READ_MS);
-        cube.highlight({ pieces: pair });
-        setShown({ stage: 'follow', question });
-        await wait(SEEN_MS / 2);
-        await turn(turns, TURN_MS);
-        const isRight = new Promise<boolean>((done) => { answered.current = done; });
-        setShown({ stage: 'choose', question });
-        const ok = await isRight;
-        setShown({ stage: 'answered', question });
-        cube.highlight({ pieces: [piece, ...pair] });
-        await wait(SEEN_MS);
-        if (!ok) {
-          // The same again, with nothing hidden.
-          await turn(parseTurns(invertTurns(formatTurns(turns))), QUICK_MS);
-          await wait(SEEN_MS / 2);
-          await turn(turns, TURN_MS);
-          await wait(SEEN_MS);
-        }
-        await turn(parseTurns(now.way.turns).slice(turns.length), QUICK_MS);
-        await wait(SEEN_MS / 2);
-      }
-      over?.();
-    };
-    void play().catch(console.error);
-    return () => { hasLeft = true; clearTimeout(timer); };
-  }, [quiz]);
+const Onward = ({ isGood, onAgain, onDone }: { isGood: boolean; onAgain: () => void; onDone: () => void }) => (isGood ? (
+  <>
+    <Button kind="beside" onPress={onAgain}>Once more</Button>
+    <Button onPress={onDone}>Done</Button>
+  </>
+) : <Button onPress={onAgain}>Try it again</Button>);
 
-  const stage = shown?.stage;
-  const choose = (slot: number) => {
-    const ok = quiz.answer(slot);
-    answered.current(ok);
-  };
+const mean = (list: readonly number[]) => list.reduce((sum, value) => sum + value, 0) / list.length;
+
+/** From the first turn until the last pair is in. Everything has its place from the start, so nothing moves while they turn. */
+function Going({ ahead, was, isDone }: { ahead: Ahead; was?: number; isDone: boolean }) {
+  const { link } = useApp();
+  const held = useHeld();
+  const { gaps: { value: gaps }, left: { value: [due] }, first, coached } = ahead;
+  const isAverage = isDone && was === undefined;
+  const time = !gaps.length ? '' : isAverage ? `${tenths(mean(gaps))} s on average.` : `${tenths(gaps.at(-1)!)} s between them.`;
+  const pairs = SLOTS.length - open(link.state.value).length;
   return (
     <>
-      <CubeStage label="An example cube" />
-      <div class="coach">
-        <Line>{shown ? words(shown.stage, shown.question, quiz.chosen) : ''}</Line>
-        {shown && <Places key={formatTurns(shown.question.turns) + quiz.state} quiz={quiz} question={shown.question} stage={stage!} onChoose={choose} />}
-      </div>
+      <div key={time && gaps.length}><Headline now={time} /></div>
+      <p class="look-beside body centre second">{time && (was === undefined ? `Target ${tenths(TARGET_MS)}.` : `Was ${tenths(was)}.`)}</p>
+      <Line wrong={due?.wrong}>{isDone ? '' : due?.wrong ? `Undo with ${held(due.text)}` : lineFor(ahead)}</Line>
+      {due ? <PatternRow turns={first.map(held)} done={first.length - ahead.left.value.filter(({ wrong }) => !wrong).length} />
+        : was === undefined && (
+          <div class="beat" role="img" aria-label={`${pairs} of ${SLOTS.length} pairs`}>
+            {SLOTS.map((_, i) => <span key={i} data-state={i < pairs ? 'done' : undefined} />)}
+          </div>
+        )}
+      {coached.practice.phase.value === 'ready' && due && <p class="sr" role="status">{nextSpoken([{ ...due, text: held(due.text) }])}</p>}
     </>
   );
 }
 
-const words = (stage: Stage, { piece, answer }: Question, chosen: number | null) => (stage === 'choose' ? 'Where is it now?'
-  : stage !== 'answered' ? `Follow the ${pieceText(piece)}.` : chosen === answer ? '' : 'Here. Watch it once more.');
-
-/** Shows a cube with these pieces in colour, seen from where they can be seen. */
-async function see(cube: BorrowedPicture, state: string, pieces: readonly string[]): Promise<void> {
-  cube.setHold(SOLVING_HOLD);
-  cube.show(state);
-  cube.highlight({ pieces });
-  // Everyone knows where the centres are.
-  await showPieces(cube, pieces.filter((piece) => piece.length > 1));
+function lineFor({ eyes, gaps, missed, stuck, left, first, coached }: Ahead): string {
+  const { due, watch } = eyes.value;
+  if (missed.value) return missed.value;
+  if (stuck.value && coached.hint.value) return coached.hint.value.text;
+  if (left.value.length) return `Keep your eyes on ${pairName(watch!)}.`;
+  if (first.length || !due) return '';
+  if (gaps.value.length) return watch ? `Now watch ${pairName(watch)}.` : 'Last one.';
+  return `Turn slowly. Put ${pairName(due)} in${watch ? `, eyes on ${pairName(watch)}` : ''}.`;
 }
 
-/** The places it could be, as small cubes with only that piece in colour. */
-function Places({ quiz, question, stage, onChoose }: { quiz: Quiz; question: Question; stage: Stage; onChoose: (slot: number) => void }) {
-  const { piece, turns, options, answer } = question;
-  const [pictures, setPictures] = useState<readonly string[]>([]);
-  useEffect(() => {
-    const end = applyTurns(quiz.state, formatTurns(turns));
-    void Promise.all(options.map((slot) => still({
-      state: movedTo(end, piece, slot), hold: SOLVING_HOLD, highlight: { pieces: [pieceName(piece), ...CENTRES] }, size: 108,
-    }))).then(setPictures);
-  }, [question]);
-  const isOpen = stage === 'choose' && pictures.length > 0;
+/** How the last one went, and the way to the next. */
+function Setup({ ahead, why }: { ahead: Ahead; why: string }) {
+  const { link } = useApp();
+  const held = useHeld();
+  const { coached: { practice, last }, gaps } = ahead;
+  const turns = practice.setup.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
+  const hold = link.hold.value;
+  const isHeld = !turns.length || (hold?.up === SOLVING_HOLD.up && hold.front === SOLVING_HOLD.front);
+  const isResult = last.value && gaps.value.length > 0;
   return (
-    <div class="places" data-shown={isOpen || stage === 'answered' || undefined}>
-      {options.map((slot, i) => (
-        <button key={slot} type="button" aria-label={placeText(piece, slot)} disabled={!isOpen} onClick={() => onChoose(slot)}
-          data-answer={stage === 'answered' ? (slot === answer ? 'right' : 'wrong') : undefined}>
-          <img src={pictures[i]} alt="" />
-        </button>
-      ))}
-    </div>
+    <>
+      {isResult && <Headline now={`${tenths(mean(gaps.value))} s.`} before={`Target ${tenths(TARGET_MS)}.`} />}
+      <Line>{practice.problem.value || (isHeld ? (practice.goes.value ? '' : why) : 'Yellow up, green facing you')}</Line>
+      <TurnStrip turns={turns} />
+      {turns.length > 0 && <p class="sr" role="status">{nextSpoken(turns)}</p>}
+    </>
   );
 }

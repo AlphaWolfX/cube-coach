@@ -3,10 +3,12 @@ import { DOT_MOVE, LINE_MOVE, L_MOVE, TWO_LOOK_OLL } from '../lastlayer';
 import type { Reviewed } from '../progress';
 import type { Solve } from '../solve/solve';
 import {
-  type Attempt, type CaseRecord, type Focus, type CatalogueItem, type Coach, type ItemId, LOOK_QUIZ, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, Quiz, type SessionPart,
-  type Skill, type SolveReport, type Spot, type StepReport, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, isKnown, isLastLayer, planSession, recordsOf, skillOf, skillsOf, tasksFor,
+  type Attempt, type CaseRecord, type Focus, type CatalogueItem, type Coach, type ItemId, LOOK_AHEAD, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, type SessionPart,
+  type Skill, type SolveReport, type Spot, type StepReport, type Task, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, isKnown, isLastLayer, planSession, recordsOf, skillOf, skillsOf, tasksFor, weakSpots,
 } from '../training';
 import type { Highlight } from '../view3d';
+import { type AheadStart, aheadCoach } from './ahead';
+import { type Aim, aimOf } from './aim';
 import { type Preferred, itemOf } from './coaches';
 import { Coached } from './coached';
 import type { CubeLink } from './link';
@@ -14,7 +16,6 @@ import type { Practice, PracticeOptions } from './practice';
 import type { Progress } from './progress';
 import type { Settings } from './settings';
 import { FIRST_PACE } from './steps';
-import { type Aim, aimOf } from './aim';
 import { waysOf } from './walks';
 
 export interface TrainingOptions extends Pick<PracticeOptions, 'ask' | 'path' | 'cues' | 'asAsked'> {
@@ -50,7 +51,6 @@ export interface Run { aims: readonly Aim[]; coached: Coached }
 const QUIET_MS = 1_000;
 /** Nobody comes back to a session after this long. */
 const LEFT_MS = 3_600_000;
-const QUIZ_CUBES = 6;
 /** One note each: every preferred algorithm, and the cases they say they know. */
 const PREFERRED = 'algorithms';
 const KNOWN = 'known-cases';
@@ -227,13 +227,20 @@ export class Training {
    */
   run(step: 'f2l' | 'oll' | 'pll'): Run | null {
     this.due?.();
-    const aims = this.aimsOf(forOneRun(this.focus(step)));
+    // Pairs that take long to find aren't practised one at a time: that's what looking ahead is for.
+    const aims = this.aimsOf(forOneRun(this.focus(step).filter(({ trouble }) => step !== 'f2l' || trouble !== 'seeing')));
     return aims.length ? { aims, coached: this.practise({ next: focusRun(aims), preferred: easierOf(aims) }) } : null;
   }
 
   /** What there is to say about each. */
   aimsOf(focuses: readonly Focus[]): Aim[] {
     return focuses.map((focus) => aimOf(focus, this.catalogue.find(({ id }) => id === focus.item)!, this.preferred.peek()[focus.item], this.goesAt(focus.item)));
+  }
+
+  /** Finding the pairs takes them longer than it may. */
+  get isFindingSlow(): boolean {
+    this.due?.();
+    return weakSpots(this.reports, this.goal).some(({ spot, over }) => spot === 'finding' && over > 0);
   }
 
   /** Whether there's a solve to go by. */
@@ -251,15 +258,10 @@ export class Training {
     return this.practise({ next: this.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '' }), ...(alg && { preferred: { [item]: alg } }) });
   }
 
-  /** "Where will this piece be?", on screen only. */
-  async quiz(goes: number, part: Part = 'free', spot?: Spot): Promise<Quiz> {
-    const cubes = await this.options.ask('quizCubes', QUIZ_CUBES);
-    const pairs = new Map(cubes.flat().map((pair) => [pair.state, pair]));
-    let cube = 0;
-    return new Quiz({
-      source: { start: () => cubes[cube++ % cubes.length][0].state, next: (state) => pairs.get(state) ?? null },
-      goes, before: this.attempts, save: this.saver(part, spot),
-    });
+  /** Pair after pair with the eyes on the next one, for an `Ahead`. With `start`, from there and only up to that pair, as often as they like. */
+  ahead({ start, ...wish }: Partial<PracticeWish> & { start?: AheadStart } = {}): Coached {
+    const task: Task = { item: LOOK_AHEAD, mode: 'test', ...(start && { start: start.state }) };
+    return this.practise({ next: () => task, ...wish, coach: aheadCoach(this.options.ask, start) });
   }
 
   /** Today's session: the one that's under way, also after a visit to another page, or else a new one. */
@@ -339,9 +341,8 @@ const sum = (list: readonly number[]) => list.reduce((a, b) => a + b, 0);
 export class Session {
   /** What's being done. Null once it's all over. */
   readonly part = signal<SessionPart | null>(null);
-  /** For the parts on the cube, and for the one that's only on screen. While both are null it's time for real solves. */
+  /** While it's null it's time for real solves. */
   readonly coached = signal<Coached | null>(null);
-  readonly quiz = signal<Quiz | null>(null);
   /** The cases a part is about, if it's about some that cost a lot of time. */
   aims: readonly Aim[] | undefined;
 
@@ -349,24 +350,26 @@ export class Session {
   private readonly done: SessionPart['part'][] = [];
   private ended = false;
 
-  constructor(private readonly training: Training) { void this.next(); }
+  constructor(private readonly training: Training) { this.next(); }
 
   get isBegun(): boolean { return this.part.value !== null && (this.done.length > 0 || !!this.coached.value?.practice.goes.value); }
   get isOver(): boolean { return this.ended || Date.now() - this.began > LEFT_MS; }
 
   /** On to the next part. Call it when one is finished, or to leave it out. After each real solve, too: there may be time for another. */
-  async next(): Promise<void> {
+  next(): void {
     const before = this.part.peek();
     if (before) this.done.push(before.part);
     const [part = null] = this.training.partsAfter((Date.now() - this.began) / 60_000, this.done);
     this.ended = !part;
-    const isQuiz = part?.items[0] === LOOK_QUIZ;
-    const quiz = isQuiz ? await this.training.quiz(part.goes, 'weak', part.spot) : null;
     const aims = this.aims = part?.focus && this.training.aimsOf(part.focus);
-    this.quiz.value = quiz;
-    this.coached.value = !part || isQuiz || part.part === 'solves' ? null
-      : this.training.practise({ next: this.training.tasksFor(aims ? { ...part, focus: aims } : part), part: part.part, spot: part.spot, ...(aims && { preferred: easierOf(aims) }) });
+    this.coached.value = !part || part.part === 'solves' ? null : this.practise(part, part.part === 'crosses' ? 'weak' : part.part, aims);
     this.part.value = part;
+  }
+
+  private practise(part: SessionPart, kept: Part, aims?: readonly Aim[]): Coached {
+    const { training } = this;
+    const wish: PracticeWish = { next: training.tasksFor(aims ? { ...part, focus: aims } : part), part: kept, spot: part.spot };
+    return part.items[0] === LOOK_AHEAD ? training.ahead(wish) : training.practise({ ...wish, ...(aims && { preferred: easierOf(aims) }) });
   }
 }
 

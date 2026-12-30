@@ -11,8 +11,8 @@ import { type CatalogueItem, type ItemId, type Kind, kindOf } from './types';
 export const LOOK_FIRST: ItemId = 'look:first';
 /** The cross is done: all four pairs without stopping. */
 export const LOOK_PAIRS: ItemId = 'look:pairs';
-/** "Where will this piece be?", answered on screen: see `Quiz`. */
-export const LOOK_QUIZ: ItemId = 'look:quiz';
+/** The same slowly, with the eyes on the next pair: see `Ahead`. Goes at `look:quiz`, which it replaced, are still in some logs. */
+export const LOOK_AHEAD: ItemId = 'look:ahead';
 
 /** The same few cases stop teaching anything after this many goes. */
 const MOST_CASES_GOES = 8;
@@ -31,25 +31,34 @@ export interface Exercise {
   first: ItemId;
   most: number;
   items: (goes: number) => readonly ItemId[];
+  /** The other half of it, if it comes in two. */
+  then?: ItemId;
   /** The cases it's about, one after the other, each to its target. */
   focus?: readonly Focus[];
 }
 
-/** The step that costs the most, and what to do about it. Null if nothing's over its target. */
-export function weakSpot(facts: Facts): Exercise | null {
+/** The step that costs the most, and what to do about it. Null if nothing's over its target. `half`: one half of it was just done, so it's about the other. */
+export function weakSpot(facts: Facts, half = false): Exercise | null {
   const { reports, goalMs, spots = [] } = facts;
-  const [first, second] = weakSpots(reports, goalMs).filter(({ over }) => over > 0).flatMap((spot) => {
+  const found = weakSpots(reports, goalMs).filter(({ over }) => over > 0).flatMap((spot) => {
     const exercise = exerciseFor(spot, facts);
     return exercise ? [{ spot, exercise }] : [];
   });
+  const last = spots.at(-1)?.spot;
+  if (half) {
+    const begun = found.find(({ spot, exercise }) => spot.spot === last && exercise.then);
+    return begun ? { ...begun.exercise, then: undefined, spot: last!, why: '' } : null;
+  }
+  const [first, second] = found;
   if (!first) return null;
-  const isStale = spots.at(-1)?.spot === first.spot.spot && second && second.spot.over >= WORTH_TURNS * first.spot.over;
+  // Finding the pairs has two exercises of its own to take turns.
+  const isStale = last === first.spot.spot && last !== 'finding' && second && second.spot.over >= WORTH_TURNS * first.spot.over;
   const { spot, exercise } = isStale ? second : first;
   return { ...exercise, spot: spot.spot, why: whatToSay(spot, facts) };
 }
 
-function exerciseFor({ spot, pair, over }: WeakSpot, facts: Facts): Omit<Exercise, 'spot' | 'why'> | null {
-  const { catalogue, skills, goalMs, attempts, spots = [] } = facts;
+function exerciseFor({ spot, over }: WeakSpot, facts: Facts): Omit<Exercise, 'spot' | 'why'> | null {
+  const { catalogue, skills, goalMs, attempts } = facts;
   const same = (item: ItemId, most = MOST_GOES) => ({ first: item, most, items: () => [item] });
   const solid = (kind: Kind) => catalogue.filter(({ id }) => kindOf(id) === kind && isSolid(skills.get(id)!));
   /** What a case costs over its target in an average solve. */
@@ -58,16 +67,16 @@ function exerciseFor({ spot, pair, over }: WeakSpot, facts: Facts): Omit<Exercis
   const cases = (kind: 'f2l' | 'oll' | 'pll') => {
     const knows = facts.knows ?? new Set<ItemId>();
     const records = recordsOf(catalogue, attempts, skills, knows, facts.now);
-    const focus = focusOn(kind, { catalogue, attempts, reports: facts.reports, skills, records, knows, goalMs }).filter(({ trouble }) => trouble !== 'new').slice(0, CASES);
+    const focus = focusOn(kind, { catalogue, attempts, reports: facts.reports, skills, records, knows, goalMs }).filter(({ trouble }) => trouble !== 'new' && !(kind === 'f2l' && trouble === 'seeing')).slice(0, CASES);
     return focus.length ? { first: focus[0].item, most: MOST_CASES_GOES * focus.length, items: () => focus.map(({ item }) => item), focus } : null;
   };
 
   switch (spot) {
     case 'cross': return same(crossItem(crossLevel(attempts).turns));
+    // First to see the next pair, then to go on without stopping. Single pairs don't teach either.
     case 'finding': {
-      const pairs = cases('f2l');
-      const ways = [...(pairs ? [pairs] : []), same(pair === 0 ? LOOK_FIRST : LOOK_PAIRS), same(LOOK_QUIZ)];
-      return ways[spots.filter((earlier) => earlier.spot === 'finding').length % ways.length];
+      const wasAhead = attempts.findLast(({ item }) => item === LOOK_AHEAD || item === LOOK_PAIRS)?.item === LOOK_AHEAD;
+      return wasAhead ? { ...same(LOOK_PAIRS), then: LOOK_AHEAD } : { ...same(LOOK_AHEAD), then: LOOK_PAIRS };
     }
     case 'pairs': return cases('f2l');
     // Knowing few cases costs more than being slow at them, and drilling the few doesn't change that: a new one does.

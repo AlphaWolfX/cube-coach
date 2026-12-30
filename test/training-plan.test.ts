@@ -1,13 +1,11 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
-import { CORNER_SLOTS, SOLVED, applyTurn, applyTurns, formatTurns } from '../src/cube/state';
-import { SOLVING_HOLD, algTurns } from '../src/cube/hold';
 import { Store } from '../src/storage/store';
 import {
   type Attempt, type SolveReport,
-  PracticeLog, Race, ask, firstTempo, fromSolves, gapText, isClean, learning, learningText, loadAims, missedBeats,
-  nextTarget, nextTempo, pace, paceText, placeText, practiceDays, practiceDaysText,
-  rival, saveAim, skillOf, skillsOf, tempoNow, turnsAhead, weakSpots,
+  PracticeLog, Race, firstTempo, fromSolves, gapText, isClean, learning, learningText, loadAims, missedBeats,
+  nextTarget, nextTempo, pace, paceText, practiceDays, practiceDaysText,
+  rival, saveAim, skillOf, skillsOf, tempoNow, weakSpots,
 } from '../src/training';
 import { dayOf } from '../src/training/days';
 import { type Grade, type Memory, recall, review } from '../src/training/fsrs';
@@ -293,27 +291,6 @@ describe('look-ahead', () => {
     // The wait is measured from the start of the turn before, not from its second half.
     expect(missedBeats("U U R", [0, 300, 2_600], 60)).toBe(1);
     expect(missedBeats("R L' U", [0, 80, 2_600], 60)).toBe(1);
-  });
-
-  it('asks where a piece will be, and the cube agrees', () => {
-    const state = algTurns("L' U' L U R U' R'", SOLVING_HOLD).reduce(applyTurn, SOLVED);
-    const turns = formatTurns(algTurns("R U R' U'", SOLVING_HOLD));
-    const corner = { type: 'corner' as const, home: 0 };
-    const question = ask(state, turns, [corner], 3, () => 0)!;
-    expect(placeText(corner, question.answer)).toBe('Front left, on top');
-    expect(new Set(question.options).size).toBe(3);
-    expect(question.options).toContain(question.answer);
-    // The piece really is there: its three colours are at that corner after the turns.
-    const after = applyTurns(state, formatTurns(question.turns));
-    expect(CORNER_SLOTS[question.answer].map((i) => after[i]).sort()).toEqual(['F', 'R', 'U']);
-    expect(ask(state, turns, [{ type: 'edge', home: 9 }], 1, () => 0)).toBeNull();
-  });
-
-  it('looks further ahead as answers come right', () => {
-    expect(turnsAhead([true, true, true, true])).toBe(5);
-    expect(turnsAhead([true, true, false])).toBe(3);
-    expect(turnsAhead([false, false, false, false])).toBe(1);
-    expect(turnsAhead(Array(40).fill(true))).toBe(8);
   });
 });
 

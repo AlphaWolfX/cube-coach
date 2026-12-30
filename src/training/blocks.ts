@@ -6,6 +6,7 @@ import type { SessionPart } from './session';
 import { IN_A_ROW, type Skill, inOrder, isClean, isKnown, longestRun, usualMs } from './skill';
 import { itemTarget } from './targets';
 import { type Attempt, type CatalogueItem, type ItemId, type Kind, type NextTask, type Task, isLastLayer, kindOf } from './types';
+import { LOOK_AHEAD } from './weak';
 
 /** A new case stops here for the day, even if it isn't going well. */
 export const NEW_GOES = 8;
@@ -137,11 +138,11 @@ export interface BlockFacts {
 
 /**
  * The goes for one part of a session, for `Drill`. Ask for them when the part starts. Real solves
- * and the quiz have none: `SolveFlow` and `Quiz` run those.
+ * have none: `SolveFlow` runs those.
  */
 export function tasksFor({ part, items, goes, focus }: SessionPart, { now, skills, knows = new Set(), attempts, bpm }: BlockFacts): NextTask {
   const [item] = items;
-  if (part === 'solves' || item === 'look:quiz') return () => null;
+  if (part === 'solves') return () => null;
   if (part === 'review') return reviews(items);
   if (part === 'new') {
     const known = [...skills.values()].filter((skill) => isKnown(skill, knows) && kindOf(skill.item) === kindOf(item) && skill.item !== item)
@@ -154,5 +155,8 @@ export function tasksFor({ part, items, goes, focus }: SessionPart, { now, skill
   }
   const before = inOrder(attempts, now);
   if (isLastLayer(item) || kindOf(item) === 'f2l') return reviews(items, goes);
-  return kindOf(item) === 'cross' ? crosses(goes, before) : toTheBeat(item, goes, bpm, before);
+  if (kindOf(item) === 'cross') return crosses(goes, before);
+  if (item !== LOOK_AHEAD) return toTheBeat(item, goes, bpm, before);
+  const isOver = counter(goes);
+  return (done, skipped) => (isOver(done, skipped) ? null : { item, mode: 'test' });
 }

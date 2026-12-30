@@ -1,0 +1,161 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Ahead, type AheadStart } from '../src/app/ahead';
+import { open } from '../src/app/coaches';
+import type { Practice } from '../src/app/practice';
+import { pairPieces } from '../src/app/walks';
+import { SOLVING_HOLD } from '../src/cube/hold';
+import { SOLVED, type Turn, applyTurn, applyTurns, formatTurn, formatTurns, parseTurns } from '../src/cube/state';
+import { chooseNext, crossDone, waysToSolve, whereNext } from '../src/f2l';
+import { seeded } from '../src/review/synthetic';
+import { ask } from './ask';
+import { HELD, setUp } from './practice-bench';
+
+vi.setConfig({ testTimeout: 30_000 });
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+  vi.spyOn(Math, 'random').mockImplementation(seeded(4));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+/** A cube in the hands of someone who does what the exercise asks. */
+class Hands {
+  state = SOLVED;
+  private readonly practice: Practice;
+  constructor(readonly ahead: Ahead) {
+    this.practice = ahead.coached.practice;
+    ahead.cubeState(this.state);
+  }
+  /** `first` milliseconds until the first of them. */
+  async turn(turns: string, first = 300): Promise<void> {
+    let gap = first;
+    for (const { face, quarters } of parseTurns(turns)) {
+      for (const one of quarters === 2 ? [1, 1] as const : [quarters]) {
+        await wait(gap);
+        gap = 300;
+        const turn: Turn = { face, quarters: one };
+        this.state = applyTurn(this.state, turn);
+        const now = performance.now();
+        this.ahead.cubeTurn({ turn: formatTurn(turn), state: this.state, localTime: now, cubeTime: now });
+        await wait(1);
+      }
+    }
+  }
+  async setUp(): Promise<void> {
+    while (['preparing', 'done'].includes(this.practice.phase.value)) await wait(100);
+    while (this.practice.phase.value === 'setup') await this.turn(this.practice.setup.value[0].text, 50);
+    await wait(100);
+  }
+}
+
+describe('looking ahead', () => {
+  it('goes through four pairs, with the eyes on the next one, and times what’s between them', async () => {
+    const { training, saved } = await setUp();
+    const ahead = new Ahead(training.ahead(), { ask, link: HELD });
+    const { practice } = ahead.coached;
+    const hands = new Hands(ahead);
+    await hands.setUp();
+    expect([crossDone(hands.state), open(hands.state).length]).toEqual([true, 4]);
+    const waits = [900, 1_400, 600];
+    const choice = chooseNext(hands.state, SOLVING_HOLD)!;
+    expect(ahead.eyes.value).toEqual({ due: choice.slot, watch: choice.next!.slot });
+    let pair = choice.slot;
+    for (let i = 0; i < 4; i++) {
+      const [now, ...then] = waysToSolve(hands.state, pair, SOLVING_HOLD, 1)[0].turns.split(' ');
+      await hands.turn(now, i ? waits[i - 1] - 101 : 300);
+      const { due, watch } = ahead.eyes.value;
+      expect([due, !!watch]).toEqual([pair, i < 3]);
+      expect(ahead.lit.value).toEqual(watch ? { pieces: pairPieces(watch), quiet: pairPieces(pair) } : { pieces: pairPieces(pair), quiet: [] });
+      await hands.turn(then.join(' '));
+      await wait(100);
+      expect(open(hands.state)).toHaveLength(3 - i);
+      expect(open(hands.state)).not.toContain(pair);
+      // It stays in colour until they go on with it.
+      if (i < 3) expect(ahead.eyes.value.watch).toBe(pair = watch!);
+    }
+    expect(ahead.gaps.value).toEqual(waits);
+    expect(practice.phase.value).toBe('done');
+    // Nobody has to touch the screen for the next cube.
+    await wait(2_000);
+    expect(practice.phase.value).toBe('setup');
+    expect([practice.goes.value, practice.last.value]).toMatchObject([1, { item: 'look:ahead', ok: true }]);
+    await vi.waitFor(() => { expect(saved).toHaveBeenCalled(); });
+    ahead.cubeGone();
+  });
+
+  it('says where the next pair was, once they’ve looked for it for two seconds', async () => {
+    const { training } = await setUp();
+    const ahead = new Ahead(training.ahead(), { ask, link: HELD });
+    const hands = new Hands(ahead);
+    await hands.setUp();
+    const { due, watch } = ahead.eyes.value;
+    const before = hands.state;
+    const [way] = waysToSolve(before, due!, SOLVING_HOLD, 1);
+    await hands.turn(way.turns);
+    await wait(1_800);
+    expect(ahead.missed.value).toBe('');
+    await wait(400);
+    const { corner, edge, first } = whereNext(before, way, watch!)!;
+    expect(ahead.missed.value).toMatch(/^(Corner|Edge|Both) (on top|in the)/);
+    expect(ahead.missed.value).toContain((first === 'corner' ? corner : edge).where);
+    expect(ahead.lit.value).toEqual({ pieces: pairPieces(watch!) });
+    const [next] = waysToSolve(hands.state, watch!, SOLVING_HOLD, 1);
+    await hands.turn(next.turns.split(' ')[0]);
+    expect(ahead.missed.value).toBe('');
+    expect(ahead.gaps.value[0]).toBeGreaterThan(2_400);
+    expect(ahead.eyes.value.due).toBe(watch);
+    ahead.cubeGone();
+  });
+
+  it('begins on a real solve: exactly the turns before the pair, and then the pair', async () => {
+    const { training } = await setUp();
+    // A cube with four pairs out, of which the first goes in during the turns.
+    const state = applyTurns(SOLVED, (await ask('setups', 'look:pairs', SOLVED))[0]);
+    const { way, next } = chooseNext(state, SOLVING_HOLD)!;
+    // The recording has a half turn as two.
+    const first = parseTurns(way.turns).flatMap(({ face, quarters }): Turn[] => (quarters === 2 ? [{ face, quarters: 1 }, { face, quarters: 1 }] : [{ face, quarters }]));
+    const start: AheadStart = { state, slot: next!.slot, first };
+    const ahead = new Ahead(training.ahead({ start }), { ask, link: HELD, start });
+    const { practice } = ahead.coached;
+    const hands = new Hands(ahead);
+    await hands.setUp();
+    expect(hands.state).toBe(state);
+    expect(ahead.first).toEqual(way.turns.split(' '));
+    expect(ahead.eyes.value).toEqual({ due: null, watch: start.slot });
+    // A wrong turn has to be taken back first.
+    await hands.turn('B');
+    expect(ahead.left.value[0]).toMatchObject({ text: "B'", wrong: true });
+    await hands.turn("B'");
+    await hands.turn(way.turns);
+    expect(ahead.left.value).toEqual([]);
+    await hands.turn(waysToSolve(hands.state, start.slot, SOLVING_HOLD, 1)[0].turns, 799);
+    expect(ahead.gaps.value).toEqual([800]);
+    // The old time and the new one stay until they go on.
+    await wait(10_000);
+    expect(practice.phase.value).toBe('done');
+    practice.again();
+    await hands.setUp();
+    expect([hands.state, ahead.gaps.value, ahead.left.value.length]).toEqual([state, [], ahead.first.length]);
+    ahead.cubeGone();
+  });
+
+  it('begins in the last turns of a cross, too', async () => {
+    const { training } = await setUp();
+    const after = applyTurns(SOLVED, (await ask('setups', 'look:pairs', SOLVED))[0]);
+    const first = parseTurns("R F' L");
+    const state = applyTurns(after, "L' F R'");
+    const start: AheadStart = { state, slot: 'BR', first };
+    const ahead = new Ahead(training.ahead({ start }), { ask, link: HELD, start });
+    const hands = new Hands(ahead);
+    await hands.setUp();
+    await hands.turn(formatTurns(first));
+    expect(hands.state).toBe(after);
+    await wait(2_300);
+    expect(ahead.missed.value).toMatch(/^(Corner|Edge|Both) /);
+    ahead.cubeGone();
+  });
+});

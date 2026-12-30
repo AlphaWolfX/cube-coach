@@ -3,7 +3,7 @@ import type { Coached } from '../../app/coached';
 import { useApp, useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
 import type { Session, Training } from '../../app/training';
-import { type SessionPart, isLastLayer } from '../../training';
+import { LOOK_AHEAD, type SessionPart, isLastLayer } from '../../training';
 import { Button, CubeStage } from '../../ui';
 import { Line } from '../coach/parts';
 import { Trainer } from '../coach/Trainer';
@@ -21,17 +21,18 @@ export function SessionPage() {
   const part = session?.part.value;
   useEffect(() => { if (session?.isOver) router.back(); }, [part]);
   if (!session || !part) return <Page back><CubeStage label="Your cube" /></Page>;
-  const [coached, quiz] = [session.coached.value, session.quiz.value];
-  return quiz ? <Page back><LookAhead quiz={quiz} over={() => void session.next()} /></Page>
-    : coached ? <Part key={part.part} training={training!} session={session} part={part} coached={coached} />
-      : <Solves session={session} part={part} />;
+  const coached = session.coached.value;
+  if (!coached) return <Solves session={session} part={part} />;
+  const [item] = part.items;
+  return item === LOOK_AHEAD ? <LookAhead key={item} training={training!} coached={coached} why={part.why} onOver={() => session.next()} />
+    : <Part key={`${part.part} ${item}`} training={training!} session={session} part={part} coached={coached} />;
 }
 
 /** One part on the cube. An algorithm nobody has practised yet is looked at first. */
 function Part({ training, session, part, coached }: { training: Training; session: Session; part: SessionPart; coached: Coached }) {
   const { part: kind, items: [item], why } = part;
   const [seen, setSeen] = useState(kind !== 'new' || !isLastLayer(item) || !!training.skills.peek().get(item)!.goes);
-  const next = () => void session.next();
+  const next = () => session.next();
   const { aims } = session;
   const at = coached.practice.task.value?.item;
   const aim = aims?.find((one) => one.item === at);
@@ -44,7 +45,7 @@ function Solves({ session, part: { goes, why } }: { session: Session; part: Sess
   const router = useRouter();
   const solve = () => {
     router.tab('solve');
-    void session.next();
+    session.next();
   };
   return (
     <Page back action={<Button onPress={solve}>{goes === 1 ? 'One solve' : `${goes} solves`}</Button>}>
