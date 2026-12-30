@@ -407,12 +407,16 @@ export class Simulator {
     await this.playRecording(performSlip(this.cube.state, this.random).recording, seconds);
   }
 
-  private playRecording({ turns, times, tilt }: Recording, seconds: number, until = Infinity): Promise<void> {
+  private async playRecording({ turns, times, tilt }: Recording, seconds: number, until = Infinity): Promise<void> {
     const poses = Array.from({ length: tilt.length / 5 }, (_, i) => {
       const [at, x, y, z, w] = tilt.slice(i * 5, i * 5 + 5);
       return { at, q: { x: x / 1_000, y: -z / 1_000, z: y / 1_000, w: w / 1_000 } };
     });
-    return this.play(turns.split(' ').map((turn, i) => ({ turn, at: times[i] })), poses.filter(({ at }) => at >= 0), seconds, until);
+    await this.play(turns.split(' ').map((turn, i) => ({ turn, at: times[i] })), poses.filter(({ at }) => at >= 0), seconds, until);
+    if (until < seconds) return;
+    // Some algorithms end with another side up. Afterward it's held as usual again.
+    await this.wait(HELD_MS);
+    this.cube.tilt(YELLOW_UP);
   }
 
   private async play(turns: PretendSolve['turns'], poses: readonly { at: number; q: RawQuaternion }[], seconds: number, until: number): Promise<void> {
