@@ -3,12 +3,10 @@
 .progress-size { display: flex; align-items: center; justify-content: center; }
 .progress-size svg { margin-right: -14px; }
 .progress-few { padding: var(--12) 0 var(--6); }
-/* This week's focus: its line, how it's going against last week, and the way to it. */
-.progress-week { display: grid; justify-items: center; gap: var(--1); padding: 0 var(--2); text-align: center; text-wrap: balance; }
-.progress-week svg { display: inline-block; margin-right: var(--2); vertical-align: -3px; }
-.progress-week .button { min-height: var(--touch); margin-top: var(--3); }
+/* This week's focus is a row as high as two lines, whether or not it has a second one, and before it's there. */
+.progress-top .row:has(.progress-week-change) .row-face, .progress-week-wait { min-height: 64px; }
 /* Better than last week is the one that's bright. */
-.progress-week [data-better='true'] { color: var(--text); }
+.progress-week-change[data-better='true'] { color: var(--text); }
 .progress-problem { margin: auto 0; text-wrap: balance; }
 .progress-line { margin-top: calc(-1 * var(--2)); padding: 0 var(--4); text-wrap: balance; }
 /* Its room is kept while the steps are still being worked out. */
@@ -24,7 +22,7 @@
 .progress-note { width: 100%; min-height: var(--touch); margin-bottom: var(--4); text-wrap: balance; }
 .progress-note:active { opacity: .5; }
 
-.step-facts { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; text-align: center; }
+.step-facts { display: grid; grid-auto-flow: column; grid-auto-columns: auto; justify-content: space-between; text-align: center; }
 .step-facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .step-facts dt { white-space: nowrap; }
 /* On a short screen it's there without scrolling. */

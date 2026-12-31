@@ -96,7 +96,22 @@ export const secs = (ms: number): string => (ms >= 9_950 ? String(Math.round(ms 
  * A week's focus in words: one line that names it with the number that matters, and how this week compares with the last.
  * `better` says which way that went, for an arrow. `caseName`: what a case is called, such as "T perm".
  */
-export function weekWords(focus: WeekFocus, goalMs: number, caseName = ''): { line: string; change: string; better: boolean | null } {
+export function weekWords(focus: WeekFocus, goalMs: number, caseName = ''): WeekWords {
+  const words = wordsOf(focus, goalMs, caseName);
+  const { spot, item, part, overMs, wrong, isMet } = focus;
+  return {
+    ...words,
+    name: item ? caseName || NAMES[spot] : IN_A_ROW[spot] ?? `${NAMES[spot]}${part ? `, ${part}` : ''}`,
+    figure: item ? (isMet || !wrong ? 'right again' : `wrong ${wrong.value} of ${wrong.of}`) : isMet ? 'on pace' : `${secs(overMs)} s over`,
+  };
+}
+
+/** `line` says all of it, for reading aloud. In a row it's `name` on the left and `figure`, the number that matters, on the right. */
+export interface WeekWords { line: string; name: string; figure: string; change: string; better: boolean | null }
+/** After "This week:". The pairs are two things to work on, and each has its own name. */
+const IN_A_ROW: Partial<Record<StepSpot, string>> = { cross: 'the cross', finding: 'finding pairs', pairs: 'turning pairs' };
+
+function wordsOf(focus: WeekFocus, goalMs: number, caseName: string): Pick<WeekWords, 'line' | 'change' | 'better'> {
   const { spot, item, part, overMs, wrong, thisWeek, lastWeek, isMet } = focus;
   const pace = `your ${secs(goalMs)} s pace`;
   const name = item ? caseName || NAMES[spot] : NAMES[spot];

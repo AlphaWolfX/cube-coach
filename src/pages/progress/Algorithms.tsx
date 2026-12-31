@@ -1,5 +1,6 @@
 import '../train/Cases.css';
 import './Algorithms.css';
+import type { ComponentChildren } from 'preact';
 import { useApp, useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
 import type { Training } from '../../app/training';
@@ -18,10 +19,10 @@ const knownText = ({ catalogue, knows }: Training, of: (kind: string) => boolean
 };
 
 /** The way in, on Progress. */
-export function AlgorithmsRow() {
+export function AlgorithmsRow({ children }: { /** Rows above it, in the same list. */ children?: ComponentChildren }) {
   const training = useApp().training.value;
   const router = useRouter();
-  return <List><Row chevron after={training && knownText(training)} onPress={() => router.go('progress/algorithms')}>Algorithms</Row></List>;
+  return <List>{children}<Row chevron after={training && knownText(training)} onPress={() => router.go('progress/algorithms')}>Algorithms</Row></List>;
 }
 
 /** Every OLL and PLL, by how it goes in solves, the worst first. */

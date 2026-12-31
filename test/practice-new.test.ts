@@ -185,13 +185,16 @@ describe('something new in a session', () => {
 });
 
 describe('the line that says what a session is for', () => {
-  const line = (more: Partial<SessionInput>) => sessionLine(plan(more), more.catalogue ?? CATALOGUE, GOAL);
+  const line = (more: Partial<SessionInput>, shown?: 'cross') => sessionLine(plan(more), more.catalogue ?? CATALOGUE, shown);
 
-  it('names the weak points with what they cost together, and the new thing after them', () => {
-    expect(line({ attempts: two, path: pathFor(two), reports: theirs(19) })).toBe('The cross and finding pairs: 8 s over your 40 s pace. Then the Jb perm.');
-    expect(line({ attempts: two, path: pathFor(two), reports: theirs(19), minutes: 4 })).toBe('Finding pairs: 4.8 s over your 40 s pace.');
+  it('names the weak points and the new thing after them, without seconds: those are beside the steps', () => {
+    expect(line({ attempts: two, path: pathFor(two), reports: theirs(19) })).toBe('The cross and finding pairs, then the Jb perm.');
+    expect(line({ attempts: two, path: pathFor(two), reports: theirs(19), minutes: 4 })).toBe('Finding pairs.');
     const slowCross = Array.from({ length: 5 }, (_, i) => solve(i, 19, 9, [1.8, 1.7, 1.7, 1.7], [3.5, 3.5, 3.5, 3.5], 6.2, 7));
-    expect(line({ attempts: [...two, ...learned('pll:Jb', 3), ...learned('pll:H', 4)], reports: slowCross })).toBe('The cross: 4.2 s over your 40 s pace.');
+    expect(line({ attempts: [...two, ...learned('pll:Jb', 3), ...learned('pll:H', 4)], reports: slowCross })).toBe('The cross.');
+    // Where the page points at that step already, there's nothing to add.
+    expect(line({ attempts: [...two, ...learned('pll:Jb', 3), ...learned('pll:H', 4)], reports: slowCross }, 'cross')).toBe('');
+    expect(line({ attempts: two, path: pathFor(two), reports: theirs(19) }, 'cross')).toBe('The cross and finding pairs, then the Jb perm.');
   });
 
   it('says which case goes wrong where that’s all there is, and is the new thing’s reason or nothing otherwise', () => {

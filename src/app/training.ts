@@ -84,10 +84,12 @@ export class Training {
   get plan(): ReadonlySignal<readonly SessionPart[]> { return this.planned; }
   /** Whether the plan knows every solve. */
   get isPlanned(): boolean { return this.upToDate.value; }
-  /** What a session is for, in one line: the weak points it works on and what they cost, and the new thing after them. For these parts, or else for today's plan. */
-  lineFor(parts: readonly SessionPart[] = this.planned.value): string { return sessionLine(parts, this.catalogue, this.goal); }
+  /** What a session is for, in one line: the weak points it works on, and the new thing after them. For these parts, or else for today's plan. Nothing about a step that's `shown` anyway. */
+  lineFor(parts: readonly SessionPart[] = this.planned.value, shown?: 'cross' | 'oll' | 'pll'): string { return sessionLine(parts, this.catalogue, shown); }
   /** The one thing this week is about, with its numbers as they are now. Null with too few solves to tell, or with nothing over the target. */
   get week(): ReadonlySignal<WeekFocus | null> { return this.weekly; }
+  /** Whether that's been worked out from all the solves. Until then nothing can be said about the week, not even that there's nothing. */
+  get isWeekKnown(): boolean { return this.weekLooked.value; }
   /** Whether a part of a session is what the week is about. Never once that's within the goal: then practice is the usual. */
   isOfWeek(part: SessionPart | null | undefined): boolean {
     const week = this.weekly.value;
@@ -136,6 +138,7 @@ export class Training {
   private readonly shown = computed<Preferred>(() => ({ ...this.theirs.value, ...this.chosen.value }));
   private readonly planned = signal<readonly SessionPart[]>([]);
   private readonly weekly = signal<WeekFocus | null>(null);
+  private readonly weekLooked = signal(false);
   /** What was chosen last, so that a week keeps what it began with. */
   private keptWeek: WeekChoice | null = null;
   /** The skills it was planned by, and the solves those are from. */
@@ -370,7 +373,7 @@ export class Training {
     const now = Date.now();
     const kept = this.keptWeek?.week === weekOf(now) ? this.keptWeek : null;
     // A week isn't decided on half of the solves: older ones may still be on their way, after a backup came back.
-    if (!kept && !this.options.progress.settled.peek()) { this.weekly.value = null; return; }
+    if (!kept && !this.options.progress.settled.peek()) { batch(() => { this.weekly.value = null; this.weekLooked.value = false; }); return; }
     // The cases only matter while one may be chosen, or is.
     const cases = !kept || kept.item ? (['oll', 'pll'] as const).flatMap((step) => this.focus(step)) : [];
     const choice = chooseWeek(this.reports, this.goal, now, kept, cases);
@@ -378,7 +381,7 @@ export class Training {
       this.keptWeek = choice;
       this.options.notes.saveNote(WEEK, choice, `${WEEK}-${choice.week}`).then(this.options.saved, console.error);
     }
-    this.weekly.value = choice && weekFocus(choice, this.reports, this.goal, cases);
+    batch(() => { this.weekly.value = choice && weekFocus(choice, this.reports, this.goal, cases); this.weekLooked.value = true; });
   }
 
   /** The goes for one part of a session. */

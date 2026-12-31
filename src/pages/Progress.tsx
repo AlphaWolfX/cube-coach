@@ -15,7 +15,7 @@ import { resultSpoken, resultText, tenths, when } from './numbers';
 import { AlgorithmsRow } from './progress/Algorithms';
 import { AveragesSheet } from './progress/Averages';
 import { StepSheet } from './progress/Step';
-import { Week } from './progress/Week';
+import { WeekRow } from './progress/Week';
 import { BackupSheet } from './settings/Backup';
 
 /** What they average, how it's going, where the time goes, and every solve. */
@@ -87,14 +87,14 @@ function Overview() {
   // Too few for an average: the list says it all.
   if (!size) return <div class="progress-few"><AlgorithmsRow /></div>;
   const now = formatTime(averages.at(size));
-  const line = overview && (overview.changed ?? towardsTarget(averages, goal))?.text;
+  // What the averages say by themselves is known at once. Only something that changed over the months arrives a moment later, in the same place.
+  const line = (overview?.changed ?? towardsTarget(averages, goal))?.text;
   const weeks = overview && weeksText(overview.pace);
   const close = () => setSheet(null);
   /** Still being worked out, after a new version or an import. */
   const isComing = !steps && !progress.loaded.value && averages.solves.slice(-LATEST).filter(({ complete }) => complete).length >= LEAST;
   return (
     <div class="progress-top">
-      <Week />
       <div>
         <NumberDisplay read={() => now} label={`Average of ${size}: ${now}. More averages`} onPress={() => setSheet('averages')} />
         <p class="small second progress-size" aria-hidden="true">Average of {size}<Icon name="forward" size={14} /></p>
@@ -108,10 +108,9 @@ function Overview() {
         <div class="progress-steps" data-coming={!steps || undefined}>
           <SplitChart rows={groups.map((kind) => ({ kind, name: GROUP_NAMES[kind], ...(steps?.[kind] ?? NOTHING) }))} onRow={(i) => setSheet(groups[i])} />
           {steps?.mistakes && <Mistakes {...steps.mistakes} />}
-          {steps?.rotations && steps.rotations.each >= 0.05 && <p class="small second progress-mistakes">{steps.rotations.each.toFixed(1)} rotations a solve in F2L</p>}
         </div>
       )}
-      <AlgorithmsRow />
+      <AlgorithmsRow><WeekRow /></AlgorithmsRow>
       <div class="progress-chart">
         {overview?.chart && (
           <TrendChart data={overview.chart} label="Your solves over time" goal={{ at: goal, text: weeks ? `${formatSeconds(goal)} in ${weeks}` : `Goal ${formatSeconds(goal)}`, onPress: () => setSheet('goal') }}

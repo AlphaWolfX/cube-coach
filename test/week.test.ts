@@ -65,6 +65,16 @@ describe('what a week is about', () => {
     expect(line(pll(0, 5.8, 8.2))).toBe('PLL: 6.8 s over your 40 s pace');
   });
 
+  it('is a name and the one number that matters, for a row', () => {
+    const row = (reports: SolveReport[]) => { const { name, figure } = weekWords(weekFocus(chooseWeek(reports, GOAL, at(0), null)!, reports, GOAL), GOAL); return `${name} | ${figure}`; };
+    // The same seconds as the line that says all of it.
+    expect(row(usual(0))).toBe('finding pairs | 5.6 s over');
+    expect(row(slowCross(0))).toBe('the cross | 9.2 s over');
+    expect(row(solves(0, 4, [1.5, 1.5, 1.5, 1.5], [6.5, 6.5, 6.5, 6.5], 5, 6))).toBe('turning pairs | 12 s over');
+    expect(row(pll(0, 9, 5))).toBe('PLL, looking | 6.6 s over');
+    expect(row(pll(0, 5.8, 8.2))).toBe('PLL | 6.8 s over');
+  });
+
   it('is nothing with too few solves to tell', () => {
     expect(chooseWeek([], GOAL, at(0), null)).toBeNull();
     expect(chooseWeek(usual(0, 4), GOAL, at(0), null)).toBeNull();
@@ -152,7 +162,7 @@ describe('this week against the last', () => {
     const t = { week: MONDAY, spot: 'pll', item: 'pll:T' } as const;
     const focus = weekFocus(t, [...met(-3, [false, false, true]), ...met(1, [true, true, false, true])], GOAL, [wrong('pll:T', 2_000)]);
     expect(focus).toMatchObject({ met: { wrong: 1, of: 4 }, thisWeek: 1 / 4, lastWeek: 2 / 3 });
-    expect(weekWords(focus, GOAL, 'T perm')).toEqual({ line: 'T perm: wrong 3 of 8 times', change: 'Right 3 of 4 times this week', better: true });
+    expect(weekWords(focus, GOAL, 'T perm')).toEqual({ line: 'T perm: wrong 3 of 8 times', name: 'T perm', figure: 'wrong 3 of 8', change: 'Right 3 of 4 times this week', better: true });
     expect(weekWords(weekFocus(t, met(-3, [false, false]), GOAL, [wrong('pll:T', 2_000)]), GOAL, 'T perm').change).toBe('');
   });
 });

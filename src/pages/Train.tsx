@@ -47,12 +47,12 @@ export function TrainPage() {
   // What it starts with, if that isn't where the most is to win.
   const kind = first?.items.length ? kindOf(first.items[0]) : null;
   const other = kind && kind !== 'look' && kind !== worst.step ? `${GROUP_NAMES[kind]} first.` : '';
-  // What the session is for: its weak points with what they cost, and the new thing after them. Under way, what the part at hand is for.
-  const line = !training ? '' : session ? (first && training.lineFor([first])) || first?.why : training.lineFor();
+  // What the session is for, where the rows don't say it already: the half of a step it works on, and the new thing after it. Under way, the part at hand.
+  const pointed = isWorst(worst) && worst.step !== 'f2l' ? worst.step : undefined;
+  const line = !training ? '' : session ? (first && training.lineFor([first])) || first?.why : training.lineFor(undefined, pointed);
   // Better nothing than a reason that's about to change.
   // Without practice the button can't be pressed, and this says why. It opens by itself.
-  const why = !training ? trouble.value || 'Getting practice ready…'
-    : !session && !training.isPlanned ? '' : line || other || (worst.over > 0 ? `${GROUP_NAMES[worst.step]} is furthest from your goal.` : '');
+  const why = !training ? trouble.value || 'Getting practice ready…' : !session && !training.isPlanned ? '' : line || other;
   return (
     <Page tabs corner={<CubeSign />} action={(
       <>
