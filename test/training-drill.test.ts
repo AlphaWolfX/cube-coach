@@ -163,14 +163,17 @@ describe('a go', () => {
   it('takes any algorithm we know, and offers to keep one we don’t', async () => {
     const known = await ready('pll:Ua');
     await known.turn(solution(known.state, [PLL.Ua[1]], solvedButTop));
-    expect(known.saved[0]).toMatchObject({ ok: true, slips: 0 });
+    // Which of ours it was is kept, for whoever is changing from one to another.
+    expect(known.saved[0]).toMatchObject({ ok: true, slips: 0, way: PLL.Ua[1] });
     expect(known.saved[0].own).toBeUndefined();
+    expect(usualWay([known.saved[0], known.saved[0]]).alg).toBeNull();
 
     // Another way to do a T, which isn't on the list.
     const other = "R U R' U' R' F R2 U' R' U F' L' U L";
     const bench = await ready('pll:T');
     await bench.turn(solution(bench.state, [other], solvedButTop));
     expect(bench.saved[0]).toMatchObject({ ok: true, slips: 0, own: other });
+    expect(bench.saved[0].way).toBeUndefined();
     expect(usualWay([bench.saved[0], bench.saved[0]])).toMatchObject({ alg: other, times: 2, met: 0 });
   });
 

@@ -16,7 +16,7 @@ import type { Practice, PracticeOptions } from './practice';
 import type { Progress } from './progress';
 import type { Settings } from './settings';
 import { FIRST_PACE } from './steps';
-import { easierThan, waysOf } from './walks';
+import { choicesFor, easierThan, waysOf } from './walks';
 
 export interface TrainingOptions extends Pick<PracticeOptions, 'ask' | 'path' | 'cues' | 'asAsked'> {
   settings: Settings;
@@ -98,13 +98,13 @@ export class Training {
   private readonly way = computed<readonly PathStep[]>(() => {
     const [skills, said, chosen] = [this.known.value, new Set(this.said.value), this.chosen.value];
     if (!skills.size) return [];
-    const goes = new Map<ItemId, Attempt[]>();
-    for (const go of this.attempts) if (kindOf(go.item) === 'pll') goes.set(go.item, [...goes.get(go.item) ?? [], go]);
     // A perm they know may have an easier algorithm than theirs. That one is worth learning like a new perm.
+    const knows = (id: ItemId) => kindOf(id) === 'pll' && isKnown(skills.get(id)!, said);
+    const goes = new Map<ItemId, Attempt[]>(this.catalogue.flatMap(({ id }) => (knows(id) ? [[id, []]] : [])));
+    for (const go of this.attempts) goes.get(go.item)?.push(go);
     const easier = new Map<ItemId, Easier>();
-    for (const { id } of this.catalogue) {
-      if (kindOf(id) !== 'pll' || !isKnown(skills.get(id)!, said)) continue;
-      const one = easierThan(id, chosen[id], goes.get(id) ?? []);
+    for (const [id, some] of goes) {
+      const one = easierThan(id, chosen[id], some);
       if (one) easier.set(id, one);
     }
     return pathOf('pll', { catalogue: this.catalogue, skills, said, easier });
@@ -265,7 +265,7 @@ export class Training {
   /** What a step costs against the target, case by case, the worst first. */
   focus(step: 'f2l' | 'oll' | 'pll'): Focus[] {
     return focusOn(step, {
-      catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, skills: this.skills.peek(), records: this.records.peek(), knows: new Set(this.said.peek()), goalMs: this.goal,
+      catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, skills: this.skills.peek(), records: this.records.peek(), knows: new Set(this.said.peek()), goalMs: this.goal, held: heldBack(this.way.peek()),
     });
   }
 
@@ -289,6 +289,12 @@ export class Training {
   /** An easier algorithm on the path is the one that's shown and taught from here on. */
   take({ item, phase, easier }: PathStep): void {
     if (phase === 'easier' && easier && this.chosen.peek()[item] !== easier.alg) void this.prefer(item, easier.alg);
+  }
+
+  /** They'd rather keep their own algorithm for a case than change to an easier one. It isn't offered again. */
+  keep(item: ItemId): void {
+    const { theirs } = choicesFor(item, undefined, this.goesAt(item));
+    if (theirs) void this.prefer(item, theirs);
   }
 
   /** Pair after pair with the eyes on the next one, for an `Ahead`. With `start`, from there and only up to that pair, as often as they like. */

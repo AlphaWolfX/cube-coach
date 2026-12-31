@@ -15,11 +15,17 @@ export interface PathStep {
    */
   phase?: 'new' | 'learning' | 'check' | 'easier';
   due?: number;
-  /** For an easier one: the algorithm, and why it's easier, in a few words. Empty once they've chosen it. */
+  /** For a perm they know: an algorithm that's easier than theirs and hasn't stuck yet. */
   easier?: Easier;
 }
 
-export interface Easier { alg: string; why: string }
+export interface Easier {
+  alg: string;
+  /** Why it's easier, in a few words. Empty for one they chose themselves. */
+  why: string;
+  /** They've begun to change to it. */
+  taken?: boolean;
+}
 
 export interface PathFacts {
   /** In learning order: most to win for the least to learn first, after what two looks need. */
@@ -34,18 +40,20 @@ export interface PathFacts {
 /**
  * Every case of a step in the order to learn them, with exactly one to learn now, or none once all are known. What
  * they know is left out, so nothing is taught twice, and nothing new comes before the last one has stuck: solid in
- * practice, or done in one look in a solve.
+ * practice, or done in one look in a solve. One that's begun is finished first, wherever it is in the order: a new
+ * perm before a change of algorithm.
  */
 export function pathOf(step: 'oll' | 'pll', { catalogue, skills, said, easier }: PathFacts): PathStep[] {
-  let isFound = false;
-  return catalogue.filter(({ id }) => kindOf(id) === step).map(({ id, name, share }): PathStep => {
+  const all = catalogue.filter(({ id }) => kindOf(id) === step).map(({ id, name, share }) => {
     const skill = skills.get(id);
     const known = !!skill && isKnown(skill, said);
     const other = known ? easier?.get(id) : undefined;
-    const one = { item: id, name, share };
-    if (known && (!other || isFound)) return { ...one, is: 'known', ...(other && { easier: other }) };
-    if (isFound) return { ...one, is: 'later' };
-    isFound = true;
+    return { one: { item: id, name, share }, skill, known, other };
+  });
+  const now = all.find(({ known, skill }) => !known && skill?.goes) ?? all.find(({ other }) => other?.taken) ?? all.find(({ known, other }) => !known || other);
+  return all.map((it): PathStep => {
+    const { one, skill, known, other } = it;
+    if (it !== now) return known ? { ...one, is: 'known', ...(other && { easier: other }) } : { ...one, is: 'later' };
     if (other) return { ...one, is: 'now', phase: 'easier', easier: other };
     if (skill?.check) return { ...one, is: 'now', phase: 'check', ...(skill.due !== null && { due: skill.due }) };
     return { ...one, is: 'now', phase: skill?.goes ? 'learning' : 'new' };

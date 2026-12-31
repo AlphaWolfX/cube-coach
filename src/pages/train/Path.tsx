@@ -1,11 +1,15 @@
 import './Cases.css';
 import './Path.css';
+import { useState } from 'preact/hooks';
+import type { Coached } from '../../app/coached';
 import { useApp, useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
-import { type ItemId, type PathStep, dayOf, howOften, nowOn } from '../../training';
+import { type ItemId, type PathStep, dayOf, howOften, isMastered, nowOn } from '../../training';
 import { Button } from '../../ui';
+import { Trainer } from '../coach/Trainer';
 import { StillCube } from '../StillCube';
 import { pictureOf } from './Cases';
+import { Dots } from './Dots';
 import { standing } from './standing';
 
 const called = ({ name }: Pick<PathStep, 'name'>) => `${name} perm`;
@@ -26,9 +30,12 @@ function about({ phase, share, due, easier }: PathStep, today: number): string {
  * order they'll come. Nothing new opens until the last one has stuck.
  */
 export function PllPage() {
-  const training = useApp().training.value;
+  const { training: loaded, link } = useApp();
+  const training = loaded.value;
   const router = useRouter();
+  const [coached, setCoached] = useState<Coached | null>(null);
   if (!training) return <Page back>{null}</Page>;
+  if (coached) return <Trainer coached={coached} corner={<Dots practice={coached.practice} item={coached.practice.task.value?.item ?? 'pll:T'} />} onOver={() => setCoached(null)} />;
   const path = training.path.value;
   const today = dayOf(Date.now());
   const now = nowOn(path);
@@ -38,19 +45,27 @@ export function PllPage() {
     training.take(step);
     open(step.item);
   };
+  // A check is from memory: straight to the cube, without its turns in view first.
+  const check = (step: PathStep) => {
+    setCoached(training.learnOn(step));
+    if (link.status.peek() === 'off') void link.connect();
+  };
   // The known ones in any order, once there's more than one.
   const hasMixed = training.focus('pll').length > 0 || known.length > 1;
   const mixed = () => router.go('train/practise/pll');
   const due = now && isDue(now, today) ? now : null;
+  // The app's own offer of an easier one can be turned down.
+  const offered = due?.phase === 'easier' && !!due.easier?.why;
   const action = due ? (
     <>
-      <Button onPress={() => learn(due)}>{due.phase === 'check' ? `Check ${called(due)}` : due.easier?.why ? `Learn the easier ${called(due)}` : `Learn ${called(due)}`}</Button>
-      {hasMixed && <Button kind="quiet" onPress={mixed}>Practice</Button>}
+      {due.phase === 'check' ? <Button onPress={() => check(due)}>{`Check ${called(due)}`}</Button>
+        : <Button onPress={() => learn(due)}>{offered ? `Learn the easier ${called(due)}` : `Learn ${called(due)}`}</Button>}
+      {offered ? <Button kind="quiet" onPress={() => training.keep(due.item)}>Keep mine</Button> : hasMixed && <Button kind="quiet" onPress={mixed}>Practice</Button>}
     </>
   ) : hasMixed ? <Button onPress={mixed}>Practice</Button> : undefined;
   return (
     <Page back scroll action={action}>
-      <div class="cases-page path">
+      <div class="cases-page path" data-step="pll" data-two={(due && (offered || hasMixed)) || undefined}>
         {now && (
           <section aria-label="Next" class="cases path-now">
             <button type="button" data-phase={now.phase} aria-label={`Next: ${called(now)}. ${about(now, today)}`} onClick={() => learn(now)}>
@@ -64,10 +79,16 @@ export function PllPage() {
           <section aria-label="Known">
             <h2 class="body strong">Known<span class="second path-count">{`${known.length} of ${path.length}`}</span></h2>
             <div class="cases path-rest">
-              {known.map(({ item, name }) => {
+              {known.map(({ item, name, easier }) => {
                 const stands = standing(training, item);
+                // One they're changing the algorithm of comes after the perm that's begun.
+                const changing = easier?.taken;
+                // Ten times in solves without a mistake: nothing left to do, so it steps back.
+                const record = training.records.value.get(item);
+                const isDone = !changing && !!record && isMastered(record);
                 return (
-                  <button key={item} type="button" aria-label={`${called({ name })}, ${stands === 'wrong' ? 'goes wrong' : 'known'}`} onClick={() => open(item)}>
+                  <button key={item} type="button" data-stands={changing ? 'learning' : undefined} data-done={isDone || undefined}
+                    aria-label={`${called({ name })}, ${stands === 'wrong' ? 'goes wrong' : changing ? 'new algorithm next' : isDone ? 'mastered' : 'known'}`} onClick={() => open(item)}>
                     <StillCube of={pictureOf(item, 'pll')} />
                     {stands === 'wrong' && <span class="cases-wrong" />}
                     <span class="small">{name}</span>

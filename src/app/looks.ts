@@ -232,7 +232,7 @@ export function easierThan(item: ItemId, preferred: string | undefined, goes: re
   const offered = suggestion(it, theirs, usual.turnMs ?? 0);
   if (preferred === undefined) return offered;
   if (!isChanging(item, preferred, goes)) return null;
-  return offered && nameOfWay(offered.alg) === nameOfWay(preferred) ? offered : { alg: preferred, why: '' };
+  return { alg: preferred, why: offered && nameOfWay(offered.alg) === nameOfWay(preferred) ? offered.why : '', taken: true };
 }
 
 /** One algorithm for a case, to choose from. */

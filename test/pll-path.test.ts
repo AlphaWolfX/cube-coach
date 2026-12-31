@@ -96,6 +96,15 @@ describe('the next perm', () => {
     expect([day3.names('known'), day3.now]).toEqual(['T', expect.objectContaining({ item: 'pll:Ua', phase: 'new' })]);
   });
 
+  it('is the one that was begun, even out of turn: that one is finished first', () => {
+    const { now, path } = pathOn(0, threeInARow('V', 0), ['T', 'Ua']);
+    expect(now).toMatchObject({ item: 'pll:V', phase: 'check' });
+    expect(path.filter(({ is }) => is === 'now')).toHaveLength(1);
+    expect(path.find(({ name }) => name === 'Ub')).toMatchObject({ is: 'later' });
+    // Of two that were begun, the one that comes first.
+    expect(pathOn(0, [...threeInARow('V', 0), ...threeInARow('Y', 0).slice(0, 2)], ['T', 'Ua']).now).toMatchObject({ item: 'pll:Y', phase: 'learning' });
+  });
+
   it('stays the same one when the check goes wrong', () => {
     const goes = [...threeInARow('T', 0), go(T, 1, 0, { ok: false })];
     expect(pathOn(1, goes).now).toMatchObject({ item: T });
@@ -141,15 +150,25 @@ describe('an easier algorithm than theirs', () => {
     expect(pathOn(3, lefts, ['T', 'Ua', 'Ub', 'Y', 'Z', 'H', 'Jb', 'Aa', 'Ab']).now).toMatchObject({ item: 'pll:Rb' });
   });
 
-  it('waits behind a perm that comes first', () => {
-    const { now, path } = pathOn(3, lefts, [], new Map([[Ja, { alg: listed, why: '' }]]));
+  it('waits behind a perm that comes first, unless they’ve begun to change', () => {
+    const { now, path } = pathOn(3, lefts, [], new Map([[Ja, { alg: listed, why: 'Shorter' }]]));
     expect(now).toMatchObject({ item: 'pll:T' });
     expect(path.find(({ item }) => item === Ja)).toMatchObject({ is: 'known', easier: { alg: listed } });
+    const taken = pathOn(3, lefts, [], new Map([[Ja, { alg: listed, why: 'Shorter', taken: true }]]));
+    expect(taken.now).toMatchObject({ item: Ja, phase: 'easier' });
+    expect(taken.path[0]).toMatchObject({ item: 'pll:T', is: 'later' });
+    // A new perm that's begun is finished before that, wherever it comes in the order.
+    for (const name of ['Z', 'V']) {
+      const begun = pathOn(3, [...lefts, ...threeInARow(name, 3)], [], new Map([[Ja, { alg: listed, why: 'Shorter', taken: true }]]));
+      expect(begun.now).toMatchObject({ item: perm(name), phase: 'check' });
+      expect(begun.path.filter(({ is }) => is === 'now')).toHaveLength(1);
+      expect(begun.path.find(({ item }) => item === Ja)).toMatchObject({ is: 'known', easier: { taken: true } });
+    }
   });
 
   it('stays the one to learn once they’ve taken it, until it has stuck, and is gone for whoever keeps theirs', () => {
     const one = easierThan(Ja, undefined, lefts)!;
-    expect(easierThan(Ja, listed, lefts)).toEqual(one);
+    expect(easierThan(Ja, listed, lefts)).toEqual({ ...one, taken: true });
     expect(easierThan(Ja, listed, [...lefts, ...[0, 1, 2].map((minute) => go(Ja, 3, minute, { way: listed }))])).toBeNull();
     expect(easierThan(Ja, left, lefts)).toBeNull();
   });
@@ -157,7 +176,7 @@ describe('an easier algorithm than theirs', () => {
   it('is also one they chose themselves, for a perm whose algorithm they don’t like', () => {
     // Theirs is as short as the listed one, so nothing is offered.
     expect(easierThan(Ua, undefined, solves)).toBeNull();
-    expect(easierThan(Ua, easy, solves)).toEqual({ alg: easy, why: '' });
+    expect(easierThan(Ua, easy, solves)).toEqual({ alg: easy, why: '', taken: true });
     expect(easierThan(Ua, easy, [...solves, practiced(3, 0), practiced(3, 1), practiced(3, 2)])).toBeNull();
   });
 
@@ -237,8 +256,10 @@ describe('help in a solve', () => {
   });
 
   it('keeps one that waits its turn in two looks, even if it was tried before', () => {
-    // The V perm was practised once, out of turn. The J perm is the one to learn.
-    const { stuck, path } = stuckOn('V', [go(perm('V'), 7, 0, { mode: 'learn', helped: true }), go(perm('V'), 7, 1)], ['T', 'Ua', 'Ub', 'Y', 'Z', 'H']);
+    // The V perm was tried once. The J perm, which comes first, was begun too, and is the one to learn.
+    const tried = [go(perm('V'), 7, 0, { mode: 'learn', helped: true }), go(perm('V'), 7, 1), ...threeInARow('Jb', 8)];
+    const { stuck, path } = stuckOn('V', tried, ['T', 'Ua', 'Ub', 'Y', 'Z', 'H']);
+    expect(path.filter(({ is }) => is !== 'known' && is !== 'later').map(({ name }) => name)).toEqual(['Jb']);
     expect(path.find(({ name }) => name === 'V')).toMatchObject({ is: 'later' });
     stuck.help(true);
     expect(twoLooks).toContain(stuck.name.value);

@@ -5,6 +5,7 @@
 .path-now .body { text-align: center; text-wrap: balance; }
 .path-count { margin-left: var(--2); font-weight: 400; }
 .cases.path-rest { grid-template-columns: repeat(4, 1fr); gap: var(--3) var(--2); }
+/* Two buttons stand over the end of the list, so it ends that much higher. */
+.path[data-two] { padding-bottom: var(--button); }
 /* They wait: nothing to press, and nothing to draw the eye. */
-.path-later button { opacity: .38; }
-.path-later button:active { opacity: .38; }
+.path-later button, .path-later button:active { opacity: .38; filter: grayscale(1); }
