@@ -60,8 +60,9 @@ function live(text: 'M' | "M'" | 'M2', { swapped = false, gap = 30, ms = 110, ex
     const start = 1_000 + flick * (ms + 250);
     const angle = (t: number) => way * 90 * (flick + Math.min(1, Math.max(0, (t - start) / ms)));
     // A reading about every 90 ms: a few degrees first, most of the way with the next, and the rest after that.
+    // The first side is reported when the core is about half way, as a real cube does: before its gyro has said much.
     for (const t of [start + 20, start + 110, start + 200]) events.push({ at: t, run: (now) => director.hold(gone(angle(t)), now) });
-    (swapped ? [...step.turns].reverse() : step.turns).forEach((turn, i) => events.push({ at: start + 0.9 * ms + i * gap, run: (now) => director.turn(turn, now) }));
+    (swapped ? [...step.turns].reverse() : step.turns).forEach((turn, i) => events.push({ at: start + 0.5 * ms + i * gap, run: (now) => director.turn(turn, now) }));
   }
   events.sort((a, b) => a.at - b.at);
   const frames: Seen[] = [];
@@ -85,6 +86,96 @@ describe('a turn of the middle layer as hands make it, live', () => {
       expect(split).toBeLessThan(1);
       // The middle ends square, as far round as the hands turned it.
       expect(Math.abs(middle - (turns === 180 ? 180 : 90))).toBeLessThan(1);
+    }
+  });
+});
+
+/**
+ * What a real cube sends, as measured on real solves and made up here: its gyro is read about every 90 ms, the first side
+ * is reported when the core is half way round and the other 35 to 350 ms later, and a fast flick reads short at first.
+ */
+interface Sent { text?: 'M' | "M'" | 'M2'; side?: Turn; gap?: number; phase?: number; short?: number; gives?: number; expect?: 'nothing' | 'likely' }
+
+function sent({ text, side, gap = 35, phase = 0, short = 1, gives = 0, expect: where = 'nothing' }: Sent) {
+  const director = new Director({ hold: SOLVING_HOLD });
+  director.show(applyTurns(SOLVED, "R U F' L2 D B"));
+  director.hold(gone(0), 0);
+  if (where === 'likely') director.showNext(null, 0, false, { likely: true });
+  const ms = 130;
+  const step = text ? readAlg(text.replace('2', ''), SOLVING_HOLD)[0] : null;
+  const flicks = !text ? 0 : text.endsWith('2') ? 2 : 1;
+  const way = !step ? 1 : step.turns[0].face === 'L' ? (step.turns[0].quarters === 1 ? -1 : 1) : step.turns[0].quarters === 1 ? 1 : -1;
+  const starts = Array.from({ length: flicks }, (_, flick) => 1_000 + flick * (ms + 150));
+  /** Where the core really is, and what the gyro says of it: short while it's fast, and right half a second later. */
+  const core = (t: number) => starts.reduce((sum, start) => sum + 90 * Math.min(1, Math.max(0, (t - start) / ms)), 0)
+    // A hand that gives way while it turns one side: there and back.
+    + (side ? gives * Math.max(0, 1 - Math.abs(t - 1_100) / 120) : 0);
+  const read = (t: number) => way * starts.reduce((sum, start) => sum + 90 * (short + (1 - short) * Math.min(1, Math.max(0, (t - start - ms) / 500))) * Math.min(1, Math.max(0, (t - start) / ms)), side ? core(t) : 0);
+  const events: { at: number; run: (now: number) => void }[] = [];
+  // A hand never holds the cube quite as the picture has it: a few degrees off from the first reading on.
+  for (let t = 60 + phase; t < 3_200; t += 90) events.push({ at: t, run: (now) => director.hold(gone(4 + read(t)), now) });
+  const reported: number[] = [];
+  for (const start of starts) step!.turns.forEach((turn, i) => { reported.push(start + 0.5 * ms + i * gap); events.push({ at: reported.at(-1)!, run: (now) => director.turn(turn, now) }); });
+  if (side) { reported.push(1_000 + 0.5 * ms); events.push({ at: reported[0], run: (now) => director.turn(side, now) }); }
+  events.sort((a, b) => a.at - b.at);
+  const frames: { at: number; seen: Seen }[] = [];
+  for (let t = 0; t < 3_200; t += 1000 / 60) {
+    while (events.length && events[0].at <= t) events.shift()!.run(t);
+    const seen = seenIn(director.picture(t), t);
+    if (t >= 600) frames.push({ at: t, seen });
+  }
+  const first = frames[0].seen;
+  const own = side ? pieceIndex(side.face) : FRONT;
+  const other = side ? pieceIndex(side.face === 'R' ? 'L' : 'R') : LEFT;
+  /** How far a piece is drawn from another, against how they began. */
+  const between = (seen: Seen, a: number, b: number) => apart(times(inverse(of(first, b)), of(first, a)), times(inverse(of(seen, b)), of(seen, a)));
+  let [off, split, most, back, moving, held] = [0, 0, 0, 0, Infinity, 0];
+  for (const { at, seen } of frames) {
+    off = Math.max(off, apart(of(first, LEFT), of(seen, LEFT)), apart(of(first, RIGHT), of(seen, RIGHT)));
+    split = Math.max(split, between(seen, RIGHT, LEFT));
+    // The layer that turns, against one that doesn't: the middle against the left side, or the one side against the middle.
+    const turned = side ? between(seen, own, FRONT) : between(seen, FRONT, LEFT);
+    most = Math.max(most, turned);
+    back = Math.max(back, most - turned);
+    if (turned >= 10) moving = Math.min(moving, at - reported[0]);
+    if (side) held = Math.max(held, between(seen, other, FRONT));
+  }
+  const last = frames.at(-1)!.seen;
+  return { off, split, back, moving, held, end: side ? between(last, own, FRONT) : between(last, FRONT, LEFT) };
+}
+
+describe('the live picture on what a real cube sends, made up', () => {
+  const slices = (['nothing', 'likely'] as const).flatMap((where) => (['M', "M'", 'M2'] as const).flatMap((text) => (text === 'M2' ? [35, 150] : [35, 150, 350]).flatMap((gap) => [0, 30, 60].map((phase) => ({ where, text, gap, phase })))));
+
+  it.each(slices)('$text where $where is expected, halves $gap ms apart, gyro every 90 ms from $phase: one smooth turn of the middle', ({ where, text, gap, phase }) => {
+    for (const short of [1, 0.7]) {
+      const { off, split, back, moving, end } = sent({ text, gap, phase, short, expect: where });
+      // Neither side is ever drawn turning, and they never part.
+      expect(off).toBeLessThan(10);
+      expect(split).toBeLessThan(10);
+      // The middle goes one way only, begins with the first side's report, and ends square.
+      expect(back).toBeLessThan(3);
+      expect(moving).toBeLessThan(120);
+      expect(Math.abs(end - (text === 'M2' ? 180 : 90))).toBeLessThan(1);
+    }
+  });
+
+  const plain = (['R', 'L'] as const).flatMap((face) => ([1, 3] as const).flatMap((quarters) => [0, 30, 60].map((phase) => ({ face, quarters, phase }))));
+
+  it.each(plain)('$face ($quarters) alone, the gyro still: drawn within one reading, and only that side', ({ face, quarters, phase }) => {
+    const { moving, held, back, end } = sent({ side: { face, quarters }, phase });
+    expect(moving).toBeLessThan(125);
+    expect(held).toBeLessThan(1);
+    expect(back).toBeLessThan(1);
+    expect(Math.abs(end - 90)).toBeLessThan(1);
+  });
+
+  it.each(plain)('$face ($quarters) alone while the hand gives way 30 degrees and back: the side never goes back', ({ face, quarters, phase }) => {
+    for (const gives of [30, -30]) {
+      const { moving, back, end } = sent({ side: { face, quarters }, phase, gives });
+      expect(moving).toBeLessThan(160);
+      expect(back).toBeLessThan(10);
+      expect(Math.abs(end - 90)).toBeLessThan(1);
     }
   });
 });

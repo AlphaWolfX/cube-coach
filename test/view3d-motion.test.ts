@@ -388,13 +388,14 @@ describe('turns that the hand makes with the core', () => {
     }
   });
 
-  it('draws the middle for two opposite sides reported together before the gyro says anything, and for one side of a slice that is due', () => {
-    // Where a slice is likely, neither side is drawn turning before the other is reported.
-    const late = hands('M', { gyroLate: true, likely: true });
-    expect([Math.max(...late.off) < 3, late.isRight], `${late.off}`).toEqual([true, true]);
-    // Anywhere else two hands may be turning two sides, so both are drawn turning until the gyro says otherwise. That's all the time they have.
-    const anywhere = hands('M', { gyroLate: true });
-    expect([Math.max(...anywhere.off) <= 91, anywhere.isRight], `${anywhere.off}`).toEqual([true, true]);
+  it('ends right when the gyro says nothing until both sides are reported, and draws the middle for one side of a slice that is due', () => {
+    // Two hands may be turning two sides. A real cube's gyro says that the core went round within one reading of the first
+    // side's report, so a side waits for that reading and no longer: with readings that say nothing, both are drawn turning
+    // until the gyro says otherwise, whether a slice is likely or not. The picture ends right all the same.
+    for (const likely of [true, false]) {
+      const late = hands('M', { gyroLate: true, likely });
+      expect([Math.max(...late.off) <= 91, late.isRight], `${late.off}`).toEqual([true, true]);
+    }
     const due = hands('M', { gyroLate: true, due: { ...M, face: readAlg('M', SOLVING_HOLD)[0].middle!.face }, at: [0.2, 0.9] });
     expect([Math.max(...due.off) < 3, due.isRight], `${due.off}`).toEqual([true, true]);
   });
