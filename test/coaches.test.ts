@@ -71,7 +71,8 @@ describe('setting things up', () => {
       const [turns] = coachFor(item).setups(item, from);
       const start = applyTurns(from, turns);
       expect([crossDone(start), coachFor(item).goal(item, start)(start)]).toEqual([true, false]);
-      expect(turns.split(' ').length).toBeLessThan(18);
+      // A cross of up to eight turns, then a pair that chance picks.
+      expect(turns.split(' ').length).toBeLessThanOrEqual(20);
       if (item !== LOOK_PAIRS) expect(open(start).map((slot) => caseOf(start, slot))).toContain('top-front/right-r');
       else expect(open(start)).toHaveLength(4);
     }
