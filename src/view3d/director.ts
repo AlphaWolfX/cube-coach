@@ -254,7 +254,7 @@ export class Director {
 
   /** `unshown`: no arrow, but the picture is told which turn to expect, or that a slice is likely, so that it can draw one as the hand makes it. */
   showNext(turn: NextTurn | null, now: number, wrong = false, unshown: Unshown = {}): boolean {
-    this.motion.expect(turn ?? unshown.turn ?? null, !turn && !!unshown.likely);
+    this.motion.expect(turn ?? unshown.turn ?? null, !!unshown.likely);
     const same = turn && this.next && turn.face === this.next.turn.face && turn.quarters === this.next.turn.quarters && !turn.middle === !this.next.turn.middle && !turn.wide === !this.next.turn.wide && wrong === this.next.wrong;
     if (same || (!turn && !this.next)) return false;
     this.next = turn && { turn, wrong, since: now + NUDGE_WAIT_MS };

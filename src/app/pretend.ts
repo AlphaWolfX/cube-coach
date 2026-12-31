@@ -149,6 +149,8 @@ export interface LikeHands {
   at?: number;
   /** The whole cube is tipped this many degrees meanwhile, and stays so. */
   tip?: number;
+  /** Milliseconds between two readings of the gyro. A real GAN's come about every 90. */
+  every?: number;
 }
 const TIP_ABOUT = new Vector3(0.35, 0.2, 0.92).normalize();
 
@@ -344,7 +346,7 @@ export class Simulator {
   private tiltTo(q: Quaternion): void { this.cube.tilt({ x: q.x, y: -q.z, z: q.y, w: q.w }); }
 
   /** The core goes round to this hold in so many milliseconds, and these sides are reported on the way. */
-  private async swingTo(from: Hold, to: Hold, ms: number, turns: readonly Turn[], { swapped = false, gap, at = turns.length > 1 ? 0.55 : 0.6, tip = 0 }: LikeHands = {}): Promise<void> {
+  private async swingTo(from: Hold, to: Hold, ms: number, turns: readonly Turn[], { swapped = false, gap, at = turns.length > 1 ? 0.55 : 0.6, tip = 0, every = 0 }: LikeHands = {}): Promise<void> {
     this.app.sureOfHold();
     const { x, y, z, w } = this.cube.tilted;
     const start = new Quaternion(x, z, -y, w);
@@ -352,13 +354,16 @@ export class Simulator {
     const order = swapped ? [...turns].reverse() : turns;
     const due = order.map((turn, i) => ({ turn, at: at + i * (gap === undefined ? 0.15 : gap / ms) }));
     const tipped = new Quaternion();
+    let said = -Infinity;
     // By the clock, so that it takes as long as hands do even where the page is slow.
     const began = performance.now();
     for (let done = 0; done < 1 || due.length;) {
       await this.wait(Math.min(20, ms));
       const gone = (performance.now() - began) / ms;
       // Once it has arrived the gyro has nothing new to say, and a side may still be reported.
-      if (done < 1) {
+      if (done < 1 && performance.now() - said >= every) {
+        // A real gyro is read only so often, so its last reading comes some time after it has arrived.
+        said = performance.now();
         done = Math.min(1, gone);
         // Tipped by the hands meanwhile, as seen from outside, and it stays so.
         tipped.setFromAxisAngle(TIP_ABOUT, (tip * done * Math.PI) / 180);

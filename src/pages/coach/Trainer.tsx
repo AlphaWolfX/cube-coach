@@ -4,7 +4,7 @@ import type { Aim } from '../../app/aim';
 import { type Coached, type Round, type Summary, patternsOf } from '../../app/coached';
 import { caseIn, firstLookOf, open } from '../../app/coaches';
 import { useApp } from '../../app/context';
-import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../../app/hooks';
+import { useStrip, useBack, useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../../app/hooks';
 import { Page } from '../../app/Pages';
 import { showPieces } from '../../app/player';
 import type { Practice } from '../../app/practice';
@@ -163,7 +163,8 @@ function Setup({ coached, why, aims }: { coached: Coached; why?: string; aims?: 
   const held = useHeld();
   const last = coached.last.value;
   const { value: task } = practice.task;
-  const turns = practice.setup.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
+  const turns = useStrip(practice.setup.value);
+  const { back, write } = useBack(turns[0]);
   const { value: twice } = coached.twice;
   // A middle turn takes the centers along, so it's only held like that at the beginning.
   const hold = useHoldAsked(turns.length > 0 && !twice?.done);
@@ -177,7 +178,7 @@ function Setup({ coached, why, aims }: { coached: Coached; why?: string; aims?: 
   return (
     <>
       {practice.problem.value ? <Words quiet>{practice.problem.value}</Words>
-        : twice && turns[0]?.wrong ? <Words wrong>{`Undo with ${turns[0].text}`}</Words>
+        : twice && back ? <Words wrong>{`Undo with ${back.middle ? write(back) : back.text}`}</Words>
           : isAgain ? <Words headline={<Headline now={nameIn(summary.item) || `${plural(countOf(summary.walk), 'turn')}.`} />}>{hold || 'Set it up again, then alone.'}</Words>
             : last && !isNamed ? <Result coached={coached} last={last} aim={aimAt(last.item)} line={hold} />
               : <Before coached={coached} why={why} aim={aimAt(task?.item)} line={twice ? hold || timesLeft(twice) : setUp(hold)} />}
@@ -250,8 +251,9 @@ function Running({ coached, tip, aims, isChoosing }: { coached: Coached; tip?: s
   const aim = aims?.find((one) => one.item === task.item && !practice.attempts.some(({ item }) => item === task.item));
   /** There to be read before the first turn: what a new case looks like, or what costs them so much. */
   const first = !isReady ? '' : task.mode === 'learn' || aim?.trouble === 'new' ? lookOf(task.item) : tip || (aim?.trouble === 'turns' && !isLast ? aim.why : brief);
-  const isWrong = next?.wrong || said?.wrong;
-  const text = next?.wrong ? `Undo with ${held(next.text)}` : hold || (task.mode === 'learn' && first) || said?.text || first;
+  const { back, write } = useBack(next);
+  const isWrong = !!back || said?.wrong;
+  const text = back ? `Undo with ${write(back)}` : hold || (task.mode === 'learn' && first) || said?.text || first;
   // Whoever is learning one always sees what it's called.
   const name = task.mode === 'learn' || task.named ? nameIn(task.item) : '';
   return (
@@ -259,7 +261,7 @@ function Running({ coached, tip, aims, isChoosing }: { coached: Coached; tip?: s
       <Words headline={name && <Headline now={name} />} look={isWrong || hold || text !== said?.text ? '' : said.look} wrong={isWrong}>{text}</Words>
       {alg.value ? <Alg patterns={alg.value.patterns} done={alg.value.done} wrong={next?.wrong} /> : task.bpm ? <Beat bpm={task.bpm} />
         : isLast ? !isChoosing && <Clock practice={practice} isReady={isReady} /> : <Made turns={coached.made.value} needed={coached.needed.value} />}
-      {next && <p class="sr" role="status">{nextSpoken([{ ...next, text: held(next.text) }])}</p>}
+      {next && <p class="sr" role="status">{nextSpoken([{ ...next, text: write(next) }])}</p>}
     </>
   );
 }

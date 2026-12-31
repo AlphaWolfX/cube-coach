@@ -3,12 +3,12 @@ import { type ReadonlySignal, computed, effect } from '@preact/signals';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { heldText } from '../cube/hold';
 import { parseTurn } from '../cube/state';
-import { PageContext } from '../ui';
+import { PageContext, type StripTurn } from '../ui';
 import type { Highlight } from '../view3d';
 import { useApp, useRouter } from './context';
 import type { CubeListener } from './link';
 import type { BorrowedPicture } from './picture';
-import type { NextOnCube } from './walks';
+import { type NextOnCube, OTHER_SIDE_MS, backText, stripAsOne } from './walks';
 
 /** Whether this page is the one being looked at, and not under another. */
 export function useActive(): ReadonlySignal<boolean> {
@@ -22,6 +22,31 @@ export function useHeld(): (cubeTurns: string) => string {
   const { link } = useApp();
   const hold = link.hold.value ?? link.asked.value;
   return (cubeTurns) => heldText(hold, cubeTurns);
+}
+
+/** A strip of turns named the way the cube is held, with a turn of the middle layer to take back written as the one turn it is. */
+export function useStrip<T extends StripTurn>(turns: readonly T[]): T[] {
+  const { link } = useApp();
+  const hold = link.hold.value ?? link.asked.value;
+  return stripAsOne(turns.map((turn) => ({ ...turn, text: heldText(hold, turn.text), ...(turn.whole && { whole: heldText(hold, turn.whole) }) })), hold);
+}
+
+/**
+ * The turn to take back, once it's known what it is: a wrong turn may be the first side of a wrong turn of the middle layer,
+ * so nothing is asked back until the other side has had time to be reported. `write` names it the way the cube is held, as one
+ * turn of the middle layer where it is one.
+ */
+export function useBack<T extends StripTurn>(turn: T | undefined): { back: T | undefined; write: (turn: StripTurn) => string } {
+  const { link } = useApp();
+  const hold = link.hold.value ?? link.asked.value;
+  const waits = !!turn?.wrong && !!turn.unsure;
+  const [settled, setSettled] = useState<StripTurn['id'] | null>(null);
+  useEffect(() => {
+    if (!waits) return;
+    const timer = setTimeout(() => setSettled(turn!.id), OTHER_SIDE_MS);
+    return () => clearTimeout(timer);
+  }, [waits, turn?.id, turn?.text]);
+  return { back: turn?.wrong && (!waits || settled === turn.id) ? turn : undefined, write: (one) => backText(hold, one) };
 }
 
 /** Sends the cube's turns to `listener` while this page is the one being looked at. Keep the listener the same object. */

@@ -10,6 +10,13 @@ export interface StripTurn {
   whole?: string;
   /** Undoes a mistake: shown in red. */
   wrong?: boolean;
+  /**
+   * It takes back a turn of the middle layer, which the cube reported as its two sides: this one and the next. That layer's own
+   * turn, named by this side. Whoever asks for it asks for the one turn, not for two.
+   */
+  middle?: { face: 'U' | 'R' | 'F' | 'D' | 'L' | 'B'; quarters: 1 | 2 | 3 };
+  /** It takes back one quarter turn of a side that may yet turn out to be half of a turn of the middle layer: nothing is asked back for a moment. */
+  unsure?: boolean;
 }
 
 const AHEAD = 3;

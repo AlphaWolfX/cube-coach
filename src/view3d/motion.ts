@@ -113,6 +113,8 @@ interface Carry {
   /** It's being let go: what was drawn eases into what the cube and its gyro say. Another report takes it up again. */
   release: boolean;
   /** Nothing was due: it began on the gyro's word alone, where a slice is likely. */
+  /** It was let go because the cube had come to rest, not because the hand went on turning the whole cube. */
+  rested?: boolean;
   guess?: boolean;
   /** How much of it is still drawn, from 1 to 0, and when that was last worked out. */
   left: number;
@@ -162,7 +164,7 @@ export class Motion {
   private read: { q: Quat; at: number } | null = null;
   private carry: Carry | null = null;
   private told: Told[] = [];
-  /** Slices and turns of two layers are likely now, though none is due: in the last layer, or in an algorithm done from memory. */
+  /** Slices and turns of two layers are likely now, whatever is due: in the last layer, or in an algorithm that has them. */
   private likely = false;
   /** What the carry makes of this frame. */
   private carried: { orientation: Quat; axis: Axis; angles: [number | null, number | null]; busy: boolean; /** How the cube is held if the kept sides are where the cube says, without moving them. */ kept: Quat } | null = null;
@@ -189,8 +191,8 @@ export class Motion {
   get busy(): boolean { return !!this.active || !!this.waiting.length || !!this.carried?.busy || this.told.some(({ drawn }) => !drawn); }
 
   /**
-   * The turn that's due says which layers the hand will keep still. `likely`: none is known to be due, but a turn of the
-   * middle layer or of two layers may well come.
+   * The turn that's due says which layers the hand will keep still. `likely`: whatever is due, a turn of the middle layer or
+   * of two layers may well come.
    */
   expect(turn: NextTurn | null, likely = false): void {
     this.likely = likely;
@@ -229,7 +231,9 @@ export class Motion {
     if (isReal && this.keeps(axis, end, by, now)) return;
     if (!isReal) this.told = [];
     else {
-      const one = { axis, end, by, at: now, drawn: !this.likely || Math.abs(by) !== 1 };
+      // The side that's due is drawn at once. Any other may be half of a turn of the middle layer.
+      const isDue = this.due?.axis === axis && !this.due.stays[end];
+      const one = { axis, end, by, at: now, drawn: !this.likely || isDue || Math.abs(by) !== 1 };
       this.told = [...this.told.filter((other) => other.axis === axis && other.end !== end), one];
       if (!one.drawn) return;
     }
@@ -312,6 +316,8 @@ export class Motion {
     this.finish(now);
     if (this.newHold) this.joinHold(this.newHold, now);
     this.newHold = null;
+    // Before the picture follows the gyro any further: what it says now may be a turn that the hand makes with the core.
+    if (!this.scrub && this.following) this.hear(now);
     this.guess(now);
     if (this.swing) {
       const { at, to, start, ms, ease } = this.swing;
@@ -380,7 +386,8 @@ export class Motion {
   private keeps(axis: Axis, end: 0 | 1, by: number, now: number): boolean {
     if (!this.following) return false;
     const delta = signOf(end) * by * (Math.PI / 2);
-    if (this.carry && this.carry.axis !== axis) this.letGo();
+    // One that's being let go is done with: its sides are drawn partly along with the rest by now.
+    if (this.carry && (this.carry.axis !== axis || (this.carry.release && this.carry.left < 1))) this.letGo();
     const report = (carry: Carry, stay: Stay) => {
       this.apply(axis, end ? [0, by] : [by, 0]);
       stay.base -= delta;
@@ -504,11 +511,24 @@ export class Motion {
     this.carry = carry;
   }
 
+  /**
+   * The last turn had come to rest and was being let go, and the cube twists about the same axis again: where the middle
+   * layer is due or likely, that's the next one, and it begins where the last was reported to end.
+   */
+  private beginAnew(now: number): void {
+    const carry = this.carry;
+    if (!carry?.release || !carry.rested || carry.told === null || this.rest[carry.axis]?.calm !== null) return;
+    const isDue = this.due?.axis === carry.axis && (this.due.stays[0] || this.due.stays[1]);
+    const { gyro, told } = this.twisted(carry, now);
+    if ((isDue || this.likely) && Math.abs(gyro - told) >= BEGUN) this.letGo();
+  }
+
   /** Begins, draws and ends a turn that the hand makes with the core. */
   private carryOn(now: number): void {
     this.carried = null;
     if (this.scrub || !this.following) { this.endCarry(); return; }
     const due = this.due;
+    this.beginAnew(now);
     if (!this.carry && due && (due.stays[0] || due.stays[1]) && Math.abs(this.word(due.axis)) >= BEGUN) {
       // It's due and the gyro goes that way: the hand has begun, before any side is reported.
       if (this.active?.axis !== due.axis || this.waiting.length) this.flush();
@@ -518,7 +538,6 @@ export class Motion {
       for (const end of [0, 1] as const) if (due.stays[end] && !this.active?.sweeps[end]) carry.stays[end] = { base: 0, since: now, lead: gyro };
       this.carry = carry;
     }
-    this.hear(now);
     const carry = this.carry;
     if (!carry) return;
     const { gyro, shown, told } = this.twisted(carry, now);
@@ -534,6 +553,7 @@ export class Motion {
         ? Math.abs(gyro - told) <= SETTLED || now - carry.told >= CONFIRM_MS
         // Still going round. Well past what was reported, the hand is turning the whole cube.
         : Math.sign(told) * (gyro - told) > PAST || now - carry.told >= STILL_GOING_MS);
+    if (carry.release) carry.rested ??= calm !== null;
     const step = Math.max(0, now - carry.seen) / RELEASE_MS;
     carry.seen = now;
     carry.left = carry.release ? Math.max(0, carry.left - step) : Math.min(1, carry.left + step);

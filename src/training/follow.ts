@@ -75,6 +75,9 @@ export class Follower {
     return isSecond ? [turns[1], turns[0], ...turns.slice(2)] : turns;
   }
 
+  /** How many quarter turns have to be taken back before it's on its way again. */
+  get astray(): number { return this.off ? Math.abs(quarterCount(this.done) - this.off.at) : 0; }
+
   /** Which way is being followed, and how far along it is, or was before a wrong turn. */
   get way(): ShownWay | null {
     const { line, off } = this;

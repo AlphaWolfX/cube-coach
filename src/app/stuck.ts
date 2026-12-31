@@ -15,7 +15,7 @@ import type { CubeLink } from './link';
 import type { Helper } from './settings';
 import { halfOf } from './solving';
 import type { Training } from './training';
-import { type CrossOrder, type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, litNow, nextOnCube, unshownOnCube, pictureOf, turnsIn } from './walks';
+import { backAsOne, backText, type CrossOrder, type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, litNow, nextOnCube, unshownOnCube, pictureOf, turnsIn } from './walks';
 
 export interface StuckOptions {
   ask: AskCoach;
@@ -202,6 +202,7 @@ export class Stuck {
     if (crossDone(state)) this.hadCross = true;
     this.lookAtTop(state);
     this.update();
+    this.turned.value++;
   }
 
   private get leads(): boolean {
@@ -598,7 +599,7 @@ export class Stuck {
       const before = this.next.peek();
       // It stays in view, but nobody who has another way in mind has to take that back.
       const isOwn = this.isOffered && this.astray > OWN_WAY;
-      this.next.value = ahead.length && !isOwn ? halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []) : undefined;
+      this.next.value = ahead.length && !isOwn ? backAsOne(halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []), ahead, follower.astray, steps.some(({ middle, wide }) => middle || wide)) : undefined;
       const planned = this.plan.peek()?.edges[this.planAt.peek()];
       if (planned) this.lit.value = planned.lit;
     });
@@ -610,7 +611,7 @@ export class Stuck {
     const { walk, done } = this.at!;
     const next = this.next.peek();
     const bite = this.met!.bites().find(({ to }) => to > done);
-    const back = next?.wrong && heldText(link.hold.peek() ?? link.asked.peek(), next.text);
+    const back = next?.wrong && backText(link.hold.peek() ?? link.asked.peek(), next);
     if (!back && !bite) return;
     const idea = !back && this.isTold ? ideaAt(walk, done).text : '';
     const what = back ? `back ${back}` : idea ? `${done}` : `${bite!.from}`;
@@ -654,7 +655,7 @@ export class Stuck {
   private isStill(what: string): boolean {
     const { next: { value: next }, options: { link } } = this;
     if (this.said !== what) return false;
-    if (next?.wrong ? what === `back ${heldText(link.hold.peek() ?? link.asked.peek(), next.text)}` : !what.startsWith('back')) return true;
+    if (next?.wrong ? what === `back ${backText(link.hold.peek() ?? link.asked.peek(), next)}` : !what.startsWith('back')) return true;
     this.said = '';
     return false;
   }
