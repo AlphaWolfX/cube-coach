@@ -195,7 +195,8 @@ export class Director {
   }
 
   showNext(turn: NextTurn | null, now: number, wrong = false): boolean {
-    const same = turn && this.next && turn.face === this.next.turn.face && turn.quarters === this.next.turn.quarters && !turn.middle === !this.next.turn.middle && wrong === this.next.wrong;
+    this.motion.expect(turn);
+    const same = turn && this.next && turn.face === this.next.turn.face && turn.quarters === this.next.turn.quarters && !turn.middle === !this.next.turn.middle && !turn.wide === !this.next.turn.wide && wrong === this.next.wrong;
     if (same || (!turn && !this.next)) return false;
     this.next = turn && { turn, wrong, since: now + NUDGE_WAIT_MS };
     this.band = null;
@@ -317,9 +318,9 @@ export class Director {
       if (wait !== null) wake(wait);
       if (lean && !turning.angles[0] && !turning.angles[1]) {
         const angle = (turn.quarters === 3 ? -1 : 1) * lean * (Math.PI / 2) * (end ? -1 : 1);
-        turning = { axis, angles: turn.middle ? [-angle, -angle] : end ? [0, angle] : [angle, 0] };
-        // The middle carries the rest of the cube, so all of it leans, and the two sides stay where they are.
-        if (turn.middle) {
+        turning = { axis, angles: turn.middle ? [-angle, -angle] : turn.wide ? (end ? [-angle, 0] : [0, -angle]) : end ? [0, angle] : [angle, 0] };
+        // The middle carries the rest of the cube, so all of it leans, and the two sides stay where they are. With two layers in the hand, one side does.
+        if (turn.middle || turn.wide) {
           orientation = multiply(orientation, around(axisVector(axis), angle));
           toCamera = multiply(lookTurn(look), orientation);
         }
@@ -327,7 +328,7 @@ export class Director {
       arrow = {
         band,
         colour: wrong ? 'wrong' : turn.quarters === 3 ? 'prime' : 'regular',
-        lean: turning.axis === axis && !turn.middle ? around(axisVector(axis), turning.angles[end]) : STILL,
+        lean: turning.axis === axis && !turn.middle && !turn.wide ? around(axisVector(axis), turning.angles[end]) : STILL,
       };
     }
     const isStill = !this.motion.busy && !turning.angles.some(Boolean);

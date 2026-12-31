@@ -40,8 +40,8 @@ function side(toCamera: Quat, at: Vec, out: Vec, up: Vec, colour: string, line =
   };
 }
 
-function arrow(toCamera: Quat, { axis: side, from, to, half, middle }: Band, colour: string): string {
-  const axis: Vec = middle ? [0, 0, 0] : side;
+function arrow(toCamera: Quat, { axis: side, from, to, half, middle, wide }: Band, colour: string): string {
+  const axis: Vec = middle ? [0, 0, 0] : wide ? [side[0] / 2, side[1] / 2, side[2] / 2] : side;
   const at = (a: Vec, by: number, b: Vec, along: number) => onPaper(rotate(toCamera, add(add(axis, a, by), b, along)));
   const [out, tip] = [1.52, half ? -1.1 : 0];
   const start = half ? at(from, out, to, -1.1) : onPaper(rotate(toCamera, add(axis, from, out)));

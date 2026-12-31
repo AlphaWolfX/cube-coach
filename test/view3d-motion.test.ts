@@ -287,3 +287,133 @@ describe('tilting', () => {
     expect(after(8)).toBeCloseTo(Math.exp(-96 / 60), 3);
   });
 });
+
+describe('turns that the hand makes with the core', () => {
+  const HELD = holdTurn(SOLVING_HOLD);
+  const axisOfFace = (face: Turn['face']) => ({ L: 0, R: 0, D: 1, U: 1, B: 2, F: 2 } as const)[face];
+  const vector = (axis: 0 | 1 | 2) => [0, 1, 2].map((k) => (k === axis ? 1 : 0)) as unknown as [number, number, number];
+  /** How far the cube's core goes round, in radians about the axis, when the hand keeps these reported sides still. */
+  const twistFor = ({ face, quarters }: Turn) => -(['R', 'U', 'F'].includes(face) ? -1 : 1) * (quarters === 3 ? -1 : quarters) * (Math.PI / 2);
+
+  interface Hands { due?: Parameters<Motion['expect']>[0]; /** The gyro goes round this far. Left out: as far as the hand's turn takes it. */ twist?: number; ms?: number; /** When each quarter is reported, as a share of the way. */ at?: number[]; gyroLate?: boolean }
+  /** A real cube in real hands: its gyro goes round little by little from the first moment, and the sides are reported late, one after the other. */
+  function hands(text: string, { due = null, twist, ms = 180, at, gyroLate = false }: Hands = {}) {
+    const motion = new Motion();
+    const start = applyTurns(SOLVED, "R U F' L2 D B");
+    motion.show(start);
+    motion.follow(HELD, 0);
+    motion.advance(0);
+    motion.expect(due);
+    // Half a turn is two quarters, each side going the way it does in one.
+    const [step] = readAlg(text.replace('2', ''), SOLVING_HOLD);
+    const quarters = Array.from({ length: text.includes('2') ? 2 : 1 }, () => step.turns).flat();
+    const axis = step.turns.length ? axisOfFace(step.turns[0].face) : (/x/.test(text) ? 0 : /y/.test(text) ? 1 : 2);
+    const whole = twist ?? (step.turns.length ? twistFor(step.turns[0]) * (text.includes('2') ? 2 : 1) : Math.PI / 2);
+    // Each side's first quarter comes after about half of its way, the other side's a moment later.
+    const when = at ?? (quarters.length === 4 ? [0.3, 0.36, 0.75, 0.81] : quarters.length === 2 ? [0.55, 0.68] : [0.6]);
+    const events = quarters.map((turn, i) => ({ turn, at: 500 + when[i] * ms })).sort((a, b) => a.at - b.at);
+    const gyro = (t: number) => multiply(HELD, around(vector(axis), whole * Math.min(1, Math.max(0, gyroLate ? (t >= 500 + ms + 30 ? 1 : 0) : (t - 500) / ms))));
+    const side = PIECES.map((_, i) => i).filter((i) => Math.abs(posesOf(start)[i].at[axis]) > 0.5);
+    const where = (t: number) => {
+      const turning = motion.turning(t);
+      return motion.pieces.map((pose) => multiply(motion.orientation, turnedPose(pose, turning).turned));
+    };
+    // By now the picture is where the gyro says.
+    for (let t = 4; t < 480; t += 4) motion.advance(t);
+    const first = where(476);
+    /** For each end of the axis: how far its layer has ever been from where it was, and the most it moved from one picture to the next, in degrees. */
+    const off = [0, 0];
+    const jump = [0, 0];
+    let before = first;
+    let turned = false;
+    for (let t = 480; t <= 2_200 + ms; t += 4) {
+      if (t % 20 === 0) motion.follow(gyro(t), t);
+      while (events.length && events[0].at <= t) motion.turn(events.shift()!.turn, t);
+      motion.advance(t);
+      const now = where(t);
+      turned ||= motion.turning(t).angles.some(Boolean);
+      for (const i of side) {
+        const end = posesOf(start)[i].at[axis] > 0 ? 1 : 0;
+        off[end] = Math.max(off[end], angleBetween(first[i], now[i]) / DEGREE);
+        jump[end] = Math.max(jump[end], angleBetween(before[i], now[i]) / DEGREE);
+      }
+      before = now;
+    }
+    const state = quarters.reduce(applyTurn, start);
+    return {
+      off, jump, turned,
+      // In the end the picture is the cube as it says it is, held as its gyro says.
+      isRight: readBack(motion.pieces) === state && motion.state === state && angleBetween(motion.orientation, gyro(9_999)) < 0.01 && !motion.turning(9_999).angles.some(Boolean) && !motion.busy,
+      away: angleBetween(HELD, motion.orientation) / DEGREE,
+    };
+  }
+  const M = { face: 'L', quarters: 1, middle: true } as const;
+
+  it('keeps both sides still through an M that is due, and turns only the middle', () => {
+    // From a flick to a beginner's careful four seconds.
+    for (const ms of [90, 180, 400, 1_200, 4_000]) {
+      const { off, jump, isRight, away } = hands('M', { due: { ...M, face: readAlg('M', SOLVING_HOLD)[0].middle!.face }, ms });
+      // The first few degrees could be anything, so the picture has followed them, and takes them back.
+      expect([Math.max(...off) < 4, Math.max(...jump) < 2, isRight, Math.round(away)], `${ms} ms: ${off} ${jump}`).toEqual([true, true, true, 90]);
+    }
+  });
+
+  it('does the same for M2, in one go or with a stop half way', () => {
+    const due = { ...M, face: readAlg('M', SOLVING_HOLD)[0].middle!.face, quarters: 2 as const };
+    for (const at of [undefined, [0.2, 0.24, 0.7, 0.74], [0.3, 0.8, 0.36, 0.86]]) {
+      const { off, jump, isRight, away } = hands('M2', { due, ms: 320, at });
+      expect([Math.max(...off) < 3, Math.max(...jump) < 2, isRight, Math.round(away)], `${off} ${jump}`).toEqual([true, true, true, 180]);
+    }
+  });
+
+  it('knows an M that nobody asked for by its two sides and the gyro, and takes the sides back without a jump', () => {
+    for (const text of ['M', "M'", 'S', "E'"]) {
+      for (const ms of [120, 200, 500]) {
+        const { off, jump, isRight } = hands(text, { ms });
+        // By the time the first side is reported the picture has followed the gyro about half of the way.
+        expect([Math.max(...off) < 62, Math.max(...jump) < 9, isRight], `${text} in ${ms} ms: ${off} ${jump}`).toEqual([true, true, true]);
+      }
+    }
+  });
+
+  it('draws two layers in one hand as two layers: the side opposite stays', () => {
+    for (const text of ['f', "f'", 'r', "u'", 'l', 'f2']) {
+      const [step] = readAlg(text, SOLVING_HOLD);
+      const stays = ['R', 'U', 'F'].includes(step.turns[0].face) ? 1 : 0;
+      const due = hands(text, { due: { ...step.wide!, wide: true }, ms: text.endsWith('2') ? 320 : 180 });
+      expect([due.off[stays] < 3, due.jump[stays] < 2, due.off[1 - stays] > 80, due.isRight], `${text}, due: ${due.off} ${due.jump}`).toEqual([true, true, true, true]);
+      if (text.endsWith('2')) continue;
+      const free = hands(text);
+      expect([free.off[stays] < 62, free.jump[stays] < 9, free.off[1 - stays] > 80, free.isRight], `${text}: ${free.off} ${free.jump}`).toEqual([true, true, true, true]);
+    }
+  });
+
+  it('draws the middle for two opposite sides reported together before the gyro says anything, and for one side of a slice that is due', () => {
+    // The first of the two was a side for a moment, 23 ms here.
+    const late = hands('M', { gyroLate: true });
+    expect([Math.max(...late.off) < 60, Math.min(...late.off) < 3, late.isRight], `${late.off}`).toEqual([true, true, true]);
+    const due = hands('M', { gyroLate: true, due: { ...M, face: readAlg('M', SOLVING_HOLD)[0].middle!.face }, at: [0.2, 0.9] });
+    expect([Math.max(...due.off) < 3, due.isRight], `${due.off}`).toEqual([true, true]);
+  });
+
+  it('shows two sides turned by two hands as that, once the gyro has not moved', () => {
+    const { off, isRight, away } = hands('M', { twist: 0 });
+    expect([Math.min(...off) > 80, isRight, Math.round(away)]).toEqual([true, true, 0]);
+    // With one of them due, as in a scramble, they're never taken for the middle.
+    const asked = hands('M', { twist: 0, due: { face: 'R', quarters: 1 } });
+    expect([Math.max(...asked.jump) < 30, asked.isRight]).toEqual([true, true]);
+  });
+
+  it('turns the whole cube when that is what the hand does, and a side when that is all', () => {
+    const whole = hands('x', { ms: 220 });
+    expect([whole.turned, whole.isRight, Math.round(whole.away)]).toEqual([false, true, 90]);
+    // A slice was due, but they turned the cube: it shows as a slice for a moment and then as what it was.
+    const instead = hands('x', { ms: 220, due: M });
+    expect([instead.isRight, Math.round(instead.away), Math.max(...instead.jump) < 9]).toEqual([true, 90, true]);
+    const side = hands('R', { twist: 0 });
+    expect([Math.max(...side.off) > 80, Math.min(...side.off) < 1, side.isRight]).toEqual([true, true, true]);
+    // A side, and the cube tilted a little while it turns.
+    const tilted = hands('R', { twist: 12 * DEGREE });
+    expect([Math.max(...tilted.off) > 80, Math.min(...tilted.off) < 13, tilted.isRight]).toEqual([true, true, true]);
+  });
+});
