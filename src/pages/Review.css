@@ -9,6 +9,7 @@
 .review-split i { width: 14px; height: 6px; border-radius: 3px; background: var(--tone, var(--text)); }
 .review-split span:first-child i { opacity: .4; }
 .review-split b { font-weight: 600; color: var(--text); }
+.review-split span { white-space: nowrap; }
 
 /* What happened, and the one thing to take from it. */
 .review-said { display: flex; flex: none; flex-direction: column; justify-content: center; height: 78px; text-wrap: balance; animation: review-in .25s ease-out; }

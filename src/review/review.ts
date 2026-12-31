@@ -63,7 +63,11 @@ export interface Review {
   finished: boolean;
   /** Milliseconds between the end of the scramble and the first turn. */
   inspection: number;
-  /** Half turns and slices count as one, so this can be lower than `Solve.turns`. */
+  /**
+   * Turns as the hands count them, and the number shown everywhere a solve is taken apart: a quarter or half turn of a
+   * side is one, a slice or wide turn is one, turning the whole cube is none, and a turn taken straight back is the two
+   * it was. The steps' `turns` add up to it. `Solve.turns` can't know a slice from two turns, so it can be higher.
+   */
   turnCount: number;
   /** Over the whole solve, stops included. */
   turnsPerSecond: number;

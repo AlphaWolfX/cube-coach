@@ -234,6 +234,23 @@ describe('timing', () => {
     expect([half, separate]).toEqual([1, 2]);
   });
 
+  it('counts a turn that’s taken straight back as the two it was, a wide turn as one and turning the whole cube as none', () => {
+    const back = doing("R U U' R'", 300);
+    expect(review(back).turnCount).toBe(4);
+    // The solve's own count takes the two for nothing.
+    expect(back.solve.turns).toBe(2);
+    expect(review(doing("r U r'")).turnCount).toBe(3);
+    expect(review(doing("R y R' x U")).turnCount).toBe(3);
+    expect(review(doing("M2 U M U2 M' U M2")).turnCount).toBe(7);
+  });
+
+  it('has the turns of the steps add up to the turns of the solve', () => {
+    for (const { steps, turnCount, moves } of REVIEWS) {
+      expect(steps.reduce((sum, { turns }) => sum + turns, 0)).toBe(turnCount);
+      expect(turnCount).toBe(moves.length);
+    }
+  });
+
   it('tells thinking from turning at any speed', () => {
     for (const gap of [150, 300, 420]) {
       // A long look before the pair, one stop inside it, and a look after turning the yellow side.
