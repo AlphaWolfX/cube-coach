@@ -67,31 +67,54 @@ const seconds = (ms: number) => {
 const ORDER = ['first', 'second', 'third', 'last'];
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
+/** Each spot's part of a solve. The five add up to it. */
+const SPOT_SHARES: Record<Spot, number> = { finding: SHARES.f2l * SEEING, cross: SHARES.cross, pairs: SHARES.f2l * (1 - SEEING), pll: SHARES.pll, oll: SHARES.oll };
+
+/** How long a spot may take in a solve of `goalMs`. */
+export const spotTarget = (spot: Spot, goalMs: number): number => SPOT_SHARES[spot] * goalMs;
+
+const all = (s: StepReport) => s.seeing + s.turning;
+/** What a solve spent on a step, by one measure of it. */
+const usualOf = (solves: readonly SolveReport[], step: StepReport['step'], part: (s: StepReport) => number): number =>
+  median(solves.map(({ steps }) => steps.filter((s) => s.step === step).reduce((sum, s) => sum + part(s), 0)));
+
+/** How long each spot usually takes in these solves. */
+export const spotTimes = (solves: readonly SolveReport[]): Record<Spot, number> => ({
+  finding: usualOf(solves, 'pair', (s) => s.seeing), cross: usualOf(solves, 'cross', all), pairs: usualOf(solves, 'pair', (s) => s.turning),
+  pll: usualOf(solves, 'pll', all), oll: usualOf(solves, 'oll', all),
+});
+
+/** The looking and the turning of a last-layer step, apart. */
+export const stepParts = (solves: readonly SolveReport[], step: 'oll' | 'pll'): { looking: number; turning: number } =>
+  ({ looking: usualOf(solves, step, (s) => s.seeing), turning: usualOf(solves, step, (s) => s.turning) });
+
+/** The solves that say how it goes now, oldest first. Empty until there are enough of them. */
+export function recentSolves(reports: readonly SolveReport[]): SolveReport[] {
+  const recent = reports.toSorted((a, b) => (a.at < b.at ? -1 : 1)).slice(-RECENT);
+  return recent.length < ENOUGH_SOLVES ? [] : recent;
+}
+
 /** Where the time goes in recent solves, furthest over the target first. Empty until there are enough of them. */
 export function weakSpots(reports: readonly SolveReport[], goalMs: number): WeakSpot[] {
-  const recent = reports.toSorted((a, b) => (a.at < b.at ? -1 : 1)).slice(-RECENT);
-  if (recent.length < ENOUGH_SOLVES) return [];
-  const usual = (step: StepReport['step'], part: (s: StepReport) => number) =>
-    median(recent.map(({ steps }) => steps.filter((s) => s.step === step).reduce((sum, s) => sum + part(s), 0)));
-  const all = (s: StepReport) => s.seeing + s.turning;
+  const recent = recentSolves(reports);
+  if (!recent.length) return [];
+  const usual = (step: StepReport['step'], part: (s: StepReport) => number) => usualOf(recent, step, part);
+  const times = spotTimes(recent);
 
   const finding = [0, 1, 2, 3].map((k) =>
     median(recent.map(({ steps }) => steps.filter(({ step }) => step === 'pair')[k]?.seeing ?? 0)));
   const pair = finding.indexOf(Math.max(...finding));
   const turnsPerPair = usual('pair', (s) => s.turns) / PAIRS;
 
-  const spot = (name: Spot, ms: number, share: number, why: string, figure: WeakSpot['figure']): WeakSpot =>
-    ({ spot: name, ms, over: ms - share * goalMs, why, figure });
-  const cross = usual('cross', all);
-  const pairs = usual('pair', (s) => s.turning);
-  const [oll, pll] = [usual('oll', all), usual('pll', all)];
+  const spot = (name: Spot, why: string, figure: WeakSpot['figure']): WeakSpot =>
+    ({ spot: name, ms: times[name], over: times[name] - spotTarget(name, goalMs), why, figure });
+  const { cross, oll, pll } = times;
   return [
-    { ...spot('finding', usual('pair', (s) => s.seeing), SHARES.f2l * SEEING, `Finding the ${ORDER[pair]} pair costs you ${seconds(finding[pair])}.`,
-      { name: `${capital(ORDER[pair])} pair`, value: finding[pair] }), pair },
-    spot('cross', cross, SHARES.cross, `Your cross takes ${seconds(cross)}.`, { name: 'Cross', value: cross }),
-    spot('pairs', pairs, SHARES.f2l * (1 - SEEING), `Your pairs take ${Math.round(turnsPerPair)} turns each.`, { name: 'Turns a pair', value: turnsPerPair }),
-    spot('pll', pll, SHARES.pll, `PLL takes you ${seconds(pll)}.`, { name: 'PLL', value: pll }),
-    spot('oll', oll, SHARES.oll, `OLL takes you ${seconds(oll)}.`, { name: 'OLL', value: oll }),
+    { ...spot('finding', `Finding the ${ORDER[pair]} pair costs you ${seconds(finding[pair])}.`, { name: `${capital(ORDER[pair])} pair`, value: finding[pair] }), pair },
+    spot('cross', `Your cross takes ${seconds(cross)}.`, { name: 'Cross', value: cross }),
+    spot('pairs', `Your pairs take ${Math.round(turnsPerPair)} turns each.`, { name: 'Turns a pair', value: turnsPerPair }),
+    spot('pll', `PLL takes you ${seconds(pll)}.`, { name: 'PLL', value: pll }),
+    spot('oll', `OLL takes you ${seconds(oll)}.`, { name: 'OLL', value: oll }),
   ].sort((a, b) => b.over - a.over);
 }
 

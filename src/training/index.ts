@@ -26,5 +26,6 @@ export { type Run, Race, gapText, rival, runOf } from './race';
 export { firstTempo, missedBeats, nextTempo, tempoNow, wasTooFast } from './lookahead';
 export { CROSS_LEVELS, type CrossLevel, crossLevel, crossTask } from './crosses';
 export { dayOf, practiceDays, practiceDaysText } from './days';
+export { type WeekChoice, type WeekFocus, chooseWeek, weekFocus, weekOf, weekWords } from './week';
 export { howTo } from './say';
 export { type UsualWay, usualWay } from './usual';

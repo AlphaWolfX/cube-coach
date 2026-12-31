@@ -15,6 +15,7 @@ import { resultSpoken, resultText, tenths, when } from './numbers';
 import { AlgorithmsRow } from './progress/Algorithms';
 import { AveragesSheet } from './progress/Averages';
 import { StepSheet } from './progress/Step';
+import { Week } from './progress/Week';
 import { BackupSheet } from './settings/Backup';
 
 /** What they average, how it's going, where the time goes, and every solve. */
@@ -91,6 +92,7 @@ function Overview() {
   const isComing = !steps && !progress.loaded.value && averages.solves.slice(-LATEST).filter(({ complete }) => complete).length >= LEAST;
   return (
     <div class="progress-top">
+      <Week />
       <div>
         <NumberDisplay read={() => now} label={`Average of ${size}: ${now}. More averages`} onPress={() => setSheet('averages')} />
         <p class="small second progress-size" aria-hidden="true">Average of {size}<Icon name="forward" size={14} /></p>

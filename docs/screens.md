@@ -93,7 +93,7 @@ The corner has the date, a few facts, the scramble with "Solve it again", penalt
 
 ## Train
 
-At the top the time they're working towards, "Under 40"; tapping it changes it. Below it four rows with a small cube each and clear space between them: Cross, F2L, OLL, PLL, each with what it takes on average and what it may take for that time, or a tick if it's fast enough. The one with the most to win stands out. Before there are solves, only what each may take. Today's session is the one main button, at the bottom above the tabs like every other main button, with one line above it on what it starts with and why.
+At the top the time they're working towards, "Under 40"; tapping it changes it. Below it four rows with a small cube each and clear space between them: Cross, F2L, OLL, PLL, each with what it takes on average and what it may take for that time, or a tick if it's fast enough. The one with the most to win stands out. Before there are solves, only what each may take. Today's session is the one main button, at the bottom above the tabs like every other main button, with one line above it on what it starts with and why: this week's focus, in the words Progress has for it, for as long as that's over the goal.
 
 **Today's session** takes 5, 10 or 20 minutes and runs its parts one after another, with real solves at the end. If they stop for over a second in their crosses, four of those come first; the weakest part gets up to four minutes. Between two parts nothing has to be tapped, and leaving it keeps the place: the button then says "Continue".
 
@@ -114,6 +114,7 @@ There are two kinds of screen for all teaching, in `src/pages/coach`, and both l
 
 From the top, each only when there's enough to say it honestly:
 
+- This week's focus: one line, how it compares with last week, and "Practice". See below.
 - The average of 50 (12 or 5 until then). Tapping it shows every average with its best, and the days practiced.
 - One line: what changed most, if something really did; otherwise how often the goal was already reached; otherwise nothing.
 - "Last 50" or "All", from 100 solves. The steps, their sheets and the chart all go by it.
@@ -138,6 +139,14 @@ The goal is under 40 until they choose one, then under 30, and from there on the
 | Not learned yet | Never done in one look |
 
 Once in a solve is enough to know a case, for good. An OLL done edges first counts for the two cases it's made of and says nothing about its own. A PLL done in two counts as going wrong only once it's known. The average is over the latest twelve, without the fastest and the slowest from five on.
+
+**Weekly focus** (`src/training/week.ts`): the one thing furthest over what the goal allows, named with the number that matters: "Pairs: 9 s of looking over your 40 s pace", "Cross: 3 s over your 40 s pace", "T perm: wrong 3 of 8 times". It isn't a second way of working out what's weak: it's the worst of the weak spots that practice goes by (`weakSpots`, the latest 25 solves against the same shares of the goal), where pairs are already looking or turning, and OLL and PLL say which of the two if one clearly loses it. A last-layer case that keeps going wrong ("Mess up" below) takes its place if it costs more in an average solve, or at least half of what its own step is over.
+
+- It's chosen once every solve has been looked at, and then stays from Monday to Sunday in local time (the app's days begin at four, so Sunday night belongs to Sunday), whatever later solves say. What's kept is one note a week, `week-focus-<week>`, with the week and what it's about; solves are only read.
+- Under the line: "1.2 s faster than last week", "0.4 s slower than last week" or "Same as last week", from the solves of each week, bright if it's better; for a case, "Right 3 of 4 times this week". Nothing with fewer than three solves in either week.
+- "Practice" starts today's session, which begins with it: before the crosses a session warms up with, and with nothing else taking turns with it. For the pauses between pairs that's "Look ahead" and "No stops" (`LOOK_AHEAD`, `LOOK_PAIRS`: the one place to change is `'finding'` in `exerciseFor`, `src/training/weak.ts`); for a step that needs another case, that case; for a case that goes wrong, that case alone. The line above the button on Train says the same words.
+- Once it's within the goal it stays for the rest of the week with a tick, "Pairs: looking within your 40 s pace", without a button, and practice is the usual again.
+- With fewer than five solves, or with nothing over the goal, there's no focus and nothing is shown.
 
 Fewer than five solves have no average, so then it's only the algorithms and the list. With none: the cube, "Do your first solve", and quietly "Import earlier ones".
 
