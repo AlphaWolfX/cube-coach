@@ -95,9 +95,9 @@ describe('a turn of the middle layer as hands make it, live', () => {
  * What a real cube sends, as measured on real solves and made up here: its gyro is read about every 90 ms, the first side
  * is reported when the core is half way round and the other 35 to 350 ms later, and a fast flick reads short at first.
  */
-interface Sent { text?: 'M' | "M'" | 'M2'; side?: Turn; gap?: number; phase?: number; short?: number; gives?: number; expect?: 'nothing' | 'likely' }
+interface Sent { text?: 'M' | "M'" | 'M2'; side?: Turn; gap?: number; phase?: number; short?: number; gives?: number; expect?: 'nothing' | 'likely'; /** The gyro says nothing while the cube is still, as the pretend cube's doesn't. */ silent?: boolean }
 
-function sent({ text, side, gap = 35, phase = 0, short = 1, gives = 0, expect: where = 'nothing' }: Sent) {
+function sent({ text, side, gap = 35, phase = 0, short = 1, gives = 0, expect: where = 'nothing', silent = false }: Sent) {
   const director = new Director({ hold: SOLVING_HOLD });
   director.show(applyTurns(SOLVED, "R U F' L2 D B"));
   director.hold(gone(0), 0);
@@ -111,10 +111,12 @@ function sent({ text, side, gap = 35, phase = 0, short = 1, gives = 0, expect: w
   const core = (t: number) => starts.reduce((sum, start) => sum + 90 * Math.min(1, Math.max(0, (t - start) / ms)), 0)
     // A hand that gives way while it turns one side: there and back.
     + (side ? gives * Math.max(0, 1 - Math.abs(t - 1_100) / 120) : 0);
-  const read = (t: number) => way * starts.reduce((sum, start) => sum + 90 * (short + (1 - short) * Math.min(1, Math.max(0, (t - start - ms) / 500))) * Math.min(1, Math.max(0, (t - start) / ms)), side ? core(t) : 0);
+  // With `silent`: the slice before this one ended a moment ago, the same way round, and then the gyro said nothing.
+  const earlier = (t: number) => (silent ? 90 * Math.min(1, Math.max(0, (t - 100) / 130)) - 90 : 0);
+  const read = (t: number) => way * earlier(t) + way * starts.reduce((sum, start) => sum + 90 * (short + (1 - short) * Math.min(1, Math.max(0, (t - start - ms) / 500))) * Math.min(1, Math.max(0, (t - start) / ms)), side ? core(t) : 0);
   const events: { at: number; run: (now: number) => void }[] = [];
   // A hand never holds the cube quite as the picture has it: a few degrees off from the first reading on.
-  for (let t = 60 + phase; t < 3_200; t += 90) events.push({ at: t, run: (now) => director.hold(gone(4 + read(t)), now) });
+  for (let t = 60 + phase; t < 3_200; t += 90) if (!silent || t < 320 || (t > 1_000 && t < 2_000)) events.push({ at: t, run: (now) => director.hold(gone(4 + read(t)), now) });
   const reported: number[] = [];
   for (const start of starts) step!.turns.forEach((turn, i) => { reported.push(start + 0.5 * ms + i * gap); events.push({ at: reported.at(-1)!, run: (now) => director.turn(turn, now) }); });
   if (side) { reported.push(1_000 + 0.5 * ms); events.push({ at: reported[0], run: (now) => director.turn(side, now) }); }
@@ -130,7 +132,8 @@ function sent({ text, side, gap = 35, phase = 0, short = 1, gives = 0, expect: w
   const other = side ? pieceIndex(side.face === 'R' ? 'L' : 'R') : LEFT;
   /** How far a piece is drawn from another, against how they began. */
   const between = (seen: Seen, a: number, b: number) => apart(times(inverse(of(first, b)), of(first, a)), times(inverse(of(seen, b)), of(seen, a)));
-  let [off, split, most, back, moving, held] = [0, 0, 0, 0, Infinity, 0];
+  let [off, split, most, back, moving, held, sideStep, turnStep, was] = [0, 0, 0, 0, Infinity, 0, 0, 0, 0];
+  let before = first;
   for (const { at, seen } of frames) {
     off = Math.max(off, apart(of(first, LEFT), of(seen, LEFT)), apart(of(first, RIGHT), of(seen, RIGHT)));
     split = Math.max(split, between(seen, RIGHT, LEFT));
@@ -138,11 +141,15 @@ function sent({ text, side, gap = 35, phase = 0, short = 1, gives = 0, expect: w
     const turned = side ? between(seen, own, FRONT) : between(seen, FRONT, LEFT);
     most = Math.max(most, turned);
     back = Math.max(back, most - turned);
+    // From one picture to the next, at 60 a second: how far the layer that turns went, and how far a side that doesn't.
+    turnStep = Math.max(turnStep, Math.abs(turned - was));
+    sideStep = Math.max(sideStep, ...(side ? [other] : [LEFT, RIGHT]).map((piece) => apart(of(before, piece), of(seen, piece))));
+    [was, before] = [turned, seen];
     if (turned >= 10) moving = Math.min(moving, at - reported[0]);
     if (side) held = Math.max(held, between(seen, other, FRONT));
   }
   const last = frames.at(-1)!.seen;
-  return { off, split, back, moving, held, end: side ? between(last, own, FRONT) : between(last, FRONT, LEFT) };
+  return { off, split, back, moving, held, sideStep, turnStep, end: side ? between(last, own, FRONT) : between(last, FRONT, LEFT) };
 }
 
 describe('the live picture on what a real cube sends, made up', () => {
@@ -150,14 +157,26 @@ describe('the live picture on what a real cube sends, made up', () => {
 
   it.each(slices)('$text where $where is expected, halves $gap ms apart, gyro every 90 ms from $phase: one smooth turn of the middle', ({ where, text, gap, phase }) => {
     for (const short of [1, 0.7]) {
-      const { off, split, back, moving, end } = sent({ text, gap, phase, short, expect: where });
-      // Neither side is ever drawn turning, and they never part.
-      expect(off).toBeLessThan(10);
-      expect(split).toBeLessThan(10);
-      // The middle goes one way only, begins with the first side's report, and ends square.
+      const { off, split, back, moving, sideStep, turnStep, end } = sent({ text, gap, phase, short, expect: where });
+      // Neither side is ever drawn turning, not even leaning with the core's first twist, and they never part.
+      expect(off).toBeLessThan(2);
+      expect(split).toBeLessThan(2);
+      expect(sideStep).toBeLessThan(1);
+      // The middle goes one way only, and calmly: never more than a sixth of a quarter from one picture to the next, where it
+      // used to be drawn 67° on in one. It's under way within two readings of the first side's report, and ends square.
       expect(back).toBeLessThan(3);
-      expect(moving).toBeLessThan(120);
+      expect(turnStep).toBeLessThan(18);
+      expect(moving).toBeLessThan(200);
       expect(Math.abs(end - (text === 'M2' ? 180 : 90))).toBeLessThan(1);
+    }
+  });
+
+  it.each([0, 30, 60])('a gyro that was silent for a while, readings from %i: the first one that twists is waited out like any other', (phase) => {
+    for (const where of ['nothing', 'likely'] as const) {
+      for (const gap of [35, 150]) {
+        const { off, split, sideStep, turnStep, end } = sent({ text: 'M', gap, phase, expect: where, silent: true });
+        expect([off < 2, split < 2, sideStep < 1, turnStep < 18, Math.abs(end - 90) < 1], `${where}, ${gap}: ${off}, ${split}, ${sideStep}, ${turnStep}, ${end}`).toEqual([true, true, true, true, true]);
+      }
     }
   });
 

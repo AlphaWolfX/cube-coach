@@ -29,7 +29,16 @@ export function useStrip<T extends StripTurn>(turns: readonly T[]): T[] {
   const { link } = useApp();
   const hold = link.hold.value ?? link.asked.value;
   const made = link.wide.value;
-  return stripAsOne(turns.map((turn, i) => ({ ...(i ? turn : backAsWide(turn, made)), text: heldText(hold, turn.text), ...(turn.whole && { whole: heldText(hold, turn.whole) }) })), hold);
+  // Two layers only once it's sure that it wasn't the first half of a slice, so that the strip doesn't say one thing and then another.
+  const isWide = !!turns[0] && !!backAsWide(turns[0], made, true).wide;
+  const key = isWide ? `${turns[0].id} ${turns[0].text}` : '';
+  const [sure, setSure] = useState('');
+  useEffect(() => {
+    if (!key) return;
+    const timer = setTimeout(() => setSure(key), OTHER_SIDE_MS);
+    return () => clearTimeout(timer);
+  }, [key]);
+  return stripAsOne(turns.map((turn, i) => ({ ...(i || sure !== key ? turn : backAsWide(turn, made, true)), text: heldText(hold, turn.text), ...(turn.whole && { whole: heldText(hold, turn.whole) }) })), hold);
 }
 
 /**
@@ -41,14 +50,16 @@ export function useBack<T extends StripTurn>(turn: T | undefined): { back: T | u
   const { link } = useApp();
   const hold = link.hold.value ?? link.asked.value;
   const made = link.wide.value;
-  const waits = !!turn?.wrong && !!turn.unsure;
+  // The first side of a slice and a turn of two layers look the same until the other side is reported, or isn't.
+  const wide = !!turn && !!backAsWide(turn, made, true).wide;
+  const waits = !!turn?.wrong && (!!turn.unsure || wide);
   const [settled, setSettled] = useState<StripTurn['id'] | null>(null);
   useEffect(() => {
     if (!waits) return;
     const timer = setTimeout(() => setSettled(turn!.id), OTHER_SIDE_MS);
     return () => clearTimeout(timer);
-  }, [waits, turn?.id, turn?.text]);
-  return { back: turn?.wrong && (!waits || settled === turn.id) ? backAsWide(turn, made) : undefined, write: (one) => backText(hold, backAsWide(one, made)) };
+  }, [waits, turn?.id, turn?.text, wide]);
+  return { back: turn?.wrong && (!waits || settled === turn.id) ? backAsWide(turn, made, true) : undefined, write: (one) => backText(hold, backAsWide(one, made, true)) };
 }
 
 /** Sends the cube's turns to `listener` while this page is the one being looked at. Keep the listener the same object. */
@@ -85,13 +96,15 @@ export function useNextTurn(read: () => NextOnCube): void {
     const stop = effect(() => {
       const { turn, middle, wait, unshown } = read();
       // A turn of two layers is taken back as one: the arrow is on both, and the picture knows which side stays.
-      const wide = turn && !middle ? backAsWide(turn, link.wide.value).wide : undefined;
+      const wide = turn && !middle ? backAsWide(turn, link.wide.value, true).wide : undefined;
       const next = middle ?? (wide ? { ...wide, wide: true } : turn ? parseTurn(turn.text) : null);
       const show = () => live.next(next, turn?.wrong, unshown);
-      if (!wait) return show();
-      // No arrow for the second half yet, but the hands are on it already.
-      live.next(null, false, { ...unshown, turn: next });
-      const timer = setTimeout(show, wait);
+      // What looks like a turn of two layers may be the first half of a slice: the other side has its time to be reported.
+      const hold = wait || (wide ? OTHER_SIDE_MS : 0);
+      if (!hold) return show();
+      // No arrow for the second half yet, but the hands are on it already. Not for two layers: the picture isn't told to expect what may not be.
+      live.next(null, false, wide ? unshown : { ...unshown, turn: next });
+      const timer = setTimeout(show, hold);
       return () => clearTimeout(timer);
     });
     return () => { stop(); live.next(null); };

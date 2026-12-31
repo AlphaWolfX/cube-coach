@@ -106,10 +106,14 @@ export function backAsOne(turn: StripTurn, ahead: readonly Turn[], quarters: num
 /**
  * A turn to take back that undoes a turn of two layers is one itself: r is taken back by r′, not by the L′ that the cube would
  * report, which leaves the cube held another way. `made` is the last turn the cube reported, if the whole cube went round with it.
+ * Whoever shows it waits `OTHER_SIDE_MS` first, as for a slice: until then it may be the first half of one.
  */
-export function backAsWide<T extends StripTurn>(turn: T, made: Turn | null): T {
+export function backAsWide<T extends StripTurn>(turn: T, made: Turn | null, waited = false): T {
   // Not twice: once it's written as the one turn, it's no side's name any more.
   if (!turn.wrong || turn.middle || turn.wide || !made || !/^[URFDLB]/.test(turn.text)) return turn;
+  // The first side of a turn of the middle layer looks just the same: the core goes round with it. Where that may be,
+  // it's one of two layers only once the other side has had its time to be reported: `waited`.
+  if (turn.unsure && !waited) return turn;
   const back = parseTurn(turn.text);
   // Twice the same way is a half turn of the two layers.
   if (back.face !== made.face || (back.quarters !== 2 && (back.quarters + made.quarters) % 4)) return turn;

@@ -67,11 +67,27 @@ const STILL_FAST = (350 * DEGREE) / 1000;
 /** What the gyro has just done: since its last reading that's at least this old. A flick and its report are over in less. */
 const LATELY_MS = 250;
 /**
- * Where a slice is likely, a twist that has just begun about an axis that lies flat isn't followed for this long, or until
- * it's most of the way round: a real cube reports the side when the core is about half way. Until then it isn't known
- * whether the hand tilts the cube or flicks its middle layer, and sides drawn going along would have to be taken back.
+ * A quick twist that has just begun about an axis that lies flat isn't drawn at first: a real cube reports the side when the
+ * core is about half way, and until then it isn't known whether the hand turns the whole cube or flicks its middle layer.
+ * Sides drawn going along would have to be taken back, and that's a jerk. Once the gyro reads most of the way to a quarter
+ * and no side was reported a moment later, the whole cube is turning, and the picture eases there. A small twist is waited
+ * out for longer: a flick may begin slowly, and a wobble that's over by then is never drawn at all.
  */
-const STIR_MS = 160;
+const STIR_MS = 300;
+/** After a reading that's most of the way round, a side's report has this long to come. */
+const STIR_GRACE_MS = 60;
+/** How long the picture takes to come round to a twist that it waited out. */
+const STIR_EASE_MS = 160;
+/**
+ * How quickly a layer that the hand turns with the core closes in on where it's known to be, per millisecond. It sets a
+ * floor to how long a quarter takes on screen, about 170 ms, eased in and out, however fast the flick was and however far
+ * the gyro's next reading jumps: a little behind the hand and calm, not on time and jumping.
+ */
+const EASE_RATE = 0.032;
+/** It's never drawn hurrying after more than this, so that half a turn told at once isn't twice as fast. */
+const EASE_MOST = 100 * DEGREE;
+/** Closer than this and as good as still, it's there. */
+const EASE_DONE = 0.2 * DEGREE;
 /** The gyro has this long to agree with that. */
 const CONFIRM_MS = 450;
 /** A twist that's due and stands still without a side being reported was the whole cube. */
@@ -150,6 +166,10 @@ interface Carry {
   seen: number;
   /** How long the rest of the way takes from the last report on: as long as it would at the pace the gyro had the core going. */
   ms?: number;
+  /** How far round it's drawn, how fast that's going, and when it was last worked out: see `EASE_RATE`. */
+  drawn?: number;
+  pace?: number;
+  eased?: number;
   /** The furthest it was drawn, and which way round: a hand shakes and a gyro wavers, but the layer doesn't go back and forth. */
   most?: number;
 }
@@ -200,9 +220,11 @@ export class Motion {
   /** The last few readings, oldest first: what the gyro has just done is asked of these, whatever it did before. */
   private lately: { q: Quat; at: number }[] = [];
   /** How far the picture was from what the gyro says when a turn made with the core was let go, on top of the reading: it comes in slowly. */
-  private lag: { q: Quat; since: number } | null = null;
+  private lag: { q: Quat; since: number; ms?: number } | null = null;
   /** Since when the cube twists about an axis that lies flat, where a slice is likely. */
-  private stir: { axis: Axis; at: number } | null = null;
+  private stir: { at: number; /** When the twist began, by the gyro's readings. */ run: number; eased: boolean; /** When the gyro first read most of the way to a quarter. */ far?: number } | null = null;
+  /** When a turn that the hand made with the core was last let go: a twist from before that was that turn. */
+  private carriedTill = -Infinity;
   private carry: Carry | null = null;
   private told: Told[] = [];
   /** Slices and turns of two layers are likely now, whatever is due: in the last layer, or in an algorithm that has them. */
@@ -370,9 +392,8 @@ export class Motion {
       // A replay says how far a turn has got and how the cube is held with it: they're drawn together, or its sides would lag.
       this.held = this.following;
     } else if (this.following) {
-      if (this.lag && now - this.lag.since >= SETTLE_BACK_MS) this.lag = null;
-      const read = this.lag ? multiply(this.following, between(this.lag.q, STILL, glide(share(now, this.lag.since, SETTLE_BACK_MS)))) : this.following;
-      const to = this.withoutStir(read, now);
+      const to = this.withoutStir(now);
+      const read = this.lagging(now);
       this.held = between(this.held, to, 1 - Math.exp(-Math.max(0, now - this.tiltedAt) / FOLLOW_MS));
       if (read === this.following && to === read && angleBetween(this.held, this.following) < JITTER / 3) this.held = this.following;
     }
@@ -409,7 +430,8 @@ export class Motion {
   private calm(to: Quat, now: number): void {
     const before = this.read;
     this.read = { q: to, at: now };
-    this.lately = [...this.lately.filter(({ at }) => now - at <= KNOWN_MS), this.read];
+    // The one before stays however old: a gyro that says nothing stands still, and what it says next is measured from there.
+    this.lately = [...this.lately.filter(({ at }, i, all) => now - at <= KNOWN_MS || i === all.length - 1), this.read];
     if (!before || !this.rest.length) { this.rest = AXES.map(() => ({ q: to, calm: now })); return; }
     const moved = multiply(invert(before.q), to);
     this.reads++;
@@ -436,16 +458,25 @@ export class Motion {
    * round the same way. A twist that ended a moment ago still counts, because sides are reported late.
    */
   private began(axis: Axis): Quat {
+    return this.run(axis)?.q ?? this.lately.at(-1)?.q ?? this.following ?? this.held;
+  }
+
+  /** The reading before the cube's latest quick twist about an axis began, if there was one lately, and when the next one came: by then it was twisting. */
+  private run(axis: Axis): { q: Quat; at: number; seen: number } | null {
     const list = this.lately;
     let i = list.length - 1;
-    if (i < 1) return list[i]?.q ?? this.following ?? this.held;
+    if (i < 1) return null;
     const rate = (k: number) => twistOf(multiply(invert(list[k - 1].q), list[k].q), axis) / Math.max(GYRO_MS / 2, Math.min(list[k].at - list[k - 1].at, 3 * GYRO_MS));
     const now = list[i].at;
     while (i > 1 && Math.abs(rate(i)) < RUN_RATE && now - list[i - 1].at <= LINGER_MS) i--;
-    if (Math.abs(rate(i)) < RUN_RATE) return list[list.length - 1].q;
+    if (Math.abs(rate(i)) < RUN_RATE) return null;
     const way = Math.sign(rate(i));
-    while (i > 0 && way * rate(i) >= RUN_RATE) i--;
-    return list[i].q;
+    while (i > 0 && way * rate(i) >= RUN_RATE) {
+      i--;
+      // A gyro that said nothing for a while stood still: what it did before that was another twist.
+      if (list[i + 1].at - list[i].at >= LINGER_MS) break;
+    }
+    return { ...list[i], seen: list[i + 1].at };
   }
 
   /** How far the gyro says the cube has twisted about an axis since it was last held calmly. */
@@ -620,7 +651,7 @@ export class Motion {
   }
 
   /** The gyro's twist since the carry began, as it's drawn by now, and how far the turn is shown. */
-  private twisted(carry: Carry, now: number): { gyro: number; shown: number; told: number } {
+  private twisted(carry: Carry, now: number): { gyro: number; shown: number; told: number; target: number } {
     let gyro = twistOf(multiply(invert(carry.anchor), this.held), carry.axis);
     while (gyro - carry.last > Math.PI) gyro -= 2 * Math.PI;
     while (gyro - carry.last < -Math.PI) gyro += 2 * Math.PI;
@@ -638,13 +669,32 @@ export class Motion {
       return carry.most;
     };
     // Not while it's still open whether the side opposite stayed: then it may have been that one side alone.
-    if (carry.told === null || !told) return { gyro, shown: onwards(gyro), told };
+    // It begins where the picture is, and is drawn closing in on where it's known to be: see `easeOn`.
+    carry.drawn ??= gyro;
+    if (carry.told === null || !told) return { gyro, shown: carry.drawn, told, target: onwards(gyro) };
     // Reported, it's known to get there, whatever the gyro has said so far: a real one reads a fast flick short.
-    const timed = carry.from + (told - carry.from) * settle(share(now, carry.told, carry.ms ?? TURN_MS));
+    // A flick is over: it's there. A slow hand is followed at its own pace.
+    const timed = (carry.ms ?? TURN_MS) <= TURN_MS ? told : carry.from + (told - carry.from) * settle(share(now, carry.told, carry.ms!));
     const way = Math.sign(told);
     // A little past it is the gyro's own error, and well past it the hand is on the next quarter already.
     const read = way * gyro > way * told && way * (gyro - told) < NEXT ? told : gyro;
-    return { gyro, shown: onwards(way * Math.max(way * read, way * timed)), told };
+    return { gyro, shown: carry.drawn, told, target: onwards(way * Math.max(way * read, way * timed)) };
+  }
+
+  /**
+   * Moves what's drawn of a carried turn on towards where it's known to be: from standing to going and to standing again
+   * without a jump, whatever the target does meanwhile, so that half a turn is one motion and not two.
+   */
+  private easeOn(carry: Carry, target: number, now: number): void {
+    const dt = Math.max(0, now - (carry.eased ?? now));
+    carry.eased = now;
+    const drawn = carry.drawn ?? target;
+    const off = Math.max(-EASE_MOST, Math.min(EASE_MOST, drawn - target));
+    const push = ((carry.pace ?? 0) + EASE_RATE * off) * dt;
+    const fade = Math.exp(-EASE_RATE * dt);
+    carry.pace = ((carry.pace ?? 0) - EASE_RATE * push) * fade;
+    carry.drawn = drawn - off + (off + push) * fade;
+    if (Math.abs(carry.drawn - target) < EASE_DONE && Math.abs(carry.pace) < EASE_DONE / 50) [carry.drawn, carry.pace] = [target, 0];
   }
 
   /**
@@ -660,28 +710,56 @@ export class Motion {
   }
 
   /**
-   * Where the picture goes while it isn't known whether a twist that has just begun is a slice: where the gyro says, but
-   * without that twist.
+   * Where the picture goes when it follows the gyro: where the gyro says, but without a quick twist about a flat axis that
+   * has only just begun. It isn't known yet whether that's a slice, and a side drawn going along would have to come back.
+   * Once it's known that the whole cube is turning, the picture eases there.
    */
-  private withoutStir(read: Quat, now: number): Quat {
-    if (this.carry || !this.following || !this.rest.length) { this.stir = null; return read; }
+  private withoutStir(now: number): Quat {
+    if (this.carry || !this.following || !this.rest.length) { this.stir = null; return this.lagging(now); }
+    const read = this.lagging(now);
+    /** As it's drawn, but for what the gyro says about this axis. */
+    const only = (axis: Axis) => multiply(this.held, around(axisVector(axis), twistOf(multiply(invert(this.held), read), axis)));
+    const upright = this.upright();
     // A side waits for the gyro's word: until it's had it, the picture doesn't go further round that axis.
     const waits = this.told.find((one) => !one.drawn);
-    if (waits) {
-      const twist = (q: Quat) => twistOf(multiply(invert(this.rest[waits.axis].q), q), waits.axis);
-      return multiply(read, around(axisVector(waits.axis), twist(this.held) - twist(read)));
+    if (waits && waits.axis !== upright) return only(upright);
+    // The quick twist that's going on, or was a moment ago, about an axis that lies flat: the one that has gone furthest.
+    const runs = AXES.filter((one) => one !== upright).flatMap((axis) => {
+      const run = this.run(axis);
+      return run && run.seen > this.carriedTill ? [{ at: run.seen, word: Math.abs(twistOf(multiply(invert(run.q), this.following!), axis)) }] : [];
+    });
+    const run = runs.reduce<typeof runs[number] | null>((most, one) => (!most || one.word > most.word ? one : most), null);
+    if (!run || run.word < BEGUN) {
+      // What was waited out and never eased in is only a little: it comes in the same way.
+      if (this.stir && !this.stir.eased) this.easeIn(now);
+      this.stir = null;
+      return this.lagging(now);
     }
-    if (!this.likely) { this.stir = null; return read; }
-    const upright = this.upright();
-    const axis = AXES.filter((one) => one !== upright).reduce((most, one) => (Math.abs(this.word(one)) > Math.abs(this.word(most)) ? one : most));
-    const word = this.word(axis);
-    if (Math.abs(word) < BEGUN) { this.stir = null; return read; }
-    if (this.stir?.axis !== axis) this.stir = { axis, at: now };
-    if (now - this.stir.at > STIR_MS || Math.abs(word) >= SLICE_WORD) return read;
-    return multiply(read, around(axisVector(axis), -word));
+    // Another twist than the one that was waited out: readings come 90 ms apart, and where one began may shift by a reading.
+    if (!this.stir || Math.abs(run.at - this.stir.run) > 2 * GYRO_MS + 50) this.stir = { at: this.stir && !this.stir.eased ? this.stir.at : now, run: run.at, eased: false };
+    if (this.stir.eased) return read;
+    if (run.word >= SLICE_WORD) this.stir.far ??= now;
+    if (now - this.stir.at < STIR_MS && !(this.stir.far !== undefined && now - this.stir.far >= STIR_GRACE_MS)) return only(upright);
+    this.easeIn(now);
+    this.stir.eased = true;
+    return this.lagging(now);
   }
 
-  /** Begins, draws and ends a turn that the hand makes with the core. */
+  /** From how it's drawn now, the picture comes round to what the gyro says, gently. */
+  private easeIn(now: number): void {
+    if (this.following) this.lag = { q: multiply(invert(this.following), this.held), since: now, ms: STIR_EASE_MS };
+  }
+
+  /** What the gyro says, less what the picture is still behind it by. */
+  private lagging(now: number): Quat {
+    const { lag, following } = this;
+    if (!following) return this.held;
+    if (!lag) return following;
+    const ms = lag.ms ?? SETTLE_BACK_MS;
+    if (now - lag.since >= ms) { this.lag = null; return following; }
+    return multiply(following, between(lag.q, STILL, glide(share(now, lag.since, ms))));
+  }
+
   private carryOn(now: number): void {
     this.carried = null;
     if (this.scrub || !this.following) { this.endCarry(); return; }
@@ -698,7 +776,8 @@ export class Motion {
     }
     const carry = this.carry;
     if (!carry) return;
-    const { gyro, shown, told } = this.twisted(carry, now);
+    this.easeOn(carry, this.twisted(carry, now).target, now);
+    const { gyro, shown, told, target } = this.twisted(carry, now);
     // A side that's expected to have stayed hasn't been reported yet: it may still be.
     const isOwed = carry.told !== null && now - carry.told < OTHER_SIDE_MS && carry.stays.some((stay) => stay && !stay.base);
     // Standing still, or nothing heard from the gyro for a while.
@@ -706,8 +785,8 @@ export class Motion {
     carry.release ||= carry.told === null
       // Back where it began, or it stands still and no side was reported: the whole cube was turned.
       ? Math.abs(this.word(carry.axis)) < BEGUN / 2 || (calm !== null && now - calm >= UNREPORTED_MS)
-      // The gyro has come to rest: where it was reported to, or it has had its time.
-      : !isOwed && now - carry.told >= TURN_MS && (calm !== null
+      // The gyro has come to rest: where it was reported to, or it has had its time. Not before it's drawn there: it's a little behind the hand.
+      : !isOwed && now - carry.told >= TURN_MS && Math.abs(shown - target) < BEGUN && (calm !== null
         ? Math.abs(gyro - told) <= SETTLED || now - carry.told >= CONFIRM_MS
         // Still going round. Well past what was reported, the hand is turning the whole cube.
         : Math.sign(told) * (gyro - told) > PAST || now - carry.told >= STILL_GOING_MS);
@@ -768,6 +847,7 @@ export class Motion {
       // Still going round, it's on the next turn already: that began where this one was reported to end.
       this.rest[carry.axis] = calm === null && told ? { q: multiply(carry.anchor, around(axisVector(carry.axis), told)), calm, told: this.lastAdvance } : { q: this.following, calm };
     }
+    if (carry) this.carriedTill = this.lastAdvance;
     this.carry = this.carried = null;
   }
 
