@@ -4,7 +4,7 @@ import { askWorker } from '../background';
 import { openKnownCube, openNativeCube } from '../bluetooth/native';
 import { SimulatedCube } from '../bluetooth/simulated';
 import { openWebCube, webBluetoothAvailable } from '../bluetooth/web';
-import type { Face } from '../cube/state';
+import { type Face, parseTurn } from '../cube/state';
 import { Cues } from '../cues';
 import { type Scrambler, startScrambler } from '../scramble/scrambler';
 import { Backup } from '../storage/backup';
@@ -102,7 +102,8 @@ export function createApp({ simulate = false } = {}): App {
     isConnected: () => link.status.peek() === 'on',
     isSolving: () => solving.phase.peek() === 'solving',
     turnsLeft: () => (['scrambling', 'ready'].includes(solving.phase.peek()) ? solving.turns.peek().map(({ text }) => text) : null),
-    turnShown: () => picture.live.coming,
+    // While a cross is planned the cube shows no turn, and yet one is due.
+    turnShown: () => picture.live.coming ?? (stuck.plan.peek() && stuck.next.peek() ? parseTurn(stuck.next.peek()!.text) : null),
     heldAs: () => (link.hold.peek() && link.grip.peek()) ?? link.asked.peek(),
     sureOfHold: () => { if (!link.hold.peek()) link.recentre(link.asked.peek()); },
     holdWanted: () => {
