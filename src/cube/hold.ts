@@ -116,6 +116,16 @@ export function readAlg(alg: string, hold: Hold): AlgStep[] {
   });
 }
 
+/**
+ * Whether a side that the cube reported was the one that stayed in a turn of two layers: the hold went from `before` to
+ * `after` the way it does in such a turn. Asked in the cube's own sides, so it holds whichever way the room is taken to be.
+ */
+export const wasWide = ({ face, quarters }: Turn, before: Hold, after: Hold): boolean =>
+  quarters !== 2 && Object.keys(WIDE).some((name) => ['', "'"].some((way) => {
+    const [step] = readAlg(name + way, before);
+    return step.turns[0].face === face && step.turns[0].quarters === quarters && step.hold.up === after.up && step.hold.front === after.front;
+  }));
+
 /** An algorithm as the turns the cube will report, in cube names. */
 export const algTurns = (alg: string, hold: Hold): Turn[] => readAlg(alg, hold).flatMap((step) => step.turns);
 
