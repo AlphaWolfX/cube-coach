@@ -5,3 +5,7 @@
 .settings-details { display: grid; gap: 6px; padding: var(--2) 0; }
 .settings-details > span { display: flex; justify-content: space-between; gap: var(--4); }
 .settings-details > span > :last-child { color: var(--text); text-align: right; }
+
+/* The version line is also the way to what went wrong behind the scenes. It looks like the line it was. */
+.settings-version { display: block; width: 100%; }
+.settings-health { margin: var(--3) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; font-family: ui-monospace, monospace; -webkit-user-select: text; user-select: text; }

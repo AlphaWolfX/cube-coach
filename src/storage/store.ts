@@ -17,6 +17,11 @@ const asPromise = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject
  * Solves on this device. Everything saved or changed is also queued for each
  * backup, in the same step, so nothing can be saved without being backed up later.
  */
+/** How long the database may take to open, to read and to write before it's taken for stuck. A big import is one write. */
+const OPEN_MS = 4_000;
+const READ_MS = 8_000;
+const WRITE_MS = 60_000;
+
 export class Store {
   private db: Promise<IDBDatabase> | null = null;
 
@@ -25,6 +30,12 @@ export class Store {
   private open(): Promise<IDBDatabase> {
     this.db ??= new Promise((resolve, reject) => {
       const request = indexedDB.open(this.name, 2);
+      // Another page that still holds it, or a database that says nothing: better an error than waiting for good.
+      let isLate = false;
+      const late = setTimeout(() => {
+        isLate = true;
+        reject(new Error('The storage didn’t open.'));
+      }, OPEN_MS);
       request.onupgradeneeded = ({ oldVersion }) => {
         const db = request.result;
         if (oldVersion < 1) {
@@ -35,9 +46,15 @@ export class Store {
         }
         if (oldVersion < 2) db.createObjectStore('notes', { keyPath: 'id' }).createIndex('kind', 'kind');
       };
-      request.onerror = () => reject(request.error);
+      request.onerror = () => {
+        clearTimeout(late);
+        reject(request.error);
+      };
       request.onsuccess = () => {
+        clearTimeout(late);
         const db = request.result;
+        // Nobody is waiting for this one any more.
+        if (isLate) return db.close();
         db.onversionchange = () => db.close();
         db.onclose = () => { this.db = null; };
         resolve(db);
@@ -47,7 +64,16 @@ export class Store {
     return this.db;
   }
 
-  /** Runs one all-or-nothing step. iPhone sometimes drops the database in the background, so try twice. */
+  /** How many steps that change something are under way. */
+  private changing = 0;
+
+  /** Something is being written right now. */
+  get isWriting(): boolean { return this.changing > 0; }
+
+  /**
+   * Runs one all-or-nothing step. iPhone sometimes drops the database in the background, so try twice.
+   * One that gets no answer is given up, so whoever asked hears of it and nothing waits for good.
+   */
   private async step<T>(mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
     const attempt = async () => {
       const db = await this.open();
@@ -57,23 +83,32 @@ export class Store {
         tx.onabort = () => reject(tx.error ?? new Error('Saving was interrupted.'));
       });
       finished.catch(() => {});
-      let value: T;
+      let timer: ReturnType<typeof setTimeout>;
+      const silent = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The storage isn’t answering.')), mode === 'readonly' ? READ_MS : WRITE_MS);
+      });
+      silent.catch(() => {});
       try {
-        value = await work(tx);
+        const value = await Promise.race([work(tx), silent]);
+        await Promise.race([finished, silent]);
+        return value;
       } catch (error) {
         try { tx.abort(); } catch { /* already over */ }
         throw error;
+      } finally {
+        clearTimeout(timer!);
       }
-      await finished;
-      return value;
     };
+    if (mode !== 'readonly') this.changing++;
     try {
       return await attempt();
     } catch {
       const old = this.db;
       this.db = null;
       await old?.then((db) => db.close()).catch(() => {});
-      return attempt();
+      return await attempt();
+    } finally {
+      if (mode !== 'readonly') this.changing--;
     }
   }
 

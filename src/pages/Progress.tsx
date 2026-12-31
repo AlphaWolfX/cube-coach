@@ -20,7 +20,7 @@ import { BackupSheet } from './settings/Backup';
 
 /** What they average, how it's going, where the time goes, and every solve. */
 export function ProgressPage() {
-  const { library, open } = useApp();
+  const { library, open, whole } = useApp();
   const router = useRouter();
   const solves = library.current.value;
   const problem = library.problem.value;
@@ -38,6 +38,8 @@ export function ProgressPage() {
       </Page>
     );
   }
+  // A moment, until what was worked out before is read: then it's all there at once, and not in pieces.
+  if (solves.length && !whole.value) return <Page tabs scroll corner={<CubeSign />}>{null}</Page>;
   return (
     <Page tabs scroll corner={<CubeSign />}>
       <Overview />
@@ -138,7 +140,7 @@ const PATIENCE_MS = 86_400_000;
 
 /** What stands between the solves and being safe, if anything, with the way to put it right. */
 function Notice() {
-  const { library, backup, open, settings } = useApp();
+  const { library, backup, open, settings, trouble, retry } = useApp();
   const [opened, setOpened] = useState(false);
   const seen = settings.of('backupSeen', false);
   const problem = library.problem.value;
@@ -150,6 +152,7 @@ function Notice() {
   return (
     <>
       {problem ? <div role="alert">{say(problem, 'Try again', () => void open())}</div>
+        : trouble.value ? say(trouble.value, 'Try again', retry)
         : failing ? say(failing, 'Backup', () => setOpened(true))
           : (missing || opened) && say('These are only on this phone.', 'Back up', () => { setOpened(true); })}
       {backup && <BackupSheet open={opened} onClose={() => { setOpened(false); seen.value = true; }} />}

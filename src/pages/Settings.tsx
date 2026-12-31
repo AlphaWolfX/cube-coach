@@ -127,10 +127,26 @@ function VibrationRow() {
 
 /** Which version this is: when its last change was made. The installed app also says whether that's the newest, because it fetches newer ones itself. */
 function Version() {
-  const { version, updates } = useApp();
+  const { version, updates, health } = useApp();
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const state = updates?.state.value;
   const about = !state ? '' : state.is === 'failed' ? state.why : state.is === 'current' ? 'Up to date' : state.is === 'ready' ? 'A newer one begins at the next start' : '';
-  return <p class="small second centre">{`Version ${versionText(version)}`}{about && ` · ${about}`}</p>;
+  // For looking into trouble: tap the version, and it's all there as text to copy. Nothing of a solve is in it.
+  const text = open ? health.text({ waiting: state?.is === 'ready' ? state.made : 0, updates: state?.is === 'failed' ? state.why : '' }) : '';
+  return (
+    <>
+      <button type="button" class="small second centre settings-version" aria-expanded={open} onClick={() => { setOpen(!open); setCopied(false); }}>
+        {`Version ${versionText(version)}`}{about && ` · ${about}`}
+      </button>
+      {open && (
+        <>
+          <pre class="small second settings-health">{text}</pre>
+          <Button kind="quiet" onPress={() => void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy'}</Button>
+        </>
+      )}
+    </>
+  );
 }
 export const versionText = (made: number): string => new Date(made).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 

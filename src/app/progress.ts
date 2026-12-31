@@ -4,6 +4,7 @@ import { REVIEW_VERSION } from '../review';
 import type { Store } from '../storage/store';
 import type { AskCoach } from './answers';
 import { Goal } from './goal';
+import type { Health } from './health';
 import type { Library } from './library';
 import type { Overview } from './overview';
 import { FIRST_PACE } from './steps';
@@ -13,6 +14,8 @@ const LATEST = 12;
 /** Where time goes is judged by about this many. */
 const ENOUGH = 25;
 const DAY_MS = 86_400_000;
+/** While solves are worked out anew, what's shown follows this often. */
+const EACH_MS = 250;
 
 /** Averages, the steps of every solve and what's usual, kept up to date with the solves. For everything in src/progress. */
 export class Progress {
@@ -24,6 +27,10 @@ export class Progress {
   readonly ready = signal(false);
   /** Nothing is being worked out: `reviewed` holds every solve there is. For what mustn't be decided on half of them. */
   readonly settled = signal(false);
+  /** What was kept from before has been read, or can't be: from here on, `reviewed` has it. */
+  readonly opened = signal(false);
+  /** Why the steps couldn't be worked out, the last time it was tried. What was known before is still there. */
+  readonly problem = signal('');
   /** How long each step usually takes. Null under five solves. */
   readonly usual = computed(() => usualSteps(this.reviewed.value));
   /** The same as one time for each of the seven steps, for the ring. Before `usual` is known it's a guess. */
@@ -47,16 +54,20 @@ export class Progress {
     return {};
   });
   private readonly summaries: Summaries;
-  private opened: Promise<void> | null = null;
+  private reading: Promise<void> | null = null;
   /** Set while it's running, and whether solves changed since it began. */
   private running: { again: boolean } | null = null;
   /** What `overview` was asked about, and how many solves its chart was to show. */
   private lookedAt: readonly unknown[] = [];
   private last = Infinity;
 
-  constructor(private readonly library: Library, store: Pick<Store, 'setting' | 'set' | 'notes' | 'saveNote'>, private readonly ask: AskCoach) {
+  constructor(
+    private readonly library: Library, store: Pick<Store, 'setting' | 'set' | 'notes' | 'saveNote'>, private readonly ask: AskCoach,
+    private readonly health?: Pick<Health, 'reviewFailed' | 'note'>,
+  ) {
     this.goal = new Goal(computed(() => level(this.averages) ?? this.usualTime ?? sum(FIRST_PACE)), store);
-    this.summaries = new Summaries(store, (id) => library.recording(id), (solve, recording) => ask('summarise', solve, recording), REVIEW_VERSION);
+    this.summaries = new Summaries(store, (id) => library.recording(id), (solve, recording) => ask('summarise', solve, recording), REVIEW_VERSION,
+      (_, error) => health?.reviewFailed(error));
     effect(() => { if (library.loaded.value && library.solves.value) void this.catchUp(); });
     // A backup may have brought another goal.
     effect(() => { if (library.reloads.value) this.goal.load().catch(console.error); });
@@ -89,7 +100,16 @@ export class Progress {
     if (this.lookedAt === about) this.overview.value = overview;
   }
 
-  /** Works out the steps of any solves that are new here. */
+  /** Tries again what couldn't be worked out. */
+  retry(): void {
+    this.summaries.retry();
+    void this.catchUp();
+  }
+
+  /** Call it when the app comes back: what failed then may work now. */
+  wake(): void { if (this.problem.peek() && !this.running) this.retry(); }
+
+  /** Works out the steps of any solves that are new here. What was worked out before, by whichever version, is shown from the start and replaced as it goes. */
   private async catchUp(): Promise<void> {
     if (this.running) { this.running.again = true; return; }
     const running: { again: boolean } = this.running = { again: true };
@@ -99,18 +119,32 @@ export class Progress {
         running.again = false;
         const solves = this.library.solves.peek();
         const isReady = () => this.summaries.knowsLatest(solves, ENOUGH);
-        const publish = () => batch(() => { this.reviewed.value = this.summaries.reviewed(solves); this.ready.value = isReady(); });
+        const publish = () => batch(() => { this.reviewed.value = this.summaries.reviewed(solves); this.ready.value = isReady(); this.opened.value = true; });
         this.ready.value = isReady();
-        await (this.opened ??= this.summaries.load(solves));
-        await this.summaries.catchUp(solves, () => { publish(); return !running.again; });
+        await (this.reading ??= this.summaries.load(solves).catch((error: unknown) => {
+          // The next time, it's read again.
+          this.reading = null;
+          throw error;
+        }));
+        publish();
+        let last = Date.now();
+        const each = () => {
+          if (Date.now() - last < EACH_MS) return;
+          last = Date.now();
+          publish();
+        };
+        await this.summaries.catchUp(solves, () => { publish(); return !running.again; }, each);
         if (!running.again) publish();
       }
       this.loaded.value = true;
+      this.problem.value = '';
     } catch (error) {
       console.error(error);
+      this.health?.note(error);
+      this.problem.value = error instanceof Error && error.message ? error.message : 'It couldn’t be worked out.';
     } finally {
       this.running = null;
-      batch(() => { this.ready.value = true; this.settled.value = true; });
+      batch(() => { this.ready.value = true; this.settled.value = true; this.opened.value = true; });
     }
   }
 }

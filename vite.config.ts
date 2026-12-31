@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { catalogue } from './src/app/coaches';
 
 /**
  * What the web part needs from the app around it. Raise it, together with `shell` of WebPart in
@@ -46,7 +47,8 @@ const updateList = (): Plugin => {
 export default defineConfig({
   // Relative paths, so the same build works on GitHub Pages and inside the iPhone app.
   base: './',
-  define: { __MADE__: JSON.stringify(made) },
+  // Everything there is to learn takes a while to list, and is the same for as long as the code is. Worked out here, practice opens without waiting for it.
+  define: { __MADE__: JSON.stringify(made), __CATALOGUE__: JSON.stringify(catalogue()) },
   plugins: [updateList()],
   build: {
     target: 'es2022',
