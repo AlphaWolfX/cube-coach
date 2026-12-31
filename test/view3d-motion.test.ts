@@ -326,7 +326,7 @@ describe('turns that the hand makes with the core', () => {
     const jump = [0, 0];
     let before = first;
     let turned = false;
-    for (let t = 480; t <= 2_200; t += 4) {
+    for (let t = 480; t <= 2_200 + ms; t += 4) {
       if (t % 20 === 0) motion.follow(gyro(t), t);
       while (events.length && events[0].at <= t) motion.turn(events.shift()!.turn, t);
       motion.advance(t);
@@ -350,7 +350,8 @@ describe('turns that the hand makes with the core', () => {
   const M = { face: 'L', quarters: 1, middle: true } as const;
 
   it('keeps both sides still through an M that is due, and turns only the middle', () => {
-    for (const ms of [90, 180, 400, 1_200]) {
+    // From a flick to a beginner's careful four seconds.
+    for (const ms of [90, 180, 400, 1_200, 4_000]) {
       const { off, jump, isRight, away } = hands('M', { due: { ...M, face: readAlg('M', SOLVING_HOLD)[0].middle!.face }, ms });
       // The first few degrees could be anything, so the picture has followed them, and takes them back.
       expect([Math.max(...off) < 4, Math.max(...jump) < 2, isRight, Math.round(away)], `${ms} ms: ${off} ${jump}`).toEqual([true, true, true, 90]);

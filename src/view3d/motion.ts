@@ -26,10 +26,16 @@ const JITTER = 0.3 * DEGREE;
 
 /** Slower than this about the axis of a side, the cube is only being held: radians a millisecond. */
 const REST_RATE = (40 * DEGREE) / 1000;
+/** About the axis of a slice or of two layers that are due, a slow hand counts too. */
+const DUE_RATE = (12 * DEGREE) / 1000;
+/** The gyro reports about this often while it moves. */
+const GYRO_MS = 50;
 /** How it was held before a twist stays known for this long after the twist has ended, because sides are reported late. */
 const LINGER_MS = 350;
 /** Twisted this far about the axis of a slice that's due, the slice has begun. */
-const BEGUN = 6 * DEGREE;
+const BEGUN = 3 * DEGREE;
+/** From here on it can't be the hand shaking, and the arrow for it goes. */
+const UNDER_WAY = 10 * DEGREE;
 /** A side that's reported was kept still by the hand if the rest of the cube went round against it at least this far, and no further than the turn and this much. */
 const WORD = 25 * DEGREE;
 const OVER = 35 * DEGREE;
@@ -41,6 +47,9 @@ const CONFIRM_MS = 450;
 const UNREPORTED_MS = 450;
 /** This near to what was reported, the twist is over. */
 const SETTLED = 12 * DEGREE;
+/** The next quarter of the same turn is reported before the gyro is this far past the last. */
+const PAST = 60 * DEGREE;
+const STILL_GOING_MS = 4_000;
 const RELEASE_MS = 220;
 
 /** Fast at first, then settling. For things that have already happened. */
@@ -295,10 +304,13 @@ export class Motion {
     this.read = { q: to, at: now };
     if (!before || !this.rest.length) { this.rest = AXES.map(() => ({ q: to, calm: now })); return; }
     const moved = multiply(invert(before.q), to);
-    const ms = Math.max(1, now - before.at);
+    // A gyro that said nothing for a while stood still, as it last said.
+    if (now - before.at >= LINGER_MS) this.rest = AXES.map(() => ({ q: before.q, calm: before.at }));
+    const ms = Math.max(1, Math.min(now - before.at, GYRO_MS));
     for (const axis of AXES) {
       const rest = this.rest[axis];
-      if (Math.abs(twistOf(moved, axis)) / ms >= REST_RATE) rest.calm = null;
+      const isDue = this.due?.axis === axis && (this.due.stays[0] || this.due.stays[1]);
+      if (Math.abs(twistOf(moved, axis)) / ms >= (isDue ? DUE_RATE : REST_RATE)) rest.calm = null;
       else if (now - (rest.calm ??= now) >= LINGER_MS) rest.q = to;
     }
   }
@@ -397,8 +409,11 @@ export class Motion {
     carry.release ||= carry.told === null
       // Back where it began, or it stands still and no side was reported: the whole cube was turned.
       ? Math.abs(this.word(carry.axis)) < BEGUN / 2 || (calm !== null && now - calm >= UNREPORTED_MS)
-      // The gyro agrees, or it has had its time and doesn't.
-      : now - carry.told >= TURN_MS && (Math.abs(gyro - told) <= SETTLED ? calm !== null || now - carry.told >= CONFIRM_MS : now - carry.told >= CONFIRM_MS * (calm === null ? 3 : 1));
+      // The gyro has come to rest: where it was reported to, or it has had its time.
+      : now - carry.told >= TURN_MS && (calm !== null
+        ? Math.abs(gyro - told) <= SETTLED || now - carry.told >= CONFIRM_MS
+        // Still going round. Well past what was reported, the hand is turning the whole cube.
+        : Math.sign(told) * (gyro - told) > PAST || now - carry.told >= STILL_GOING_MS);
     const step = Math.max(0, now - carry.seen) / RELEASE_MS;
     carry.seen = now;
     carry.left = carry.release ? Math.max(0, carry.left - step) : Math.min(1, carry.left + step);
@@ -413,7 +428,7 @@ export class Motion {
       axis: carry.axis,
       orientation: multiply(this.held, around(axisVector(carry.axis), (shown - gyro) * left)),
       angles: [angle(carry.stays[0]), angle(carry.stays[1])],
-      busy: !carry.release && (carry.told === null ? Math.abs(shown) > BEGUN : now - carry.told < TURN_MS || Math.abs(shown - told) > SETTLED),
+      busy: !carry.release && (carry.told === null ? Math.abs(shown) > UNDER_WAY : now - carry.told < TURN_MS || Math.abs(shown - told) > SETTLED),
     };
   }
 
@@ -425,7 +440,13 @@ export class Motion {
 
   /** From here on the cube is held as it is now: what it twisted for the turn is done with. */
   private endCarry(): void {
-    if (this.carry && this.following && this.rest.length) this.rest[this.carry.axis] = { q: this.following, calm: this.read?.at ?? null };
+    const carry = this.carry;
+    if (carry && this.following && this.rest.length) {
+      const calm = this.rest[carry.axis].calm;
+      const told = carry.stays.reduce((most, stay) => (stay && Math.abs(stay.base) > Math.abs(most) ? stay.base : most), 0);
+      // Still going round, it's on the next turn already: that began where this one was reported to end.
+      this.rest[carry.axis] = calm === null && told ? { q: multiply(carry.anchor, around(axisVector(carry.axis), told)), calm } : { q: this.following, calm };
+    }
     this.carry = this.carried = null;
   }
 

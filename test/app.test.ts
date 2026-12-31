@@ -20,7 +20,9 @@ import { endOf, holdAt } from '../src/app/walk';
 import { CUE_SETTINGS, Cues } from '../src/cues';
 import { LiveSteps } from '../src/review';
 import { SOLVING_HOLD, algTurns, readAlg } from '../src/cube/hold';
-import { SOLVED, applyTurns, formatTurns, isSolved, parseTurn } from '../src/cube/state';
+import { NORMALS, SOLVED, applyTurns, formatTurns, isSolved, parseTurn } from '../src/cube/state';
+import { Motion, turnedPose } from '../src/view3d/motion';
+import { DEGREE, angleBetween, multiply } from '../src/view3d/quat';
 import { CASES } from '../src/lastlayer';
 import { pathBetween } from '../src/scramble/generate';
 import { fromText, toText } from '../src/storage/format';
@@ -116,6 +118,63 @@ describe('the buttons of the pretend cube', () => {
       expect(cube.state, id).toBe(applyTurns(before, formatTurns(algTurns(text, hold))));
     }
   });
+
+  it('turn the middle layer and two layers as hands do, and the picture keeps still what the hand keeps still', async () => {
+    const { link, cube, simulator } = setUp();
+    const motion = new Motion();
+    const heard: { at: number; what: string }[] = [];
+    link.follow({
+      cubeState: (state) => motion.show(state),
+      cubeTurn: (move) => { heard.push({ at: performance.now(), what: move.turn }); motion.turn(parseTurn(move.turn), performance.now()); },
+      cubeTilt: (q) => { heard.push({ at: performance.now(), what: 'gyro' }); motion.follow(q, performance.now()); },
+      cubeGone: () => {},
+    });
+    await link.connect();
+    await until(() => link.state.value === SOLVED && link.grip.peek() !== null);
+    link.recentre(SOLVING_HOLD);
+    const where = () => {
+      const now = performance.now();
+      motion.advance(now);
+      const turning = motion.turning(now);
+      return motion.pieces.map((pose) => ({ at: pose.at, q: multiply(motion.orientation, turnedPose(pose, turning).turned) }));
+    };
+    for (const text of ['M', "M2", 'f', "r'", 'S', 'u2']) {
+      const [step] = readAlg(text, link.grip.peek()!);
+      const axis = NORMALS[step.turns[0].face].findIndex(Boolean);
+      // Both sides stay for the middle; with two layers, the side the cube reports.
+      const stays = step.middle ? [-1, 1] : [NORMALS[step.turns[0].face][axis]];
+      motion.expect(step.middle ? { ...step.middle, quarters: step.turns[0].quarters === 2 ? 2 : step.middle.quarters, middle: true } : { ...step.wide!, wide: true });
+      await new Promise((done) => setTimeout(done, 500));
+      const first = where();
+      heard.length = 0;
+      let off = 0;
+      let middle = 0;
+      const watch = setInterval(() => where().forEach(({ at, q }, i) => {
+        const turned = angleBetween(first[i].q, q) / DEGREE;
+        // A center looks the same turned about itself, and the picture doesn't keep track of that.
+        if (at.filter(Boolean).length < 2) return;
+        if (stays.some((end) => Math.abs(at[axis] - end) < 0.5)) off = Math.max(off, turned);
+        else if (!at[axis]) middle = Math.max(middle, turned);
+      }), 8);
+      const began = performance.now();
+      await simulator.turnLikeHands(text, 160);
+      await until(() => link.state.value === cube.state && link.grip.peek()?.up === step.hold.up && link.grip.peek()?.front === step.hold.front);
+      await new Promise((done) => setTimeout(done, 700));
+      clearInterval(watch);
+      const turns = heard.filter(({ what }) => what !== 'gyro');
+      const two = text.includes('2') ? 2 : 1;
+      expect(turns.length, text).toBe(step.turns.length * two);
+      // The gyro goes first and bit by bit, and the sides come one after the other.
+      expect(heard[0].what, text).toBe('gyro');
+      expect(heard.filter(({ what, at }) => what === 'gyro' && at < turns[0].at).length, text).toBeGreaterThan(2);
+      expect(turns[0].at - began, text).toBeGreaterThan(60);
+      if (step.middle) expect(turns[1].at - turns[0].at, text).toBeGreaterThan(10);
+      expect(off, `${text}: its sides moved`).toBeLessThan(6);
+      expect(Math.round(middle / 10), `${text}: the middle turned`).toBe(9 * two);
+      expect(motion.state, text).toBe(cube.state);
+      expect(motion.busy, text).toBe(false);
+    }
+  }, 20_000);
 
   it('stop what another one began, and themselves', async () => {
     const { link, solving, simulator } = setUp();

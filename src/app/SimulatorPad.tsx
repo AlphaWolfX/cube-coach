@@ -40,7 +40,7 @@ export function SimulatorPad({ simulator }: { simulator: Simulator }) {
   };
   const turn = (text: string) => press(text, () => {
     if (!link.isFollowed) router.tab('solve');
-    return simulator.turnAsHeld(text);
+    return simulator.turnLikeHands(text);
   });
 
   useEffect(() => {

@@ -3,7 +3,7 @@ import { Quaternion } from 'three';
 import type { SimulatedCube } from '../bluetooth/simulated';
 import { planCross } from '../cross';
 import { type AskAddress, CubeError, type CubeTransport, normaliseAddress } from '../bluetooth/transport';
-import { type Hold, SOLVING_HOLD, algTurns, middleText, readAlg } from '../cube/hold';
+import { type Hold, SOLVING_HOLD, algTurns, middleText, readAlg, wideText } from '../cube/hold';
 import { type RawQuaternion, drawnAs } from '../cube/orientation';
 import { type NextTurn, SOLVED, type Turn, applyTurns, formatTurn, formatTurns, invertTurns, parseTurn, parseTurns } from '../cube/state';
 import { chooseNext, crossDone } from '../f2l';
@@ -300,14 +300,55 @@ export class Simulator {
     this.holdLike(from, steps.at(-1)!.hold);
   }
 
+  /**
+   * The same, the way hands do it on a real cube. For the middle layer, or two layers at once, the cube's core goes
+   * round: its gyro says so little by little from the first moment, and the sides it senses turning are reported
+   * on the way, one a moment after the other. `ms` is the time for a quarter turn.
+   */
+  async turnLikeHands(text: string, ms = 200): Promise<void> {
+    let from = this.app.heldAs();
+    for (const whole of readAlg(text, from)) {
+      // Half a turn is two quarters to the cube.
+      const isTwo = whole.text.includes('2') && (!whole.turns.length || !!whole.middle || !!whole.wide);
+      for (const part of isTwo ? [whole.text.replace('2', ''), whole.text.replace('2', '')] : [whole.text]) {
+        const [{ turns, hold }] = readAlg(part, from);
+        if (hold.up === from.up && hold.front === from.front) this.cube.turn(formatTurns(turns));
+        else await this.swingTo(from, hold, ms, turns);
+        from = hold;
+      }
+    }
+  }
+
+  /** How the gyro reads once the cube is held this other way. */
+  private tiltedFor(from: Hold, to: Hold): Quaternion {
+    const { x, y, z, w } = this.cube.tilted;
+    // The cube counts +y as blue and +z as white. What's drawn has white along +y and green along +z.
+    return new Quaternion(x, z, -y, w).multiply(drawnAs(from).invert()).multiply(drawnAs(to));
+  }
+  private tiltTo(q: Quaternion): void { this.cube.tilt({ x: q.x, y: -q.z, z: q.y, w: q.w }); }
+
+  /** The core goes round to this hold in so many milliseconds, and these sides are reported on the way. */
+  private async swingTo(from: Hold, to: Hold, ms: number, turns: readonly Turn[]): Promise<void> {
+    this.app.sureOfHold();
+    const { x, y, z, w } = this.cube.tilted;
+    const start = new Quaternion(x, z, -y, w);
+    const end = this.tiltedFor(from, to);
+    const due = turns.map((turn, i) => ({ turn, at: turns.length > 1 ? [0.55, 0.7][i] : 0.6 }));
+    // By the clock, so that it takes as long as hands do even where the page is slow.
+    const began = performance.now();
+    for (let done = 0; done < 1;) {
+      await this.wait(Math.min(20, ms));
+      done = Math.min(1, (performance.now() - began) / ms);
+      this.tiltTo(start.clone().slerp(end, done));
+      while (due.length && due[0].at <= done) this.cube.turn(formatTurn(due.shift()!.turn));
+    }
+  }
+
   /** True if they had to turn the whole cube for it. */
   private holdLike(from: Hold, to: Hold): boolean {
     if (from.up === to.up && from.front === to.front) return false;
     this.app.sureOfHold();
-    const { x, y, z, w } = this.cube.tilted;
-    // The cube counts +y as blue and +z as white. What's drawn has white along +y and green along +z.
-    const q = new Quaternion(x, z, -y, w).multiply(drawnAs(from).invert()).multiply(drawnAs(to));
-    this.cube.tilt({ x: q.x, y: -q.z, z: q.y, w: q.w });
+    this.tiltTo(this.tiltedFor(from, to));
     return true;
   }
 
@@ -375,7 +416,8 @@ export class Simulator {
     if (!known) return null;
     const turn: NextTurn | undefined = this.app.turnShown() ?? known[0];
     if (!turn) return false;
-    if (turn.middle) this.turnAsHeld(middleText(this.app.heldAs(), turn));
+    if (turn.middle) await this.turnLikeHands(middleText(this.app.heldAs(), turn), LIKE_HANDS_MS);
+    else if (turn.wide) await this.turnLikeHands(wideText(this.app.heldAs(), turn), LIKE_HANDS_MS);
     else this.turn(formatTurn(turn));
     await this.wait(1);
     // That was the last one.
@@ -469,5 +511,7 @@ export class Simulator {
 
 /** As the cube's gyro reports it: turned over, with green still in front. */
 const YELLOW_UP = { x: 0, y: -1, z: 0, w: 0 };
+/** A quick quarter turn of the middle layer, or of two layers. */
+const LIKE_HANDS_MS = 120;
 
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, Math.max(0, ms)); });
