@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COLOUR, HOLDS, WHITE_UP, SOLVING_HOLD, algTurns, cubeFace, heldFace, heldText, middleOf, middleText, readAlg, rotateHold,
+  COLOUR, HOLDS, WHITE_UP, SOLVING_HOLD, algTurns, cubeFace, heldFace, heldText, middleOf, middleText, readAlg, rotateHold, wideText,
 } from '../src/cube/hold';
 import { SOLVED, applyTurn, applyTurns, parseTurns } from '../src/cube/state';
 
@@ -59,6 +59,24 @@ describe('reading algorithms', () => {
       const last = readAlg("x y' M z2", hold).at(-1)!;
       expect(HOLDS).toContainEqual(last.hold);
     }
+  });
+});
+
+describe('two layers in one hand', () => {
+  it('are due as the side the hand turns, though the cube reports the one opposite', () => {
+    for (const hold of HOLDS) {
+      for (const text of ['r', "r'", 'r2', 'f', "f'", 'u', "l'", 'd2', 'b']) {
+        const [step] = readAlg(text, hold);
+        const due = middleOf(step, step.turns)!;
+        expect([due.wide, heldFace(hold, due.face), due.face === step.turns[0].face], `${text} held ${hold.up}${hold.front}`).toEqual([true, text[0].toUpperCase(), false]);
+        expect(wideText(hold, due)).toBe(text);
+        // Something else came first.
+        expect(middleOf(step, [{ face: due.face, quarters: 1 }])).toBeNull();
+      }
+    }
+    // Half of it is left.
+    const [f2] = readAlg('f2', SOLVING_HOLD);
+    expect(wideText(SOLVING_HOLD, middleOf(f2, [{ ...f2.turns[0], quarters: 1 }])!)).toBe('f');
   });
 });
 
