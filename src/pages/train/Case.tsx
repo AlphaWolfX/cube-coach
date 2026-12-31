@@ -9,6 +9,7 @@ import { bracketIn, firstLookOf, habitOf, itemOf, partFirst, withCorners } from 
 import type { Player } from '../../app/player';
 import type { Training } from '../../app/training';
 import { type CaseNotes, caseNotes, caseWalk, choicesFor } from '../../app/walks';
+import { namedBy } from '../../cube/triggers';
 import { type CaseId, caseOf } from '../../lastlayer';
 import { type ItemId, LOOK_AHEAD, NEW_GOES, kindOf, nowOn } from '../../training';
 import { Button, Facts, Icon, IconButton, List, Patterns, Row, Sheet, turnText } from '../../ui';
@@ -99,7 +100,7 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
           {all.map(({ key, chunks, about }) => (
             <Row key={key} detail={key === better ? <span class="case-better" data-step={kindOf(item)}>{about}</span> : about} onPress={() => choose(key)}
               after={<span class="case-mark">{key === theirs && <span class="small second">Yours</span>}{key === chosen && <Icon name="check" />}</span>}>
-              <span class="case-choice">{chunks.map(({ text }, i) => <span key={i}>{turnText(text)}</span>)}</span>
+              <span class="case-choice">{chunks.map(({ text }, i) => <span key={i}>{namedBy(text) && <small class="case-trigger">{namedBy(text)!.short}</small>}{turnText(text)}</span>)}</span>
             </Row>
           ))}
         </List>
@@ -128,7 +129,7 @@ function Notes({ notes: { name, see, idea, parts }, player }: { notes: CaseNotes
       {idea && <p class="case-idea second"><Sentences text={idea} /></p>}
       <div class="case-parts" data-playing={now >= 0 || undefined}>
         {parts.map(({ turns, thought }, i) => (
-          <button key={i} type="button" data-now={i === now || undefined} onClick={() => player.look(starts[i])}>
+          <button key={i} type="button" data-now={i === now || undefined} data-named={namedBy(turns) ? '' : undefined} onClick={() => player.look(starts[i])}>
             <Patterns groups={[turns]} size={24} />
             <span class="case-thought second"><span>{turnText(thought)}</span></span>
           </button>

@@ -11,7 +11,7 @@ import { plural } from '../../app/words';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { pairName } from '../../f2l';
 import { type Attempt, paceFor } from '../../training';
-import { Button, CubeStage, IconButton, PatternRow, StepRing, TurnStrip, nextSpoken } from '../../ui';
+import { Button, CubeStage, IconButton, AlgLine, StepRing, TurnStrip, nextSpoken } from '../../ui';
 import { ConnectButton, Headline, Line } from '../coach/parts';
 import { PACE_NEXT } from '../coach/Trainer';
 import { tenths } from '../numbers';
@@ -122,7 +122,7 @@ function Going({ ahead, was, isDone }: { ahead: Ahead; was?: number; isDone: boo
       <div key={round ? stops : time && gaps.length}><Headline now={time} /></div>
       {!round && <p class="look-beside body centre second">{time && was !== undefined && `Was ${tenths(was)}.`}</p>}
       <Line wrong={due?.wrong}>{isDone ? '' : due?.wrong ? `Undo with ${held(due.text)}` : lineFor(ahead)}</Line>
-      {due && <div class="look-first"><PatternRow turns={first.map(held)} done={first.length - ahead.left.value.filter(({ wrong }) => !wrong).length} /></div>}
+      {due && <div class="look-first"><AlgLine groups={[first.map(held)]} at={first.length - ahead.left.value.filter(({ wrong }) => !wrong).length} waits={due.wrong} /></div>}
       {coached.practice.phase.value === 'ready' && due && <p class="sr" role="status">{nextSpoken([{ ...due, text: held(due.text) }])}</p>}
     </>
   );

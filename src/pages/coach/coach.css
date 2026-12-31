@@ -1,7 +1,9 @@
 /* What's below the cube while something is taught or practised: one line on top, and one thing in the middle. */
 .coach { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.coach > .turn-strip, .coach > .patterns, .coach > .made, .coach > .beat, .coach > .clock, .coach > .places { margin-block: auto; }
+.coach > .turn-strip, .coach > .patterns, .coach > .alg-line, .coach > .made, .coach > .beat, .coach > .clock, .coach > .places { margin-block: auto; }
 .coach .patterns { justify-content: center; }
+/* A line of turns may come as close as 8px to the sides of the screen. */
+.coach > .alg-line, .coach-keep > .alg-line { width: auto; margin-inline: calc(8px - var(--6)); }
 .coach .turn-strip { --size-turn: 72px; }
 /* Room for the quiet button, so nothing moves when it comes and goes. */
 .page-body:last-child:has(> .coach) { padding-bottom: var(--touch); }
@@ -20,12 +22,11 @@
 .coach-thought { font-size: var(--size-number); font-weight: 600; line-height: 28px; font-variant-numeric: tabular-nums; }
 .coach-thought[data-long] { font-size: var(--size-body); line-height: 1.25; }
 .coach-words > [data-wrong] { color: var(--red); }
-/* The pattern that's due stands where the turns of the set-up were, and all of them below it. */
+/* The whole algorithm stands where the turns of the set-up were, on one line. */
 .coach-alg { display: grid; flex: 1; justify-items: center; margin-inline: calc(-1 * var(--3)); }
-.coach-alg:not([data-step]) { align-content: center; }
+.coach-alg:not([data-step]) { align-content: center; margin-inline: calc(8px - var(--6)); }
 .coach-alg[data-step] { grid-template-rows: minmax(0, 1fr) 80px minmax(0, 1fr); }
-.coach-alg[data-step] > :is(.pattern-row, .turn-strip) { grid-row: 2; }
-.coach-alg[data-step] > .patterns { grid-row: 3; align-self: start; }
+.coach-alg[data-step] > .turn-strip { grid-row: 2; }
 .coach-keep { position: relative; margin-block: auto; }
 .coach-keep > p { min-height: 22px; margin-top: var(--2); }
 .page-body:last-child:has(> .coach-go) { padding-bottom: var(--button); }

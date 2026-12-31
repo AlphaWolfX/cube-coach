@@ -1,5 +1,6 @@
 import type { AlgStep } from '../cube/hold';
 import { applyTurns, formatTurns } from '../cube/state';
+import { TRIGGERS } from '../cube/triggers';
 import { crossDone } from '../f2l';
 import { type Idea, type Walk, turnsIn } from './walk';
 
@@ -18,12 +19,15 @@ const MOST_EDGE_TURNS = 3;
 export const bitesFor = (step: 'cross' | 'f2l' | 'oll' | 'pll', walk: Walk): Bite[] =>
   (step === 'cross' ? edgesOf(walk) : step === 'f2l' ? insertsOf(walk) : bitesOf(walk));
 
-/** Four turns that everyone knows by one name. */
-const SEXY = ["R", 'U', "R'", "U'"];
+/** Turns that everyone knows by one name, with that name. */
+const SAID = TRIGGERS.filter(({ said }) => said).map(({ turns, name }) => ({ turns: turns.split(' '), name }));
 /** What there is to keep in mind: turns, and names for a few at once. */
 function wordsFor(texts: readonly string[]): string[] {
-  const at = texts.findIndex((_, i) => SEXY.every((text, k) => texts[i + k] === text));
-  return at < 0 ? texts.map(spokenTurn) : [...texts.slice(0, at).map(spokenTurn), 'sexy move', ...wordsFor(texts.slice(at + SEXY.length))];
+  for (let at = 0; at < texts.length; at++) {
+    const known = SAID.find(({ turns }) => turns.every((text, k) => texts[at + k] === text));
+    if (known) return [...texts.slice(0, at).map(spokenTurn), known.name, ...wordsFor(texts.slice(at + known.turns.length))];
+  }
+  return texts.map(spokenTurn);
 }
 /** Turns as they're read out: "F, sexy move, F prime". */
 export const spokenTurns = (texts: readonly string[]): string => wordsFor(texts).join(', ');

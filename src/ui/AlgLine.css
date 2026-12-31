@@ -1,0 +1,15 @@
+/* The whole algorithm on one line, as wide as the page allows. The gaps are the ones in fit.ts. */
+.alg-line { display: grid; align-content: center; justify-items: center; width: 100%; min-width: 0; }
+.alg-line .patterns { flex-wrap: nowrap; justify-content: center; column-gap: .24em; row-gap: 18px; line-height: 1.3; letter-spacing: -.02em; }
+.alg-line[data-lines='2'] .patterns { flex-wrap: wrap; }
+.alg-line .pattern { gap: .14em; }
+.alg-line .pattern::before { margin-right: -.2em; }
+.alg-line .pattern::after { margin-left: -.2em; }
+.alg-line .pattern button:active { opacity: .5; }
+/* Made: clearly behind. Still to come: there to be read. Due: bright, on a light patch that takes no room. */
+.alg-line .pattern [data-mark] { border-radius: .16em; transition: opacity var(--quick), background-color var(--fade), box-shadow var(--fade); }
+.alg-line .pattern [data-mark='done'] { opacity: .26; }
+.alg-line .pattern [data-mark='coming'] { opacity: .62; }
+.alg-line:not([data-waits]) .pattern [data-mark='due'] { background: rgb(255 255 255 / .14); box-shadow: 0 0 0 .1em rgb(255 255 255 / .14); }
+.alg-line[data-waits] .pattern [data-mark='due'] { opacity: .62; }
+.alg-line .pattern[data-done]::before, .alg-line .pattern[data-done]::after { opacity: .5; }

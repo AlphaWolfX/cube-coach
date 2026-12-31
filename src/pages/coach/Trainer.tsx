@@ -14,7 +14,7 @@ import { SOLVING_HOLD } from '../../cube/hold';
 import { SLOTS } from '../../f2l';
 import { caseOf, edgeLook, nameOf } from '../../lastlayer';
 import { type Attempt, type ItemId, howTo, isLastLayer, kindOf, paceFor } from '../../training';
-import { Button, CubeStage, IconButton, NumberDisplay, Patterns, TurnStrip, nextSpoken, turnSpoken, turnText } from '../../ui';
+import { AlgLine, Button, CubeStage, IconButton, NumberDisplay, TurnStrip, nextSpoken, turnSpoken, turnText } from '../../ui';
 import type { Highlight } from '../../view3d';
 import { tenths } from '../numbers';
 import { Alg, ConnectButton, Headline, Words } from './parts';
@@ -150,7 +150,7 @@ function Learned({ summary: { item, walk }, used, isAlone }: { summary: Summary;
       {isLastLayer(item) ? <Words headline={<Headline now={nameIn(item)} />}>{lookOf(item)}</Words>
         : <Words headline={<Headline now={`${plural(turns, 'turn')}.`} before={used && used > turns ? `You used ${used}.` : ''} />}>{walk.recap}</Words>}
       <div class="coach-keep">
-        {kind !== 'f2l' && kind !== 'look' && <Patterns groups={patternsOf(kind, walk)} size={28} />}
+        {kind !== 'f2l' && kind !== 'look' && <AlgLine groups={patternsOf(kind, walk)} />}
         <p class="body second centre" role="status">{isAlone ? 'Now alone.' : ''}</p>
       </div>
     </>
@@ -182,7 +182,7 @@ function Setup({ coached, why, aims }: { coached: Coached; why?: string; aims?: 
             : last && !isNamed ? <Result coached={coached} last={last} aim={aimAt(last.item)} line={hold} />
               : <Before coached={coached} why={why} aim={aimAt(task?.item)} line={twice ? hold || timesLeft(twice) : setUp(hold)} />}
       {isDone && !isLastLayer(task!.item) && !task!.bpm ? <Made turns={coached.made.value} needed={coached.needed.value} />
-        : twice ? <Alg {...twice} />
+        : twice ? <Alg patterns={twice.patterns} done={twice.done} wrong={turns[0]?.wrong} />
           // The algorithm isn't beside these: they're other turns, and it would look as if it were wrong.
           : learning ? <div class="coach-alg" data-step><TurnStrip turns={turns} /></div> : <TurnStrip turns={turns} />}
       {turns.length > 0 && <p class="sr" role="status">{nextSpoken(turns)}</p>}
@@ -257,7 +257,7 @@ function Running({ coached, tip, aims, isChoosing }: { coached: Coached; tip?: s
   return (
     <>
       <Words headline={name && <Headline now={name} />} look={isWrong || hold || text !== said?.text ? '' : said.look} wrong={isWrong}>{text}</Words>
-      {alg.value ? <Alg {...alg.value} /> : task.bpm ? <Beat bpm={task.bpm} />
+      {alg.value ? <Alg patterns={alg.value.patterns} done={alg.value.done} wrong={next?.wrong} /> : task.bpm ? <Beat bpm={task.bpm} />
         : isLast ? !isChoosing && <Clock practice={practice} isReady={isReady} /> : <Made turns={coached.made.value} needed={coached.needed.value} />}
       {next && <p class="sr" role="status">{nextSpoken([{ ...next, text: held(next.text) }])}</p>}
     </>
