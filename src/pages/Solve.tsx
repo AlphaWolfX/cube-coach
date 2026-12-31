@@ -8,7 +8,7 @@ import { nextOnCube } from '../app/walks';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, IconButton, NumberDisplay, RingTimes, Segmented, Sheet, StepRing, type StepGroup, TurnStrip, isPrime, nextSpoken, toast, turnText,
+  Button, CubeStage, Facts, Icon, List, NumberDisplay, RingTimes, Row, Segmented, Sheet, StepRing, type StepGroup, Toggle, TurnStrip, isPrime, nextSpoken, toast, turnText,
 } from '../ui';
 import { remove } from './changes';
 import { CubeSign } from './CubeSign';
@@ -25,7 +25,7 @@ export function SolvePage() {
   const { link, solving, stuck, library, settings, progress } = useApp();
   const router = useRouter();
   const held = useHeld();
-  const [sheet, setSheet] = useState<'solve' | 'scramble' | null>(null);
+  const [sheet, setSheet] = useState<'solve' | 'scramble' | 'coach' | null>(null);
   // Ready by the time anyone asks for the review.
   useReviewed(solving.finished.value?.id);
   useCube(solving);
@@ -71,35 +71,39 @@ export function SolvePage() {
     if (solve) void remove(library, solve, 'Canceled').catch(() => {});
   };
 
+  /** The one way to the coach, wherever the solve is. */
+  const coach = status === 'on' && <Button kind="quiet" pressed={isCoached} onPress={() => setSheet('coach')}>{isCoached ? 'Coach on' : 'Coach'}</Button>;
   let action: ComponentChildren = null;
   const helping = stuck.helping.value;
-  if (canAsk && isCoached && settings.coaching.value === 'every') {
-    // It helps already.
-  } else if (canAsk) {
-    // In the cross and in a pair, all there is to see is in view by then.
-    action = helping && stuck.byIdea.value ? <Button kind="quiet" onPress={() => stuck.hide()}>Hide</Button> : (
+  // With every step it helps already.
+  if (canAsk && isCoached && settings.coaching.value === 'every') action = coach;
+  else if (canAsk) {
+    action = (
       <>
-        <Button kind="quiet" onPress={() => void stuck.giveHint()}>Hint</Button>
-        <Button kind="quiet" onPress={() => (helping ? stuck.stopHelp() : stuck.help())}>{helping ? 'Whole alg' : 'Help'}</Button>
-        {screen === 'ready' && !isCoached && <CoachButton />}
+        {/* In the cross and in a pair, all there is to see is in view by then. */}
+        {helping && stuck.byIdea.value ? <Button kind="quiet" onPress={() => stuck.hide()}>Hide</Button> : (
+          <>
+            <Button kind="quiet" onPress={() => void stuck.giveHint()}>Hint</Button>
+            <Button kind="quiet" onPress={() => (helping ? stuck.stopHelp() : stuck.help())}>{helping ? 'Whole alg' : 'Help'}</Button>
+          </>
+        )}
+        {coach}
       </>
     );
   } else if (isAstray) action = <Button kind="quiet" onPress={() => solving.goOwnWay()}>My own solve</Button>;
   else if (screen === 'own') action = <Button kind="quiet" onPress={() => solving.follow()}>Scramble for me</Button>;
-  else if (isCoached && status === 'on') action = <Coaching />;
   else if (status === 'on') {
-    action = done && (
+    action = !done ? coach : (
       <>
         {done.scramble && <Button kind="beside" label="Retry the same scramble" onPress={() => solving.again(done)}>Retry</Button>}
         <Button onPress={() => review()}>Review</Button>
-        <CoachButton />
+        {coach}
       </>
     );
-    if (screen === 'scrambling') action = <CoachButton />;
   } else if (status !== 'unsupported') action = <ConnectButton />;
 
   return (
-    <Page tabs beside={isCoached && <CoachVoice />} corner={isCoached ? <Button kind="quiet" onPress={() => solving.coach(false)}>Done</Button> : screen === 'solving' || (own && screen === 'ready') ? <Button kind="quiet" onPress={cancel}>Cancel</Button> : <CubeSign />} action={action}>
+    <Page tabs corner={screen === 'solving' || (own && screen === 'ready') ? <Button kind="quiet" onPress={cancel}>Cancel</Button> : <CubeSign />} action={action}>
       <CubeStage label="Your cube" around={done ? (room) => <RingTimes data={steps} compare={compares} onStep={open} room={room} /> : null}
         ring={<StepRing data={steps} onStep={open} hidden={!timed} />} />
       <div class="solve" data-coached={isCoached || undefined}>
@@ -128,6 +132,7 @@ export function SolvePage() {
             .map((size) => ({ name: `Average of ${size}`, value: formatTime(progress.averages.at(size)) }))} />
         </SolveSheet>
       )}
+      <Sheet open={sheet === 'coach'} onClose={() => setSheet(null)} label="Coach"><CoachChoices /></Sheet>
       <Sheet open={sheet === 'scramble'} onClose={() => setSheet(null)} label="Scramble">
         <WholeScramble />
         <Button onPress={() => { setSheet(null); solving.skip(); }}>New scramble</Button>
@@ -136,29 +141,23 @@ export function SolvePage() {
   );
 }
 
-/** Gets coached instead of timed. */
-function CoachButton() {
-  const { solving } = useApp();
-  return <Button kind="quiet" onPress={() => solving.coach(true)}>Coach</Button>;
-}
-
-/** With the coach there: whether it speaks. */
-function CoachVoice() {
-  const { stuck, settings } = useApp();
+const COACHING = [{ value: 'every', text: 'Every step' }, { value: 'next', text: 'What’s next' }, { value: 'stuck', text: 'When stuck' }] as const;
+/** Everything about the coach in one place: whether it's there, whether it speaks, and how much it helps. */
+function CoachChoices() {
+  const { solving, stuck, settings } = useApp();
+  const { coaching } = settings;
+  const listening = useListening();
+  const isOn = solving.isCoached.value;
   const { voice } = settings.cues.value;
   return (
-    <IconButton icon={voice ? 'sound' : 'mute'} label="The coach’s voice" pressed={voice} onPress={() => {
-      settings.cues.value = { ...settings.cues.value, voice: !voice };
-      if (!voice) stuck.sayAgain();
-    }} />
+    <div class="coach-choices">
+      <List>
+        <Row before={<Icon name="hint" />} detail="Not timed, not saved" after={<Toggle label="Coach" on={isOn} onChange={(on) => solving.coach(on)} />}>Coach</Row>
+        <Row before={<Icon name={voice ? 'sound' : 'mute'} />} after={<Toggle label="Voice" on={voice} onChange={(on) => void listening.set(on).then(() => { if (on) stuck.sayAgain(); })} />}>Voice</Row>
+      </List>
+      <Segmented label="What the coach helps with" options={COACHING} value={coaching.value} onChange={(value) => { coaching.value = value; }} />
+    </div>
   );
-}
-
-const COACHING = [{ value: 'every', text: 'Every step' }, { value: 'next', text: 'What’s next' }, { value: 'stuck', text: 'When stuck' }] as const;
-/** How much the coach helps. */
-function Coaching() {
-  const { coaching } = useApp().settings;
-  return <Segmented label="What the coach helps with" options={COACHING} value={coaching.value} onChange={(value) => { coaching.value = value; }} />;
 }
 
 /** What stands where the time will be: zero, or the seconds of inspection that are left. */

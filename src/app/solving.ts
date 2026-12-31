@@ -137,18 +137,21 @@ export class Solving implements CubeListener {
     return left;
   };
 
-  /** With the coach from here on, or without it. A solve that was begun with it is over then. */
+  /**
+   * With the coach from here on, or without it. In the middle of a solve it joins in, and that solve doesn't count any
+   * more. One that was begun with it can't become a time, so it's over when the coach leaves.
+   */
   coach(isCoached: boolean): void {
-    if (this.phase.peek() === 'solving') {
-      // Their own time can't become one that doesn't count.
-      if (isCoached) return;
-      this.stop();
-    }
+    if (isCoached === this.isCoached.peek()) return;
+    const isSolving = this.phase.peek() === 'solving';
+    if (isSolving && !isCoached) this.stop();
     batch(() => {
-      this.next();
+      if (!isSolving) this.next();
       this.lastTry.value = null;
       this.isCoached.value = isCoached;
     });
+    // What was put aside of it, in case the app closes, isn't a solve to bring back.
+    if (isSolving && isCoached) this.options.library.keepUnfinished(null);
   }
 
   /** Another scramble instead of this one. */
