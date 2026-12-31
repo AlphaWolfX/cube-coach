@@ -4,8 +4,8 @@ import type { Reviewed } from '../progress';
 import type { Solve } from '../solve/solve';
 import {
   type Attempt, type CaseRecord, type Focus, type CatalogueItem, type Coach, type ItemId, LOOK_AHEAD, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, type SessionPart,
-  type Skill, type SolveReport, type Spot, type StepReport, type Task, type WeekChoice, type WeekFocus, chooseWeek, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, isKnown, isLastLayer, kindOf, planSession, recordsOf, skillOf,
-  skillsOf, tasksFor, weakSpots, weekFocus, weekOf, weekWords,
+  type Skill, type SolveReport, type Spot, type StepReport, type Task, type WeekChoice, type WeekFocus, chooseWeek, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, isKnown, isLastLayer, kindOf, planSession, recordsOf,
+  skillOf, skillsOf, tasksFor, toTheBeat, weakSpots, weekFocus, weekOf, weekWords,
 } from '../training';
 import type { Highlight } from '../view3d';
 import { type AheadStart, aheadCoach } from './ahead';
@@ -57,7 +57,7 @@ const PREFERRED = 'algorithms';
 const KNOWN = 'known-cases';
 /** One note a week: what that week was about. */
 const WEEK = 'week-focus';
-/** Solves that say how fast the pairs go, for the metronome's first tempo. */
+/** Solves that say how fast the pairs go, for the pace to begin with. */
 const RECENT = 12;
 
 /** Everything about practice that outlives one page. */
@@ -284,10 +284,13 @@ export class Training {
     return this.practise({ next: this.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '' }), ...(alg && { preferred: { [item]: alg } }) });
   }
 
-  /** Pair after pair with the eyes on the next one, for an `Ahead`. With `start`, from there and only up to that pair, as often as they like. */
+  /**
+   * Pair after pair with the eyes on the next one, for an `Ahead`: all four at a pace that suits them, as often as they like.
+   * With `start`, from there and only up to that pair, without a pace.
+   */
   ahead({ start, ...wish }: Partial<PracticeWish> & { start?: AheadStart } = {}): Coached {
-    const task: Task = { item: LOOK_AHEAD, mode: 'test', ...(start && { start: start.state }) };
-    return this.practise({ next: () => task, ...wish, coach: aheadCoach(this.options.ask, start) });
+    const next: NextTask = start ? () => ({ item: LOOK_AHEAD, mode: 'test', start: start.state }) : toTheBeat(LOOK_AHEAD, Infinity, this.tempo(), this.attempts);
+    return this.practise({ next, ...wish, coach: aheadCoach(this.options.ask, start) });
   }
 
   /** Today's session: the one that's under way, also after a visit to another page, or else a new one. */
@@ -365,7 +368,7 @@ export class Training {
     if (info && this.known.peek().size) this.known.value = new Map(this.known.peek()).set(item, skillOf(info, this.goesAt(item), this.goal, this.said.peek().includes(item)));
   }
 
-  /** Beats a minute that suit how fast the pairs go in solves. Where the metronome starts. */
+  /** Beats a minute that suit how fast the pairs go in solves. Where the pace starts. */
   tempo(): number {
     const pairs = this.reports.slice(-RECENT).flatMap(({ steps }) => steps.filter(({ step }) => step === 'pair'));
     const [turns, ms] = [sum(pairs.map((pair) => pair.turns)), sum(pairs.map(({ seeing, turning }) => seeing + turning))];

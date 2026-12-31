@@ -59,5 +59,5 @@ export function howTo({ item, mode }: Task, attempts: readonly Attempt[]): strin
   if (isLastLayer(item) || attempts.some(isSame)) return '';
   if (kind === 'cross') return isBlind ? 'Plan it all. The cube goes dark at your first turn.' : 'Plan every turn before the first one.';
   if (kind === 'f2l') return 'Bring the two together, then slide them in.';
-  return item === LOOK_FIRST ? 'One turn on every beat, from the cross straight on to a pair.' : 'One turn on every beat. Look for the next pair meanwhile.';
+  return item === LOOK_FIRST ? 'One turn on every pulse, from the cross straight on to a pair.' : 'One turn on every pulse. Look for the next pair meanwhile.';
 }

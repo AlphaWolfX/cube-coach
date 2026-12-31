@@ -1,3 +1,13 @@
-/* What to get to, or what it was, below the time it belongs to. */
+/* What it was, below the time it belongs to. */
 .look-beside { min-height: 23px; margin-bottom: var(--1); }
 .coach > .look-first { margin: auto 0; }
+
+/* The pace, seen and never heard: the ring is bright on every beat and fades until the next one. Nothing moves, so it stays with reduced motion. */
+.pace-ring { position: absolute; inset: 0; }
+.pace-ring[data-beat] { animation: pace var(--beat) ease-out infinite; }
+@keyframes pace { from { opacity: 1; } to { opacity: .45; } }
+/* What isn't filled yet lights up with it, or there'd be nothing to see before the first turn. */
+.pace-ring[data-beat] .step-room { animation: pace-room var(--beat) ease-out infinite; }
+@keyframes pace-room { from { opacity: .9; } }
+/* There's no usual pace to be ahead of: only to keep turning. */
+.pace-ring .step-pace { display: none; }

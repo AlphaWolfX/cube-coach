@@ -6,7 +6,6 @@ import type { SessionPart } from './session';
 import { IN_A_ROW, type Skill, inOrder, isClean, isKnown, longestRun, rightInARow, usualMs } from './skill';
 import { itemTarget } from './targets';
 import { type Attempt, type CatalogueItem, type ItemId, type Kind, type NextTask, type Task, isLastLayer, kindOf } from './types';
-import { LOOK_AHEAD } from './weak';
 
 /** A new case stops here for the day, even if it isn't going well. */
 export const NEW_GOES = 8;
@@ -75,7 +74,7 @@ export function crosses(goes: number, before: readonly Attempt[]): NextTask {
   return (done, skipped) => (isOver(done, skipped) ? null : crossTask(crossLevel([...before, ...done])));
 }
 
-/** Pairs to a metronome that keeps up with the solver. */
+/** Pairs at a pace that keeps up with the solver. */
 export function toTheBeat(item: ItemId, goes: number, bpm: number, before: readonly Attempt[] = []): NextTask {
   const isOver = counter(goes);
   return (done, skipped) => (isOver(done, skipped) ? null : { item, mode: 'test', bpm: tempoNow([...before, ...done], bpm, item) });
@@ -113,7 +112,7 @@ export interface BlockFacts {
   /** Cases they say they know. */
   knows?: ReadonlySet<ItemId>;
   attempts: readonly Attempt[];
-  /** Where the metronome starts the first time: see `firstTempo`. */
+  /** The pace to begin with the first time: see `firstTempo`. */
   bpm: number;
 }
 
@@ -133,7 +132,5 @@ export function tasksFor({ part, items, goes, focus }: SessionPart, { now, knows
   const before = inOrder(attempts, now);
   if (isLastLayer(item) || kindOf(item) === 'f2l') return reviews(items, goes);
   if (kindOf(item) === 'cross') return crosses(goes, before);
-  if (item !== LOOK_AHEAD) return toTheBeat(item, goes, bpm, before);
-  const isOver = counter(goes);
-  return (done, skipped) => (isOver(done, skipped) ? null : { item, mode: 'test' });
+  return toTheBeat(item, goes, bpm, before);
 }

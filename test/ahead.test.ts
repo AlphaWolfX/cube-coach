@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Ahead, type AheadStart } from '../src/app/ahead';
+import { Ahead, type AheadStart, longestStop, roundSteps } from '../src/app/ahead';
 import { open } from '../src/app/coaches';
 import type { Practice } from '../src/app/practice';
 import { pairPieces } from '../src/app/walks';
@@ -84,6 +84,73 @@ describe('looking ahead', () => {
     expect(practice.phase.value).toBe('setup');
     expect([practice.goes.value, practice.last.value]).toMatchObject([1, { item: 'look:ahead', ok: true }]);
     await vi.waitFor(() => { expect(saved).toHaveBeenCalled(); });
+    ahead.cubeGone();
+  });
+
+  it('keeps a round at a pace: where they stopped, and a pace that only rises after a round without a stop', async () => {
+    const { training } = await setUp();
+    const ahead = new Ahead(training.ahead(), { ask, link: HELD });
+    const { practice } = ahead.coached;
+    const hands = new Hands(ahead);
+    /** All four pairs, waiting `before[i]` ahead of pair i and `inside[i]` in the middle of it. Says which pairs went in. */
+    const round = async (before: readonly number[] = [], inside: readonly number[] = []) => {
+      await hands.setUp();
+      const order: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        // Until its first turn, the pair that goes in next is the one they're watching.
+        const pair = (i ? ahead.eyes.value.watch : ahead.eyes.value.due)!;
+        const [first, second, ...rest] = waysToSolve(hands.state, pair, SOLVING_HOLD, 1)[0].turns.split(' ');
+        await hands.turn(`${first} ${second}`, before[i] ?? 400);
+        await hands.turn(rest.join(' '), inside[i] ?? 300);
+        await wait(100);
+        order.push(pair);
+      }
+      return order;
+    };
+
+    // Before the first turn there's a pace, from how fast they usually turn, and nothing else.
+    await hands.setUp();
+    const bpm = practice.task.value!.bpm!;
+    expect(bpm).toBeCloseTo(training.tempo());
+    expect(ahead.round.value).toEqual({ bpm, of: 4, pairs: [], stops: [], began: null });
+    expect(roundSteps(ahead.round.value, true)).toMatchObject({ status: 'ready', steps: [{ kind: 'pair', time: null }, {}, {}, {}] });
+
+    // A stop is two and a half beats without a turn: a little under 2.5 seconds here.
+    const limit = 150_000 / bpm;
+    const order = await round([400, limit + 500, 400, 400], [300, 300, limit + 1_500]);
+    const { pairs, stops } = ahead.round.value!;
+    expect(pairs.map(({ slot }) => slot)).toEqual(order);
+    expect(stops).toMatchObject([{ pair: 1, between: true }, { pair: 2, between: false }]);
+    expect(stops[0].ms).toBeGreaterThan(limit + 500);
+    expect(stops[0].ms).toBeLessThan(limit + 700);
+    expect(longestStop(ahead.round.value!)).toBe(stops[1]);
+    // The ring: every pair as long as it took, and pale for as long as they'd stopped.
+    const ring = roundSteps(ahead.round.value, false);
+    expect(ring.status).toBe('done');
+    expect(ring.steps.map(({ thinking }) => thinking)).toEqual([0, stops[0].ms, stops[1].ms, 0]);
+    expect(ring.steps.reduce((sum, { time }) => sum + time!, 0)).toBe(pairs[3].at);
+    // The go itself says the same, and it isn't a solve.
+    expect(practice.last.value).toMatchObject({ item: 'look:ahead', source: 'drill', ok: true, bpm, missed: 2 });
+
+    // Two stops: slower. One: the same again. None: a little faster.
+    await hands.setUp();
+    const slower = practice.task.value!.bpm!;
+    expect(slower).toBeCloseTo(bpm * 0.9);
+    await round([400, 150_000 / slower + 300]);
+    expect(practice.last.value).toMatchObject({ missed: 1 });
+    await hands.setUp();
+    expect(practice.task.value!.bpm).toBeCloseTo(slower);
+    await round();
+    expect([ahead.round.value!.stops, practice.last.value!.missed]).toEqual([[], 0]);
+    await hands.setUp();
+    expect(practice.task.value!.bpm).toBeCloseTo(slower * 1.025);
+
+    // A round that's given up shows nothing.
+    await hands.turn(waysToSolve(hands.state, ahead.eyes.value.due!, SOLVING_HOLD, 1)[0].turns);
+    expect(ahead.round.value!.pairs).toHaveLength(1);
+    practice.skip();
+    await wait(100);
+    expect(ahead.round.value).toBeNull();
     ahead.cubeGone();
   });
 
