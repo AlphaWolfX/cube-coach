@@ -8,7 +8,7 @@ import type { Highlight } from '../view3d';
 import { useApp, useRouter } from './context';
 import type { CubeListener } from './link';
 import type { BorrowedPicture } from './picture';
-import { type NextOnCube, OTHER_SIDE_MS, backText, stripAsOne } from './walks';
+import { type NextOnCube, OTHER_SIDE_MS, backAsWide, backText, stripAsOne } from './walks';
 
 /** Whether this page is the one being looked at, and not under another. */
 export function useActive(): ReadonlySignal<boolean> {
@@ -28,7 +28,8 @@ export function useHeld(): (cubeTurns: string) => string {
 export function useStrip<T extends StripTurn>(turns: readonly T[]): T[] {
   const { link } = useApp();
   const hold = link.hold.value ?? link.asked.value;
-  return stripAsOne(turns.map((turn) => ({ ...turn, text: heldText(hold, turn.text), ...(turn.whole && { whole: heldText(hold, turn.whole) }) })), hold);
+  const made = link.wide.value;
+  return stripAsOne(turns.map((turn, i) => ({ ...(i ? turn : backAsWide(turn, made)), text: heldText(hold, turn.text), ...(turn.whole && { whole: heldText(hold, turn.whole) }) })), hold);
 }
 
 /**
@@ -39,6 +40,7 @@ export function useStrip<T extends StripTurn>(turns: readonly T[]): T[] {
 export function useBack<T extends StripTurn>(turn: T | undefined): { back: T | undefined; write: (turn: StripTurn) => string } {
   const { link } = useApp();
   const hold = link.hold.value ?? link.asked.value;
+  const made = link.wide.value;
   const waits = !!turn?.wrong && !!turn.unsure;
   const [settled, setSettled] = useState<StripTurn['id'] | null>(null);
   useEffect(() => {
@@ -46,7 +48,7 @@ export function useBack<T extends StripTurn>(turn: T | undefined): { back: T | u
     const timer = setTimeout(() => setSettled(turn!.id), OTHER_SIDE_MS);
     return () => clearTimeout(timer);
   }, [waits, turn?.id, turn?.text]);
-  return { back: turn?.wrong && (!waits || settled === turn.id) ? turn : undefined, write: (one) => backText(hold, one) };
+  return { back: turn?.wrong && (!waits || settled === turn.id) ? backAsWide(turn, made) : undefined, write: (one) => backText(hold, backAsWide(one, made)) };
 }
 
 /** Sends the cube's turns to `listener` while this page is the one being looked at. Keep the listener the same object. */
@@ -76,13 +78,15 @@ export function usePicture(show: (picture: BorrowedPicture) => void | (() => voi
  * asked again when they change. `wait` puts it off by that many milliseconds.
  */
 export function useNextTurn(read: () => NextOnCube): void {
-  const { live } = useApp().picture;
+  const { link, picture: { live } } = useApp();
   const active = useActive().value;
   useEffect(() => {
     if (!active) return;
     const stop = effect(() => {
       const { turn, middle, wait, unshown } = read();
-      const next = middle ?? (turn ? parseTurn(turn.text) : null);
+      // A turn of two layers is taken back as one: the arrow is on both, and the picture knows which side stays.
+      const wide = turn && !middle ? backAsWide(turn, link.wide.value).wide : undefined;
+      const next = middle ?? (wide ? { ...wide, wide: true } : turn ? parseTurn(turn.text) : null);
       const show = () => live.next(next, turn?.wrong, unshown);
       if (!wait) return show();
       // No arrow for the second half yet, but the hands are on it already.
@@ -91,7 +95,7 @@ export function useNextTurn(read: () => NextOnCube): void {
       return () => clearTimeout(timer);
     });
     return () => { stop(); live.next(null); };
-  }, [active, live]);
+  }, [active, live, link]);
 }
 
 /**

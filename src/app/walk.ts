@@ -1,5 +1,5 @@
-import { type AlgStep, type Hold, OPPOSITE, heldText, middleOf, middleText, readAlg } from '../cube/hold';
-import { type NextTurn, type Turn, applyTurn } from '../cube/state';
+import { type AlgStep, type Hold, OPPOSITE, heldText, middleOf, middleText, readAlg, wideText } from '../cube/hold';
+import { type NextTurn, type Turn, applyTurn, parseTurn } from '../cube/state';
 import type { StripTurn } from '../ui';
 import type { Highlight, Unshown } from '../view3d';
 
@@ -103,16 +103,30 @@ export function backAsOne(turn: StripTurn, ahead: readonly Turn[], quarters: num
   return { ...turn, middle: { face: first.face, quarters: ((first.quarters * 3) % 4) as 1 | 2 | 3 } };
 }
 
+/**
+ * A turn to take back that undoes a turn of two layers is one itself: r is taken back by r′, not by the L′ that the cube would
+ * report, which leaves the cube held another way. `made` is the last turn the cube reported, if the whole cube went round with it.
+ */
+export function backAsWide<T extends StripTurn>(turn: T, made: Turn | null): T {
+  // Not twice: once it's written as the one turn, it's no side's name any more.
+  if (!turn.wrong || turn.middle || turn.wide || !made || !/^[URFDLB]/.test(turn.text)) return turn;
+  const back = parseTurn(turn.text);
+  // Twice the same way is a half turn of the two layers.
+  if (back.face !== made.face || (back.quarters !== 2 && (back.quarters + made.quarters) % 4)) return turn;
+  return { ...turn, wide: { face: OPPOSITE[back.face], quarters: back.quarters } };
+}
+
 /** Whether these turns, in the cube's names, have a turn of the middle layer among them: two opposite sides, one after the other, the same way round. */
 export const sliceIn = (turns: readonly Turn[]): boolean =>
   turns.some(({ face, quarters }, i) => i > 0 && turns[i - 1].face === OPPOSITE[face] && (turns[i - 1].quarters + quarters) % 4 === 0);
 
 /** The strip with a turn of the middle layer to take back written as the one turn it is. */
 export const stripAsOne = <T extends StripTurn>(turns: readonly T[], hold: Hold): T[] =>
-  (turns[0]?.middle ? [{ ...turns[0], text: middleText(hold, turns[0].middle), whole: undefined }, ...turns.slice(2)] : [...turns]);
+  (turns[0]?.middle ? [{ ...turns[0], text: middleText(hold, turns[0].middle), whole: undefined }, ...turns.slice(2)]
+    : turns[0]?.wide ? [{ ...turns[0], text: wideText(hold, turns[0].wide), whole: undefined }, ...turns.slice(1)] : [...turns]);
 
 /** How a turn to take back is written for someone holding the cube like this: one turn of the middle layer where it is one. */
-export const backText = (hold: Hold, { text, middle }: StripTurn): string => (middle ? middleText(hold, middle) : heldText(hold, text));
+export const backText = (hold: Hold, { text, middle, wide }: StripTurn): string => (middle ? middleText(hold, middle) : wide ? wideText(hold, wide) : heldText(hold, text));
 
 /** What's to be shown on the cube, for `useNextTurn`: the next turn, or the middle layer where that's what is due. */
 export interface NextOnCube {
@@ -147,7 +161,7 @@ export function nextOnCube(turn: StripTurn | undefined, ahead: readonly Turn[], 
   });
   // With turns of the middle layer in it, any turn may be one of those, also a wrong one: the picture is told.
   const unshown = turn && steps.some(({ middle, wide }) => middle || wide) ? { unshown: { likely: true } } : {};
-  if (turn?.wrong) return { turn, middle: turn.middle && { ...turn.middle, middle: true }, wait: turn.unsure ? OTHER_SIDE_MS : 0, ...unshown };
+  if (turn?.wrong) return { turn, middle: turn.middle ? { ...turn.middle, middle: true } : turn.wide && { ...turn.wide, wide: true }, wait: turn.unsure ? OTHER_SIDE_MS : 0, ...unshown };
   return { turn, middle: due && middleOf(due, ahead), wait: turn?.whole || (due?.middle && left) ? HALF_MS : 0, ...unshown };
 }
 

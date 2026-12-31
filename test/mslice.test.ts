@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { OTHER_SIDE_MS, backAsOne, backText, firstOnCube, nextOnCube, sliceIn, stripAsOne } from '../src/app/walk';
-import { SOLVING_HOLD, heldText, readAlg } from '../src/cube/hold';
-import { SOLVED, type Turn, applyTurns, parseTurns } from '../src/cube/state';
+import { OTHER_SIDE_MS, backAsOne, backAsWide, backText, firstOnCube, nextOnCube, sliceIn, stripAsOne } from '../src/app/walk';
+import { OPPOSITE, SOLVING_HOLD, heldText, readAlg, wasWide } from '../src/cube/hold';
+import { SOLVED, type Turn, applyTurns, formatTurn, parseTurns } from '../src/cube/state';
 import { frameAt, makeReplay, reviewSolve } from '../src/review';
 import { PLL, doing } from '../src/review/synthetic';
+import type { StripTurn } from '../src/ui';
 import { Director } from '../src/view3d/director';
 import { pieceIndex } from '../src/view3d/pieces';
 import { type Seen, seenIn } from '../src/view3d/seen';
@@ -280,5 +281,45 @@ describe('a wrong turn of the middle layer is taken back as one', () => {
     expect(nextOnCube({ id: 1, text: 'U' }, turns("U R U'"), readAlg("R U R' U'", SOLVING_HOLD), 2).unshown).toBeUndefined();
     expect(firstOnCube(turns('L2 R2 U L2 R2'))).toMatchObject({ likely: true, turn: { middle: true } });
     expect(firstOnCube(turns("U R U' R'"))).toBeUndefined();
+  });
+});
+
+describe('a wrong turn of two layers is taken back as one', () => {
+  const wrong = (text: string): StripTurn => ({ id: 'undo', text, wrong: true });
+  const HOLDS = [SOLVING_HOLD, readAlg('x y', SOLVING_HOLD)[1].hold, readAlg("z' y2", SOLVING_HOLD)[1].hold];
+  const table = HOLDS.flatMap((hold, i) => ['r', 'l', 'u', 'd', 'f', 'b'].flatMap((side) => ['', "'"].map((way) => ({ hold, made: side + way, asked: side + (way ? '' : "'"), held: i }))));
+
+  it.each(table)('$made, held the way number $held: the line, the strip, the arrow and the voice ask for $asked', ({ hold, made, asked }) => {
+    // The cube reports the side that stayed, and its gyro says that the whole cube went round with it.
+    const [{ turns: [said], hold: after }] = readAlg(made, hold);
+    expect(wasWide(said, hold, after)).toBe(true);
+    expect(wasWide(said, hold, hold)).toBe(false);
+    const undo = formatTurn({ face: said.face, quarters: said.quarters === 1 ? 3 : 1 });
+    const back = backAsWide(wrong(undo), said);
+    expect(backText(after, back)).toBe(asked);
+    // What's asked puts the turn back and the cube in the hands as it was.
+    const [{ turns, hold: then }] = readAlg(asked, after);
+    expect([turns.map(formatTurn).join(' '), then]).toEqual([undo, hold]);
+    expect(stripAsOne([back, { id: 1, text: 'U' }], after).map(({ text }) => text)).toEqual([asked, 'U']);
+    expect(nextOnCube(back, [], []).middle).toEqual({ face: OPPOSITE[said.face], quarters: said.quarters === 1 ? 3 : 1, wide: true });
+  });
+
+  it('a wrong side with the cube held as before is that side, and so is one after another side went with the cube', () => {
+    expect(backAsWide(wrong("L'"), null).wide).toBeUndefined();
+    expect(backAsWide(wrong("L'"), { face: 'D', quarters: 1 }).wide).toBeUndefined();
+    expect(backAsWide(wrong("L'"), { face: 'L', quarters: 3 }).wide).toBeUndefined();
+    // A regrip of another kind with it: about another axis, or the other way round.
+    const [{ turns: [said] }] = readAlg('r', SOLVING_HOLD);
+    expect(wasWide(said, SOLVING_HOLD, readAlg('x', SOLVING_HOLD)[0].hold)).toBe(true);
+    expect(wasWide(said, SOLVING_HOLD, readAlg('y', SOLVING_HOLD)[0].hold)).toBe(false);
+    expect(wasWide(said, SOLVING_HOLD, readAlg("x'", SOLVING_HOLD)[0].hold)).toBe(false);
+  });
+
+  it('twice the same way is a half turn of the two layers, and a slice stays a slice', () => {
+    const [{ turns: [said], hold: after }] = readAlg('r', SOLVING_HOLD);
+    const twice = backAsWide(wrong(`${said.face}2`), said);
+    expect(backText(readAlg('r', after)[0].hold, twice)).toBe('r2');
+    const slice = backAsOne(wrong("R'"), parseTurns("R' L U"), 2);
+    expect(backAsWide(slice, { face: 'R', quarters: 1 })).toBe(slice);
   });
 });
