@@ -295,15 +295,15 @@ describe('turns that the hand makes with the core', () => {
   /** How far the cube's core goes round, in radians about the axis, when the hand keeps these reported sides still. */
   const twistFor = ({ face, quarters }: Turn) => -(['R', 'U', 'F'].includes(face) ? -1 : 1) * (quarters === 3 ? -1 : quarters) * (Math.PI / 2);
 
-  interface Hands { due?: Parameters<Motion['expect']>[0]; /** The gyro goes round this far. Left out: as far as the hand's turn takes it. */ twist?: number; ms?: number; /** When each quarter is reported, as a share of the way. */ at?: number[]; gyroLate?: boolean }
+  interface Hands { due?: Parameters<Motion['expect']>[0]; /** None is due, but a slice may well come. */ likely?: boolean; /** The gyro goes round this far. Left out: as far as the hand's turn takes it. */ twist?: number; ms?: number; /** When each quarter is reported, as a share of the way. */ at?: number[]; gyroLate?: boolean }
   /** A real cube in real hands: its gyro goes round little by little from the first moment, and the sides are reported late, one after the other. */
-  function hands(text: string, { due = null, twist, ms = 180, at, gyroLate = false }: Hands = {}) {
+  function hands(text: string, { due = null, likely = false, twist, ms = 180, at, gyroLate = false }: Hands = {}) {
     const motion = new Motion();
     const start = applyTurns(SOLVED, "R U F' L2 D B");
     motion.show(start);
     motion.follow(HELD, 0);
     motion.advance(0);
-    motion.expect(due);
+    motion.expect(due, likely);
     // Half a turn is two quarters, each side going the way it does in one.
     const [step] = readAlg(text.replace('2', ''), SOLVING_HOLD);
     const quarters = Array.from({ length: text.includes('2') ? 2 : 1 }, () => step.turns).flat();
@@ -389,9 +389,12 @@ describe('turns that the hand makes with the core', () => {
   });
 
   it('draws the middle for two opposite sides reported together before the gyro says anything, and for one side of a slice that is due', () => {
-    // The first of the two was a side for a moment, 23 ms here.
-    const late = hands('M', { gyroLate: true });
-    expect([Math.max(...late.off) < 60, Math.min(...late.off) < 3, late.isRight], `${late.off}`).toEqual([true, true, true]);
+    // Where a slice is likely, neither side is drawn turning before the other is reported.
+    const late = hands('M', { gyroLate: true, likely: true });
+    expect([Math.max(...late.off) < 3, late.isRight], `${late.off}`).toEqual([true, true]);
+    // Anywhere else two hands may be turning two sides, so both are drawn turning until the gyro says otherwise. That's all the time they have.
+    const anywhere = hands('M', { gyroLate: true });
+    expect([Math.max(...anywhere.off) <= 91, anywhere.isRight], `${anywhere.off}`).toEqual([true, true]);
     const due = hands('M', { gyroLate: true, due: { ...M, face: readAlg('M', SOLVING_HOLD)[0].middle!.face }, at: [0.2, 0.9] });
     expect([Math.max(...due.off) < 3, due.isRight], `${due.off}`).toEqual([true, true]);
   });

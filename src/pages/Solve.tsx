@@ -2,7 +2,7 @@ import './Solve.css';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useRouter } from '../app/context';
-import { useCube, useHeld, useHighlight, useImmersive, useListening, useNextTurn } from '../app/hooks';
+import { useStrip, useBack, useCube, useHeld, useHighlight, useImmersive, useListening, useNextTurn } from '../app/hooks';
 import { Page } from '../app/Pages';
 import { nextOnCube } from '../app/walks';
 import { INSPECTION_MS } from '../solve/flow';
@@ -34,7 +34,8 @@ export function SolvePage() {
   useNextTurn(() => {
     if (stuck.next.value) return stuck.onCube();
     const [turn] = solving.turns.value;
-    const next = nextOnCube(turn, []);
+    // Nothing is shown in a solve, but the picture has to know a turn of the middle layer when the hands make one.
+    const next = turn ? nextOnCube(turn, []) : { ...nextOnCube(turn, []), unshown: stuck.onCube().unshown };
     return solving.screen.value === 'finished' ? { ...next, wait: NEXT_AFTER_MS } : next;
   });
   const { steps } = solving;
@@ -51,7 +52,7 @@ export function SolvePage() {
   latest.current = finished ?? latest.current;
   const done = screen === 'finished' && finished;
   const timed = done || screen === 'ready' || screen === 'solving';
-  const turns = solving.turns.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
+  const turns = useStrip(solving.turns.value);
   const review = (step?: number | StepGroup) => router.go(`review/${finished!.id}${step === undefined ? '' : `:${step}`}`);
   const open = done ? review : undefined;
   const compares = progress.usual.value !== null || solving.difference.value?.than === 'last try';
@@ -173,14 +174,15 @@ function WayOut() {
   const { stuck } = useApp();
   const held = useHeld();
   const [next, alg, hint, byIdea] = [stuck.next.value, stuck.alg.value, stuck.hint.value, stuck.byIdea.value];
+  const { back, write } = useBack(next);
   // In the cross, the idea says which edge it's about.
   const name = byIdea && hint && !stuck.name.value.endsWith('pair') ? '' : stuck.name.value;
   // Before the first turn, with the coach on every step, there's a whole cross to think through.
   if (stuck.plan.value) return <CrossPlan />;
   return (
     <>
-      <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : name}</p>
-      <p class={`solve-line solve-hint body centre ${byIdea ? '' : 'second'}`} role="status">{next?.wrong ? '' : turnText(hint)}</p>
+      <p class="solve-line solve-stuck body centre" role="status" data-wrong={!!back || undefined}>{back ? `Undo with ${turnText(write(back))}` : name}</p>
+      <p class={`solve-line solve-hint body centre ${byIdea ? '' : 'second'}`} role="status">{back ? '' : turnText(hint)}</p>
       {alg && <div class="solve-alg"><AlgTurns patterns={alg.patterns} done={alg.done} wrong={next?.wrong} most={28} /></div>}
     </>
   );

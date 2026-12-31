@@ -27,6 +27,7 @@ import { Stuck } from './stuck';
 import { Training } from './training';
 import { watchForUpdates } from './updating';
 import type { Updates } from '../updates';
+import type { Seen } from '../view3d';
 import { endOf, holdAt } from './walk';
 
 /** Everything the app knows and can do. Pages read its signals and call its methods. */
@@ -85,7 +86,9 @@ export function createApp({ simulate = false } = {}): App {
   });
   const backup = simulate ? null : new OnlineBackup(store, library);
   const settings = new Settings(store);
-  const picture = createPicture();
+  // With a pretend cube, what's drawn can be asked for afterwards: the last minute or so.
+  const frames: Seen[] = [];
+  const picture = createPicture(simulate ? (seen) => { if (frames.push(seen) > 6_000) frames.splice(0, 2_000); } : undefined);
   const ask = askWorker<typeof answers>(new Worker(new URL('./answers.worker.ts', import.meta.url), { type: 'module' }));
   const progress = new Progress(library, store, ask);
   const files = new SolveFiles({ store, library, ask, share: shareFile, saved });
@@ -131,6 +134,7 @@ export function createApp({ simulate = false } = {}): App {
     },
   });
   if (simulator) {
+    simulator.frames = frames;
     const add = store.add.bind(store);
     store.add = (solve, recording) => (simulator.savingFails.peek() ? Promise.reject(new Error('Pretending there’s no room')) : add(solve, recording));
   }

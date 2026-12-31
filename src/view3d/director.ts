@@ -116,6 +116,9 @@ function lightsFor(highlight: Highlight | null): Lights {
   return { stickers, focus: 1, solid: others === 'ghost' ? GHOST : 1, goals };
 }
 
+/** What the picture may expect of the hands without showing it. */
+export interface Unshown { turn?: NextTurn | null; likely?: boolean }
+
 export class Director {
   private readonly motion = new Motion();
   private readonly calm: boolean;
@@ -249,8 +252,9 @@ export class Director {
     return true;
   }
 
-  showNext(turn: NextTurn | null, now: number, wrong = false): boolean {
-    this.motion.expect(turn);
+  /** `unshown`: no arrow, but the picture is told which turn to expect, or that a slice is likely, so that it can draw one as the hand makes it. */
+  showNext(turn: NextTurn | null, now: number, wrong = false, unshown: Unshown = {}): boolean {
+    this.motion.expect(turn ?? unshown.turn ?? null, !!unshown.likely);
     const same = turn && this.next && turn.face === this.next.turn.face && turn.quarters === this.next.turn.quarters && !turn.middle === !this.next.turn.middle && !turn.wide === !this.next.turn.wide && wrong === this.next.wrong;
     if (same || (!turn && !this.next)) return false;
     this.next = turn && { turn, wrong, since: now + NUDGE_WAIT_MS };
@@ -457,6 +461,7 @@ export class Director {
     let toCamera = multiply(lookTurn(look), orientation);
     let turning = this.motion.turning(now);
     let arrow: Picture['arrow'] = null;
+    let leans = false;
     const seenAt = this.isPicture ? this.pathsFrom + PATH_MS + PICTURE_NEXT_MS * (this.goals.length - 1) + PICTURE_MS : 0;
     const isFirst = now < seenAt;
     if (isFirst && this.next) wake(seenAt - now);
@@ -470,6 +475,7 @@ export class Director {
       const { lean, wait } = this.nudge(now - since);
       if (wait !== null) wake(wait);
       if (lean && !turning.angles[0] && !turning.angles[1]) {
+        leans = true;
         const angle = (turn.quarters === 3 ? -1 : 1) * lean * (Math.PI / 2) * (end ? -1 : 1);
         turning = { axis, angles: turn.middle ? [-angle, -angle] : turn.wide ? (end ? [-angle, 0] : [0, -angle]) : end ? [0, angle] : [angle, 0] };
         // The middle carries the rest of the cube, so all of it leans, and the two sides stay where they are. With two layers in the hand, one side does.
@@ -496,6 +502,7 @@ export class Director {
       focus: this.lights.focus,
       solid: this.lights.solid,
       arrow,
+      leans,
       ghosts: this.lights.goals ? this.goals.flatMap((goal) => this.ghosts(goal)) : [],
       paths,
     };

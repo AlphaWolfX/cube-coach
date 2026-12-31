@@ -39,8 +39,21 @@ const UNDER_WAY = 10 * DEGREE;
 /** A side that's reported was kept still by the hand if the rest of the cube went round against it at least this far, and no further than the turn and this much. */
 const WORD = 25 * DEGREE;
 const OVER = 35 * DEGREE;
-/** Two opposite sides reported this close together, the same way round, are the layer between them. */
+/** Two opposite sides reported this close together, the same way round, are the layer between them, if the gyro says so too. */
 const PAIR_MS = 160;
+/** A side is reported up to this long before the gyro says that the rest went round instead. On a real cube the gyro is read about every 90 ms. */
+const SAID_AFTER_MS = 250;
+/** The other side of a slice is reported up to this long after the first. On a real cube half of them come within 35 ms, and a few take 400. */
+const OTHER_SIDE_MS = 450;
+/** Where a slice is likely, a side that's reported waits this long for the gyro's word, or for the side opposite, before it's drawn turning. */
+const HOLD_BACK_MS = 120;
+/** Where a slice is likely, a quick twist about one of the cube's axes is taken for one this long. With no side reported by then, it was the whole cube. */
+const GUESS_MS = 160;
+/**
+ * Where a slice is likely, a twist that has just begun about the axis across the screen isn't followed for this long: a real
+ * cube's gyro says a few degrees first and the side a moment later, and that's far more often a slice than the cube being tipped.
+ */
+const STIR_MS = 160;
 /** The gyro has this long to agree with that. */
 const CONFIRM_MS = 450;
 /** A twist that's due and stands still without a side being reported was the whole cube. */
@@ -104,10 +117,20 @@ interface Carry {
   said: boolean;
   /** It's being let go: what was drawn eases into what the cube and its gyro say. Another report takes it up again. */
   release: boolean;
+  /** Nothing was due: it began on the gyro's word alone, where a slice is likely. */
+  /** It was let go because the cube had come to rest, not because the hand went on turning the whole cube. */
+  rested?: boolean;
+  guess?: boolean;
   /** How much of it is still drawn, from 1 to 0, and when that was last worked out. */
   left: number;
   seen: number;
 }
+
+/**
+ * A side that was reported without the gyro having said anything. It may still say that the hand kept it. Where that's
+ * likely, the side isn't drawn turning until the gyro has had a moment to say so.
+ */
+interface Told { axis: Axis; end: 0 | 1; by: number; at: number; drawn: boolean }
 
 const AXES = [0, 1, 2] as const;
 const key = (axis: Axis) => (['x', 'y', 'z'] as const)[axis];
@@ -144,15 +167,21 @@ export class Motion {
   /** For each axis, how the cube was held before it last twisted about it, and since when it's calm again. */
   private rest: { q: Quat; calm: number | null }[] = [];
   private read: { q: Quat; at: number } | null = null;
+  /** Since when the cube twists about the axis across the screen, where a slice is likely. */
+  private stir: { axis: Axis; at: number } | null = null;
   private carry: Carry | null = null;
+  private told: Told[] = [];
+  /** Slices and turns of two layers are likely now, whatever is due: in the last layer, or in an algorithm that has them. */
+  private likely = false;
   /** What the carry makes of this frame. */
-  private carried: { orientation: Quat; axis: Axis; angles: [number | null, number | null]; busy: boolean } | null = null;
+  private carried: { orientation: Quat; axis: Axis; angles: [number | null, number | null]; busy: boolean; /** How the cube is held if the kept sides are where the cube says, without moving them. */ kept: Quat } | null = null;
 
   /** The state once every turn so far has finished. */
   get state(): string {
     let state = this.current;
     if (this.active) state = this.done(state, this.active.axis, this.active.sweeps.map((s) => s?.to ?? 0));
     for (const { axis, quarters } of this.waiting) state = this.done(state, axis, quarters);
+    for (const { axis, end, by, drawn } of this.told) if (!drawn) state = this.done(state, axis, end ? [0, by] : [by, 0]);
     return state;
   }
 
@@ -166,10 +195,14 @@ export class Motion {
   get goal(): Quat { return this.newHold ?? this.lastHold ?? this.swing?.to ?? this.following ?? this.held; }
 
   /** Whether a real turn is still being shown. */
-  get busy(): boolean { return !!this.active || !!this.waiting.length || !!this.carried?.busy; }
+  get busy(): boolean { return !!this.active || !!this.waiting.length || !!this.carried?.busy || this.told.some(({ drawn }) => !drawn); }
 
-  /** The turn that's due says which layers the hand will keep still. */
-  expect(turn: NextTurn | null): void {
+  /**
+   * The turn that's due says which layers the hand will keep still. `likely`: whatever is due, a turn of the middle layer or
+   * of two layers may well come.
+   */
+  expect(turn: NextTurn | null, likely = false): void {
+    this.likely = likely;
     if (!turn) { this.due = null; return; }
     const end = endOf(turn.face);
     this.due = { axis: axisOf(turn.face), stays: turn.middle ? [true, true] : turn.wide ? [end === 1, end === 0] : [false, false] };
@@ -181,6 +214,7 @@ export class Motion {
     this.scrub = null;
     if (idle && state === this.current) return false;
     this.letGo();
+    this.drawTold();
     this.newHold ??= this.lastHold;
     this.commit();
     for (const { axis, quarters } of this.waiting.splice(0)) this.apply(axis, quarters);
@@ -198,8 +232,23 @@ export class Motion {
     const end = endOf(face);
     this.finish(now);
     // Only the real cube's own timing says anything about the hand.
-    if (ms === undefined && this.keeps(axis, end, by, now)) return;
-    if (ms === undefined) ms = quarters === 2 ? TURN_MS * 1.4 : TURN_MS;
+    const isReal = ms === undefined && !!this.following;
+    // What was held back can only still go with the side opposite.
+    if (this.told.some((one) => !one.drawn && (!isReal || one.axis !== axis || one.end === end))) this.drawTold(now);
+    if (isReal && this.keeps(axis, end, by, now)) return;
+    if (!isReal) this.told = [];
+    else {
+      // The side that's due is drawn at once. Any other may be half of a turn of the middle layer.
+      const isDue = this.due?.axis === axis && !this.due.stays[end];
+      const one = { axis, end, by, at: now, drawn: !this.likely || isDue || Math.abs(by) !== 1 };
+      this.told = [...this.told.filter((other) => other.axis === axis && other.end !== end), one];
+      if (!one.drawn) return;
+    }
+    this.sweep(axis, end, by, now, ms ?? (quarters === 2 ? TURN_MS * 1.4 : TURN_MS));
+  }
+
+  /** One layer begins to turn, or goes on turning. */
+  private sweep(axis: Axis, end: 0 | 1, by: number, now: number, ms: number): void {
     if (this.active?.axis === axis && !this.waiting.length) {
       const sweep = this.active.sweeps[end];
       const from = sweep ? sweepAt(sweep, now) : 0;
@@ -221,9 +270,21 @@ export class Motion {
     this.finish(now);
   }
 
+  /** What was held back for the gyro's word is drawn as the turn of a side after all: from now, or done at once. */
+  private drawTold(now?: number): void {
+    for (const one of this.told) {
+      if (one.drawn) continue;
+      one.drawn = true;
+      if (now === undefined) this.apply(one.axis, one.end ? [0, one.by] : [one.by, 0]);
+      // It makes up for the wait.
+      else this.sweep(one.axis, one.end, one.by, now, Math.max(2 * HURRY_MS, TURN_MS - (now - one.at)));
+    }
+    if (now === undefined) this.told = [];
+  }
+
   /** Puts a layer at an angle without turning it for good. Opposite layers can be moved together. */
   setTurn(face: Face, progress: number, now: number): void {
-    if (this.active || this.waiting.length) this.settleAll();
+    if (this.active || this.waiting.length || this.told.length) this.settleAll();
     this.letGo();
     const axis = axisOf(face);
     if (this.scrub?.axis !== axis) this.scrub = { axis, sweeps: [null, null] };
@@ -250,6 +311,7 @@ export class Motion {
   holdAt(to: Quat, atOnce = false): boolean {
     this.following = this.read = null;
     this.letGo();
+    this.drawTold();
     if (atOnce) this.dropHolds();
     if (angleBetween(this.goal, to) < 1e-6) return false;
     if (atOnce) this.held = to; else this.newHold = to;
@@ -261,14 +323,21 @@ export class Motion {
     this.finish(now);
     if (this.newHold) this.joinHold(this.newHold, now);
     this.newHold = null;
+    // Before the picture follows the gyro any further: what it says now may be a turn that the hand makes with the core.
+    if (!this.scrub && this.following) this.hear(now);
+    this.guess(now);
     if (this.swing) {
       const { at, to, start, ms, ease } = this.swing;
       const p = share(now, start, ms);
       this.held = p === 1 ? to : at(ease(p));
       if (p === 1) this.swing = null;
+    } else if (this.following && this.scrub) {
+      // A replay says how far a turn has got and how the cube is held with it: they're drawn together, or its sides would lag.
+      this.held = this.following;
     } else if (this.following) {
-      this.held = between(this.held, this.following, 1 - Math.exp(-Math.max(0, now - this.tiltedAt) / FOLLOW_MS));
-      if (angleBetween(this.held, this.following) < JITTER / 3) this.held = this.following;
+      const to = this.withoutStir(now) ?? this.following;
+      this.held = between(this.held, to, 1 - Math.exp(-Math.max(0, now - this.tiltedAt) / FOLLOW_MS));
+      if (to === this.following && angleBetween(this.held, this.following) < JITTER / 3) this.held = this.following;
     }
     this.lastAdvance = now;
     this.tiltedAt = now;
@@ -291,6 +360,7 @@ export class Motion {
   /** Finishes everything at once. */
   settleAll(): void {
     this.commit();
+    this.drawTold();
     for (const step of this.waiting.splice(0)) { this.begin(step, 0); this.commit(); }
     this.held = this.goal;
     this.newHold = null;
@@ -327,7 +397,8 @@ export class Motion {
   private keeps(axis: Axis, end: 0 | 1, by: number, now: number): boolean {
     if (!this.following) return false;
     const delta = signOf(end) * by * (Math.PI / 2);
-    if (this.carry && this.carry.axis !== axis) this.letGo();
+    // One that's being let go is done with: its sides are drawn partly along with the rest by now.
+    if (this.carry && (this.carry.axis !== axis || (this.carry.release && this.carry.left < 1))) this.letGo();
     const report = (carry: Carry, stay: Stay) => {
       this.apply(axis, end ? [0, by] : [by, 0]);
       stay.base -= delta;
@@ -339,27 +410,36 @@ export class Motion {
       const carry = this.carry;
       const stay = carry.stays[end];
       if (stay) { report(carry, stay); return true; }
-      // It went along with the rest so far. If this brings it back to where it was, the hand had kept it still.
-      const { shown } = this.twisted(carry, now);
-      if (Math.abs(shown + delta) > OVER || this.active?.sweeps[end]) return false;
+      // It went along with the rest so far. If this brings it back to where it was, the hand had kept it still. So soon after
+      // the side opposite, going the same way round, it's the other side of a slice, however far the gyro has got.
+      const { shown, told } = this.twisted(carry, now);
+      const isOther = !!carry.stays[1 - end] && told * delta < 0 && carry.told !== null && now - carry.told <= OTHER_SIDE_MS;
+      if ((!isOther && Math.abs(shown + delta) > OVER) || this.active?.sweeps[end]) return false;
       report(carry, carry.stays[end] = { base: 0, since: now, lead: shown });
       return true;
     }
     const other = (1 - end) as 0 | 1;
     const beside = this.active?.axis === axis && !this.waiting.length ? this.active.sweeps[other] : null;
-    const isPair = !!beside && !this.active!.sweeps[end] && now - beside.start <= PAIR_MS && signOf(other) * beside.to * delta > 0;
+    /** The side opposite, held back, went the same way round. */
+    const back = this.told.find((one) => !one.drawn && one.end === other && signOf(other) * one.by * delta > 0);
+    const isPair = back ? now - back.at <= PAIR_MS : !!beside && !this.active!.sweeps[end] && now - beside.start <= PAIR_MS && signOf(other) * beside.to * delta > 0;
     const word = this.word(axis);
     const isSaid = word * delta < 0 && Math.abs(word) >= WORD && Math.abs(word) <= Math.abs(delta) + OVER;
     const due = this.due?.axis === axis ? this.due : null;
-    // With one of these two sides due, they're turning them one after the other.
-    if (!isSaid && !due?.stays[end] && !(isPair && !due)) return false;
+    // Two hands turn two sides at once as well. So without the gyro's word a pair is only that, unless a slice is likely. The word may still come: see `hear`.
+    if (!isSaid && !due?.stays[end] && !(isPair && this.likely && !due)) return false;
     if (this.active?.axis !== axis || this.waiting.length) this.flush();
     const carry: Carry = { axis, anchor: this.rest[axis].q, stays: [null, null], told: null, from: 0, began: now, last: 0, said: false, release: false, left: 1, seen: now };
     this.carry = carry;
     // Where the picture is by now. It followed the gyro, so the sides have to be taken back from there.
     const { gyro } = this.twisted(carry, now);
     carry.said = Math.abs(word) >= BEGUN;
-    if (isPair || due?.stays[other]) {
+    if (back) {
+      // It hasn't been drawn turning, so it only went along with the rest.
+      this.apply(axis, other ? [0, back.by] : [back.by, 0]);
+      carry.stays[other] = { base: -signOf(other) * back.by * (Math.PI / 2), since: now, lead: gyro };
+    } else if (isPair || due?.stays[other] || this.likely) {
+      // Where a slice is likely, the side opposite is taken to have stayed as well. If it isn't reported, it goes along after all.
       const lead = beside ? (signOf(other) * sweepAt(beside, now) * Math.PI) / 2 : 0;
       const turned = beside?.to ?? 0;
       if (beside) {
@@ -370,7 +450,45 @@ export class Motion {
       carry.stays[other] = { base: -signOf(other) * turned * (Math.PI / 2), since: now, lead: gyro + lead };
     }
     report(carry, carry.stays[end] = { base: 0, since: now, lead: gyro });
+    this.told = [];
     return true;
+  }
+
+  /**
+   * The cube often reports a side before its gyro has said anything. Then the gyro says that the rest of the cube went
+   * round against it: the hand kept that side still. If it was drawn turning meanwhile, it's taken back to where it was.
+   * One that was held back and of which the gyro says nothing is drawn turning now.
+   */
+  private hear(now: number): void {
+    this.told = this.told.filter(({ at, drawn }) => !drawn || now - at <= SAID_AFTER_MS);
+    const last = this.told[this.told.length - 1];
+    if (!last || this.carry || !this.following || !this.rest.length) return;
+    const { axis } = last;
+    const word = this.word(axis);
+    const turn = (one: Told) => signOf(one.end) * one.by * (Math.PI / 2);
+    // The other side counts if it went the same way round, so that it's the layer between them.
+    const kept = this.told.filter((one) => word * turn(one) < 0 && Math.abs(word) >= WORD && Math.abs(word) <= Math.abs(turn(one)) + OVER && Math.abs(one.by) === 1);
+    if (!kept.includes(last)) {
+      if (this.told.some((one) => !one.drawn && now - one.at >= HOLD_BACK_MS)) this.drawTold(now);
+      return;
+    }
+    if (this.active?.axis !== axis || this.waiting.length) this.flush();
+    const carry: Carry = { axis, anchor: this.rest[axis].q, stays: [null, null], told: now, from: 0, began: now, last: 0, said: true, release: false, left: 1, seen: now };
+    const { gyro } = this.twisted(carry, now);
+    for (const one of kept) {
+      // Where its own turn has got to. From there it goes back.
+      const sweep = one.drawn && this.active?.axis === axis ? this.active.sweeps[one.end] : null;
+      const drawn = !one.drawn ? 0 : sweep ? (signOf(one.end) * sweepAt(sweep, now) * Math.PI) / 2 : turn(one);
+      if (sweep) this.active!.sweeps[one.end] = null;
+      if (sweep || !one.drawn) this.apply(axis, one.end ? [0, sweep?.to ?? one.by] : [sweep?.to ?? one.by, 0]);
+      carry.stays[one.end] = { base: -(sweep ? (signOf(one.end) * sweep.to * Math.PI) / 2 : turn(one)), since: now, lead: gyro + drawn };
+    }
+    // Where a slice is likely, the side opposite is taken to have stayed as well. If it isn't reported, it goes along after all.
+    if (this.likely) for (const end of [0, 1] as const) carry.stays[end] ??= { base: 0, since: now, lead: gyro };
+    if (this.active && !this.active.sweeps[0] && !this.active.sweeps[1]) this.active = null;
+    carry.from = gyro;
+    this.carry = carry;
+    this.told = [];
   }
 
   /** The gyro's twist since the carry began, as it's drawn by now, and how far the turn is shown. */
@@ -387,11 +505,56 @@ export class Motion {
     return { gyro, shown: way * Math.max(way * gyro, way * timed), told };
   }
 
+  /**
+   * Where a slice is likely and the gyro suddenly says that the cube has gone a good way round one of its axes, that's taken
+   * for one before the picture follows: a real cube's gyro is read only about every 90 ms, so a flick is one or two readings.
+   */
+  private guess(now: number): void {
+    if (!this.likely || this.carry || this.scrub || !this.following || !this.rest.length || this.active || this.waiting.length || this.told.length) return;
+    const twists = AXES.filter((one) => this.rest[one].calm === null && Math.abs(this.word(one)) >= WORD && Math.abs(this.word(one)) <= Math.PI / 2 + OVER);
+    if (!twists.length) return;
+    // A hand tilts the cube every way while it turns. The middle layer that hands turn is the one between left and right.
+    const across = (one: Axis) => Math.abs(rotate(this.held, axisVector(one))[0]);
+    const axis = twists.reduce((most, one) => (across(one) > across(most) ? one : most));
+    const carry: Carry = { axis, anchor: this.rest[axis].q, stays: [null, null], told: null, from: 0, began: now, last: 0, said: true, release: false, guess: true, left: 1, seen: now };
+    const { gyro } = this.twisted(carry, now);
+    for (const end of [0, 1] as const) carry.stays[end] = { base: 0, since: now, lead: gyro };
+    this.carry = carry;
+  }
+
+  /**
+   * The last turn had come to rest and was being let go, and the cube twists about the same axis again: where the middle
+   * layer is due or likely, that's the next one, and it begins where the last was reported to end.
+   */
+  private beginAnew(now: number): void {
+    const carry = this.carry;
+    if (!carry?.release || !carry.rested || carry.told === null || this.rest[carry.axis]?.calm !== null) return;
+    const isDue = this.due?.axis === carry.axis && (this.due.stays[0] || this.due.stays[1]);
+    const { gyro, told } = this.twisted(carry, now);
+    if ((isDue || this.likely) && Math.abs(gyro - told) >= BEGUN) this.letGo();
+  }
+
+  /**
+   * Where the picture goes while it isn't known whether a twist that has just begun is a slice: where the gyro says, but
+   * without that twist. Null once it's known, or where no slice is likely.
+   */
+  private withoutStir(now: number): Quat | null {
+    if (!this.likely || this.carry || !this.following || !this.rest.length) { this.stir = null; return null; }
+    const across = (one: Axis) => Math.abs(rotate(this.held, axisVector(one))[0]);
+    const axis = AXES.reduce((most, one) => (across(one) > across(most) ? one : most));
+    const word = this.word(axis);
+    if (Math.abs(word) < BEGUN) { this.stir = null; return null; }
+    if (this.stir?.axis !== axis) this.stir = { axis, at: now };
+    if (now - this.stir.at > STIR_MS || Math.abs(word) >= WORD) return null;
+    return multiply(this.following, around(axisVector(axis), -word));
+  }
+
   /** Begins, draws and ends a turn that the hand makes with the core. */
   private carryOn(now: number): void {
     this.carried = null;
     if (this.scrub || !this.following) { this.endCarry(); return; }
     const due = this.due;
+    this.beginAnew(now);
     if (!this.carry && due && (due.stays[0] || due.stays[1]) && Math.abs(this.word(due.axis)) >= BEGUN) {
       // It's due and the gyro goes that way: the hand has begun, before any side is reported.
       if (this.active?.axis !== due.axis || this.waiting.length) this.flush();
@@ -404,16 +567,19 @@ export class Motion {
     const carry = this.carry;
     if (!carry) return;
     const { gyro, shown, told } = this.twisted(carry, now);
+    // A side that's expected to have stayed hasn't been reported yet: it may still be.
+    const isOwed = carry.told !== null && now - carry.told < OTHER_SIDE_MS && carry.stays.some((stay) => stay && !stay.base);
     // Standing still, or nothing heard from the gyro for a while.
     const calm = this.rest[carry.axis]?.calm ?? (this.read && now - this.read.at >= LINGER_MS ? this.read.at : null);
     carry.release ||= carry.told === null
       // Back where it began, or it stands still and no side was reported: the whole cube was turned.
-      ? Math.abs(this.word(carry.axis)) < BEGUN / 2 || (calm !== null && now - calm >= UNREPORTED_MS)
+      ? Math.abs(this.word(carry.axis)) < BEGUN / 2 || (calm !== null && now - calm >= UNREPORTED_MS) || (!!carry.guess && now - carry.began >= GUESS_MS)
       // The gyro has come to rest: where it was reported to, or it has had its time.
-      : now - carry.told >= TURN_MS && (calm !== null
+      : !isOwed && now - carry.told >= TURN_MS && (calm !== null
         ? Math.abs(gyro - told) <= SETTLED || now - carry.told >= CONFIRM_MS
         // Still going round. Well past what was reported, the hand is turning the whole cube.
         : Math.sign(told) * (gyro - told) > PAST || now - carry.told >= STILL_GOING_MS);
+    if (carry.release) carry.rested ??= calm !== null;
     const step = Math.max(0, now - carry.seen) / RELEASE_MS;
     carry.seen = now;
     carry.left = carry.release ? Math.max(0, carry.left - step) : Math.min(1, carry.left + step);
@@ -424,17 +590,21 @@ export class Motion {
       const taken = settle(share(now, stay.since, TURN_MS));
       return (stay.base - shown + stay.lead * (1 - taken)) * left;
     };
+    const orientation = multiply(this.held, around(axisVector(carry.axis), (shown - gyro) * left));
+    const angles: [number | null, number | null] = [angle(carry.stays[0]), angle(carry.stays[1])];
+    const reported = carry.stays.findIndex((stay) => stay?.base);
     this.carried = {
       axis: carry.axis,
-      orientation: multiply(this.held, around(axisVector(carry.axis), (shown - gyro) * left)),
-      angles: [angle(carry.stays[0]), angle(carry.stays[1])],
+      orientation,
+      angles,
+      kept: multiply(orientation, around(axisVector(carry.axis), angles[reported] ?? 0)),
       busy: !carry.release && (carry.told === null ? Math.abs(shown) > UNDER_WAY : now - carry.told < TURN_MS || Math.abs(shown - told) > SETTLED),
     };
   }
 
-  /** Ends a carry at once, where the picture is. */
+  /** Ends a carry at once. The sides that were kept stay where they're drawn, and what's left of the turn is done: the gyro's own idea of it comes in from there. */
   private letGo(): void {
-    if (this.carried && this.following) this.held = this.carried.orientation;
+    if (this.carried && this.following) this.held = this.carried.kept;
     this.endCarry();
   }
 

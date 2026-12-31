@@ -10,7 +10,7 @@ import type { AskCoach } from './answers';
 import { type Preferred, coachFor } from './coaches';
 import type { CubeListener } from './link';
 import { halfOf, stripOf } from './solving';
-import { quartersIn } from './walk';
+import { backAsOne, quartersIn } from './walk';
 
 export interface PracticeOptions extends Pick<DrillOptions, 'next' | 'save' | 'earlier'> {
   ask: AskCoach;
@@ -190,7 +190,7 @@ export class Practice implements CubeListener {
       else if (!isAstray || !this.twice.peek()) this.twice.value = { turns, done: quartersIn(turns) - quartersIn(todo), ...drill.round };
       const { hint, wrong } = drill;
       const before = this.hint.peek();
-      this.hint.value = hint.map((turn, i) => halfOf({ id: `hint ${hint.length - i}`, text: formatTurn(turn), wrong: wrong && i === 0 }, before));
+      this.hint.value = hint.map((turn, i) => backAsOne(halfOf({ id: `hint ${hint.length - i}`, text: formatTurn(turn), wrong: wrong && i === 0 }, before), hint.slice(i), drill.back));
       this.isShown.value = hint.length > 0;
       this.astray.value = drill.astray;
       // The same as long as it says the same, for whoever shows it.

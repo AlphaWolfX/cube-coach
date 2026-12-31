@@ -6,7 +6,7 @@ import { crossDone, pairName } from '../f2l';
 import { cornersPlaced, edgesOriented, f2lSolved, lookCase, nameOf, oriented, recognise, twoLook } from '../lastlayer';
 import { Follower, type Goal, type ItemId, isMastered, kindOf } from '../training';
 import type { StripTurn } from '../ui';
-import type { Highlight } from '../view3d';
+import type { Highlight, Unshown } from '../view3d';
 import type { AskCoach } from './answers';
 import { type Bite, bitesFor, hintIn, ideaAt, spokenBite, spokenText, spokenTurn } from './bites';
 import { coachFor, itemOf, open } from './coaches';
@@ -15,7 +15,7 @@ import type { CubeLink } from './link';
 import type { Helper } from './settings';
 import { halfOf } from './solving';
 import type { Training } from './training';
-import { type CrossOrder, type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, litNow, nextOnCube, pictureOf, turnsIn } from './walks';
+import { backAsOne, backText, type CrossOrder, type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, litNow, nextOnCube, unshownOnCube, pictureOf, turnsIn } from './walks';
 
 export interface StuckOptions {
   ask: AskCoach;
@@ -105,6 +105,8 @@ export class Stuck {
   readonly planAt = signal(0);
 
   private readonly helped = new Set<Step>();
+  /** Counts the turns, for whoever has to look again after each. */
+  private readonly turned = signal(0);
   /** The cube as it is. Empty outside a solve. */
   private state = '';
   private hadCross = false;
@@ -164,6 +166,10 @@ export class Stuck {
 
   /** One turn of a running solve, in cube names, and the cube after it. */
   turn(turn: Turn, state: string): void {
+    try { this.take(turn, state); } finally { this.turned.value++; }
+  }
+
+  private take(turn: Turn, state: string): void {
     this.state = state;
     // The plan was for before. From here every turn has its own idea.
     [this.moved, this.plan.value] = [true, null];
@@ -196,6 +202,7 @@ export class Stuck {
     if (crossDone(state)) this.hadCross = true;
     this.lookAtTop(state);
     this.update();
+    this.turned.value++;
   }
 
   private get leads(): boolean {
@@ -551,8 +558,19 @@ export class Stuck {
     // While the cross is thought through, the cube shows where an edge goes, and no turn.
     if (this.plan.value) return nextOnCube(undefined, []);
     const { value: turn } = this.next;
+    // Asked again after every turn, also while nothing of it is in view.
+    void this.turned.value;
     const { met, at } = this;
-    return turn && met?.follower && at ? nextOnCube(turn, met.follower.ahead, turnsIn(at.walk), met.follower.way?.done) : nextOnCube(turn, []);
+    if (turn && met?.follower && at) return nextOnCube(turn, met.follower.ahead, turnsIn(at.walk), met.follower.way?.done);
+    const unshown = this.unshown();
+    return { ...nextOnCube(turn, []), ...(unshown && { unshown }) };
+  }
+
+  /** In the last layer, with nobody asking: the algorithm is followed all the same, so the picture knows a turn of the middle layer when it comes. */
+  private unshown(): Unshown | undefined {
+    const { met } = this;
+    if (!met || isEarly(met) || !met.follower.knowsAWay) return undefined;
+    return unshownOnCube(met.follower.ahead, turnsIn(met.walk()), met.follower.way?.done, met.follower.isOff);
   }
 
   private show(): void {
@@ -581,7 +599,7 @@ export class Stuck {
       const before = this.next.peek();
       // It stays in view, but nobody who has another way in mind has to take that back.
       const isOwn = this.isOffered && this.astray > OWN_WAY;
-      this.next.value = ahead.length && !isOwn ? halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []) : undefined;
+      this.next.value = ahead.length && !isOwn ? backAsOne(halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []), ahead, follower.astray, steps.some(({ middle, wide }) => middle || wide)) : undefined;
       const planned = this.plan.peek()?.edges[this.planAt.peek()];
       if (planned) this.lit.value = planned.lit;
     });
@@ -593,7 +611,7 @@ export class Stuck {
     const { walk, done } = this.at!;
     const next = this.next.peek();
     const bite = this.met!.bites().find(({ to }) => to > done);
-    const back = next?.wrong && heldText(link.hold.peek() ?? link.asked.peek(), next.text);
+    const back = next?.wrong && backText(link.hold.peek() ?? link.asked.peek(), next);
     if (!back && !bite) return;
     const idea = !back && this.isTold ? ideaAt(walk, done).text : '';
     const what = back ? `back ${back}` : idea ? `${done}` : `${bite!.from}`;
@@ -637,7 +655,7 @@ export class Stuck {
   private isStill(what: string): boolean {
     const { next: { value: next }, options: { link } } = this;
     if (this.said !== what) return false;
-    if (next?.wrong ? what === `back ${heldText(link.hold.peek() ?? link.asked.peek(), next.text)}` : !what.startsWith('back')) return true;
+    if (next?.wrong ? what === `back ${backText(link.hold.peek() ?? link.asked.peek(), next)}` : !what.startsWith('back')) return true;
     this.said = '';
     return false;
   }

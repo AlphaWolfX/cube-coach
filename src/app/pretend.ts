@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { Quaternion } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import type { SimulatedCube } from '../bluetooth/simulated';
 import { planCross } from '../cross';
 import { type AskAddress, CubeError, type CubeTransport, normaliseAddress } from '../bluetooth/transport';
@@ -10,6 +10,7 @@ import { chooseNext, crossDone } from '../f2l';
 import { type CaseId, caseOf, f2lSolved, recognise } from '../lastlayer';
 import type { Scrambler } from '../scramble/scrambler';
 import { type Recording, type SolveEntry, countTurns } from '../solve/solve';
+import type { Seen } from '../view3d';
 import { HELD_MS } from './link';
 
 /** A made-up CFOP solve, for trying the app without a cube and for the gallery. */
@@ -138,6 +139,21 @@ export function pretendSolve(seconds: number, random: Random = Math.random, skip
  * Drives the pretend cube, with `?simulate`. In the browser's console it's `simulate`,
  * for example `await simulate.connect(); await simulate.scramble(); await simulate.solve(20)`.
  */
+/** How hands make a slice or a turn of two layers, where it isn't the usual way. */
+export interface LikeHands {
+  /** The side that's usually reported second comes first. */
+  swapped?: boolean;
+  /** Milliseconds between the reports of the two sides. Left out: a sixth of the turn. */
+  gap?: number;
+  /** How far through the turn the first side is reported, from 0 to 1. */
+  at?: number;
+  /** The whole cube is tipped this many degrees meanwhile, and stays so. */
+  tip?: number;
+  /** Milliseconds between two readings of the gyro. A real GAN's come about every 90. */
+  every?: number;
+}
+const TIP_ABOUT = new Vector3(0.35, 0.2, 0.92).normalize();
+
 export class Simulator {
   /** What goes wrong at the next connection, once. */
   trouble: '' | 'missing' | 'address' = '';
@@ -149,6 +165,8 @@ export class Simulator {
   private lastLayer: readonly Way[] | undefined;
   /** Which button's work is going on. */
   readonly doing = signal('');
+  /** The pictures that were drawn lately, where there's a screen. */
+  frames: readonly Seen[] = [];
   private stopping = new AbortController();
 
   constructor(
@@ -217,9 +235,9 @@ export class Simulator {
     return how === 'clumsily' || !this.solves.has(this.cube.state) ? this.solveClumsily(seconds) : this.solve(seconds);
   }
 
-  /** Solves up to this step, and then does nothing. Its last layer is one that few people know. */
-  async getStuck(at: 'cross' | 'f2l' | 'oll' | 'pll' = 'pll'): Promise<void> {
-    this.lastLayer = [{ looks: at === 'oll' ? pick(['OLL 9', 'OLL 31', 'OLL 41'], this.random) : 'OLL 27', times: 1 }, { looks: pick(['F', 'Ra', 'Ga', 'V'], this.random), times: 1 }];
+  /** Solves up to this step, and then does nothing. Its last layer is one that few people know, or the cases asked for. */
+  async getStuck(at: 'cross' | 'f2l' | 'oll' | 'pll' = 'pll', oll?: string, pll?: string): Promise<void> {
+    this.lastLayer = [{ looks: oll ?? (at === 'oll' ? pick(['OLL 9', 'OLL 31', 'OLL 41'], this.random) : 'OLL 27'), times: 1 }, { looks: pll ?? pick(['F', 'Ra', 'Ga', 'V'], this.random), times: 1 }];
     this.app.newScramble!();
     // The new one is on its way.
     while (this.lastLayer) await this.wait(20);
@@ -315,7 +333,7 @@ export class Simulator {
    * round: its gyro says so little by little from the first moment, and the sides it senses turning are reported
    * on the way, one a moment after the other. `ms` is the time for a quarter turn.
    */
-  async turnLikeHands(text: string, ms = 200): Promise<void> {
+  async turnLikeHands(text: string, ms = 200, hands: LikeHands = {}): Promise<void> {
     let from = this.app.heldAs();
     for (const whole of readAlg(text, from)) {
       // Half a turn is two quarters to the cube.
@@ -323,7 +341,7 @@ export class Simulator {
       for (const part of isTwo ? [whole.text.replace('2', ''), whole.text.replace('2', '')] : [whole.text]) {
         const [{ turns, hold }] = readAlg(part, from);
         if (hold.up === from.up && hold.front === from.front) this.cube.turn(formatTurns(turns));
-        else await this.swingTo(from, hold, ms, turns);
+        else await this.swingTo(from, hold, ms, turns, hands);
         from = hold;
       }
     }
@@ -338,19 +356,30 @@ export class Simulator {
   private tiltTo(q: Quaternion): void { this.cube.tilt({ x: q.x, y: -q.z, z: q.y, w: q.w }); }
 
   /** The core goes round to this hold in so many milliseconds, and these sides are reported on the way. */
-  private async swingTo(from: Hold, to: Hold, ms: number, turns: readonly Turn[]): Promise<void> {
+  private async swingTo(from: Hold, to: Hold, ms: number, turns: readonly Turn[], { swapped = false, gap, at = turns.length > 1 ? 0.55 : 0.6, tip = 0, every = 0 }: LikeHands = {}): Promise<void> {
     this.app.sureOfHold();
     const { x, y, z, w } = this.cube.tilted;
     const start = new Quaternion(x, z, -y, w);
     const end = this.tiltedFor(from, to);
-    const due = turns.map((turn, i) => ({ turn, at: turns.length > 1 ? [0.55, 0.7][i] : 0.6 }));
+    const order = swapped ? [...turns].reverse() : turns;
+    const due = order.map((turn, i) => ({ turn, at: at + i * (gap === undefined ? 0.15 : gap / ms) }));
+    const tipped = new Quaternion();
+    let said = -Infinity;
     // By the clock, so that it takes as long as hands do even where the page is slow.
     const began = performance.now();
-    for (let done = 0; done < 1;) {
+    for (let done = 0; done < 1 || due.length;) {
       await this.wait(Math.min(20, ms));
-      done = Math.min(1, (performance.now() - began) / ms);
-      this.tiltTo(start.clone().slerp(end, done));
-      while (due.length && due[0].at <= done) this.cube.turn(formatTurn(due.shift()!.turn));
+      const gone = (performance.now() - began) / ms;
+      // Once it has arrived the gyro has nothing new to say, and a side may still be reported.
+      if (done < 1 && performance.now() - said >= every) {
+        // A real gyro is read only so often, so its last reading comes some time after it has arrived.
+        said = performance.now();
+        done = Math.min(1, gone);
+        // Tipped by the hands meanwhile, as seen from outside, and it stays so.
+        tipped.setFromAxisAngle(TIP_ABOUT, (tip * done * Math.PI) / 180);
+        this.tiltTo(tipped.clone().multiply(start.clone().slerp(end, done)));
+      }
+      while (due.length && due[0].at <= gone) this.cube.turn(formatTurn(due.shift()!.turn));
     }
   }
 
@@ -419,15 +448,15 @@ export class Simulator {
   }
 
   /** The one that's due, with the whole cube turned first if it has to be. Null if there's something to choose, false if there's nothing to do. */
-  async next(): Promise<boolean | null> {
+  async next(ms = LIKE_HANDS_MS, hands: LikeHands = {}): Promise<boolean | null> {
     const wanted = this.app.holdWanted?.();
     if (wanted && this.holdLike(this.app.heldAs(), wanted.now)) await this.wait(HELD_MS);
     const known = this.app.turnsKnown();
     if (!known) return null;
     const turn: NextTurn | undefined = this.app.turnShown() ?? known[0];
     if (!turn) return false;
-    if (turn.middle) await this.turnLikeHands(middleText(this.app.heldAs(), turn), LIKE_HANDS_MS);
-    else if (turn.wide) await this.turnLikeHands(wideText(this.app.heldAs(), turn), LIKE_HANDS_MS);
+    if (turn.middle) await this.turnLikeHands(middleText(this.app.heldAs(), turn), ms, hands);
+    else if (turn.wide) await this.turnLikeHands(wideText(this.app.heldAs(), turn), ms, hands);
     else this.turn(formatTurn(turn));
     await this.wait(1);
     // That was the last one.

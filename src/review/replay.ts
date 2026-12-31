@@ -2,6 +2,7 @@ import type { Hold } from '../cube/hold';
 import type { Turn } from '../cube/state';
 import type { Quat } from '../solve/tilt';
 import { TURN_MS, holdAt, poseOf } from './holds';
+import { type Kept, keptSides } from './kept';
 import type { Review } from './review';
 import type { Span } from './split';
 import { type Pose, firstAfter } from './tilt';
@@ -16,13 +17,15 @@ export interface Replay {
   from: number[];
   to: number[];
   pose: Pose;
+  /** For the picture: the sides a hand kept still in a slice or a wide turn, and the cube's rotation with them standing still. */
+  kept: Kept;
 }
 
 /** What to show at one moment. */
 export interface Frame {
   /** The cube without the turns that are still going on. In cube names, as always. */
   state: string;
-  /** Sides on the move, and how far they are, from 0 to 1. Two for a slice. */
+  /** Sides on the move, and how far they are in quarter turns: from 0 to 1, or to 2 for both quarters of a half turn at once. Two sides for a slice. */
   turning: { turn: Turn; progress: number }[];
   /** Quarter turns finished. */
   done: number;
@@ -60,17 +63,24 @@ export function makeReplay(review: Review, turnMs = TURN_MS): Replay {
       from[i] = Math.max(last < 0 ? -Infinity : to[last], to[i] - turnMs);
     }
   }
-  return { review, start: Math.min(BEFORE_START_MS, ...from.slice(0, 1)), end: review.time + LEAD_OUT_MS, from, to, pose: poseOf(moves, review.holds.tilt) };
+  const pose = poseOf(moves, review.holds.tilt);
+  return { review, start: Math.min(BEFORE_START_MS, ...from.slice(0, 1)), end: review.time + LEAD_OUT_MS, from, to, pose, kept: keptSides(turns, from, to, pose, !review.holds.tilt) };
 }
 
 export function frameAt(replay: Replay, time: number): Frame {
-  const { review, from, to, pose } = replay;
+  const { review, from, to, kept } = replay;
   const done = firstAfter(to, time);
   const turning: Frame['turning'] = [];
-  for (let i = done; i < to.length && from[i] < time; i++) {
-    turning.push({ turn: review.turns[i], progress: (time - from[i]) / (to[i] - from[i]) });
+  // The other side of a slice may be reported after the next turn of the first, and is drawn with its own.
+  for (let i = done; i < to.length && (from[i] < time || kept.from[i] < time); i++) {
+    if (kept.from[i] >= time) continue;
+    const turn = review.turns[i];
+    const progress = Math.min(1, (time - kept.from[i]) / (kept.until[i] - kept.from[i]));
+    const same = turning.find((one) => one.turn.face === turn.face && one.turn.quarters === turn.quarters);
+    if (same) same.progress += progress;
+    else turning.push({ turn, progress });
   }
-  const { x, y, z, w } = pose(time);
+  const { x, y, z, w } = kept.pose(time);
   const move = review.moves.findIndex((one) => one.to > done);
   return {
     state: review.states[done], turning, done, orientation: { x, y, z, w }, hold: holdAt(review.moves, time),

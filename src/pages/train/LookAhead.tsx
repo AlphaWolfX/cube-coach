@@ -4,7 +4,7 @@ import { useEffect, useMemo } from 'preact/hooks';
 import { Ahead, type AheadStart, GOOD_MS, type Round, longestStop, roundSteps } from '../../app/ahead';
 import type { Coached } from '../../app/coached';
 import { useApp } from '../../app/context';
-import { useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../../app/hooks';
+import { useStrip, useBack, useCube, useHeld, useHighlight, useImmersive, useNextTurn } from '../../app/hooks';
 import { Page } from '../../app/Pages';
 import type { Training } from '../../app/training';
 import { plural } from '../../app/words';
@@ -114,6 +114,7 @@ function resultOf(round: Round | null, last: Attempt | null): { now: string; nex
 function Going({ ahead, was, isDone }: { ahead: Ahead; was?: number; isDone: boolean }) {
   const held = useHeld();
   const { gaps: { value: gaps }, left: { value: [due] }, round: { value: round }, first, coached } = ahead;
+  const { back, write } = useBack(due);
   const stops = round?.stops.length ?? 0;
   // In a round it's the stops so far, and with one pair the time before it.
   const time = round ? (stops ? `${plural(stops, 'stop')}.` : '') : !gaps.length || ahead.missed.value ? '' : `${tenths(gaps.at(-1)!)} s between them.`;
@@ -121,9 +122,9 @@ function Going({ ahead, was, isDone }: { ahead: Ahead; was?: number; isDone: boo
     <>
       <div key={round ? stops : time && gaps.length}><Headline now={time} /></div>
       {!round && <p class="look-beside body centre second">{time && was !== undefined && `Was ${tenths(was)}.`}</p>}
-      <Line wrong={due?.wrong}>{isDone ? '' : due?.wrong ? `Undo with ${held(due.text)}` : lineFor(ahead)}</Line>
+      <Line wrong={!!back}>{isDone ? '' : back ? `Undo with ${write(back)}` : lineFor(ahead)}</Line>
       {due && <div class="look-first"><AlgLine groups={[first.map(held)]} at={first.length - ahead.left.value.filter(({ wrong }) => !wrong).length} waits={due.wrong} /></div>}
-      {coached.practice.phase.value === 'ready' && due && <p class="sr" role="status">{nextSpoken([{ ...due, text: held(due.text) }])}</p>}
+      {coached.practice.phase.value === 'ready' && due && <p class="sr" role="status">{nextSpoken([{ ...due, text: write(due) }])}</p>}
     </>
   );
 }
@@ -144,7 +145,7 @@ function Setup({ ahead, why }: { ahead: Ahead; why: string }) {
   const { link } = useApp();
   const held = useHeld();
   const { coached: { practice, last } } = ahead;
-  const turns = practice.setup.value.map((turn) => ({ ...turn, text: held(turn.text), ...(turn.whole && { whole: held(turn.whole) }) }));
+  const turns = useStrip(practice.setup.value);
   const hold = link.hold.value;
   const isHeld = !turns.length || (hold?.up === SOLVING_HOLD.up && hold.front === SOLVING_HOLD.front);
   const result = resultOf(ahead.round.value, last.value);

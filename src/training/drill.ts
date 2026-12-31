@@ -10,7 +10,7 @@ import { dayOf } from './days';
 import { Follower, type ShownWay } from './follow';
 import { TOP, after, everyLine, works } from './lines';
 import { missedBeats } from './lookahead';
-import { type Route, add, back, join, routeOf, turnCount, turnsOf } from './route';
+import { type Route, add, back, join, quarterCount, routeOf, turnCount, turnsOf } from './route';
 import { remark } from './say';
 import { type Attempt, type Coach, type Goal, type ItemId, type NextTask, type Task, isLastLayer, kindOf } from './types';
 
@@ -143,6 +143,9 @@ export class Drill {
 
   /** How many of the last turns fit no way. In the last layer that means they're wrong. */
   get astray(): number { return this.isRunning && this.off ? turnCount(routeOf(this.off.turns)) : 0; }
+
+  /** Quarter turns to take back first. */
+  get back(): number { return this.isRunning && this.off ? quarterCount(routeOf(this.off.turns)) : 0; }
 
   /** The hint starts by taking back a wrong turn. */
   get wrong(): boolean { return this.hint.length > 0 && this.astray > 0; }

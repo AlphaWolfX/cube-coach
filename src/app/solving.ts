@@ -10,6 +10,7 @@ import type { Recording, Solve } from '../solve/solve';
 import { result } from '../solve/stats';
 import type { Quat } from '../solve/tilt';
 import type { SolveSteps, StepTime, StripTurn } from '../ui';
+import { backAsOne, quartersIn } from './walk';
 import type { Library } from './library';
 import type { CubeListener } from './link';
 import type { Progress } from './progress';
@@ -53,7 +54,9 @@ export function halfOf(turn: StripTurn, before: readonly StripTurn[]): StripTurn
 export const stripOf = ({ todo, wrong, steps }: SolveFlow['guide'], before: readonly StripTurn[] = []): StripTurn[] =>
   todo.map((turn, i) => {
     const text = formatTurn(turn);
-    if (turn.step === null) return halfOf({ id: `undo ${wrong - i}`, text, wrong: true }, before);
+    // A wrong turn of the middle layer is taken back as one, with one arrow.
+    const back = i ? 0 : quartersIn(todo.filter(({ step }) => step === null));
+    if (turn.step === null) return backAsOne(halfOf({ id: `undo ${wrong - i}`, text, wrong: true }, before), todo, back);
     const whole = formatTurn(steps[turn.step]);
     // Only a double turn can be half done. Any other that's changed was made up for on the way back from a mistake.
     return { id: turn.step, text, ...(whole !== text && whole.endsWith('2') && { whole }), wrong: false };
