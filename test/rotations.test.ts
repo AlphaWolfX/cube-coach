@@ -37,7 +37,8 @@ const line = (name: string, { planted, found, extra, solves, exact }: ReturnType
 
 describe('counting rotations', () => {
   it('finds every rotation that was made, in the step it was made in, and none that wasn’t', () => {
-    for (const gyro of [{}, { wobble: 14, lean: 25 }, { driftPerMinute: 25 }, { lateMs: 80 }]) {
+    // The last one is the cube that was measured: eleven readings a second, in hands that hold it loosely.
+    for (const gyro of [{}, { wobble: 14, lean: 25 }, { driftPerMinute: 25 }, { lateMs: 80 }, { everyMs: 90, wobble: 12, lean: 25 }]) {
       const { planted, found, extra } = readBack(10, gyro);
       expect(planted).toBeGreaterThan(8);
       expect([found, extra]).toEqual([planted, 0]);
@@ -130,6 +131,7 @@ describe('counting rotations', () => {
       line('gyro drifting 25° a minute', readBack(12, { driftPerMinute: 25 })),
       line('readings 80 ms late', readBack(12, { lateMs: 80 })),
       line('readings 80 ms early', readBack(12, { lateMs: -80 })),
+      line('eleven readings a second, loose hands', readBack(20, { everyMs: 90, wobble: 12, lean: 25 })),
       ...[30, 45, 60, 90].flatMap((degrees) => (['x', 'y'] as const).map((around) =>
         line(`a look ${degrees}° ${around === 'x' ? 'forwards' : 'round'} and back`, readBack(8, { peek: { degrees, around } })))),
       ...[45, 60, 75].flatMap((degrees) => [1, 2, 4].map((moves) =>

@@ -253,6 +253,8 @@ export interface Manner {
     driftPerMinute?: number;
     /** How much later than the turns the readings arrive. */
     lateMs?: number;
+    /** About how far apart the readings are. The cube that was measured sends eleven a second: 90. */
+    everyMs?: number;
     /**
      * Tilting the cube to look at it and back, while thinking before a part: by so many degrees, forwards (`x`) or round
      * (`y`). With `moves`, it's held that way through that many turns before it comes back. It's never a rotation.
@@ -381,7 +383,7 @@ export function perform(start: string, parts: readonly Part[], random: Random, m
 
 function tiltOf(
   swings: readonly { from: number; to: number; before: Hold; after: Hold }[], length: number, random: Random,
-  { centred = { up: 'U', front: 'F' }, lean = 20, wobble = 7, driftPerMinute = 3, lateMs = 0, peek }: NonNullable<Manner['gyro']>,
+  { centred = { up: 'U', front: 'F' }, lean = 20, wobble = 7, driftPerMinute = 3, lateMs = 0, everyMs = 35, peek }: NonNullable<Manner['gyro']>,
   peeks: readonly { from: number; to: number }[] = [],
 ): number[] {
   /** How far the cube is tilted to be looked at: there and back, each within a fifth of a second. */
@@ -401,7 +403,7 @@ function tiltOf(
     return holdRotation(before).clone().slerp(holdRotation(after), Math.max(0, (time - from) / (to - from)));
   };
   const log = new TiltLog();
-  for (let time = -6_000; time <= length + 300; time += 25 + random() * 20) {
+  for (let time = -6_000; time <= length + 300; time += everyMs * (5 / 7 + random() * 4 / 7)) {
     const pose = new Quaternion().setFromAxisAngle(Y, radians((driftPerMinute * time) / 60_000));
     pose.multiply(new Quaternion().setFromAxisAngle(X, radians(lean)));
     for (const { axis, period, phase } of waves) {
