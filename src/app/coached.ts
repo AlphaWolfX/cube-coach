@@ -52,7 +52,7 @@ const STRAIGHT: readonly ItemId[] = [LINE_MOVE, DOT_MOVE].map((id) => itemOf('ol
 
 /** A way, and how many of its turns are done. */
 interface At { walk: Walk; done: number }
-/** All of its turns, in patterns. They stay in view until they're done. `step`: they take one pattern at a time. */
+/** All of its turns, in patterns. They stay in view until they're done, on one line. `step`: they're led through it a pattern at a time. */
 export interface Alg { patterns: readonly (readonly string[])[]; done: number; step: boolean }
 /** The algorithm as the way to where it begins: done twice or three times, it brings the cube back. `left` counts this time as well. */
 export interface Round extends Alg { left: number; of: number }

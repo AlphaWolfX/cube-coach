@@ -46,9 +46,8 @@ export function AlgLine({ groups, at, waits, most, onTurn }: AlgLineProps) {
     watching.observe(box.current);
     return () => watching.disconnect();
   }, [of]);
-  const count = groups.reduce((sum, turns) => sum + turns.length, 0);
   return (
-    <div ref={box} class="alg-line" data-lines={fit.first ? 2 : 1} data-waits={waits || undefined} data-over={(at !== undefined && at >= count) || undefined}>
+    <div ref={box} class="alg-line" data-lines={fit.first ? 2 : 1} data-waits={waits || undefined}>
       <Patterns groups={groups} size={fit.size} at={at} breakAt={fit.first} onTurn={onTurn} />
     </div>
   );

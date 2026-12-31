@@ -5,7 +5,7 @@
 .solve-line.solve-stuck { flex: none; min-height: 0; margin: var(--4) 0 0; }
 .solve-line.solve-hint, .solve-line.solve-hint:empty { display: grid; flex: none; align-content: start; min-height: 46px; margin: var(--1) 0 0; }
 /* Two lines of turns and a name above them fit. */
-.solve-alg { display: grid; flex: 0 1 120px; align-content: center; justify-items: center; min-height: 104px; margin-inline: calc(8px - var(--6)); }
+.solve-alg { display: grid; flex: 0 1 120px; align-content: center; justify-items: center; min-height: 104px; margin-inline: calc(8px - var(--6)); padding-top: 6px; }
 .solve-alg .patterns { row-gap: 14px; }
 /* The tabs are gone while solving, and there's a use for their place. */
 .app:not([data-tabs]) .page[data-tabs]:has(.solve) { padding-bottom: var(--bottom); }

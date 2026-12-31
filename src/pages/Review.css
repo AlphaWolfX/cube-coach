@@ -25,6 +25,8 @@
 .review-turns .patterns { flex-wrap: nowrap; font-size: min(var(--size), 100cqi / var(--wide)); }
 .review-turns[data-lines='2'] .patterns { flex-wrap: wrap; }
 .review-turns .pattern { padding-block: 4px; }
+/* A name stands in the gap between two rows. */
+.review-turns .pattern-name { bottom: calc(100% - 6px); font-size: 10px; line-height: 10px; }
 [data-loose] .patterns { column-gap: .4em; }
 [data-loose] .pattern::before, [data-loose] .pattern::after { content: none; }
 .review-count { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--1); min-width: 28px; font-weight: 600; }

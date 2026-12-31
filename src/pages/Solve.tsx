@@ -181,7 +181,7 @@ function WayOut() {
     <>
       <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : name}</p>
       <p class={`solve-line solve-hint body centre ${byIdea ? '' : 'second'}`} role="status">{next?.wrong ? '' : turnText(hint)}</p>
-      {alg && <div class="solve-alg"><AlgTurns patterns={alg.patterns} done={alg.done} wrong={next?.wrong} most={30} /></div>}
+      {alg && <div class="solve-alg"><AlgTurns patterns={alg.patterns} done={alg.done} wrong={next?.wrong} most={28} /></div>}
     </>
   );
 }
