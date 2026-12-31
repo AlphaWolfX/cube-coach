@@ -62,3 +62,28 @@ Long looks between pairs, and one bad Sunday (day 14) on which the cross took 6 
   sessions with the cross as a weak point: 0 of 7 (without the bad day: 0)
   share on the cross: 0%, on looking ahead: 37% (without the bad day: 0% and 49%)
   what the week was about: finding (without the bad day: finding)
+
+Turning the whole cube during the pairs. The first is the solver above who is weak at the cross and at looking, with five rotations in F2L as a gyro would see them;
+the second is within a 45 s goal but for eight. Share of practice time by week, and how often they really turn the cube in F2L at the end of the week.
+
+solver, week                      cross   looking  back slots  other weak  new   review  rotations in F2L
+weak cross and looking, 5 rotations
+  week 1                          22%     49%      13%         2%          4%    10%     3.2
+  week 2                          20%     43%      13%         6%          4%    14%     2.3
+  week 3                          16%     48%      6%          11%         6%    13%     2.1
+  week 4                          15%     44%      4%          8%          14%   15%     2.0
+    day 1: weak look:ahead x2 110s | weak look:pairs x2 90s | weak cross:4 x4 120s | weak f2l:back x3 60s | new pll:Jb x8 80s | solves  x1 120s
+    says: Finding pairs and the cross: 11 s over your 40 s pace. Then the Jb perm.
+    sessions with a back slot, of 28: 19; the first on day 1; sessions it began: 0
+    before it: You turn the cube 5.1 times in F2L. Fill the back slots where they are.
+    sessions without cross or looking, week 1: 0 of 7
+all fine but 8 rotations
+  week 1                          0%      50%      34%         0%          7%    9%      2.6
+  week 2                          0%      52%      14%         0%          14%   20%     2.1
+  week 3                          0%      55%      9%          0%          13%   22%     2.0
+  week 4                          0%      62%      0%          11%         7%    20%     2.0
+    day 1: weak look:ahead x1 55s | weak look:pairs x3 135s | weak f2l:back x10 200s | new pll:Jb x8 80s | solves  x1 120s
+    says: Finding pairs and turning the cube: 4.3 s over your 45 s pace. Then the Jb perm.
+    sessions with a back slot, of 28: 14; the first on day 1; sessions it began: 1
+    before it: You turn the cube 8 times in F2L. Fill the back slots where they are.
+    sessions without cross or looking, week 1: 0 of 7

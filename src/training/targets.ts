@@ -85,11 +85,23 @@ export function insert(sorted: number[], value: number): void {
   sorted.splice(from, 0, value);
 }
 
-/** finding: looking for pairs and stopping during them. pairs: turning them. */
-export type Spot = 'cross' | 'finding' | 'pairs' | 'oll' | 'pll';
+/**
+ * finding: looking for pairs and stopping during them. pairs: turning them. rotations: turning the whole cube during
+ * the pairs. That one is no part of a solve like the others: its time is inside finding and pairs.
+ */
+export type Spot = 'cross' | 'finding' | 'pairs' | 'oll' | 'pll' | 'rotations';
+/** The parts a solve is made of. */
+export type StepSpot = Exclude<Spot, 'rotations'>;
 
-export interface WeakSpot {
-  spot: Spot;
+/**
+ * Turning the whole cube during the pairs: this often in a solve is nothing to work on, and each one beyond costs about
+ * this long. In real solves a pair stopped for a second where the cube was turned in the middle of it, and for a
+ * fifth of that elsewhere; before a pair it disappears in the looking. The review's `takeaway` has the same two.
+ */
+export const ROTATIONS = { fair: 2, ms: 600 };
+
+export interface WeakSpot<S extends Spot = Spot> {
+  spot: S;
   /** Usual time and how far that is over the target, in milliseconds. */
   ms: number;
   over: number;
@@ -108,10 +120,10 @@ const ORDER = ['first', 'second', 'third', 'last'];
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** Each spot's part of a solve. The five add up to it. */
-const SPOT_SHARES: Record<Spot, number> = { finding: SHARES.f2l * SEEING, cross: SHARES.cross, pairs: SHARES.f2l * (1 - SEEING), pll: SHARES.pll, oll: SHARES.oll };
+const SPOT_SHARES: Record<StepSpot, number> = { finding: SHARES.f2l * SEEING, cross: SHARES.cross, pairs: SHARES.f2l * (1 - SEEING), pll: SHARES.pll, oll: SHARES.oll };
 
 /** How long a spot may take in a solve of `goalMs`. */
-export const spotTarget = (spot: Spot, goalMs: number): number => SPOT_SHARES[spot] * goalMs;
+export const spotTarget = (spot: Spot, goalMs: number): number => (spot === 'rotations' ? ROTATIONS.fair * ROTATIONS.ms : SPOT_SHARES[spot] * goalMs);
 
 const all = (s: StepReport) => s.seeing + s.turning;
 
@@ -148,8 +160,39 @@ function byDay(values: readonly number[], weights: readonly number[], days: read
 /** How long each spot usually takes in these solves. */
 export const spotTimes = (solves: Counted): Record<Spot, number> => ({
   finding: usualOf(solves, 'pair', (s) => s.seeing), cross: usualOf(solves, 'cross', all), pairs: usualOf(solves, 'pair', (s) => s.turning),
-  pll: usualOf(solves, 'pll', all), oll: usualOf(solves, 'oll', all),
+  pll: usualOf(solves, 'pll', all), oll: usualOf(solves, 'oll', all), rotations: usualRotations(solves) * ROTATIONS.ms,
 });
+
+/** Whether a gyro saw how the cube was held through the pairs of this solve. */
+const sawPairs = ({ steps }: SolveReport): boolean => steps.some(({ step }) => step === 'pair') && steps.every(({ step, rotations }) => step !== 'pair' || rotations !== undefined);
+/** How often the whole cube is usually turned during the pairs of a solve, going by the solves a gyro saw. 0 if there's none. */
+function usualRotations({ solves, weights, days }: Counted): number {
+  const seen = solves.flatMap((solve, i) => (sawPairs(solve) ? [i] : []));
+  if (!seen.length) return 0;
+  const values = seen.map((i) => solves[i].steps.reduce((sum, { step, rotations }) => sum + (step === 'pair' ? rotations! : 0), 0));
+  return weights && days ? byDay(values, seen.map((i) => weights[i]), seen.map((i) => days[i])) : median(values);
+}
+
+/**
+ * Turning the whole cube during the pairs, as a weak spot: what it costs beyond what's fair. Like the others it goes
+ * by all solves and by the latest few, whichever is less. Null until a gyro saw enough solves.
+ */
+export function rotationSpot(reports: readonly SolveReport[]): WeakSpot | null {
+  const recent = counted(reports.filter(sawPairs));
+  if (!recent.solves.length) return null;
+  const [usual, now] = [usualRotations(recent), usualRotations(lately(recent))];
+  const shown = Number(usual.toFixed(usual < 9.5 ? 1 : 0));
+  return {
+    spot: 'rotations', ms: usual * ROTATIONS.ms, over: (Math.min(usual, now) - ROTATIONS.fair) * ROTATIONS.ms,
+    why: `You turn the cube ${shown} times in F2L. Fill the back slots where they are.`, figure: { name: 'Rotations in F2L', value: usual },
+  };
+}
+
+/** Every weak spot there is: the parts of a solve, furthest over first, and then turning the cube, if a gyro saw it. */
+export function everySpot(reports: readonly SolveReport[], goalMs: number): WeakSpot[] {
+  const turned = rotationSpot(reports);
+  return [...weakSpots(reports, goalMs), ...(turned ? [turned] : [])];
+}
 
 /** The looking and the turning of a step, apart. For the cross, looking is stopping inside it. */
 export const stepParts = (solves: Counted, step: 'cross' | 'oll' | 'pll'): { looking: number; turning: number } =>
@@ -192,7 +235,7 @@ const CROSS_TURNS = { enough: 8, many: 10 };
  * over in all of them and in the latest few, whichever is less: so one bad day makes nothing weak, and what's been put
  * right stops being weak after a dozen solves. Empty until there are enough of them.
  */
-export function weakSpots(reports: readonly SolveReport[], goalMs: number): WeakSpot[] {
+export function weakSpots(reports: readonly SolveReport[], goalMs: number): WeakSpot<StepSpot>[] {
   const recent = counted(reports);
   if (!recent.solves.length) return [];
   const usual = (step: StepReport['step'], part: (s: StepReport) => number) => usualOf(recent, step, part);
@@ -204,7 +247,7 @@ export function weakSpots(reports: readonly SolveReport[], goalMs: number): Weak
   const pair = finding.indexOf(Math.max(...finding));
   const turnsPerPair = usual('pair', (s) => s.turns) / PAIRS;
 
-  const spot = (name: Spot, why: string, figure: WeakSpot['figure']): WeakSpot =>
+  const spot = (name: StepSpot, why: string, figure: WeakSpot['figure']): WeakSpot<StepSpot> =>
     ({ spot: name, ms: times[name], over: Math.min(times[name], now[name]) - spotTarget(name, goalMs), why, figure });
   const { cross, oll, pll } = times;
   // In the cross it's the stops or the turns, where it's clearly one of them.
@@ -221,7 +264,7 @@ export function weakSpots(reports: readonly SolveReport[], goalMs: number): Weak
 }
 
 /** Better by less than this isn't worth mentioning. */
-const WORTH_SAYING = { ms: 200, turns: 0.5 };
+const WORTH_SAYING = { ms: 200, turns: 0.5, rotations: 0.5 };
 
 /** Such as "First pair: 2.1 seconds, was 2.6." Empty unless it got better. */
 export function progressText({ spot, figure: { name, value } }: WeakSpot, before: number): string {
@@ -229,6 +272,7 @@ export function progressText({ spot, figure: { name, value } }: WeakSpot, before
     const [now, then] = [value, before].map((turns) => Math.round(turns));
     return before - value >= WORTH_SAYING.turns && now < then ? `${name}: ${now}, was ${then}.` : '';
   }
+  if (spot === 'rotations') return before - value >= WORTH_SAYING.rotations ? `${name}: ${value.toFixed(1)}, was ${before.toFixed(1)}.` : '';
   const [now, then] = [value, before].map((ms) => (ms / 1000).toFixed(1));
   return before - value >= WORTH_SAYING.ms ? `${name}: ${now} seconds, was ${then}.` : '';
 }

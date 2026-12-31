@@ -2,7 +2,7 @@ import { CROSS_EDGES, type CrossEdge, type Route, crossHints, mergedText, planCr
 import { type AlgStep, COLOUR, type Hold, readAlg } from '../cube/hold';
 import { type Face, type Turn, applyTurn, applyTurns, formatTurns, parseTurns, placeAfter } from '../cube/state';
 import { EXTRA_TURNS, SLOTS, type Slot, type Step, type Way, chooseNext, crossDone, pairGoals, pairName, pairSolved, recapOf, reviewPair, waysToSolve } from '../f2l';
-import { type ItemId, LOOK_FIRST, type Made, kindOf } from '../training';
+import { BACK_SLOTS, type ItemId, LOOK_FIRST, type Made, kindOf } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, wanted } from './coaches';
 import { lastLayerLight, lastLayerPlan } from './looks';
@@ -33,7 +33,7 @@ export function planFor(item: ItemId, start: string, state: string, hold: Hold, 
   switch (kindOf(item)) {
     case 'cross': return crossLesson(state, hold);
     // With another pair broken up on the way, only going back helps.
-    case 'f2l': return SLOTS.some((slot) => pairSolved(start, slot) && !pairSolved(state, slot)) ? null : pairLesson(state, wanted(item, start)[0], hold);
+    case 'f2l': return SLOTS.some((slot) => pairSolved(start, slot) && !pairSolved(state, slot)) ? null : pairLesson(state, wanted(item, start)[0], hold, item === BACK_SLOTS);
     case 'look': return crossDone(state) ? nextPairPlan(state, hold) : item === LOOK_FIRST ? crossPlan(state, hold) : crossBack(state, hold);
     default: return lastLayerPlan(state, hold, preferred, item);
   }
@@ -148,8 +148,9 @@ export function pairPlan(state: string, slot: Slot, hold: Hold): Plan | null {
 }
 
 /** The same for the cube in their hands: for every turn what's wrong, what it does with the two pieces, and where those go. */
-function pairLesson(state: string, slot: Slot, hold: Hold): Plan | null {
-  const [way] = waysToSolve(state, slot, hold);
+/** `still`: the way that leaves the whole cube as it's held. */
+function pairLesson(state: string, slot: Slot, hold: Hold, still = false): Plan | null {
+  const [way] = waysToSolve(state, slot, hold, 1, still);
   if (!way) return null;
   const goals = pairGoals(slot, state, way.steps);
   const walk = wayWalk(way, state, hold, ({ lines, turns }, at) => written(way.hold, turns).map((turn, i): Idea => {

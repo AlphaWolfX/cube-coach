@@ -1,12 +1,12 @@
 import { SOLVING_HOLD, heldText } from '../cube/hold';
 import { SOLVED, type Turn, applyTurns } from '../cube/state';
 import { nextCross, planCross } from '../cross';
-import { SLOTS, type Slot, caseOf as pairCaseOf, crossDone, pairCases, pairSolved, practiceAll, practicePair, waysToSolve } from '../f2l';
+import { SLOTS, type Slot, caseOf as pairCaseOf, crossDone, isBack, pairCases, pairSolved, practiceAll, practicePair, waysToSolve } from '../f2l';
 import {
   CASES, type CaseId, type Chunk, type EdgeShape, OLL, TWO_LOOK_OLL, algorithms, caseOf, edgeLook, edgeShape, edgesFor, edgesOriented, f2lSolved, fromBracket, habitIn, learningOrder, lookCase, matchAlg, nameOf, oriented,
   readyState, recognise, twins, twoLook,
 } from '../lastlayer';
-import { type Attempt, type CatalogueItem, type Coach, IN_A_ROW, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, type NextTask, algCoach, isClean, isLastLayer, isRight, kindOf } from '../training';
+import { type Attempt, BACK_SLOTS, type CatalogueItem, type Coach, IN_A_ROW, type ItemId, LOOK_FIRST, LOOK_PAIRS, type Made, type NextTask, algCoach, isClean, isLastLayer, isRight, kindOf } from '../training';
 import { shuffled } from '../training/random';
 
 /** The names practice uses for cases: `f2l:top-front/right-r`, `oll:27`, `pll:T`. */
@@ -135,10 +135,10 @@ export function withCorners(next: NextTask, made: () => Made | null, isKnown: (i
 }
 
 export const open = (state: string): Slot[] => SLOTS.filter((slot) => !pairSolved(state, slot));
-/** The unsolved pairs that lie as asked, or all of them if none does. */
+/** The unsolved pairs that lie as asked, or all of them if none does. For the back slots: those that are open. */
 export const wanted = (item: ItemId, state: string): Slot[] => {
   const slots = open(state);
-  const same = slots.filter((slot) => pairCaseOf(state, slot) === item.slice(4));
+  const same = slots.filter((slot) => (item === BACK_SLOTS ? isBack(slot, SOLVING_HOLD) : pairCaseOf(state, slot) === item.slice(4)));
   return same.length ? same : slots;
 };
 /** From a scrambled cube the cross comes first. Empty once it's done. */
@@ -157,6 +157,19 @@ const pairs: DirectCoach = {
     return [`${cross} ${setup!.turns}`.trim()];
   },
   start: (item) => practicePair(SOLVED, SOLVING_HOLD, { case: item.slice(4) }, Math.random).state,
+};
+
+/** A pair for one of the two slots at the back, however it lies, to put in from where the cube is held. */
+const backSlot = () => shuffled(SLOTS.filter((slot) => isBack(slot, SOLVING_HOLD)), Math.random)[0];
+const backPairs: DirectCoach = {
+  goal: pairs.goal,
+  solutions: (item, state) => (crossDone(state)
+    ? wanted(item, state).flatMap((slot) => waysToSolve(state, slot, SOLVING_HOLD, 6, true)).map(({ turns }) => heldText(SOLVING_HOLD, turns)) : []),
+  setups: (_, state) => {
+    const cross = toCross(state);
+    return [`${cross} ${practicePair(applyTurns(state, cross), SOLVING_HOLD, { slot: backSlot() }, Math.random).setup!.turns}`.trim()];
+  },
+  start: () => practicePair(SOLVED, SOLVING_HOLD, { slot: backSlot() }, Math.random).state,
 };
 
 const turnsIn = (item: ItemId) => Number(item.slice(6));
@@ -203,7 +216,7 @@ const firstPair: DirectCoach = {
 
 /** Teaches, sets up and judges one thing to practise. All but `goal` can be slow, so on screen `practiceCoach` asks the worker for those. */
 export const coachFor = (item: ItemId, preferred: Preferred = {}): DirectCoach =>
-  (bracketIn(item) ? parts(preferred) : firstLookOf(item) ? firstLooks(preferred) : isLastLayer(item) ? wholeCases(preferred) : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : kindOf(item) === 'cross' ? crosses : pairs);
+  (bracketIn(item) ? parts(preferred) : firstLookOf(item) ? firstLooks(preferred) : isLastLayer(item) ? wholeCases(preferred) : item === LOOK_FIRST ? firstPair : item === LOOK_PAIRS ? allPairs : item === BACK_SLOTS ? backPairs : kindOf(item) === 'cross' ? crosses : pairs);
 
 /** Of the 149 ways a pair can lie, all about as likely, how many are each case. Only two pieces in their own slot can't be turned with the top. */
 const waysToLie = (id: string) => (/^in.*\/in/.test(id) ? 1 : 4) / 149;

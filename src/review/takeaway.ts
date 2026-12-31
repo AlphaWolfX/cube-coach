@@ -70,8 +70,8 @@ const USUAL_PAIR_TURNS = 8;
 const LONG_PAIR_TURNS = 12;
 /** Not worth naming the pair for less. */
 const SLOW_SEARCH_MS = 2_000;
-const FAIR_ROTATIONS = 2;
-const ROTATION_MS = 600;
+export const FAIR_ROTATIONS = 2;
+export const ROTATION_MS = 600;
 /** To see the case before the wrong algorithm starts. */
 const LOOK_BACK_MS = 1_000;
 

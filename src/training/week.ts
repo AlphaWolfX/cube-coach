@@ -1,13 +1,13 @@
 import { dayOf } from './days';
 import type { Focus } from './focus';
-import { SEEING, type Spot, counted, spotTarget, spotTimes, stepParts, weakSpots } from './targets';
+import { SEEING, type StepSpot, counted, spotTarget, spotTimes, stepParts, weakSpots } from './targets';
 import { type ItemId, type SolveReport, kindOf } from './types';
 
 /** A whole number for each local week, Monday to Sunday, one higher every week. A week begins when its Monday does: see `dayOf`. */
 export const weekOf = (at: string | number | Date): number => Math.floor((dayOf(at) + 3) / 7);
 
-/** What a week is about: a spot, or one case of it that keeps going wrong. Kept as a note, so it's the same all week. */
-export interface WeekChoice { week: number; spot: Spot; item?: ItemId }
+/** What a week is about: a part of the solve, or one case of it that keeps going wrong. Kept as a note, so it's the same all week. */
+export interface WeekChoice { week: number; spot: StepSpot; item?: ItemId }
 
 export interface WeekFocus extends WeekChoice {
   /** How far it's over what the target allows, in milliseconds, as recent solves show it. For a case: what it costs in an average solve. */
@@ -85,7 +85,7 @@ export function weekFocus(choice: WeekChoice, reports: readonly SolveReport[], g
   return { ...whole, part, overMs: overs[part], ...inWeek((solves) => stepParts({ solves }, spot)[part]) };
 }
 
-const NAMES: Record<Spot, string> = { cross: 'Cross', finding: 'Pairs', pairs: 'Pairs', oll: 'OLL', pll: 'PLL' };
+const NAMES: Record<StepSpot, string> = { cross: 'Cross', finding: 'Pairs', pairs: 'Pairs', oll: 'OLL', pll: 'PLL' };
 /** Under this, better or worse is chance. */
 const SAME_MS = 100;
 

@@ -480,7 +480,7 @@ export function reportOf({ solve, steps }: Reviewed): SolveReport {
   let end = 0;
   return {
     id: solve.id, at: solve.at, time: solve.time,
-    steps: [steps.cross, ...steps.pairs, steps.oll, steps.pll].map(({ thinking, turning, turns }, i): StepReport => {
+    steps: [steps.cross, ...steps.pairs, steps.oll, steps.pll].map(({ thinking, turning, turns, rotations }, i): StepReport => {
       end += thinking + turning;
       const step = names[i];
       const met = steps.cases.filter((one) => one.step === i);
@@ -491,7 +491,7 @@ export function reportOf({ solve, steps }: Reviewed): SolveReport {
         // Turns that were shown say nothing about knowing them.
         ...(solve.helped?.some((helped) => helped === step) && { helped: true }),
       }));
-      return { step, end, seeing: thinking, turning, turns, ...(cases.length && { cases }) };
+      return { step, end, seeing: thinking, turning, turns, ...(rotations !== undefined && { rotations }), ...(cases.length && { cases }) };
     }),
   };
 }

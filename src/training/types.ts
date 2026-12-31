@@ -5,6 +5,8 @@ export type Kind = 'cross' | 'f2l' | 'oll' | 'pll' | 'look';
 
 /** One thing to practise, such as `pll:T`, `oll:33`, `cross:4` (turns needed) or `look:pairs`. */
 export type ItemId = `${Kind}:${string}`;
+/** One pair that belongs in a back slot, put in without turning the whole cube. It runs like any pair, and it's no case of its own. */
+export const BACK_SLOTS: ItemId = 'f2l:back';
 
 export const kindOf = (item: ItemId): Kind => item.slice(0, item.indexOf(':')) as Kind;
 export const isLastLayer = (item: ItemId): boolean => /^(oll|pll):/.test(item);
@@ -149,6 +151,8 @@ export interface StepReport {
   seeing: number;
   turning: number;
   turns: number;
+  /** Times the whole cube was turned in it. Left out for a solve no gyro saw, which isn't none. */
+  rotations?: number;
   /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. `split`: an OLL done edges first. `slip`: its algorithm went wrong. `helped`: the app showed the turns. */
   cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string; split?: boolean; slip?: boolean; helped?: boolean }[];
 }
