@@ -154,7 +154,7 @@ function CoachChoices() {
   return (
     <div class="coach-choices">
       <List>
-        <Row before={<Icon name="hint" />} detail="Not timed, not saved" after={<Toggle label="Coach" on={isOn} onChange={(on) => solving.coach(on)} />}>Coach</Row>
+        <Row before={<Icon name="hint" />} after={<Toggle label="Coach" on={isOn} onChange={(on) => solving.coach(on)} />}>Coach, not timed</Row>
         <Row before={<Icon name={voice ? 'sound' : 'mute'} />} after={<Toggle label="Voice" on={voice} onChange={(on) => void listening.set(on).then(() => { if (on) stuck.sayAgain(); })} />}>Voice</Row>
       </List>
       <Segmented label="What the coach helps with" options={COACHING} value={coaching.value} onChange={(value) => { coaching.value = value; }} />
@@ -175,8 +175,8 @@ function WayOut() {
   const held = useHeld();
   const [next, alg, hint, byIdea] = [stuck.next.value, stuck.alg.value, stuck.hint.value, stuck.byIdea.value];
   const { back, write } = useBack(next);
-  // In the cross, the idea says which edge it's about.
-  const name = byIdea && hint && !stuck.name.value.endsWith('pair') ? '' : stuck.name.value;
+  // The idea says which edge or pair it's about, and the cube shows it in color.
+  const name = byIdea && hint ? '' : stuck.name.value;
   // Before the first turn, with the coach on every step, there's a whole cross to think through.
   if (stuck.plan.value) return <CrossPlan />;
   return (
@@ -260,7 +260,7 @@ function useOffer(): ComponentChildren {
   if (listening.problem) return <p class="solve-line body second centre" role="status">{listening.problem}</p>;
   return (
     <button type="button" class="solve-line solve-takeaway body centre" onClick={() => void listening.set(true)}>
-      <span>You can also just say “help” or “hint”. <span class="strong">Turn on</span></span>
+      <span>Just say “help” or “hint”. <span class="strong">Turn on</span></span>
     </button>
   );
 }

@@ -16,7 +16,7 @@ export async function openNativeCube(askAddress: AskAddress): Promise<CubeTransp
   const found = await findCube();
   const name = found.localName ?? found.device.name ?? 'GAN cube';
   const address = addressOf(found) ?? rememberedAddress.get(name) ?? normaliseAddress(await askAddress(name) ?? '');
-  if (!address) throw new CubeError('The cube’s address is needed to read its data.');
+  if (!address) throw new CubeError('The cube’s address is needed to read it.');
 
   const id = found.device.deviceId;
   const cube = await connect(id, name, address);
@@ -85,7 +85,7 @@ function findCube(): Promise<ScanResult> {
       end();
     };
     const giveUp = setTimeout(
-      () => finish(() => reject(new CubeError('No cube found. Turn a side to wake it, then try again.'))),
+      () => finish(() => reject(new CubeError('No cube found: turn a side.'))),
       SCAN_SECONDS * 1000,
     );
     // Duplicates matter: iPhone often reports a cube first without its name or its address.

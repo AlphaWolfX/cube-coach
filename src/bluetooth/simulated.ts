@@ -46,7 +46,7 @@ export class SimulatedCube implements CubeTransport {
   async close(): Promise<void> { this.onClosed(); }
 
   async reopen(): Promise<CubeTransport> {
-    if (this.away) throw new CubeError('No cube found. Turn a side to wake it, then try again.');
+    if (this.away) throw new CubeError('No cube found: turn a side.');
     return this;
   }
 

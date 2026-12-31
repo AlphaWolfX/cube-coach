@@ -1,6 +1,5 @@
 /* The whole cross before the first turn: its edges in the order they go in, and a sentence for the one that's looked at. */
 .cross-plan { display: flex; flex: none; flex-direction: column; align-items: center; width: 100%; animation: solve-in .35s ease-out; }
-.cross-plan-title { margin: 0; }
 .cross-plan-edges { display: flex; justify-content: center; gap: var(--1); }
 /* An edge of the cross as it lies in the hand: its color on the side, white below. The same colors as in src/view3d/studio.ts. */
 .cross-plan-edges button { --ink: #000; position: relative; display: grid; place-items: center; width: 52px; height: var(--touch); padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }

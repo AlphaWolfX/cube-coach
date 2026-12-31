@@ -259,10 +259,10 @@ export class Simulator {
     this.cube.away = false;
     if (trouble === 'missing') {
       await wait(3_000);
-      throw new CubeError('No cube found. Turn a side to wake it, then try again.');
+      throw new CubeError('No cube found: turn a side.');
     }
     if (trouble === 'address' && !normaliseAddress(await ask(this.cube.name) ?? '')) {
-      throw new CubeError('The cube’s address is needed to read its data.');
+      throw new CubeError('The cube’s address is needed to read it.');
     }
     return this.cube;
   }

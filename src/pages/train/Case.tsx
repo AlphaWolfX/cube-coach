@@ -8,10 +8,9 @@ import { bracketIn, firstLookOf, habitOf, itemOf, partFirst, withCorners } from 
 import type { Player } from '../../app/player';
 import type { Training } from '../../app/training';
 import { type CaseNotes, caseNotes, caseWalk, choicesFor } from '../../app/walks';
-import { namedBy } from '../../cube/triggers';
 import { type CaseId, caseOf } from '../../lastlayer';
 import { BACK_SLOTS, type ItemId, LOOK_AHEAD, NEW_GOES, kindOf, nowOn } from '../../training';
-import { AlgLine, Button, Facts, Icon, IconButton, List, Row, Sheet, turnText } from '../../ui';
+import { AlgLine, Button, Facts, Icon, IconButton, List, Patterns, Row, Sheet } from '../../ui';
 import { Trainer } from '../coach/Trainer';
 import { WalkPage } from '../coach/WalkPage';
 import { tenths } from '../numbers';
@@ -96,9 +95,9 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
         {all.length > 1 && (
           <List>
             {all.map(({ key, chunks, about }) => (
-              <Row key={key} detail={key === better ? <span class="case-better" data-step={kindOf(item)}>{about}</span> : about} onPress={() => choose(key)}
-                after={<span class="case-mark">{key === theirs && <span class="small second">Yours</span>}{key === chosen && <Icon name="check" />}</span>}>
-                <span class="case-choice">{chunks.map(({ text }, i) => <span key={i}>{namedBy(text) && <small class="case-trigger">{namedBy(text)!.short}</small>}{turnText(text)}</span>)}</span>
+              <Row key={key} onPress={() => choose(key)} label={`${chunks.map(({ text }) => text).join(' ')}. ${about}${key === theirs ? '. Yours' : ''}${key === chosen ? '. Chosen' : ''}`}
+                after={key === chosen && <Icon name="check" />}>
+                <span class="case-choice"><Patterns groups={chunks.map(({ text }) => text.split(' '))} size={22} /></span>
               </Row>
             ))}
           </List>

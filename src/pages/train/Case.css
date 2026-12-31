@@ -7,11 +7,7 @@
 .case > .alg-line { margin: auto 0; padding: var(--4) 0 var(--2); }
 .case .pattern button:active { opacity: .5; }
 
-.case-choice { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.case-choice { display: block; padding-block: var(--2); }
+.case-choice .patterns { row-gap: 2px; }
 /* What a piece is called, above it. Where one of an algorithm has a name, all its pieces leave room for one. */
-.case-choice > span { position: relative; }
-.case-choice:has(.case-trigger) > span { padding-top: 11px; }
-.case-trigger { position: absolute; top: 0; left: 0; font-size: 11px; font-weight: 600; line-height: 12px; letter-spacing: .02em; color: var(--text-2); white-space: nowrap; }
-.case-mark { display: flex; align-items: center; gap: var(--2); }
-.case-better { color: var(--tone); }
 .case-keep { display: grid; justify-items: center; }

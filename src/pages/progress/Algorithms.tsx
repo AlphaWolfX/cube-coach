@@ -62,8 +62,6 @@ function Group({ standing, cases, step }: { standing: Standing; cases: readonly 
               aria-label={[name, wrong && `went wrong ${lately.wrong} of the last ${lately.of} times`, times && (times === 1 ? 'done once' : `done ${times} times`), averageMs !== null && `${tenths(averageMs)} seconds on average`].filter(Boolean).join(', ')}>
               <StillCube of={pictureOf(item, step)} />
               <span class="small strong">{name}</span>
-              {wrong && <span class="small red">{wrong}</span>}
-              {averageMs !== null && <span class="small second algorithms-times"><span>{times}×</span> <span>{tenths(averageMs)}</span></span>}
             </button>
           );
         })}

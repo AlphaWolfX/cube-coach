@@ -10,8 +10,7 @@ export function CrossPlan() {
   const first = plan.edges.findIndex(({ isIn }) => !isIn);
   return (
     <div class="cross-plan">
-      <p class="cross-plan-title body second centre">{plan.title}</p>
-      <div class="cross-plan-edges" role="group" aria-label="The order they go in">
+      <div class="cross-plan-edges" role="group" aria-label={`${plan.title}. The order they go in`}>
         {plan.edges.map(({ edge, colour, isIn }, i) => (
           <button key={edge} type="button" data-edge={edge} data-in={isIn || undefined} aria-pressed={i === at} aria-label={isIn ? `${colour} edge, in already` : `${i - first + 1}: ${colour} edge`} onClick={() => stuck.lookAt(i)}>
             <span aria-hidden="true">{isIn ? '' : i - first + 1}</span>

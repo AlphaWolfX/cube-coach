@@ -13,18 +13,13 @@
 .review-line[data-long] { font-size: var(--size-small); line-height: 15px; }
 
 /* The better way, where there is one: its turns, and how many that is. What they did is the cube's to show, and the number above. */
-.review-way { display: flex; align-self: stretch; flex: none; align-items: first baseline; gap: var(--2); min-height: 32px; margin-top: var(--4); text-align: left; animation: review-in .25s ease-out; }
+.review-way { display: flex; align-self: stretch; flex: none; justify-content: center; min-height: 32px; margin-top: var(--4); animation: review-in .25s ease-out; }
 /* A bracket's name stands above the row, and keeps its distance from the sentence as well. */
 .review-way:has(.pattern-name) { margin-top: var(--6); }
-.review-way > .second:first-child { flex: none; width: 32px; }
-.review-way > .second:last-child { flex: none; min-width: 20px; text-align: right; }
-.review-way > b { flex: none; font-weight: 600; }
-.review-turns { flex: 1; min-width: 0; container-type: inline-size; }
-.review-turns .patterns { flex-wrap: nowrap; font-size: min(var(--size), 100cqi / var(--wide)); }
-.review-turns[data-lines='2'] .patterns { flex-wrap: wrap; }
-.review-turns .pattern { padding-block: 4px; }
-/* A name stands in the gap between two rows. */
-.review-turns .pattern-name { bottom: calc(100% - 6px); font-size: 10px; line-height: 10px; }
+/* The better way is the content: as large as an algorithm is anywhere, and broken only between its brackets. */
+.review-way .patterns { flex-wrap: wrap; justify-content: center; row-gap: 2px; }
+.review-way .pattern { padding-block: 4px; }
+.review-way .pattern-name { bottom: calc(100% - 6px); font-size: 10px; line-height: 10px; }
 [data-loose] .patterns { column-gap: .4em; }
 [data-loose] .pattern::before, [data-loose] .pattern::after { content: none; }
 

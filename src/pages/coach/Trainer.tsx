@@ -260,7 +260,7 @@ function Running({ coached, tip, aims, isChoosing }: { coached: Coached; tip?: s
     <>
       <Words headline={name && <Headline now={name} />} look={isWrong || hold || text !== said?.text ? '' : said.look} wrong={isWrong}>{text}</Words>
       {alg.value ? <Alg patterns={alg.value.patterns} done={alg.value.done} wrong={next?.wrong} /> : task.bpm ? <Beat bpm={task.bpm} />
-        : isLast ? !isChoosing && <Clock practice={practice} isReady={isReady} /> : <Made turns={coached.made.value} needed={coached.needed.value} />}
+        : isLast ? !isChoosing && <Clock practice={practice} /> : <Made turns={coached.made.value} needed={coached.needed.value} />}
       {next && <p class="sr" role="status">{nextSpoken([{ ...next, text: write(next) }])}</p>}
     </>
   );
@@ -288,14 +288,11 @@ function Beat({ bpm }: { bpm: number }) {
   );
 }
 
-/** How long it takes to see what to do, and to turn it. */
-function Clock({ practice, isReady }: { practice: Practice; isReady: boolean }) {
+/** How long it's taking: one number, large enough to catch with the cube in hand. Looking and turning come apart afterwards. */
+function Clock({ practice }: { practice: Practice }) {
   return (
     <div class="clock">
-      <NumberDisplay size="result" running={isReady} read={() => tenths(practice.spent.seeing)} label="Seconds spent looking" />
-      <NumberDisplay size="result" running={!isReady} read={() => tenths(practice.spent.turning)} label="Seconds spent turning" />
-      <span class="small second">Looking</span>
-      <span class="small second">Turning</span>
+      <NumberDisplay running read={() => tenths(practice.spent.seeing + practice.spent.turning)} label="Seconds so far" />
     </div>
   );
 }

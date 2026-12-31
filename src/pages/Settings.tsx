@@ -69,11 +69,11 @@ function VoiceRows({ onChoose }: { onChoose: () => void }) {
   const inUse = voiceInUse(useVoices(), speaksWith);
   return (
     <>
-      <Row before={<Icon name="voice" />} detail={isOn && listens ? 'Say “help” or “hint” in a solve' : 'Answers when you ask for help'}
+      <Row before={<Icon name="voice" />}
         after={<Toggle label="Voice" on={isOn} onChange={(on) => void set(on).then(() => { if (on) cues.talk(SAMPLE); })} />}>Voice</Row>
       {isOn && !listens && cues.canListen && (
         <Row before={<Icon name="microphone" />} onPress={() => void set(true)}
-          detail={<span role="status">{problem || 'Allow the microphone'}</span>}>Say “help” or “hint”</Row>
+          detail={problem && <span role="status">{problem}</span>}>Say “help” or “hint”</Row>
       )}
       {isOn && inUse && (
         <Row before={<Icon name="sound" />} chevron onPress={onChoose} after={inUse.name}

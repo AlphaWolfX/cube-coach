@@ -13,14 +13,13 @@ export function WeekRow() {
   if (!now?.isWeekKnown) return <li class="row progress-week-wait" aria-hidden="true" />;
   const words = now.weekText;
   if (!words) return null;
-  const { line, name, figure, change, better } = words;
+  const { line, name, figure, change } = words;
   const session = now.isUnderWay ? now.session() : null;
   // It leads to practice for as long as that begins with this, and not with something else.
   const leads = now.isOfWeek(session ? session.part.value : now.plan.value[0]);
   return (
     <Row chevron={leads} after={figure} onPress={leads ? () => router.go('train/session') : undefined}
-      label={`${leads ? `${session ? 'Continue' : 'Practice'}: ` : ''}${line}${change && `. ${change}`}`}
-      detail={change && <span class="progress-week-change" data-better={better ?? undefined}>{change}</span>}>
+      label={`${leads ? `${session ? 'Continue' : 'Practice'}: ` : ''}${line}${change && `. ${change}`}`}>
       This week: {name}
     </Row>
   );

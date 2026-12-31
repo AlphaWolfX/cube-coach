@@ -6,7 +6,7 @@ import { useRouter } from '../../app/context';
 import { Page } from '../../app/Pages';
 import type { Run, Training } from '../../app/training';
 import { type Attempt, isClean, median } from '../../training';
-import { Button, CubeStage, toast } from '../../ui';
+import { Button, CubeStage, Icon, toast } from '../../ui';
 import { Trainer } from '../coach/Trainer';
 import { tenths } from '../numbers';
 import { StillCube } from '../StillCube';
@@ -64,8 +64,9 @@ function Came({ training, aim: { item, name, usualMs, targetMs, choice }, now }:
       <StillCube of={pictureOf(item)} />
       <div>
         {name && <p class="body strong">{name}</p>}
-        <p class="result" aria-label={`${tenths(now)} seconds, was ${tenths(usualMs)}`}><span class="second">{tenths(usualMs)}</span> <span class="run-to">→</span> {tenths(now)}</p>
-        <p class="small second">{isThere ? 'On target' : `Target ${tenths(targetMs)}`}</p>
+        <p class="result" aria-label={`${tenths(now)} seconds, was ${tenths(usualMs)}. ${isThere ? 'On target' : `Target ${tenths(targetMs)}`}`}>
+          <span class="second">{tenths(usualMs)}</span> <span class="run-to">→</span> {tenths(now)}{isThere && <Icon name="check" size={22} />}
+        </p>
         {isAsked && (
           <div class="run-choice">
             <Button kind="quiet" onPress={() => choose(choice!.alg, 'You’ll practice this one now')}>Use this one</Button>

@@ -50,7 +50,7 @@
 .beat [data-state='due'] { animation: beat var(--beat) ease-out infinite; }
 @keyframes beat { from { opacity: 1; } }
 
-.clock { display: grid; grid-template-columns: 116px 116px; justify-content: center; justify-items: center; }
+.clock { display: grid; justify-items: center; }
 
 /* Whose turns the cube is showing. */
 .coach-sides { display: grid; justify-content: center; height: var(--touch); align-content: center; margin-bottom: var(--2); }

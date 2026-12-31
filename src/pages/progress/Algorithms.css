@@ -5,7 +5,6 @@
 .algorithms .cases { grid-template-columns: repeat(4, 1fr); gap: var(--4) var(--2); }
 .algorithms .cases button { gap: 0; text-align: center; }
 .algorithms .still-cube { margin-bottom: var(--1); }
-.algorithms-times { display: flex; gap: var(--2); font-variant-numeric: tabular-nums; }
 /* There may be fifty of these: something for later. */
 .algorithms [data-standing='never'] .cases { grid-template-columns: repeat(5, 1fr); gap: var(--3) var(--2); }
 .algorithms [data-standing='never'] .strong { font-weight: 400; }

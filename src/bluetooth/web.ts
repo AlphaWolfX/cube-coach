@@ -44,7 +44,7 @@ export async function openWebCube(askAddress: AskAddress): Promise<CubeTransport
     if (!isCubeName(device.name)) (await openCube(device)).server.disconnect();
     address = normaliseAddress(await askAddress(name) ?? '');
   }
-  if (!address) throw new CubeError('The cube’s address is needed to read its data.');
+  if (!address) throw new CubeError('The cube’s address is needed to read it.');
 
   const cube = await connect(device, name, address);
   wider = computer && !isCubeName(device.name);
