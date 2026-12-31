@@ -5,7 +5,7 @@ import { type MetCase, casesMet } from './cases';
 import { type Facts, factsOf } from './facts';
 import { type HeldMove, type Holds, readHolds } from './holds';
 import { type Miss, findMisses } from './misses';
-import { type Move, groupMoves } from './moves';
+import { type Move, countMoves, groupMoves } from './moves';
 import { fillTimes, recover } from './recover';
 import { type Span, type StepSpan, split } from './split';
 import { type Finding, type Takeaway, findTakeaway } from './takeaway';
@@ -68,9 +68,10 @@ export interface Review {
   /** Milliseconds between the end of the scramble and the first turn. */
   inspection: number;
   /**
-   * Turns as the hands count them, and the number shown everywhere a solve is taken apart: a quarter or half turn of a
+   * The one count of turns that's shown, for the solve and for each step (`countMoves`): a quarter or half turn of a
    * side is one, a slice or wide turn is one, turning the whole cube is none, and a turn taken straight back is the two
-   * it was. The steps' `turns` add up to it. `Solve.turns` can't know a slice from two turns, so it can be higher.
+   * it was. The steps' `turns` add up to it. `Solve.turns`, kept with the solve, differs in two things only: it has two
+   * for a slice, which makes it higher, and none for a turn taken straight back, which makes it lower.
    */
   turnCount: number;
   /** Over the whole solve, stops included. */
@@ -204,10 +205,12 @@ export function reviewSolve(
   });
 
   const turning = steps.length ? sum(steps.map((one) => one.turning)) : timeMoves(moves, 0, time, pace, false).turning;
+  // Nothing is one turn across two steps, so the steps add up.
+  const turnCount = steps.length ? sum(steps.map((one) => one.turns)) : countMoves(moves);
   const review = {
     id: solve.id, steps, moves: held, turns, times, states, recovered, time, finished: steps.some(({ kind, done }) => kind === 'pll' && done), inspection: solve.thinking,
-    turnCount: moves.length,
-    turnsPerSecond: time ? (moves.length * 1_000) / time : 0,
+    turnCount,
+    turnsPerSecond: time ? (turnCount * 1_000) / time : 0,
     fluency: time ? Math.round((100 * turning) / time) : 100,
     rotations: countRotations(held),
     holds,

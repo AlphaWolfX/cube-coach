@@ -230,8 +230,14 @@ describe('timing', () => {
       const { solve, recording } = doing(PLL[name].replace("r'", "L'").replace(' r ', ' L '));
       expect(reviewSolve(solve, recording)!.turnCount, name).toBe(solve.turns);
     }
-    const [half, separate] = [200, 900].map((gap) => review(doing('U U', gap)).turnCount);
-    expect([half, separate]).toEqual([1, 2]);
+    // A half turn made as two quarter turns is one however slowly, as in the count kept with the solve. The film still has it as two.
+    const [half, slow] = [200, 900].map((gap) => review(doing('U U', gap)));
+    expect([half.turnCount, slow.turnCount]).toEqual([1, 1]);
+    expect([half.moves.length, slow.moves.length]).toEqual([1, 2]);
+    expect(doing('U U', 900).solve.turns).toBe(1);
+    // A third quarter turn the same way is a turn of its own, and two halves of a slice that come one after the other are two.
+    expect(review(doing('R U U U R', 900)).turnCount).toBe(4);
+    expect(review(doing("R U' D R'", 300)).turnCount).toBe(4);
   });
 
   it('counts a turn that’s taken straight back as the two it was, a wide turn as one and turning the whole cube as none', () => {
@@ -247,7 +253,9 @@ describe('timing', () => {
   it('has the turns of the steps add up to the turns of the solve', () => {
     for (const { steps, turnCount, moves } of REVIEWS) {
       expect(steps.reduce((sum, { turns }) => sum + turns, 0)).toBe(turnCount);
-      expect(turnCount).toBe(moves.length);
+      // Never more than the film has moves: only a half turn made in two is one of them less.
+      expect(turnCount).toBeLessThanOrEqual(moves.length);
+      expect(turnCount).toBeGreaterThan(moves.length - 6);
     }
   });
 

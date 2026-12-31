@@ -1,4 +1,4 @@
-import { type Move, turnsYellowOnly } from './moves';
+import { type Move, countMoves, turnsYellowOnly } from './moves';
 
 /** How this solver turns when nothing is in the way, worked out from the solve itself. */
 export interface Pace {
@@ -59,7 +59,7 @@ export function timeMoves(moves: readonly Move[], start: number, end: number, { 
   // Only a solve that was given up goes on after its last turn.
   if (!moves.length) thinking = end - start;
   else if (end - before > limit) stopped(end - before);
-  return timing(start, end, thinking, pauses, moves.length);
+  return timing(start, end, thinking, pauses, countMoves(moves));
 }
 
 function timing(start: number, end: number, thinking: number, pauses: Pause[], turns: number): Timing {
