@@ -381,6 +381,15 @@ it('says where the time of the latest 50 goes, all of it', () => {
   expect(all.oll.turning).toBeCloseTo(reviewed.reduce((sum, { steps }) => sum + steps.oll.turning, 0) / reviewed.length);
 });
 
+it('says how often the cube is turned in F2L, going only by the solves a gyro saw', () => {
+  const reviewed = someone(2).slice(-50);
+  // No gyro, no figure: that isn't the same as never turning it.
+  expect(stepAverages(reviewed)!.rotations).toBeNull();
+  const seen = (count: number) => reviewed.map((one, i) => (i >= count ? one : { ...one, steps: { ...one.steps, f2l: { ...one.steps.f2l, rotations: i % 2 ? 6 : 3 }, pll: { ...one.steps.pll, rotations: 9 } } }));
+  expect(stepAverages(seen(4))!.rotations).toBeNull();
+  expect(stepAverages(seen(10))!.rotations).toEqual({ each: 4.5, solves: 10 });
+});
+
 describe('charts', () => {
   it('stay small, yet never lose a best', () => {
     const reviewed = Array.from({ length: 8 }, (_, i) => someone(i + 1, { f2l: [-2, 0] }, 1_000 - i)).reduce((a, b) => (a.length > b.length ? a : b));

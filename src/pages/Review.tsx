@@ -105,6 +105,8 @@ export function ReviewPage({ params }: PageProps) {
   const looking = shown.reduce((sum, step) => sum + lookingIn(step), 0);
   /** As the hands count them: a half turn or a slice is one. For a solve that can't be taken apart, what was kept with it. */
   const turns = review?.steps.length ? shown.reduce((sum, step) => sum + step.turns, 0) : solve?.turns ?? 0;
+  /** Times the whole cube was turned. Nothing to show without a gyro, or with none. */
+  const rotations = shown.reduce((sum, step) => sum + (step.rotations ?? 0), 0);
   const lesson = lessons?.[first];
   /** Steps there's still something to win in, the most first. */
   const worth = lessons?.flatMap(({ better, saves }, i) => (better && !redone.includes(`${id}:${i}`) ? [{ i, saves }] : [])).toSorted((a, b) => b.saves - a.saves).map(({ i }) => i) ?? [];
@@ -145,6 +147,7 @@ export function ReviewPage({ params }: PageProps) {
             <p class="small second review-split" data-step={chosen ? shown[0].kind : undefined}>
               <span><i /> Looking <b>{tenths(looking)}</b></span><span><i /> Turning <b>{tenths(cut(time) - cut(looking))}</b></span>
               <span><b>{turns}</b> {turns === 1 ? 'turn' : 'turns'}</span>
+              {rotations > 0 && <span><b>{rotations}</b> {rotations === 1 ? 'rotation' : 'rotations'}</span>}
             </p>
           )}
         </div>

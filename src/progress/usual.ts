@@ -42,6 +42,8 @@ export interface StepAverages extends Record<StepName, StepTotals> {
   pairs: StepTotals[];
   /** How many there were in how many solves, and what one costs on average. Null if there were none. */
   mistakes: { count: number; solves: number; cost: number } | null;
+  /** How often the whole cube is turned between and inside the pairs of a solve, among those of them a gyro saw. Null under five of those. */
+  rotations: { each: number; solves: number } | null;
 }
 
 /** As many as the longest average that says what a solver is worth now. */
@@ -64,7 +66,9 @@ export function stepAverages(reviewed: readonly Reviewed[], last = LATEST): Step
   };
   const steps = STEP_NAMES.map((name) => [name, average(({ steps }) => steps[name])]);
   const mistakes = latest.flatMap((one) => one.steps.mistakes.map(timeOf));
+  const turned = latest.flatMap((one) => one.steps.f2l.rotations ?? []);
   return {
+    rotations: turned.length < 5 ? null : { each: turned.reduce((sum, count) => sum + count, 0) / turned.length, solves: turned.length },
     ...(Object.fromEntries(steps) as Record<StepName, StepTotals>), pairs: [0, 1, 2, 3].map((i) => average(({ steps }) => steps.pairs[i])),
     mistakes: mistakes.length ? { count: mistakes.length, solves: latest.length, cost: mistakes.reduce((sum, time) => sum + time, 0) / mistakes.length } : null,
   };
