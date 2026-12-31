@@ -49,6 +49,11 @@ const OTHER_SIDE_MS = 450;
 const HOLD_BACK_MS = 120;
 /** Where a slice is likely, a quick twist about one of the cube's axes is taken for one this long. With no side reported by then, it was the whole cube. */
 const GUESS_MS = 160;
+/**
+ * Where a slice is likely, a twist that has just begun about the axis across the screen isn't followed for this long: a real
+ * cube's gyro says a few degrees first and the side a moment later, and that's far more often a slice than the cube being tipped.
+ */
+const STIR_MS = 160;
 /** The gyro has this long to agree with that. */
 const CONFIRM_MS = 450;
 /** A twist that's due and stands still without a side being reported was the whole cube. */
@@ -162,6 +167,8 @@ export class Motion {
   /** For each axis, how the cube was held before it last twisted about it, and since when it's calm again. */
   private rest: { q: Quat; calm: number | null }[] = [];
   private read: { q: Quat; at: number } | null = null;
+  /** Since when the cube twists about the axis across the screen, where a slice is likely. */
+  private stir: { axis: Axis; at: number } | null = null;
   private carry: Carry | null = null;
   private told: Told[] = [];
   /** Slices and turns of two layers are likely now, whatever is due: in the last layer, or in an algorithm that has them. */
@@ -325,8 +332,9 @@ export class Motion {
       this.held = p === 1 ? to : at(ease(p));
       if (p === 1) this.swing = null;
     } else if (this.following) {
-      this.held = between(this.held, this.following, 1 - Math.exp(-Math.max(0, now - this.tiltedAt) / FOLLOW_MS));
-      if (angleBetween(this.held, this.following) < JITTER / 3) this.held = this.following;
+      const to = this.withoutStir(now) ?? this.following;
+      this.held = between(this.held, to, 1 - Math.exp(-Math.max(0, now - this.tiltedAt) / FOLLOW_MS));
+      if (to === this.following && angleBetween(this.held, this.following) < JITTER / 3) this.held = this.following;
     }
     this.lastAdvance = now;
     this.tiltedAt = now;
@@ -521,6 +529,21 @@ export class Motion {
     const isDue = this.due?.axis === carry.axis && (this.due.stays[0] || this.due.stays[1]);
     const { gyro, told } = this.twisted(carry, now);
     if ((isDue || this.likely) && Math.abs(gyro - told) >= BEGUN) this.letGo();
+  }
+
+  /**
+   * Where the picture goes while it isn't known whether a twist that has just begun is a slice: where the gyro says, but
+   * without that twist. Null once it's known, or where no slice is likely.
+   */
+  private withoutStir(now: number): Quat | null {
+    if (!this.likely || this.carry || !this.following || !this.rest.length) { this.stir = null; return null; }
+    const across = (one: Axis) => Math.abs(rotate(this.held, axisVector(one))[0]);
+    const axis = AXES.reduce((most, one) => (across(one) > across(most) ? one : most));
+    const word = this.word(axis);
+    if (Math.abs(word) < BEGUN) { this.stir = null; return null; }
+    if (this.stir?.axis !== axis) this.stir = { axis, at: now };
+    if (now - this.stir.at > STIR_MS || Math.abs(word) >= WORD) return null;
+    return multiply(this.following, around(axisVector(axis), -word));
   }
 
   /** Begins, draws and ends a turn that the hand makes with the core. */
