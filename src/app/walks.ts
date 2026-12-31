@@ -1,4 +1,4 @@
-import { type CrossEdge, type Route, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
+import { CROSS_EDGES, type CrossEdge, type Route, crossHints, mergedText, planCross, restText, reviewCross, turnHints } from '../cross';
 import { type AlgStep, COLOUR, type Hold, readAlg } from '../cube/hold';
 import { type Face, type Turn, applyTurn, applyTurns, formatTurns, parseTurns, placeAfter } from '../cube/state';
 import { EXTRA_TURNS, SLOTS, type Slot, type Step, type Way, chooseNext, crossDone, pairGoals, pairName, pairSolved, recapOf, reviewPair, waysToSolve } from '../f2l';
@@ -171,18 +171,70 @@ function nextPairPlan(state: string, hold: Hold): Plan | null {
   return { walk, hints: [pairIdea(slot, `Go for the ${pairName(slot)} pair.`, []), walk.ideas[0]] };
 }
 
+/** The cross as a whole, to think through before the first turn. */
+export interface CrossOrder {
+  /** How many turns it takes. */
+  turns: number;
+  /** Those that are in already, then the others in the order they go in. */
+  edges: readonly PlannedEdge[];
+  /** "Cross in 5 turns", and then the order in one breath. */
+  title: string;
+  spoken: string;
+}
+export interface PlannedEdge {
+  edge: CrossEdge;
+  /** "red" */
+  colour: string;
+  isIn: boolean;
+  /** What gets it there, as the turn says that first is about it. Edges that go in together, or set each other up, share it. */
+  text: string;
+  /** The cross's pieces, and this one's place in the cross as white lies now. */
+  lit: Highlight;
+}
+
+/** Null if there's nothing to plan: the cross is done, or a turn away. */
+export function crossOrder(state: string, hold: Hold): CrossOrder | null {
+  const route = shortest(state, hold);
+  const { turns, order, jobs, ideas } = route;
+  if (turns.length < 2 || !order.length) return null;
+  const told = turnHints(state, route);
+  // The places of a cross go round with white, so each is where the turns of white have yet to take it from.
+  const white = turns.filter(({ face }) => face === 'U').reduce((sum, { quarters }) => sum + quarters, 0) % 4;
+  const planned = (edge: CrossEdge, isIn: boolean, text: string): PlannedEdge => {
+    const piece = `U${edge}` as const;
+    return { edge, colour: COLOUR[edge], isIn, text, lit: { pieces: CROSS_PIECES, ...(!isIn && { goals: [{ piece, place: placeAfter(piece, { face: 'U', quarters: (4 - white) % 4 }) }] }) } };
+  };
+  const isIn = CROSS_EDGES.filter((edge) => !order.includes(edge)).map((edge) =>
+    planned(edge, true, ideas.find((idea) => idea.kind === 'relative' && idea.edges.includes(edge))?.text ?? `${named(COLOUR[edge])} is in.`));
+  const toGo = order.map((edge) => {
+    const about = told.find((one, i) => one.edges.includes(edge) && one.edges.length < 4 && i <= jobs.findIndex(({ places }) => places === edge)) ?? told[jobs.findIndex(({ places }) => places === edge)];
+    return planned(edge, false, about?.idea ?? '');
+  });
+  const title = `Cross in ${turns.length} turns`;
+  const [first, ...rest] = toGo.map(({ colour }) => colour);
+  const there = isIn.length ? `${named(listed(isIn.map(({ colour }) => colour)))} ${isIn.length > 1 ? 'are' : 'is'} in. ` : '';
+  const said = rest.length ? `${named(first)} goes in first, then ${rest.join(', ')}.` : `Only ${first} is left.`;
+  return { turns: turns.length, edges: [...isIn, ...toGo], title, spoken: `${title}. ${there}${said}` };
+}
+const listed = (words: readonly string[]): string => (words.length < 2 ? words.join() : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
+
 /** What comes next in a solve, before the last layer: which pieces, and the way. */
 export interface NextUp {
   step: 'cross' | 'f2l';
   /** What to look for: "Red edge", "Green-red pair". */
   name: string;
   walk: Walk;
+  /** For the cross, while there's something to plan. */
+  order?: CrossOrder;
 }
 
 /** For someone who's stuck. `hadCross`: the white cross was done before, so if it isn't now, that's a side they opened for a pair. */
 export function nextUp(state: string, hold: Hold, hadCross: boolean): NextUp | null {
   const cross = crossLesson(state, hold)?.walk;
-  if (cross && !hadCross) return { step: 'cross', name: edgeName(cross.ideas[0]), walk: cross };
+  if (cross && !hadCross) {
+    const order = crossOrder(state, hold);
+    return { step: 'cross', name: edgeName(cross.ideas[0]), walk: cross, ...(order && { order }) };
+  }
   const between = cross ? endOf(cross).state : state;
   const choice = chooseNext(between, hold);
   const pair = choice && pairLesson(between, choice.slot, hold);

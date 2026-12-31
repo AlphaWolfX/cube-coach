@@ -15,6 +15,7 @@ import { CubeSign } from './CubeSign';
 import { resultSpoken, resultText, tenths } from './numbers';
 import { useReviewed } from './review/reviewed';
 import { AlgTurns, ConnectButton } from './coach/parts';
+import { CrossPlan } from './CrossPlan';
 import { SolveSheet } from './SolveSheet';
 
 /** The solved cube is only a solved cube for this long. Then it shows how the next scramble begins. */
@@ -174,6 +175,8 @@ function WayOut() {
   const [next, alg, hint, byIdea] = [stuck.next.value, stuck.alg.value, stuck.hint.value, stuck.byIdea.value];
   // In the cross, the idea says which edge it's about.
   const name = byIdea && hint && !stuck.name.value.endsWith('pair') ? '' : stuck.name.value;
+  // Before the first turn, with the coach on every step, there's a whole cross to think through.
+  if (stuck.plan.value) return <CrossPlan />;
   return (
     <>
       <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : name}</p>
