@@ -18,20 +18,34 @@ export const turnsYellowOnly = ({ turns }: Move): boolean => turns.length === 1 
 
 /**
  * The two halves of a slice arrive this close together: in real solves, more than half of them within 60 ms.
- * Those made with two hands, one after the other, came up to half a second apart, and count as the two turns they
- * were: nothing here tells them from D' U in a G perm or R L' in a cross, which are as fast.
+ * Two sides that close are one move whatever the middle did: a slice, or both sides at once.
  */
 const TOGETHER_MS = 120;
+/**
+ * A slice made with two hands, one side after the other: in real solves the second side came up to 470 ms after the
+ * first. That far apart they're one move only if `asOne` says so, because D' U in a G perm or R L' in a cross are as fast.
+ */
+export const SLICE_MS = 480;
 /** Two quarter turns further apart than this were two separate turns, not a half turn. */
 export const HALF_TURN_MS = 500;
 
 /**
  * Groups quarter turns into moves. Nothing is grouped across `cuts`, the places where one
  * step ends and the next starts, so every move belongs to exactly one step.
+ *
+ * `asOne` is asked about two opposite sides that came one after the other, the turn at `first` and the next: whether
+ * the middle of the cube went round with them, which makes them a slice however slowly it was made. The top and the
+ * bottom are never asked about: between those two the whole cube is turned too often.
  */
-export function groupMoves(turns: readonly Turn[], times: readonly number[], cuts: ReadonlySet<number> = new Set()): Move[] {
+export function groupMoves(
+  turns: readonly Turn[], times: readonly number[], cuts: ReadonlySet<number> = new Set(), asOne: (first: number) => boolean = () => false,
+): Move[] {
   const move = (from: number, to: number, grouped: readonly Turn[]): Move =>
     ({ from, to, turns: grouped, start: times[from], end: times[to - 1] });
+  /** The turn at `i` and the next could be the two halves of a slice made slowly. */
+  const slow = (i: number) => i + 1 < turns.length && !cuts.has(i + 1) && times[i + 1] - times[i] <= SLICE_MS
+    && !'UD'.includes(turns[i].face) && slice(turns.slice(i, i + 2)) !== null;
+  const fast = (i: number) => slow(i) && times[i + 1] - times[i] <= TOGETHER_MS;
 
   const moves: Move[] = [];
   for (let i = 0; i < turns.length;) {
@@ -39,7 +53,9 @@ export function groupMoves(turns: readonly Turn[], times: readonly number[], cut
     while (run < turns.length && !cuts.has(run) && times[run] - times[run - 1] <= TOGETHER_MS
       && (turns[run].face === turns[i].face || turns[run].face === OPPOSITE[turns[i].face])) run++;
     // A whole run first (R R L' L'), then just the next two (R L').
-    const size = [run - i, 2].find((count) => i + count <= run && slice(turns.slice(i, i + count))) ?? 1;
+    let size = [run - i, 2].find((count) => i + count <= run && slice(turns.slice(i, i + count))) ?? 1;
+    // Then two that came apart. If the next two came together, those are the slice, unless a fourth makes it two slices.
+    if (size === 1 && slow(i) && (!fast(i + 1) || slow(i + 2)) && asOne(i)) size = 2;
     moves.push(move(i, i + size, slice(turns.slice(i, i + size)) ?? [turns[i]]));
     i += size;
   }

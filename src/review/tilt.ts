@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { HOLDS, type Hold, cubeFace } from '../cube/hold';
-import { NORMALS } from '../cube/state';
+import { type Face, NORMALS } from '../cube/state';
 
 /** The cube's rotation at any moment, from white up and green in front. */
 export type Pose = (time: number) => Quaternion;
@@ -54,6 +54,26 @@ export function poseBetween({ times, poses }: Tilt): Pose {
   };
   // Evens out the jumps from standing still to moving.
   return (time) => at(time - SMOOTH_MS).slerp(at(time + SMOOTH_MS), 0.5).slerp(at(time), 0.5);
+}
+
+/** The middle of the cube goes with a slice. It has gone with one if it turned this far, in degrees: a quarter reads as 60 to 95. */
+const WENT_ROUND = 55;
+/** And round the line through the two sides that were turned, not some other way: this is how close to it, as a cosine. */
+const ROUND_THOSE_SIDES = 0.9;
+/** The gyro's readings come about every 90 ms and a little late, so look from before the first side to after the second, twice. */
+const AROUND_MS = [[-200, 120], [-200, 200]];
+
+/**
+ * Whether the middle of the cube turned with two opposite sides, the first of which arrived at `first` and the other at
+ * `second`: then that was a slice made with the fingers, and not one side after the other. `face` is either of the two.
+ */
+export function middleWentRound(pose: Pose, face: Face, first: number, second: number): boolean {
+  const line = new Vector3(...NORMALS[face]);
+  return AROUND_MS.some(([before, after]) => {
+    const turned = pose(first + before).invert().multiply(pose(second + after));
+    const degrees = (2 * Math.acos(Math.min(1, Math.abs(turned.w))) * 180) / Math.PI;
+    return degrees >= WENT_ROUND && Math.abs(new Vector3(turned.x, turned.y, turned.z).normalize().dot(line)) >= ROUND_THOSE_SIDES;
+  });
 }
 
 /** Place of the first number above `value` in a sorted list. */

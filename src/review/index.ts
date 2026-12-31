@@ -15,6 +15,7 @@ export type { Mistake } from './mistakes';
 export type { Span, StepKind } from './split';
 export { type Destination, type Finding, type Takeaway, type Topic, slipMoment } from './takeaway';
 export { type Against, against, targetFor } from './targets';
+export { likeliest } from './naming';
 export { holdRotation } from './tilt';
 export type { Pause, Timing } from './timing';
 export { mistakeWords } from './words';

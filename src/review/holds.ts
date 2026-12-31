@@ -48,7 +48,7 @@ const DEGREES = 180 / Math.PI;
 const USUAL_LEAN = 22;
 const MOST_LEAN = 75;
 /** What it takes to believe each thing. A hold has to fit clearly better before it wins. */
-const COST = { wide: 2.5, twoSidesAtOnce: 2, layerSlice: 2, rotation: 3.5, doubleRotation: 6, thenSameAxis: 3 };
+const COST = { wide: 2.5, twoSidesAtOnce: 2, layerSlice: 2, sideSlice: 1, otherFront: 0.5, rotation: 3.5, doubleRotation: 6, thenSameAxis: 3 };
 
 /**
  * Works out how the cube was held at every move. `known` is the `centre` of an earlier solve:
@@ -109,9 +109,10 @@ const HELD = HOLDS.map((hold) => Object.fromEntries(FACES.map((face) => [face, h
 const likeWideTurn = (from: number, to: number, face: Face) =>
   from !== to && HELD[from][face] === HELD[to][face] && !'UD'.includes(HELD[to][face]);
 
-function namingCost({ kind, text }: Naming): number {
+function namingCost({ kind, text }: Naming, seen: boolean): number {
   if (kind === 'wide') return COST.wide;
-  if (kind === 'slice') return text[0] === 'E' ? COST.layerSlice : 0;
+  // Without a gyro nothing says which side was in front. A slice is nearly always M, so that's what it's read as.
+  if (kind === 'slice') return text[0] === 'E' ? COST.layerSlice : text[0] === 'S' && !seen ? COST.sideSlice : 0;
   // U and D at once is a normal way to turn. The other two pairs of sides are nearly always a slice.
   return kind === 'both' && !/[UD]/.test(text) ? COST.twoSidesAtOnce : 0;
 }
@@ -119,7 +120,8 @@ function namingCost({ kind, text }: Naming): number {
 /** Goes through the moves keeping the cheapest story that ends in each of the 24 holds. */
 function mostLikely(moves: readonly Move[], pose: Pose | null): Seen[] {
   const count = HOLDS.length;
-  let cost = HOLDS.map((hold) => (pose || sameHold(hold, SOLVING_HOLD) ? 0 : Infinity));
+  // Without a gyro: yellow up and green in front, unless the slices say that another side was in front all along.
+  let cost = HOLDS.map((hold) => (pose || sameHold(hold, SOLVING_HOLD) ? 0 : hold.up === SOLVING_HOLD.up ? COST.otherFront : Infinity));
   const back: { from: number; naming: Naming; before: number }[][] = [];
   const nothing = new Array<number>(count).fill(0);
 
@@ -148,7 +150,7 @@ function mostLikely(moves: readonly Move[], pose: Pose | null): Seen[] {
       if (ready[before] === Infinity) continue;
       for (const naming of namings(move.turns, HOLDS[before])) {
         const after = indexOf(naming.after);
-        const sum = ready[before] + seenBefore[before] + seenAfter[after] + namingCost(naming);
+        const sum = ready[before] + seenBefore[before] + seenAfter[after] + namingCost(naming, pose !== null);
         if (sum < next[after]) { next[after] = sum; steps[after] = { from: cameFrom[before], naming, before }; }
       }
     }

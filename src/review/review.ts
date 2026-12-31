@@ -4,17 +4,18 @@ import type { Recording, Solve } from '../solve/solve';
 import { type MetCase, casesMet } from './cases';
 import { type Facts, factsOf } from './facts';
 import { type HeldMove, type Holds, readHolds } from './holds';
+import { slicesListed } from './listed';
 import { type Miss, findMisses } from './misses';
 import { type Move, countMoves, groupMoves } from './moves';
 import { fillTimes, recover } from './recover';
 import { type Span, type StepSpan, split } from './split';
 import { type Finding, type Takeaway, findTakeaway } from './takeaway';
 import { type Against, SHARES, against, median, pairTarget, targetFor } from './targets';
-import { readTilt } from './tilt';
+import { middleWentRound, poseBetween, readTilt } from './tilt';
 import { type Pace, type Timing, paceOf, timeMoves, total } from './timing';
 
 /** Raise this whenever solves would be split or timed differently, so cached results are worked out again. */
-export const REVIEW_VERSION = 7;
+export const REVIEW_VERSION = 8;
 
 /** Part of a solve, with all another part of the app needs to look at it more closely. */
 export interface Stretch extends Span, Timing {
@@ -122,7 +123,15 @@ function takeApart(solve: Solve, recording: Recording, theirs: readonly string[]
   const spans = solve.complete || whole ? split({ turns, times: timesWith(new Set()), states, facts }, theirs) : [];
   const cuts = cutsOf(spans);
   const times = timesWith(cuts);
-  const moves = groupMoves(turns, times, cuts);
+  // Two opposite sides, one after the other: a slice where the algorithm that was done has one. Elsewhere, if the gyro
+  // saw the middle go with them, or without a gyro, in the last layer, where nothing else is turned that way.
+  const tilt = readTilt(recording.tilt, times[times.length - 1]);
+  const pose = tilt && poseBetween(tilt);
+  const lastLayer = spans.filter(({ kind }) => kind === 'oll' || kind === 'pll');
+  const listed = slicesListed(turns, lastLayer.flatMap((span) => (span.looks.length ? span.looks : [span])));
+  const moves = groupMoves(turns, times, cuts, (first) => listed.get(first) ?? (pose
+    ? middleWentRound(pose, turns[first].face, times[first], times[first + 1])
+    : lastLayer.some(({ from, to }) => from <= first && first + 1 < to)));
   const last = times[times.length - 1];
   return {
     turns, times, states, facts, recovered: turns.length - parsed.length, spans, moves, pace: paceOf(moves, cuts),

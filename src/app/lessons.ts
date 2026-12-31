@@ -6,7 +6,7 @@ import {
   type Case, type LookTaken, PLL, type Suggestion, caseOf, f2lSolved, handTurns, lookCase, matchAlg, nameOf, nameOfWay, nameWay, readChunks, recognise,
   reviewLastLayer, suggestion, trackName,
 } from '../lastlayer';
-import { type Mistake, type Review, type Span, type StepReview, type Takeaway, type Topic, mistakeWords, pairSlot } from '../review';
+import { type Mistake, type Review, type Span, type StepReview, type Takeaway, type Topic, likeliest, mistakeWords, pairSlot } from '../review';
 import { SLOTS, plainToSee } from '../review/facts';
 import { type Search, TURNED, searchToShow } from '../review/takeaway';
 import { helpWords, oneSentence, ollLookWords, seconds } from '../review/words';
@@ -182,12 +182,22 @@ const joined = ([first, ...others]: readonly Walk[]): Walk => ({ ...first, befor
 /** One of their turns, and how many quarter turns of the solve came before it. */
 interface Made extends AlgStep { at: number }
 
-/** Their turns as they'd write them, or as they'd be written from how the cube was held first, if that's only a guess. */
+/**
+ * Their turns as they'd write them, or as they'd be written from how the cube was held first, if that's only a guess.
+ * In a guess too, two opposite sides at once are the slice they nearly always are, and the turns after it are named
+ * from where that leaves the cube: M2 U, not R2 L2 D.
+ */
 function madeAs({ moves }: Review, { from, to }: Span, hold: Hold): Made[] {
+  let guessed = hold;
   return moves.filter((move) => move.from >= from && move.to <= to).flatMap((move, i): Made[] => {
     if (move.text === null) {
+      if (move.turns.length > 1) {
+        const { text, after } = likeliest(move.turns, guessed);
+        guessed = after;
+        return [{ text, turns: [...move.turns], hold: after, at: move.from }];
+      }
       let at = move.from;
-      return written(hold, formatTurns(move.turns)).map((step) => {
+      return written(guessed, formatTurns(move.turns)).map((step) => {
         const one = { ...step, at };
         at += quartersIn(step.turns);
         return one;

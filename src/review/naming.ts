@@ -37,6 +37,16 @@ export function namings(turns: readonly Turn[], hold: Hold): Naming[] {
   return [...found, { text: each.sort((a, b) => 'RUFLDB'.indexOf(a[0]) - 'RUFLDB'.indexOf(b[0])).join(' '), after: hold, kind: 'both' }];
 }
 
+/**
+ * The likeliest name where no gyro says what the middle did: two opposite sides at once are a slice, except the top
+ * with the bottom, which is how those two are often turned.
+ */
+export function likeliest(turns: readonly Turn[], hold: Hold): Naming {
+  const all = namings(turns, hold);
+  const order = turns.length > 1 ? (all.some(({ kind, text }) => kind === 'both' && /[UD]/.test(text)) ? ['both', 'slice'] : ['slice', 'both']) : ['outer'];
+  return order.flatMap((kind) => all.filter((one) => one.kind === kind))[0] ?? all[0];
+}
+
 const TURNS_OF_CUBE = (['x', 'y', 'z'] as const).flatMap((axis) =>
   ([1, 2, 3] as const).map((quarters) => ({ text: axis + AMOUNTS[quarters - 1], turn: (hold: Hold) => rotateHold(hold, axis, quarters) })));
 
