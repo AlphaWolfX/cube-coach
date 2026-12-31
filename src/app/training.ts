@@ -4,7 +4,8 @@ import type { Reviewed } from '../progress';
 import type { Solve } from '../solve/solve';
 import {
   type Attempt, type CaseRecord, type Focus, type CatalogueItem, type Coach, type ItemId, LOOK_AHEAD, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, type SessionPart,
-  type Skill, type SolveReport, type Spot, type StepReport, type Task, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, isKnown, isLastLayer, planSession, recordsOf, skillOf, skillsOf, tasksFor, weakSpots,
+  type Skill, type SolveReport, type Spot, type StepReport, type Task, type WeekChoice, type WeekFocus, chooseWeek, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, isKnown, isLastLayer, kindOf, planSession, recordsOf, skillOf,
+  skillsOf, tasksFor, weakSpots, weekFocus, weekOf, weekWords,
 } from '../training';
 import type { Highlight } from '../view3d';
 import { type AheadStart, aheadCoach } from './ahead';
@@ -54,6 +55,8 @@ const LEFT_MS = 3_600_000;
 /** One note each: every preferred algorithm, and the cases they say they know. */
 const PREFERRED = 'algorithms';
 const KNOWN = 'known-cases';
+/** One note a week: what that week was about. */
+const WEEK = 'week-focus';
 /** Solves that say how fast the pairs go, for the metronome's first tempo. */
 const RECENT = 12;
 
@@ -77,6 +80,15 @@ export class Training {
   get plan(): ReadonlySignal<readonly SessionPart[]> { return this.planned; }
   /** Whether the plan knows every solve. */
   get isPlanned(): boolean { return this.upToDate.value; }
+  /** The one thing this week is about, with its numbers as they are now. Null with too few solves to tell, or with nothing over the target. */
+  get week(): ReadonlySignal<WeekFocus | null> { return this.weekly; }
+  /** The week's focus in words: its line, and how it's going against last week. */
+  get weekText(): ReturnType<typeof weekWords> | null {
+    const focus = this.weekly.value;
+    if (!focus) return null;
+    const name = this.catalogue.find(({ id }) => id === focus.item)?.name ?? '';
+    return weekWords(focus, this.goal, kindOf(focus.item ?? 'f2l:') === 'pll' ? `${name} perm` : /^\d/.test(name) ? `OLL ${name}` : name);
+  }
 
   private readonly said = signal<readonly ItemId[]>([]);
   private readonly chosen = signal<Preferred>({});
@@ -97,6 +109,9 @@ export class Training {
   private readonly theirs = signal<Preferred>({});
   private readonly shown = computed<Preferred>(() => ({ ...this.theirs.value, ...this.chosen.value }));
   private readonly planned = signal<readonly SessionPart[]>([]);
+  private readonly weekly = signal<WeekFocus | null>(null);
+  /** What was chosen last, so that a week keeps what it began with. */
+  private keptWeek: WeekChoice | null = null;
   /** The skills it was planned by, and the solves those are from. */
   private readonly plannedBy = signal<unknown>(null);
   private readonly basis = signal<unknown>(null);
@@ -159,6 +174,7 @@ export class Training {
         }));
         this.known.value = skills;
         this.basis.value = reviewed;
+        this.lookAtWeek();
       };
       // No page can do without it the first time.
       if (!this.known.peek().size) return untracked(work);
@@ -173,7 +189,10 @@ export class Training {
   }
 
   /** Call it when the app comes back: another day needs another plan. */
-  wake(): void { this.today.value = dayOf(Date.now()); }
+  wake(): void {
+    this.today.value = dayOf(Date.now());
+    if (this.known.peek().size) this.lookAtWeek();
+  }
 
   /** Goes may have come from a backup. */
   async reload(): Promise<void> {
@@ -199,7 +218,8 @@ export class Training {
 
   private async readNotes(): Promise<void> {
     const { notes } = this.options;
-    const [chosen, said] = await Promise.all([notes.notes<Preferred>(PREFERRED), notes.notes<readonly ItemId[]>(KNOWN)]);
+    const [chosen, said, weeks] = await Promise.all([notes.notes<Preferred>(PREFERRED), notes.notes<readonly ItemId[]>(KNOWN), notes.notes<WeekChoice>(WEEK)]);
+    this.keptWeek = weeks.map(({ data }) => data).reduce<WeekChoice | null>((last, one) => (!last || one.week > last.week ? one : last), null);
     this.chosen.value = chosen.at(-1)?.data ?? {};
     this.said.value = said.at(-1)?.data ?? TWO_LOOK_OLL.map((id) => itemOf('oll', id));
   }
@@ -274,13 +294,32 @@ export class Training {
   /** Whether something was done in today's session and there's more to come. */
   get isUnderWay(): boolean { return !!this.running.value?.isBegun && !this.running.value.isOver; }
 
-  /** What comes next in a session that's under way. */
+  /** What comes next in a session that's under way. It leads with what the week is about, until that's within the target. */
   partsAfter(spent: number, done: readonly SessionPart['part'][]): SessionPart[] {
     const { log } = this;
+    const week = this.weekly.peek();
     return planSession({
       minutes: this.options.settings.minutes.peek(), now: Date.now(), catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, goalMs: this.goal,
       knows: new Set(this.said.peek()), spots: log.spots, secondsPerGo: (what) => log.secondsPerGo(what), spent, done,
+      ...(week && !week.isMet && { week: { spot: week.spot, ...(week.item && { item: week.item }) } }),
     });
+  }
+
+  /**
+   * Works out what this week is about. Once chosen it's kept as a note, and nothing else is chosen until Monday,
+   * whatever the solves say by then. Only that is stored: which week, and what.
+   */
+  private lookAtWeek(): void {
+    const now = Date.now();
+    const kept = this.keptWeek?.week === weekOf(now) ? this.keptWeek : null;
+    // The cases only matter while one may be chosen, or is.
+    const cases = !kept || kept.item ? (['oll', 'pll'] as const).flatMap((step) => this.focus(step)) : [];
+    const choice = chooseWeek(this.reports, this.goal, now, kept, cases);
+    if (choice && choice !== kept) {
+      this.keptWeek = choice;
+      this.options.notes.saveNote(WEEK, choice, `${WEEK}-${choice.week}`).then(this.options.saved, console.error);
+    }
+    this.weekly.value = choice && weekFocus(choice, this.reports, this.goal, cases);
   }
 
   /** The goes for one part of a session. */
