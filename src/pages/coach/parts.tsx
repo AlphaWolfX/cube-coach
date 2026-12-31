@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import type { Alg as AlgInView } from '../../app/coached';
 import { useApp } from '../../app/context';
 import { type Walk, countIn } from '../../app/walks';
-import { Button, PatternRow, Patterns, turnText } from '../../ui';
+import { AlgLine, Button, turnText } from '../../ui';
 
 /** The one sentence. */
 export function Line({ children = '', quiet, wrong }: { children?: string; quiet?: boolean; wrong?: boolean }) {
@@ -38,7 +38,7 @@ const TWO_LINES = 54;
 /** "white-blue" stays in one piece. */
 const unbroken = (text: string) => turnText(text).replaceAll('-', '\u2011');
 
-/** The turns of a walk in its patterns, all in view. With `at` there's one that's due: -1 is none, and halfway between two stands for another turn there. */
+/** The turns of a walk in its patterns, all in view on one line. With `at` there's one that's due: -1 is none, and halfway between two stands for another turn there. */
 export function WalkTurns({ walk, at, onTurn }: { walk: Walk; at?: number; onTurn?: (at: number) => void }) {
   if (!countIn(walk)) return null;
   const groups = [walk.before.map(({ text }) => text)];
@@ -47,22 +47,17 @@ export function WalkTurns({ walk, at, onTurn }: { walk: Walk; at?: number; onTur
     groups.at(-1)!.push(...turns.map(({ text }) => text));
   }
   // Turns that were made before the first idea can't be played alone.
-  return <Patterns groups={groups.filter(({ length }) => length)} size={28} at={at === undefined || at < 0 ? undefined : at} onTurn={onTurn && ((turn) => onTurn(Math.max(turn, walk.before.length)))} />;
+  return <AlgLine groups={groups.filter(({ length }) => length)} at={at === undefined || at < 0 ? undefined : at} onTurn={onTurn && ((turn) => onTurn(Math.max(turn, walk.before.length)))} />;
 }
 
-/** All the turns, in view until they're done. A `step` at a time, the pattern that's due stands above them, large. */
-export function AlgTurns({ patterns, done, step }: AlgInView) {
-  const ends = patterns.map((_, i) => patterns.slice(0, i + 1).flat().length);
-  const due = ends.findIndex((end) => end > done);
-  const { length } = patterns.flat();
-  return (
-    <>
-      {step && due >= 0 && <PatternRow key={due} turns={patterns[due]} done={done - (ends[due - 1] ?? 0)} />}
-      {(!step || patterns.length > 1) && <Patterns groups={patterns} size={step ? 17 : length > 16 ? 24 : 28} at={done} />}
-    </>
-  );
+/**
+ * The whole algorithm, large, on one line and in its brackets. The turn that's due is highlighted, unless a wrong one
+ * has to be taken back first, and the ones that are made stay where they were.
+ */
+export function AlgTurns({ patterns, done, wrong, most }: Pick<AlgInView, 'patterns' | 'done'> & { wrong?: boolean; /** The largest it's written, where there's little room. */ most?: number }) {
+  return <AlgLine groups={patterns} at={done} waits={wrong} most={most} />;
 }
-export const Alg = (alg: AlgInView) => <div class="coach-alg" data-step={alg.step || undefined}><AlgTurns {...alg} /></div>;
+export const Alg = (alg: Parameters<typeof AlgTurns>[0]) => <div class="coach-alg"><AlgTurns {...alg} /></div>;
 
 export function ConnectButton() {
   const { link } = useApp();

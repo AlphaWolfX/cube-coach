@@ -168,7 +168,7 @@ function countdown(left: number | null, inspection: boolean): string {
   return ms > 0 ? String(Math.ceil(ms / 1_000)) : '+2';
 }
 
-/** What comes next, for whoever asked: the idea, or the turns, which stay until they're done. With help, the pattern that's due stands above them. */
+/** What comes next, for whoever asked: the idea, or the turns, which stay until they're done: all of them on one line, the one that's due highlighted. */
 function WayOut() {
   const { stuck } = useApp();
   const held = useHeld();
@@ -181,7 +181,7 @@ function WayOut() {
     <>
       <p class="solve-line solve-stuck body centre" role="status" data-wrong={next?.wrong || undefined}>{next?.wrong ? `Undo with ${turnText(held(next.text))}` : name}</p>
       <p class={`solve-line solve-hint body centre ${byIdea ? '' : 'second'}`} role="status">{next?.wrong ? '' : turnText(hint)}</p>
-      {alg && <div class="solve-alg"><AlgTurns {...alg} step={stuck.helping.value && !byIdea} /></div>}
+      {alg && <div class="solve-alg"><AlgTurns patterns={alg.patterns} done={alg.done} wrong={next?.wrong} most={28} /></div>}
     </>
   );
 }

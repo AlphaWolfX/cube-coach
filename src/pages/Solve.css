@@ -4,10 +4,9 @@
 /* All of it stays where it is, with or without a hint and with or without help. */
 .solve-line.solve-stuck { flex: none; min-height: 0; margin: var(--4) 0 0; }
 .solve-line.solve-hint, .solve-line.solve-hint:empty { display: grid; flex: none; align-content: start; min-height: 46px; margin: var(--1) 0 0; }
-.solve-alg { display: grid; flex: 0 1 120px; align-content: center; justify-items: center; min-height: 96px; margin-inline: calc(-1 * var(--3)); }
-.solve-alg .patterns { justify-content: center; }
-.solve-alg .pattern-row { height: 72px; }
-.solve-alg .pattern-row .patterns { line-height: 72px; }
+/* Two lines of turns and a name above them fit. */
+.solve-alg { display: grid; flex: 0 1 120px; align-content: center; justify-items: center; min-height: 104px; margin-inline: calc(8px - var(--6)); padding-top: 6px; }
+.solve-alg .patterns { row-gap: 14px; }
 /* The tabs are gone while solving, and there's a use for their place. */
 .app:not([data-tabs]) .page[data-tabs]:has(.solve) { padding-bottom: var(--bottom); }
 /* There's only room for one of them: the hint takes the place of the name. */

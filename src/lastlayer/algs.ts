@@ -1,23 +1,10 @@
 import { SOLVING_HOLD, algTurns } from '../cube/hold';
 import type { Turn } from '../cube/state';
+import { TRIGGERS as NAMED } from '../cube/triggers';
 import { tidy } from './turns';
 
-/** Short pieces worth learning as one motion. */
-const TRIGGERS: Record<string, string> = {
-  "R U R' U'": 'sexy move',
-  "U R U' R'": 'sexy move backwards',
-  "L' U' L U": 'left sexy move',
-  "r U R' U'": 'wide sexy move',
-  "R' F R F'": 'sledgehammer',
-  "F R' F' R": 'sledgehammer backwards',
-  "r' F R F'": 'wide sledgehammer',
-  "R U R' U R U2 R'": 'Sune',
-  "R U2 R' U' R U' R'": 'Antisune',
-  "R' U' R U' R' U2 R": 'back Sune',
-  "r U R' U R U2 r'": 'wide Sune',
-  "r U2 R' U' R U' r'": 'wide Antisune',
-  "r' U' R U' R' U2 r": 'wide back Sune',
-};
+/** Short pieces worth learning as one motion, by what they're called in a sentence. */
+const TRIGGERS: Record<string, string> = Object.fromEntries(NAMED.map(({ turns, name }) => [turns, name]));
 
 export interface Chunk { text: string; name: string | null }
 
