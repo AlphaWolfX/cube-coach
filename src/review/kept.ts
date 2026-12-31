@@ -51,8 +51,12 @@ function twist(rest: Quaternion, pose: Quaternion, axis: number, near: number): 
 const share = (time: number, { from, until }: Sweep) => Math.min(1, Math.max(0, (time - from) / Math.max(1, until - from)));
 const glide = (p: number) => p * p * (3 - 2 * p);
 
-/** `from` and `to` are when each quarter turn is drawn if nothing is kept, and `pose` is the cube's rotation as the gyro gave it. */
-export function keptSides(turns: readonly Turn[], from: readonly number[], to: readonly number[], pose: Pose): Kept {
+/**
+ * `from` and `to` are when each quarter turn is drawn if nothing is kept, and `pose` is the cube's rotation as the gyro gave it.
+ * `guessed`: the solve has no gyro, and `pose` is what the turns alone suggest. Half a turn of the whole cube may go either
+ * way round in it, so a quarter either way with a side says that the side was kept.
+ */
+export function keptSides(turns: readonly Turn[], from: readonly number[], to: readonly number[], pose: Pose, guessed = false): Kept {
   const kept: Kept = { from: [...from], until: [...to], pose };
   const groups: Group[] = [];
   /** Kept sides whose opposite side hasn't been reported yet. */
@@ -76,6 +80,7 @@ export function keptSides(turns: readonly Turn[], from: readonly number[], to: r
     const lately = pose(Math.max(to[i] - BEFORE_MS, group?.sweeps[group.sweeps.length - 1].until ?? -Infinity));
     // The side is where it was if the rest went round against it by as much.
     const isBack = (now: Quaternion) => Math.abs(twist(lately, now, axis, -by) + by) <= NEAR
+      || (guessed && Math.abs(twist(lately, now, axis, by) - by) <= NEAR)
       || (!!group && Math.abs(twist(group.rest, now, axis, -made - by) + made + by) <= NEAR);
     let there: number | null = null;
     for (let time = to[i] - BEFORE_MS / 2; time <= to[i] + AFTER_MS && there === null; time += STEP_MS) if (isBack(pose(time))) there = time;

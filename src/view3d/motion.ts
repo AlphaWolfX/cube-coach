@@ -331,6 +331,9 @@ export class Motion {
       const p = share(now, start, ms);
       this.held = p === 1 ? to : at(ease(p));
       if (p === 1) this.swing = null;
+    } else if (this.following && this.scrub) {
+      // A replay says how far a turn has got and how the cube is held with it: they're drawn together, or its sides would lag.
+      this.held = this.following;
     } else if (this.following) {
       const to = this.withoutStir(now) ?? this.following;
       this.held = between(this.held, to, 1 - Math.exp(-Math.max(0, now - this.tiltedAt) / FOLLOW_MS));

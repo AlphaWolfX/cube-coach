@@ -64,7 +64,7 @@ export function makeReplay(review: Review, turnMs = TURN_MS): Replay {
     }
   }
   const pose = poseOf(moves, review.holds.tilt);
-  return { review, start: Math.min(BEFORE_START_MS, ...from.slice(0, 1)), end: review.time + LEAD_OUT_MS, from, to, pose, kept: keptSides(turns, from, to, pose) };
+  return { review, start: Math.min(BEFORE_START_MS, ...from.slice(0, 1)), end: review.time + LEAD_OUT_MS, from, to, pose, kept: keptSides(turns, from, to, pose, !review.holds.tilt) };
 }
 
 export function frameAt(replay: Replay, time: number): Frame {
