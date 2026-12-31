@@ -243,6 +243,8 @@ export interface Manner {
   thinking?: Partial<Record<PartKind, readonly [number, number]>>;
   /** Chance of getting stuck at a turn in the middle of a part. */
   stuck?: number;
+  /** How long after one side of a slice the other arrives, least and most. Real hands: 6 to 470 ms, half of them within 40. */
+  sliceGap?: readonly [number, number];
   /** Null: the cube has no gyro. */
   gyro?: {
     /** How the cube was really held when it was centred, if not white up and green in front. */
@@ -337,7 +339,7 @@ export function perform(start: string, parts: readonly Part[], random: Random, m
         if (q) now += between([80, 170]);
         step.turns.forEach((turn, side) => {
           turns.push({ face: turn.face, quarters: turn.quarters === 2 ? 1 : turn.quarters });
-          arrivals.push(now + side * random() * 40);
+          arrivals.push(now + side * (manner.sliceGap ? between(manner.sliceGap) : random() * 40));
         });
         // The two sides of M2 turn opposite ways, seen from each side.
         if (step.turns.length === 2 && quarters === 2) turns[turns.length - 1] = { ...turns[turns.length - 1], quarters: 3 };
