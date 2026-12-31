@@ -166,12 +166,13 @@ describe('practice in a week with a focus', () => {
     // The cross is 9.2 seconds over, and looking for the pairs 5.6.
     const reports = slowCross(19);
     expect(parts({ reports, attempts: two })[0]).toEqual(['weak', 'cross:4', 'cross']);
+    // The cross still gets its part of the time, after it.
     expect(parts({ reports, attempts: two, week: { spot: 'finding' } })).toEqual([
-      ['weak', LOOK_AHEAD, 'finding'], ['weak', LOOK_PAIRS, 'finding'], ['review', 'pll:T', ''], ['new', 'pll:Jb', ''], ['solves', '', ''],
+      ['weak', LOOK_AHEAD, 'finding'], ['weak', 'cross:4', 'cross'], ['new', 'pll:Jb', ''], ['review', 'pll:T', ''], ['solves', '', ''],
     ]);
-    // A step that needs another case begins with that one.
-    expect(parts({ attempts: two })[0]).toEqual(['weak', LOOK_AHEAD, 'finding']);
-    expect(parts({ attempts: two, week: { spot: 'pll' } }).slice(0, 2)).toEqual([['new', 'pll:Jb', ''], ['review', 'pll:T', '']]);
+    // A step that needs another case begins with that one: it's the week's own practice, and the weak points follow.
+    expect(parts({ attempts: two })[0]).toEqual(['weak', 'cross:4', 'cross']);
+    expect(parts({ attempts: two, week: { spot: 'pll' } }).slice(0, 2)).toEqual([['new', 'pll:Jb', ''], ['weak', 'cross:4', 'cross']]);
     expect(plan({ attempts: two, week: { spot: 'pll' } })[0].why).toBe('PLL takes you 8 seconds, so here’s Jb.');
   });
 
@@ -185,10 +186,12 @@ describe('practice in a week with a focus', () => {
     expect(none.flatMap(({ items, focus = [] }) => [...items, ...focus.map(({ item }) => item)]).filter((item) => ['pll:Jb', 'pll:H'].includes(item))).toEqual([]);
   });
 
-  it('comes before the few crosses a session warms up with', () => {
+  it('comes before the cross, which a session begins with otherwise', () => {
     const stopping = usual(19).map((one) => ({ ...one, steps: one.steps.map((step) => (step.step === 'cross' ? { ...step, seeing: 4_000, turning: 3_000 } : step)) }));
-    expect(parts({ reports: stopping, attempts: two }).map(([part]) => part).slice(0, 2)).toEqual(['crosses', 'weak']);
-    expect(parts({ reports: stopping, attempts: two, week: { spot: 'finding' } }).map(([part]) => part).slice(0, 3)).toEqual(['weak', 'weak', 'crosses']);
+    const weak = (more: Partial<SessionInput>) => parts({ reports: stopping, attempts: two, ...more }).filter(([part]) => part === 'weak').map(([, , spot]) => spot);
+    expect(weak({})).toEqual(['cross', 'finding', 'finding']);
+    expect(weak({ week: { spot: 'finding' } })).toEqual(['finding', 'finding', 'cross']);
+    expect(plan({ reports: stopping, attempts: two })[0].why).toBe('You stop for 4 s in each cross.');
   });
 
   it('is the usual session once the focus is within the goal', () => {
@@ -200,11 +203,22 @@ describe('practice in a week with a focus', () => {
     const bad = (day: number): Attempt => go('pll:T', day, 0, { source: 'solve', ok: false, turnMs: 20_000 });
     const attempts = [...two, go('pll:T', 15, 0, { source: 'solve' }), bad(16), bad(17), bad(18)];
     // Three wrong in a row, and it's no longer solid: it's learned again, and that comes first.
-    expect(parts({ attempts })[0]).toEqual(['weak', LOOK_AHEAD, 'finding']);
-    expect(parts({ attempts, week: { spot: 'pll', item: 'pll:T' } })).toEqual([['new', 'pll:T', ''], ['weak', LOOK_AHEAD, 'finding'], ['weak', LOOK_PAIRS, 'finding'], ['solves', '', '']]);
-    // Right again in practice, and still wrong in most solves: that one alone, until it holds.
-    const again = [...attempts, go('pll:T', 19, 0), go('pll:T', 19, 1), go('pll:T', 19, 2)];
-    expect(plan({ attempts: again, week: { spot: 'pll', item: 'pll:T' } }).map(({ part, items, spot, why }) => [part, items.join(' '), spot, why])[0])
-      .toEqual(['weak', 'pll:T', 'pll', 'T went wrong 3 of the last 4 times.']);
+    expect(parts({ attempts })[0]).toEqual(['weak', 'cross:4', 'cross']);
+    expect(parts({ attempts, week: { spot: 'pll', item: 'pll:T' } })).toEqual([
+      ['new', 'pll:T', ''], ['weak', 'cross:4', 'cross'], ['weak', LOOK_AHEAD, 'finding'], ['weak', LOOK_PAIRS, 'finding'], ['solves', '', ''],
+    ]);
+    // Right again in practice, and still wrong in most solves: that one alone, before anything else.
+    const first = (more: Attempt[]) => plan({ attempts: [...attempts, ...more], week: { spot: 'pll', item: 'pll:T' } }).map(({ part, items, spot, why }) => [part, items.join(' '), spot, why])[0];
+    expect(first([go('pll:T', 19, 0), go('pll:T', 19, 1)])).toEqual(['weak', 'pll:T', 'pll', 'T went wrong 3 of the last 4 times.']);
+    // Three in a row in practice, and it rests until a solve shows how it goes now.
+    const held = [go('pll:T', 19, 0), go('pll:T', 19, 1), go('pll:T', 19, 2)];
+    expect(first(held)).toEqual(['weak', 'cross:4', 'cross', 'Your cross takes 7 seconds.']);
+    expect(plan({ attempts: [...attempts, ...held], week: { spot: 'pll', item: 'pll:T' } }).flatMap(({ part, items }) => (part === 'weak' ? items : []))).not.toContain('pll:T');
+    expect(first([...held, go('pll:T', 19, 30, { source: 'solve', ok: false, turnMs: 20_000 })])).toEqual(['weak', 'pll:T', 'pll', 'T went wrong 4 of the last 5 times.']);
+    // Without a week about it, it's a short go after the weak points that cost more.
+    const usualWeek = plan({ attempts: [...attempts, go('pll:T', 19, 0), go('pll:T', 19, 1)] }).filter(({ part }) => part === 'weak');
+    expect(usualWeek.map(({ spot }) => spot)).toEqual(['cross', 'finding', 'finding', 'pll']);
+    expect(usualWeek.at(-1)).toMatchObject({ items: ['pll:T'], why: 'T went wrong 3 of the last 4 times.' });
+    expect(usualWeek.at(-1)!.seconds).toBeLessThanOrEqual(100);
   });
 });

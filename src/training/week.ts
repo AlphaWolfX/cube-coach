@@ -1,6 +1,6 @@
 import { dayOf } from './days';
 import type { Focus } from './focus';
-import { SEEING, type Spot, median, recentSolves, spotTarget, spotTimes, stepParts, weakSpots } from './targets';
+import { SEEING, type Spot, counted, spotTarget, spotTimes, stepParts, weakSpots } from './targets';
 import { type ItemId, type SolveReport, kindOf } from './types';
 
 /** A whole number for each local week, Monday to Sunday, one higher every week. A week begins when its Monday does: see `dayOf`. */
@@ -47,7 +47,7 @@ export function chooseWeek(reports: readonly SolveReport[], goalMs: number, now:
   if (kept?.week === week) return kept;
   const [worst] = weakSpots(reports, goalMs).filter(({ over }) => over > 0);
   // Without enough solves to know where the time goes, a few wrong goes say nothing either.
-  const wrong = recentSolves(reports).length ? worstWrong(cases) : undefined;
+  const wrong = counted(reports).solves.length ? worstWrong(cases) : undefined;
   if (wrong) {
     const spot = kindOf(wrong.item) as 'oll' | 'pll';
     const isMost = !worst || wrong.costMs >= worst.over || (worst.spot === spot && wrong.costMs >= MOST_OF_STEP * worst.over);
@@ -71,18 +71,18 @@ export function weekFocus(choice: WeekChoice, reports: readonly SolveReport[], g
     const share = (some: typeof met) => (some.of >= CASE_ENOUGH ? some.wrong / some.of : null);
     return { ...choice, overMs: now?.costMs ?? 0, ...(now?.figure && { wrong: now.figure }), thisWeek: share(met), lastWeek: share(before), met, isMet: !now };
   }
-  const recent = recentSolves(reports);
+  const recent = counted(reports);
   const target = spotTarget(spot, goalMs);
-  const over = recent.length ? spotTimes(recent)[spot] - target : 0;
-  const whole = { ...choice, overMs: over, ...inWeek((solves) => spotTimes(solves)[spot]), isMet: over <= 0 };
+  const over = recent.solves.length ? spotTimes(recent)[spot] - target : 0;
+  const whole = { ...choice, overMs: over, ...inWeek((solves) => spotTimes({ solves })[spot]), isMet: over <= 0 };
   // Looking for the pairs and turning them are two spots already.
   if (spot === 'finding' || spot === 'pairs') return { ...whole, part: spot === 'finding' ? 'looking' : 'turning' };
-  if (spot === 'cross' || !recent.length) return whole;
+  if (spot === 'cross' || !recent.solves.length) return whole;
   const parts = stepParts(recent, spot);
   const overs = { looking: parts.looking - SEEING * target, turning: parts.turning - (1 - SEEING) * target };
   const part = overs.looking > overs.turning ? 'looking' : 'turning';
   if (over <= 0 || overs[part] < MOSTLY * over) return whole;
-  return { ...whole, part, overMs: overs[part], ...inWeek((solves) => stepParts(solves, spot)[part]) };
+  return { ...whole, part, overMs: overs[part], ...inWeek((solves) => stepParts({ solves }, spot)[part]) };
 }
 
 const NAMES: Record<Spot, string> = { cross: 'Cross', finding: 'Pairs', pairs: 'Pairs', oll: 'OLL', pll: 'PLL' };
@@ -90,7 +90,7 @@ const NAMES: Record<Spot, string> = { cross: 'Cross', finding: 'Pairs', pairs: '
 const SAME_MS = 100;
 
 /** Whole seconds from ten on, tenths below. */
-const secs = (ms: number): string => (ms >= 9_950 ? String(Math.round(ms / 1_000)) : (ms / 1_000).toFixed(1).replace(/\.0$/, ''));
+export const secs = (ms: number): string => (ms >= 9_950 ? String(Math.round(ms / 1_000)) : (ms / 1_000).toFixed(1).replace(/\.0$/, ''));
 
 /**
  * A week's focus in words: one line that names it with the number that matters, and how this week compares with the last.

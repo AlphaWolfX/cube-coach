@@ -1,7 +1,7 @@
 import { reviews } from './blocks';
 import { shuffled } from './random';
 import type { CaseRecord } from './record';
-import { IN_A_ROW, type Skill, group, isClean, isKnown, rightInARow, usualMs } from './skill';
+import { IN_A_ROW, type Skill, group, isClean, isKnown, isWrong, rightInARow, usualMs } from './skill';
 import { SEEING, itemTarget, median } from './targets';
 import { type Attempt, type CatalogueItem, type ItemId, type NextTask, type SolveReport, type Task, isLastLayer, kindOf } from './types';
 
@@ -22,6 +22,8 @@ export interface Focus {
   costMs: number;
   /** What the trouble is about: milliseconds for seeing and turning, turns used and needed, or how often it went wrong. */
   figure?: { value: number; of: number };
+  /** It went well enough in practice since it last came up in a solve, so its chance there comes first. */
+  rests?: boolean;
 }
 
 export interface FocusFacts {
@@ -72,13 +74,17 @@ export function focusOn(kind: 'f2l' | 'oll' | 'pll', facts: FocusFacts): Focus[]
     // What went well enough in practice has its chance in a solve first.
     .map((focus) => ({ focus, isDone: isDone(goes.get(focus.item) ?? [], focus, repeats) }))
     .sort((a, b) => Number(a.isDone) - Number(b.isDone) || b.focus.costMs - a.focus.costMs)
-    .map(({ focus }) => focus);
+    .map(({ focus, isDone: rests }) => (rests ? { ...focus, rests } : focus));
 }
 
-/** It was as fast as it has to be since it last came up in a solve. */
+/**
+ * It was as fast as it has to be since it last came up in a solve. One that goes wrong: it went right since it last went
+ * wrong in a solve, and it's back the next time it does.
+ */
 function isDone(goes: readonly Attempt[], { targetMs, trouble }: Focus, repeats: ReadonlySet<Attempt>): boolean {
-  const since = goes.slice(goes.findLastIndex(({ source }) => source === 'solve') + 1);
-  return trouble !== 'new' && inARow(since, targetMs, repeats) >= IN_A_ROW;
+  const since = goes.slice(goes.findLastIndex((go) => (trouble === 'wrong' ? isWrong(go) : go.source === 'solve')) + 1);
+  // How long it took to see in a solve says nothing about whether it went right.
+  return trouble !== 'new' && inARow(since, trouble === 'wrong' ? Infinity : targetMs, repeats) >= IN_A_ROW;
 }
 
 function inARow(goes: readonly Attempt[], targetMs: number, repeats: ReadonlySet<Attempt>): number {
@@ -117,10 +123,12 @@ function pairs({ catalogue, attempts, goalMs }: FocusFacts, goes: ReadonlyMap<It
 function lastLayer(kind: 'oll' | 'pll', { catalogue, reports, skills, records, knows, goalMs, held }: FocusFacts): Focus[] {
   const cases = catalogue.filter(({ id }) => kindOf(id) === kind);
   const isTheirs = ({ id }: CatalogueItem) => isKnown(skills.get(id)!, knows);
+  const usualLooks = looksIn(kind, reports);
   const known = cases.filter(isTheirs).flatMap((info): Focus[] => {
     const [skill, record] = [skills.get(info.id)!, records.get(info.id)];
     const [seeMs, turnMs] = record?.times ? [record.seeMs ?? 0, record.turnMs ?? 0] : [skill.seeMs ?? 0, skill.turnMs ?? 0];
-    const targetMs = itemTarget(info, goalMs);
+    // Whoever needs two looks for the step has half the time for each, whichever case it is.
+    const targetMs = itemTarget({ id: info.id, looks: Math.max(info.looks ?? 1, usualLooks) }, goalMs);
     const usual = record?.averageMs ?? usualMs(skill);
     const often = record?.lately.of ? record.lately.wrong / record.lately.of : 0;
     // Going wrong costs at least as much as doing it once more.
@@ -141,9 +149,19 @@ function lastLayer(kind: 'oll' | 'pll', { catalogue, reports, skills, records, k
   return [...known, { item: next.id, trouble: 'new', usualMs: looks, targetMs, costMs: next.share * Math.max(0, looks - targetMs) }];
 }
 
+/** The latest solves in which the step had something to do. */
+const stepsOf = (kind: 'oll' | 'pll', reports: readonly SolveReport[]) =>
+  reports.toSorted((a, b) => (a.at < b.at ? -1 : 1)).slice(-STEP_SOLVES).flatMap(({ steps: all }) => all.filter(({ step, turns }) => step === kind && turns > 0));
+
+/** How many looks the step usually takes them: one for whoever knows every case, two for whoever does the edges or the corners first. */
+function looksIn(kind: 'oll' | 'pll', reports: readonly SolveReport[]): number {
+  const steps = stepsOf(kind, reports);
+  return steps.length ? mean(steps.map(({ cases = [] }) => Math.max(1, cases.filter(({ ok }) => ok).length))) : 1;
+}
+
 /** How long the step takes when it isn't done in one look, or at all if that never happened. */
 function usualInTwo(kind: 'oll' | 'pll', reports: readonly SolveReport[]): number | null {
-  const steps = reports.toSorted((a, b) => (a.at < b.at ? -1 : 1)).slice(-STEP_SOLVES).flatMap(({ steps: all }) => all.filter(({ step, turns }) => step === kind && turns > 0));
+  const steps = stepsOf(kind, reports);
   const inTwo = steps.filter(({ cases = [] }) => cases.length > 1 || cases.some(({ ok }) => !ok));
   const some = inTwo.length ? inTwo : steps;
   return some.length ? median(some.map(({ seeing, turning }) => seeing + turning)) : null;
