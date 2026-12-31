@@ -81,12 +81,10 @@ const BREAK_SECONDS = 180;
 const ENOUGH_GAPS = 5;
 /** Enough to see a new case twice, do it with help and try it alone, or to get a started one to three in a row. */
 const LEAST_NEW = 4;
-/** What a new case usually takes, to plan the rest by. */
-const USUAL_NEW = 5;
 /** Beside weak points, something new is planned for this part of the practice at most. */
 const NEW_PART = 1 / 4;
-/** One weak point takes at least this long and at most that, however long the session is. All of them together take this part of the session at most: the rest is for real solves. */
-const WEAK_SECONDS = { least: 90, most: 240 };
+/** One weak point takes at least this long and at most that, however long the session is; a go at a case or two that go wrong takes `short`, enough for three in a row. All of them together take this part of the session at most: the rest is for real solves. */
+const WEAK_SECONDS = { least: 90, most: 240, short: 60 };
 const WEAK_PART = 2 / 3;
 /** Beside weak points, going over what's due takes this long at most. */
 const REVIEW_SECONDS = 60;
@@ -145,7 +143,7 @@ export function planSession(input: SessionInput): SessionPart[] {
   // Where the week is about a step and the way to get faster at it is another case, that case is its practice, and leads.
   const newLeads = !!fresh && (isNewOfWeek || (!!week && !week.item && week.spot === kindOf(fresh.item) && !chosen[0]?.exercise.ofWeek));
   const weak = chosen.flatMap(({ exercise, part, rank }) => {
-    const seconds = part ? Math.min(WEAK_SECONDS.most, Math.max(WEAK_SECONDS.least, part * cap)) : WEAK_SECONDS.least;
+    const seconds = part ? Math.min(WEAK_SECONDS.most, Math.max(WEAK_SECONDS.least, part * cap)) : exercise.overMs === undefined ? WEAK_SECONDS.short : WEAK_SECONDS.least;
     const { then, first, why } = exercise;
     return then && seconds >= 2 * WEAK_SECONDS.least
       ? [{ exercise, item: first, seconds: seconds / 2, why, rank }, { exercise, item: then, seconds: seconds / 2, why: '', rank: rank + 0.5 }]
@@ -168,7 +166,7 @@ export function planSession(input: SessionInput): SessionPart[] {
   const beside = weak.length > 0 && !newLeads;
   const forNew = beside ? room * NEW_PART : room;
   const newGoes = fresh && forNew >= LEAST_NEW * perNew ? Math.min(NEW_GOES, Math.floor(room / perNew)) : 0;
-  const newSeconds = Math.min(newGoes, beside ? Math.min(USUAL_NEW, Math.floor(forNew / perNew)) : NEW_GOES) * perNew;
+  const newSeconds = Math.min(newGoes, beside ? LEAST_NEW : NEW_GOES) * perNew;
   // An unfinished case that has to wait is at least gone over.
   if (fresh && !newGoes) due = goOver();
 
@@ -177,7 +175,7 @@ export function planSession(input: SessionInput): SessionPart[] {
   let scale = 1;
   for (const forWeak = left - cost(due.items) - newSeconds; fit.length; fit = fit.filter((one) => one.rank < Math.max(...fit.map(({ rank }) => rank)))) {
     scale = Math.min(1, forWeak / fit.reduce((sum, { seconds }) => sum + seconds, 0));
-    if (fit.every(({ seconds }) => seconds * scale >= WEAK_SECONDS.least)) break;
+    if (fit.every(({ seconds }) => seconds * scale >= Math.min(seconds, WEAK_SECONDS.least))) break;
   }
   const told = new Set<Exercise>();
   // What one doesn't use, because its goes don't divide its time, goes to the next.

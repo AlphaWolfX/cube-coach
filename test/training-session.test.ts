@@ -310,11 +310,16 @@ describe('today’s session', () => {
     // The cross is far over; looking for pairs and turning them both cost enough to be worth it. Each pair takes a detour.
     const reports = Array.from({ length: 5 }, (_, i) => solve(i, 19, 12, [2.8, 2.4, 2.2, 2], [5, 5, 5, 5], 6.4, 7.2));
     const attempts = pairs.flatMap(({ id }) => [1, 2, 3, 4].map((day) => go(id, day, 0, { source: 'solve', turns: 12, turnMs: 5_000, seeMs: 1_000 })));
-    const second = (...earlier: (readonly [Spot, number])[]) =>
-      [...new Set(plan({ catalogue: [...CATALOGUE, ...pairs], reports, attempts, spots: spots(...earlier) }).filter(({ part }) => part === 'weak').map(({ spot }) => spot))];
+    const weak = (...earlier: (readonly [Spot, number])[]) => plan({ catalogue: [...CATALOGUE, ...pairs], reports, attempts, spots: spots(...earlier) }).filter(({ part }) => part === 'weak');
+    const second = (...earlier: (readonly [Spot, number])[]) => [...new Set(weak(...earlier).map(({ spot }) => spot))].slice(0, 2);
     expect(second()).toEqual(['cross', 'pairs']);
     expect(second(['cross', 19], ['pairs', 19])).toEqual(['cross', 'finding']);
     expect(second(['cross', 18], ['pairs', 18], ['cross', 19], ['finding', 19])).toEqual(['cross', 'pairs']);
+    // On the days it isn't the second, the pairs that take a detour still get a minute.
+    const short = weak(['cross', 19], ['pairs', 19]).at(-1)!;
+    expect(short).toMatchObject({ spot: 'pairs', items: ['f2l:1', 'f2l:2'] });
+    expect(short.overMs).toBeUndefined();
+    expect(short.seconds).toBeLessThanOrEqual(80);
   });
 
   describe('when finding the pairs costs the most', () => {

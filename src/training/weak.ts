@@ -135,7 +135,7 @@ export function todaysWeak(facts: Facts): { exercise: Exercise; part: number; ra
   // The time goes by what each costs. A short one, and a step that's only a little over, take little of it.
   const briefs = mains.filter(({ brief }) => brief).length + (short ? 1 : 0);
   const total = mains.reduce((sum, { costMs, brief }) => sum + (brief ? 0 : costMs), 0);
-  const part = (point: Point) => (point.brief ? 0 : (1 - briefs * BRIEF_PART) * (point.costMs / total));
+  const part = (point: Point) => (point.brief ? 0 : (1 - (briefs - (short ? 1 : 0)) * BRIEF_PART - (short ? SHORT_PART : 0)) * (point.costMs / total));
   // It begins with what the week is about, or else with the cross for whoever is to practise it: that's where a solve begins.
   const crossFirst = (some: readonly Point[]) => some.toSorted((a, b) => Number(b.spot === 'cross') - Number(a.spot === 'cross'));
   const order = lead ? [lead, ...crossFirst(mains.filter((point) => point !== lead))] : crossFirst(mains);
@@ -151,6 +151,8 @@ export function todaysWeak(facts: Facts): { exercise: Exercise; part: number; ra
 
 /** How much of the time for weak points a short one takes at most. */
 const BRIEF_PART = 1 / 4;
+/** And a short go at a case or two. */
+const SHORT_PART = 0.15;
 
 /** The cases of a step that cost time, the costliest first. */
 export function casesOf(kind: 'f2l' | 'oll' | 'pll', facts: Facts): Focus[] {
