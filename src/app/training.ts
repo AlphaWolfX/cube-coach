@@ -62,7 +62,7 @@ const RECENT = 12;
 
 /** Everything about practice that outlives one page. */
 export class Training {
-  /** Cases they say they know. Each is checked once before it's believed. Set it with `know`. */
+  /** Cases they say they know. Each is checked once before it's believed, and not at all once a solve showed it done some other way. Set it with `know`. */
   get says(): ReadonlySignal<readonly ItemId[]> { return this.said; }
   /** Every case they know: done once in a solve, or in practice, or what they say until a go shows otherwise. */
   get knows(): ReadonlySignal<readonly ItemId[]> { return this.sure; }
@@ -487,7 +487,9 @@ export function reportOf({ solve, steps }: Reviewed): SolveReport {
       const edges = met.findIndex(({ id, ok }) => step === 'oll' && ok && EDGES_FIRST.has(id));
       const cases = met.map((one, at) => ({
         item: itemOf(step === 'oll' || step === 'pll' ? step : 'f2l', one.id), ok: one.ok, seeing: one.thinking, turning: one.turning, turns: one.turns,
-        ...(one.alg && { alg: one.alg }), ...(!one.ok && !one.slip && edges >= 0 && at > edges && { split: true }), ...(one.slip && { slip: true }),
+        // Only the case the step began with was done edges first: one that was met after them is a case of its own.
+        ...(one.alg && { alg: one.alg }), ...(!one.ok && !one.slip && edges >= 0 && at > edges && (!one.other || one.extra !== undefined) && { split: true }), ...(one.slip && { slip: true }),
+        ...(one.other && { other: true }), ...(one.extra !== undefined && { extra: one.extra }),
         // Turns that were shown say nothing about knowing them.
         ...(solve.helped?.some((helped) => helped === step) && { helped: true }),
       }));

@@ -31,6 +31,11 @@ export interface Skill {
   hunch: boolean;
   /** How often a last-layer case was done in one look in solves. */
   times: number;
+  /**
+   * In a solve it was there and was done some other way, and it hasn't gone right alone since. Whatever they say, they
+   * don't know it: it's one to learn.
+   */
+  otherWay: boolean;
 }
 
 /** Solid: this many alone in a row on one day, then right first try the next day and again on day 3. */
@@ -57,8 +62,10 @@ export const isRight = (go: Attempt): boolean => isClean(go) || (go.mode === 'le
 export const rightInARow = (goes: readonly Attempt[]): number => goes.length - 1 - goes.findLastIndex((go) => !isRight(go));
 
 export const isSolid = ({ state }: Skill): boolean => state === 'known' || state === 'slow';
-/** Done once in a solve is known for good. Otherwise what they say counts, until a go shows otherwise. */
-export const isKnown = (skill: Skill, knows: ReadonlySet<ItemId>): boolean => skill.times > 0 || (skill.goes ? isSolid(skill) : knows.has(skill.item));
+/** Done once in a solve is known for good. Otherwise what they say counts, until a go shows otherwise: in practice, or a solve in which it was done some other way. */
+export const isKnown = (skill: Skill, knows: ReadonlySet<ItemId>): boolean => skill.times > 0 || (skill.goes ? isSolid(skill) : knows.has(skill.item) && !skill.otherWay);
+/** What they say they know, without what their solves show otherwise. */
+export const believed = (knows: Iterable<ItemId>, skills: ReadonlyMap<ItemId, Skill>): Set<ItemId> => new Set([...knows].filter((item) => !skills.get(item)?.otherWay));
 
 /** Went wrong in a solve. */
 export const isWrong = ({ source, ok, split }: Attempt): boolean => source === 'solve' && !ok && !split;
@@ -220,6 +227,7 @@ export function skillOf(info: Pick<CatalogueItem, 'id' | 'looks'>, attempts: rea
     goes: goes.length,
     hunch: !goes.length && attempts.slice(-SURE.of).some(isClean),
     times: isLast ? doneInSolves(attempts).length : 0,
+    otherWay: isLast && attempts.slice(attempts.findLastIndex(isClean) + 1).some(({ source, other, helped }) => source === 'solve' && other && !helped),
   };
 }
 
@@ -234,7 +242,7 @@ export function skillsOf(
 /** Cases met in real solves count as goes too. */
 export const fromSolves = (reports: readonly SolveReport[]): Attempt[] => reports.flatMap(({ at, steps }) => {
   const day = dayOf(at);
-  return steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns, alg, split, slip, helped = false }): Attempt => ({
-    item, at, day, ok, turns, source: 'solve', mode: 'test', helped, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0, ...(alg && { alg }), ...(split && { split }), ...(slip && { slip }),
+  return steps.flatMap(({ cases = [] }) => cases.map(({ item, ok, seeing, turning, turns, alg, split, slip, other, helped = false }): Attempt => ({
+    item, at, day, ok, turns, source: 'solve', mode: 'test', helped, firstMs: null, seeMs: seeing, turnMs: turning, slips: 0, ...(alg && { alg }), ...(split && { split }), ...(slip && { slip }), ...(other && { other }),
   })));
 });

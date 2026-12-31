@@ -1,7 +1,7 @@
 import { SOLVING_HOLD } from '../cube/hold';
 import type { Turn } from '../cube/state';
 import { ELSEWHERE, type Slot as PairSlot, SLOTS, caseOf, waysToSolve } from '../f2l';
-import { type StepReview, caseOf as lastLayerCase, lookCase, nameWay, recognise, reviewLastLayer } from '../lastlayer';
+import { type StepReview, caseOf as lastLayerCase, lookCase, nameWay, recognise, reviewLastLayer, twoLook } from '../lastlayer';
 import { type Slot, slotFaces } from './facts';
 import type { StepSpan } from './split';
 
@@ -23,6 +23,13 @@ export interface MetCase {
   turns: number;
   /** For OLL and PLL done in one look: the algorithm, as `src/lastlayer` lists it, or as those turns are best held. */
   alg?: string;
+  /**
+   * A last-layer case that was there and was done some other way than by an algorithm of its own: in more looks, or in
+   * far more turns. No mistake, but whoever does that doesn't know the case.
+   */
+  other?: boolean;
+  /** For the case such a step began with: how many looks it took beyond the two-look way, edges or corners first and then the rest. */
+  extra?: number;
 }
 
 /** This many turns more than it takes is still a good way to solve a pair. */
@@ -59,12 +66,13 @@ export function casesMet({ turns, times, states, spans }: Parts, totals: readonl
     const { from } = spans[at];
     const after = turns.slice(from, kind === 'oll' ? spans[at].to : undefined);
     const review = reviewLastLayer({ start: states[from], turns: after, times: times.slice(from, from + after.length), since: from ? times[from - 1] : 0 })?.[kind];
-    return review ? [...failed, ...met(step, review, after, totals[at])] : failed;
+    return review ? [...failed, ...met(step, review, after, totals[at], (turn) => states[from + turn])] : failed;
   };
   return [...pairs, ...lastLayer('oll'), ...lastLayer('pll')];
 }
 
-function met(step: number, review: StepReview, after: readonly Turn[], total: Omit<MetCase, 'step' | 'id' | 'ok'>): MetCase[] {
+/** `stateAt`: the cube before each of the step's turns. */
+function met(step: number, review: StepReview, after: readonly Turn[], total: Omit<MetCase, 'step' | 'id' | 'ok'>, stateAt: (turn: number) => string): MetCase[] {
   const known = review.looks.flatMap(({ id, alg, looking, turning, turns: count }): MetCase[] =>
     // An OLL algorithm on the way through a PLL isn't a case they met.
     (id && lastLayerCase(lookCase(id)).step === lastLayerCase(review.case).step ? [{ step, id: lookCase(id), ok: true, thinking: Math.max(0, looking!), turning: turning!, turns: count, alg: alg!.text }] : []));
@@ -73,7 +81,18 @@ function met(step: number, review: StepReview, after: readonly Turn[], total: Om
   const [look, second] = review.looks;
   const ok = !second && review.turns <= OWN_WAY * review.best.turns;
   // Timed like any other look, so that ways to do the same case can be compared.
-  return [...known, ok ? {
-    step, id: review.case, ok, thinking: Math.max(0, look.looking!), turning: look.turning!, turns: look.turns, alg: nameWay(after.slice(look.from, look.to)),
-  } : { step, id: review.case, ok, ...total }];
+  if (ok) return [...known, { step, id: review.case, ok, thinking: Math.max(0, look.looking!), turning: look.turning!, turns: look.turns, alg: nameWay(after.slice(look.from, look.to)) }];
+  // A case that two looks do with one algorithm, met on the way and done with another one, is one they didn't know either.
+  const between = review.looks.flatMap((one, i): MetCase[] => {
+    const state = stateAt(one.from);
+    const reading = recognise(state);
+    if (!i || !('case' in reading) || reading.case.step !== lastLayerCase(review.case).step || twoLook(state).length !== 1) return [];
+    if (one.id && lookCase(one.id) === reading.case.id) return [];
+    const rest = review.looks.slice(i);
+    return [{
+      step, id: reading.case.id, ok: false, other: true, thinking: Math.max(0, one.looking!),
+      turning: rest.reduce((sum, { looking, turning }) => sum + Math.max(0, looking!) + turning!, 0) - Math.max(0, one.looking!), turns: rest.reduce((sum, { turns }) => sum + turns, 0),
+    }];
+  }).filter(({ id }, i, all) => all.findIndex((one) => one.id === id) === i);
+  return [...known, ...between, { step, id: review.case, ok, ...total, other: true, extra: Math.max(0, review.looks.length - twoLook(stateAt(0)).length) }];
 }

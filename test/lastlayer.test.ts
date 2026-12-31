@@ -92,12 +92,12 @@ const loopsDone = (loops: string): string => {
 };
 
 describe('last layer cases', () => {
-  it('has all 57 OLLs and 21 PLLs, with two to four different algorithms each', () => {
+  it('has all 57 OLLs and 21 PLLs, with two to five different algorithms each', () => {
     expect(OLL.map((c) => c.id)).toEqual(Array.from({ length: 57 }, (_, i) => `OLL ${i + 1}`));
     expect(new Set(PLL.map((c) => c.id)).size).toBe(21);
     for (const c of CASES) {
       expect(c.algs.length, c.id).toBeGreaterThanOrEqual(2);
-      expect(c.algs.length, c.id).toBeLessThanOrEqual(4);
+      expect(c.algs.length, c.id).toBeLessThanOrEqual(5);
       expect(new Set(c.algs.map((alg) => alg.text)).size, c.id).toBe(c.algs.length);
     }
   });

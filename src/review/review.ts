@@ -14,7 +14,7 @@ import { readTilt } from './tilt';
 import { type Pace, type Timing, paceOf, timeMoves, total } from './timing';
 
 /** Raise this whenever solves would be split or timed differently, so cached results are worked out again. */
-export const REVIEW_VERSION = 6;
+export const REVIEW_VERSION = 7;
 
 /** Part of a solve, with all another part of the app needs to look at it more closely. */
 export interface Stretch extends Span, Timing {

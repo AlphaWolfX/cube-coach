@@ -442,12 +442,14 @@ const PLL_ROWS: Row[] = [
       "R U' R U R U R U' R' U' R2",
       "R2 U' R' U' R U R U R U' R",
       "R U R' U R' U' R2 U' R' U R' U R",
+      "R2 U' [F B'] R2 [F' B] U' R2",
     ] },
   { id: 'Ub', shape: 'Edges', chance: 4, look: 'Bar at the back. The front edge matches the left side.', tells: 'L123 F123 B123',
     algs: [
       "M2 U' M U2 M' U' M2",
       "R2 U R U R' U' R' U' R' U R'",
       "R' U R' U' R' U' R' U R U R2",
+      "R2 U [F B'] R2 [F' B] U R2",
     ] },
   { id: 'V', shape: 'Across', chance: 4, look: 'Two blocks meet front-left. No headlights.', tells: 'L123 F123',
     algs: [
