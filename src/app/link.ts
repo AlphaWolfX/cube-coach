@@ -141,6 +141,12 @@ export class CubeLink {
     this.problem.value = '';
   }
 
+  /** After a disconnect they didn't ask for: the cube is waited for again, as when the app opens. */
+  async findAgain(): Promise<void> {
+    this.left = false;
+    await this.find();
+  }
+
   /** A cube that may be another one, or may have been anywhere since. */
   private async first(opening: Promise<CubeTransport>): Promise<void> {
     this.orientation = new Orientation();
