@@ -171,7 +171,7 @@ describe('what the review says about it', () => {
       yours: { name: 'Ja', count: 13 },
       // With the top lined up before and after.
       best: { count: 12 },
-      line: 'Try this Ja perm: mostly R and U.',
+      line: 'There’s a shorter algorithm for this.',
       better: { headline: ['10 turns.', 'Yours has 13.'], practice: { items: ['pll:Ja'] }, choice: { item: 'pll:Ja', alg: JA, theirs: LEFT_JA, why: '3 turns shorter, mostly R and U' } },
     });
     expect(isSolved(endOf(pll.better!.walks[0]).state)).toBe(true);
@@ -195,7 +195,7 @@ describe('what the review says about it', () => {
     const three = "F R U R' U' R U R' U' R U R' U' F'";
     const { oll } = lessonIn(solveWith(5, ["F R U R' U' F' U", three], [T]));
     expect(oll.yours!.name).toBe('Line, then H corners');
-    expect(oll.line).toMatch(/^Try this H corners(: .+)?\.$/);
+    expect(oll.line).toBe('There’s a shorter algorithm for this.');
     const { better } = oll;
     expect(better!.practice.items).toEqual(['oll:21']);
     const { state } = endOf(better!.walks[0]);

@@ -186,7 +186,7 @@ describe('the web part of the installed app', () => {
     there.asked.length = 0;
     clock.now += CHECK_EVERY;
     await updates.check();
-    expect([updates.state.value, there.asked, app.begin()]).toEqual([{ is: 'failed', why: 'The newest version didn’t start, so this one stays' }, [], '']);
+    expect([updates.state.value, there.asked, app.begin()]).toEqual([{ is: 'failed', why: 'The newest version didn’t start: this one stays' }, [], '']);
     // The next one is another matter.
     const later = pretendSite(3_000, { ...NEW, 'index.html': '<p>mended</p>' });
     Object.assign(there.site, later.site);

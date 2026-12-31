@@ -27,13 +27,13 @@ export interface RemarkFacts {
  * One sentence after a go at a last-layer case, or nothing, which is usual. The cross and pair coaches look back on a
  * go themselves. `earlier` is the same item's goes before it, oldest first.
  */
-export function remark(go: Attempt, earlier: readonly Attempt[], { again, angle, apart = '' }: RemarkFacts): string {
+export function remark(go: Attempt, earlier: readonly Attempt[], { again }: RemarkFacts): string {
   const { mistake, pause } = go;
   if (!isLastLayer(go.item)) return '';
   switch (mistake?.kind) {
-    case 'twin': return again ? 'Other way round. Do the same again and it’s solved.' : 'Other way round.';
-    case 'other': return `That was ${mistake.name}. ${again ? 'Do the same again and it’s solved.' : apart}`.trim();
-    case 'angle': return `Right one, wrong angle. ${angle}`.trim();
+    case 'twin': return again ? 'Other way round: do the same again.' : 'Other way round.';
+    case 'other': return again ? `That was ${mistake.name}: do the same again.` : `That was ${mistake.name}.`;
+    case 'angle': return 'Right one, wrong side of the cube.';
     case 'long': return 'Solved, but one algorithm does it all.';
   }
   if (go.mode === 'learn') return '';
@@ -57,8 +57,8 @@ export function howTo({ item, mode }: Task, attempts: readonly Attempt[]): strin
   const isBlind = mode === 'blind';
   const isSame = (go: Attempt) => go.source === 'drill' && (kind === 'look' || item === BACK_SLOTS ? go.item === item : go.item !== BACK_SLOTS && kindOf(go.item) === kind && (go.mode === 'blind') === isBlind);
   if (isLastLayer(item) || attempts.some(isSame)) return '';
-  if (kind === 'cross') return isBlind ? 'Plan it all. The cube goes dark at your first turn.' : 'Plan every turn before the first one.';
-  if (item === BACK_SLOTS) return 'Leave the cube as it is. This pair goes in at the back.';
+  if (kind === 'cross') return isBlind ? 'Plan it all: the cube goes dark.' : 'Plan every turn before the first one.';
+  if (item === BACK_SLOTS) return 'This pair goes in at the back.';
   if (kind === 'f2l') return 'Bring the two together, then slide them in.';
-  return item === LOOK_FIRST ? 'One turn on every pulse, from the cross straight on to a pair.' : 'One turn on every pulse. Look for the next pair meanwhile.';
+  return item === LOOK_FIRST ? 'One turn on every pulse, cross into pair.' : 'Turn on each pulse and look ahead.';
 }

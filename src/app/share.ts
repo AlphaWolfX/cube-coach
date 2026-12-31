@@ -5,7 +5,7 @@ import { FilesBackup } from '../storage/files';
 export async function shareFile(name: string, text: string): Promise<string> {
   if (Capacitor.isNativePlatform()) {
     await new FilesBackup().export(name, text);
-    return `Saved as ${name}. Find it in the Files app, under On My iPhone, Cube Coach.`;
+    return 'Saved in Files: On My iPhone, Cube Coach.';
   }
   const file = new File([text], name, { type: 'text/plain' });
   if (navigator.canShare?.({ files: [file] })) {

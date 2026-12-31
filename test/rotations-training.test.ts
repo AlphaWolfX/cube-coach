@@ -33,7 +33,7 @@ describe('turning the cube as a weak spot', () => {
     expect(rotationSpot([...many(12, undefined), ...many(4, [2, 1, 1, 1], 12)])).toBeNull();
     const spot = rotationSpot([...many(12, undefined), ...many(6, [2, 1, 1, 1], 12)])!;
     // Five in a solve: three more than is fair, at 0.6 s each.
-    expect(spot).toMatchObject({ spot: 'rotations', why: 'You turn the cube 5 times in F2L. Fill the back slots where they are.' });
+    expect(spot).toMatchObject({ spot: 'rotations', why: 'Fill the back slots without turning the cube.' });
     expect([spot.ms, spot.over].map(Math.round)).toEqual([3_000, 1_800]);
     // Never turning it is a figure too, and nothing to work on.
     expect(rotationSpot(many(6, [0, 0, 0, 0]))!.over).toBeCloseTo(-1_200);
@@ -122,7 +122,7 @@ describe('a pair for a back slot, without turning the cube', () => {
       done.push(go());
     }
     expect(done).toHaveLength(3);
-    expect(howTo({ item: BACK_SLOTS, mode: 'test' }, [{ ...go(), item: 'f2l:in/in-flipped' }])).toBe('Leave the cube as it is. This pair goes in at the back.');
+    expect(howTo({ item: BACK_SLOTS, mode: 'test' }, [{ ...go(), item: 'f2l:in/in-flipped' }])).toBe('This pair goes in at the back.');
     expect(howTo({ item: BACK_SLOTS, mode: 'test' }, done)).toBe('');
     // And a go at it says nothing about pairs in general.
     expect(howTo({ item: 'f2l:in/in-flipped', mode: 'test' }, done)).toBe('Bring the two together, then slide them in.');

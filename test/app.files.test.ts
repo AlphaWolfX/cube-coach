@@ -104,7 +104,7 @@ describe('importing', () => {
     expect(await bring('hello')).toMatch(/csTimer/);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await files.import({ text: async () => { throw new Error('NotReadableError'); } });
-    expect(files.outcome.value!.text).toBe('That didn’t work, and nothing was changed. Try again.');
+    expect(files.outcome.value!.text).toBe('That didn’t work: nothing was changed.');
     expect(library.current.value).toHaveLength(0);
     await files.export();
     expect(files.outcome.value!.text).toBe('There’s nothing to export yet.');

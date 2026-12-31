@@ -356,7 +356,7 @@ describe('today’s session', () => {
       expect(plan({ catalogue, attempts, reports: stopping(3), spent: 2, done: ['crosses'] })[0].items).toEqual([LOOK_AHEAD]);
       // Too many turns is another thing to say.
       const long = reports.map((report) => ({ ...report, steps: report.steps.map((step) => (step.step === 'cross' ? { ...step, turning: 8_000, turns: 12 } : step)) }));
-      expect(plan({ catalogue, attempts, reports: long })[0]).toMatchObject({ spot: 'cross', why: 'Your cross takes 12 turns. 8 are enough.' });
+      expect(plan({ catalogue, attempts, reports: long })[0]).toMatchObject({ spot: 'cross', why: 'Your cross takes 12 turns, 8 are enough.' });
     });
 
     it('goes on to the other half after one, and begins with that where there’s only time for one', () => {
@@ -419,7 +419,7 @@ describe('today’s session', () => {
     expect(howTo({ item: 'cross:3', mode: 'test' }, [])).toBe('Plan every turn before the first one.');
     expect(howTo({ item: 'cross:3', mode: 'test' }, [seen])).toBe('');
     // Not the same thing, and what happens in a solve doesn't count.
-    expect(howTo({ item: 'cross:3', mode: 'blind' }, [seen])).toBe('Plan it all. The cube goes dark at your first turn.');
+    expect(howTo({ item: 'cross:3', mode: 'blind' }, [seen])).toBe('Plan it all: the cube goes dark.');
     expect(howTo({ item: 'f2l:a', mode: 'test' }, [seen, { ...go('f2l:b', 15), source: 'solve' }])).not.toBe('');
     // An algorithm shows itself.
     expect(howTo({ item: 'pll:T', mode: 'learn' }, [])).toBe('');

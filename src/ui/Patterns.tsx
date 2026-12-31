@@ -14,8 +14,8 @@ export interface PatternsProps {
   at?: number;
   /** Says it for every turn instead, and may put a small dot below one, in the colour of a side (a CSS colour). */
   marks?: readonly ({ mark?: TurnMark; dot?: string } | undefined)[];
-  /** A new line begins with this bracket. */
-  breakAt?: number;
+  /** A new line begins with this bracket, or with each of these. */
+  breakAt?: number | readonly number[];
   onTurn?: (index: number) => void;
   onGroup?: (index: number) => void;
 }
@@ -36,7 +36,7 @@ export function Patterns({ groups, size, at, marks, breakAt, onTurn, onGroup }: 
         const isDone = at !== undefined && at >= from + turns.length;
         const isNow = at !== undefined && at >= from && !isDone;
         return [
-          group === breakAt && group > 0 && <span key={`break-${group}`} class="pattern-break" />,
+          group > 0 && (typeof breakAt === 'number' ? group === breakAt : breakAt?.includes(group)) && <span key={`break-${group}`} class="pattern-break" />,
           <Group key={group} class="pattern" data-done={isDone || undefined} data-now={isNow || undefined} data-named={names[group] ? '' : undefined} {...(onGroup && { type: 'button', onClick: () => onGroup(group) })}>
             {names[group] && <small class="pattern-name" aria-hidden="true">{names[group]}</small>}
             {turns.map((text) => {

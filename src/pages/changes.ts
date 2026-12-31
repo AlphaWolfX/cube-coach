@@ -2,7 +2,7 @@ import type { Library } from '../app/library';
 import type { Solve } from '../solve/solve';
 import { toast } from '../ui';
 
-export const FAILED = 'That didn’t work. Try again.';
+export const FAILED = 'That didn’t work: try again.';
 
 /** Deletes a solve, or one that was given up, and offers to undo that. Rejects if it's still there, after saying so. */
 export async function remove(library: Library, { id }: Solve, said = 'Deleted'): Promise<void> {

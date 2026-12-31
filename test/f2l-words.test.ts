@@ -63,7 +63,7 @@ const CHECKS: [RegExp, (now: Moment, ...said: string[]) => boolean][] = [
   [/^They match\. Slide them off the (\w+) side\.$/, ({ a, b, turn, next }, side) => isTop(turn) && a.match && bothUp(a) && next!.face === faceOf(side)
     && !moves('corner', b, b.after(next!)) && !moves('edge', b, b.after(next!)) && (moves('corner', a, a.after(next!)) || moves('edge', a, a.after(next!)))],
   [/^Slide them into their slot\.$/, ({ a, b, turn, next }) => isTop(turn) && a.match && bothUp(a) && b.after(next!).solved],
-  [/^Bring the (corner|edge) to the (\w+) side, to hide it\.$/, ({ a, b, turn, next }, piece, side) => isTop(turn) && next!.face === faceOf(side)
+  [/^Hide the (corner|edge) on the (\w+) side\.$/, ({ a, b, turn, next }, piece, side) => isTop(turn) && next!.face === faceOf(side)
     && moves(piece as Piece, a, b) && b.on(piece as Piece, faceOf(side)) && hides(piece as Piece, b, b.after(next!))],
   [/^Move (them|the corner|the edge) out of the way first\.$/, ({ a, b, turn, next }, what) => isTop(turn) && isWhole(a)
     && (what === 'them' ? ['corner', 'edge'] as const : [what.slice(4) as Piece]).some((piece) => moves(piece, a, a.after(next!)) && moves(piece, a, b))
@@ -142,7 +142,6 @@ const WRONG: Record<string, (look: Look) => boolean> = {
 
 const words = (text: string) => text.split(' ').length;
 /** These need a few more. */
-const LONG = /^(Bring the \w+ where the|They match\. Slide|Bring the \w+ to the \w+ side, to hide it|Move the \w+ out of the way|Hide the \w+: now only|White tips to the side, the edge hides)/;
 
 /** What's wrong with what's said about a way, if anything. */
 function wrong(start: string, way: Way): string[] {
@@ -172,7 +171,7 @@ function wrong(start: string, way: Way): string[] {
       const problems = [
         ...(found.length === 1 && found[0] ? [] : [found.length ? 'False' : 'Unknown']),
         ...(WRONG[look]?.(a) ? [] : [`Not so: ${look}`]),
-        ...(words(text) > (LONG.test(text) ? 10 : 7) ? ['Too long'] : []),
+        ...(words(text) > 8 ? ['Too long'] : []),
         ...(text === before ? ['Twice'] : []),
         // Only when they go in.
         ...(/\bgap\b/.test(text) ? ['Gap'] : []),
@@ -243,12 +242,12 @@ describe('what the coach says about each turn', () => {
   it('says it all in one sentence for a whole step, too', () => {
     const [split] = best(from("R U' R' U2 R U' R' U' R U' R'"), 'FL').steps;
     expect(split.lines.some(({ look }) => look === 'They don’t match.')).toBe(true);
-    expect(split.say).toMatch(/^They don’t match: hide the (corner|edge) to split them\.$/);
+    expect(split.say).toMatch(/^They don’t match: hide the (corner|edge)\.$/);
     for (const { slot, states: [state] } of cases) for (const { say } of best(state, slot).steps) expect(say).toMatch(/^[A-Z].*\.$/);
   });
 
   it('says why as well where there’s only one sentence for the step', () => {
-    expect(best(from(invertTurns("U R U R'")), 'FL').steps[0].say).toBe('The edge is green on top, so open orange.');
+    expect(best(from(invertTurns("U R U R'")), 'FL').steps[0].say).toBe('The edge is green on top: open orange.');
     expect(best(from(invertTurns("R U' R'")), 'FL').steps[0].say).toBe('They match: just open orange.');
   });
 
@@ -317,8 +316,9 @@ describe('a whole pair in one breath', () => {
     for (const { id, slot, states } of cases) {
       for (const state of states) {
         const text = recap(best(state, slot));
-        expect([id, text]).toEqual([id, expect.stringMatching(/^[A-Z].*put them in\.$/)]);
-        expect(text.length, text).toBeLessThanOrEqual(60);
+        expect([id, text]).toEqual([id, expect.stringMatching(/^[A-Z].*\.$/)]);
+        // Read at a glance: eight words.
+        expect(text.split(' ').length, text).toBeLessThanOrEqual(8);
         // One of them goes down as the other comes up: that's one.
         expect(text.replace(/(edge|corner) down, (edge|corner) up/i, 'past').split(', ').length, text).toBeLessThanOrEqual(3);
       }
@@ -327,11 +327,11 @@ describe('a whole pair in one breath', () => {
 
   it('is what someone would say', () => {
     const said = (held: string) => recap(best(from(invertTurns(held)), 'FL'));
-    expect(said("R U R' U2 R U' R'")).toBe('Hide the corner, bring the edge to it, put them in.');
+    expect(said("R U R' U2 R U' R'")).toBe('Hide the corner, bring the edge to it.');
     expect(said("U R U R'")).toBe('Corner above its slot, put them in.');
     expect(said("U F' U F")).toBe('Already a pair: put them in.');
-    expect(said("R U2 R' U R U' R'")).toBe('Hide the edge, slide the corner over it, put them in.');
-    expect(said("R U' R' U R U' R'")).toBe('Edge down, corner up, slide it over the edge, put them in.');
+    expect(said("R U2 R' U R U' R'")).toBe('Hide the edge, slide the corner over it.');
+    expect(said("R U' R' U R U' R'")).toBe('Edge down, corner up, put them in.');
   });
 });
 

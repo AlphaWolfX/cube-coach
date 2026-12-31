@@ -47,10 +47,10 @@ function SetUp({ problem }: { problem: string }) {
     <Row before={<span class="settings-step">{visited.includes(url) ? <Icon name="check" /> : url === NEW_REPO_URL ? 1 : 2}</span>} chevron detail={detail}
       onPress={() => { visit(url); setVisited([...visited, url]); }}>{name}</Row>
   );
-  const wrong = notKey ? 'That isn’t a key. Copy it on GitHub, then come back.' : outcome?.failed ? outcome.text : problem;
+  const wrong = notKey ? 'That isn’t a key: copy it on GitHub.' : outcome?.failed ? outcome.text : problem;
   return (
     <div class="stack">
-      <p class="body">A copy of every solve, in your own private GitHub.</p>
+      <p class="body">Every solve, copied to your private GitHub.</p>
       <List>
         {page(NEW_REPO_URL, 'Make a repository', 'It’s filled in. Press Create repository.')}
         {page(NEW_KEY_URL, 'Make its key', <>Under Only select repositories, pick <span class="settings-name">{BACKUP_REPO}</span>. Generate it and copy it.</>)}

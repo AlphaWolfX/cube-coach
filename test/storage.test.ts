@@ -201,7 +201,7 @@ describe('GitHub backups', () => {
 
   it('explain a wrong key and a missing repository', async () => {
     github(null);
-    await expect(GitHubBackup.connect('bad')).rejects.toThrow('didn’t accept');
+    await expect(GitHubBackup.connect('bad')).rejects.toThrow('refused this key');
     await expect(GitHubBackup.connect('good')).rejects.toThrow('can’t open someone/cube-coach-data');
   });
 });

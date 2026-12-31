@@ -172,18 +172,18 @@ describe('what’s said before a case', () => {
     aimOf({ item: 'pll:T', trouble: 'turning', usualMs: 9_000, targetMs: 7_200, costMs: 100, ...focus }, info(focus.item ?? 'pll:T'), preferred, goes);
 
   it('says what’s slow and what to do about it', () => {
-    expect(aim({ figure: { value: 6_400, of: 4_800 } }).why).toBe('6.4 s to turn the T perm. Slower turns, but no stops.');
-    expect(aim({ trouble: 'seeing', figure: { value: 3_100, of: 2_400 } }).why).toMatch(/^3\.1 s to see the T perm\. .+\.$/);
-    expect(aim({ trouble: 'new' }).why).toBe('The T perm, in one look instead of two.');
-    expect(aim({ item: EASY, trouble: 'turns', figure: { value: 11, of: 7 } }).why).toBe('You use 11 turns for this one. 7 are enough.');
+    expect(aim({ figure: { value: 6_400, of: 4_800 } }).why).toBe('Turn the T perm slower, without stops.');
+    expect(aim({ trouble: 'seeing', figure: { value: 3_100, of: 2_400 } }).why).toBe('You look 3.1 s at the T perm.');
+    expect(aim({ trouble: 'new' }).why).toBe('The T perm in one look, not two.');
+    expect(aim({ item: EASY, trouble: 'turns', figure: { value: 11, of: 7 } }).why).toBe('This pair takes 7 turns, not 11.');
   });
 
   it('brings an easier algorithm if there’s one, until they’ve chosen', () => {
     const theirs = "L' U' L F L' U' L U L F' L2 U L";
     const goes = times(4, (i) => met('pll:Ja', i, { turnMs: 9_000, turns: 13, alg: theirs }));
     const slow = { item: 'pll:Ja', figure: { value: 9_000, of: 4_800 } } as const;
-    expect(aim(slow, goes)).toMatchObject({ trouble: 'new', why: 'An easier Ja perm: 3 turns shorter, mostly R and U.', choice: { theirs } });
-    expect(aim(slow, goes, theirs)).toMatchObject({ trouble: 'turning', why: '9.0 s to turn the Ja perm. Slower turns, but no stops.' });
+    expect(aim(slow, goes)).toMatchObject({ trouble: 'new', why: 'An easier Ja perm: 3 turns shorter.', choice: { theirs } });
+    expect(aim(slow, goes, theirs)).toMatchObject({ trouble: 'turning', why: 'Turn the Ja perm slower, without stops.' });
     // Being slow to see it has nothing to do with the algorithm.
     expect(aim({ ...slow, trouble: 'seeing' }, goes).choice).toBeUndefined();
   });

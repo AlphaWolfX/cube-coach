@@ -181,10 +181,9 @@ export function rotationSpot(reports: readonly SolveReport[]): WeakSpot | null {
   const recent = counted(reports.filter(sawPairs));
   if (!recent.solves.length) return null;
   const [usual, now] = [usualRotations(recent), usualRotations(lately(recent))];
-  const shown = Number(usual.toFixed(usual < 9.5 ? 1 : 0));
   return {
     spot: 'rotations', ms: usual * ROTATIONS.ms, over: (Math.min(usual, now) - ROTATIONS.fair) * ROTATIONS.ms,
-    why: `You turn the cube ${shown} times in F2L. Fill the back slots where they are.`, figure: { name: 'Rotations in F2L', value: usual },
+    why: 'Fill the back slots without turning the cube.', figure: { name: 'Rotations in F2L', value: usual },
   };
 }
 
@@ -253,7 +252,7 @@ export function weakSpots(reports: readonly SolveReport[], goalMs: number): Weak
   // In the cross it's the stops or the turns, where it's clearly one of them.
   const [stops, crossTurns] = [usual('cross', (s) => s.seeing), Math.round(usual('cross', (s) => s.turns))];
   const crossWhy = stops > CROSS_STOPS_MS ? `You stop for ${Number((stops / 1_000).toFixed(1))} s in each cross.`
-    : crossTurns >= CROSS_TURNS.many ? `Your cross takes ${crossTurns} turns. ${CROSS_TURNS.enough} are enough.` : `Your cross takes ${seconds(cross)}.`;
+    : crossTurns >= CROSS_TURNS.many ? `Your cross takes ${crossTurns} turns, ${CROSS_TURNS.enough} are enough.` : `Your cross takes ${seconds(cross)}.`;
   return [
     { ...spot('finding', `Finding the ${ORDER[pair]} pair costs you ${seconds(finding[pair])}.`, { name: `${capital(ORDER[pair])} pair`, value: finding[pair] }), pair },
     spot('cross', crossWhy, { name: 'Cross', value: cross }),

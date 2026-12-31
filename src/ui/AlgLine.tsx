@@ -12,6 +12,9 @@ export interface AlgLineProps {
   waits?: boolean;
   /** The largest it's written, in px, where there's less room than usual. */
   most?: number;
+  /** Where it's the content of the page: on up to this many lines, each one taken only if it would be smaller than `least` px without it. */
+  lines?: number;
+  least?: number;
   /** Tapping a turn, for example to see the cube there. */
   onTurn?: (index: number) => void;
 }
@@ -21,14 +24,16 @@ interface Measured { of: string; widths: number[]; room: number }
 
 /**
  * A whole algorithm, large, on one line: as large as the width allows. The turn that's due is highlighted, and the
- * ones that are made stay, dimmed. A long one stands on two lines, broken between two brackets.
+ * ones that are made stay, dimmed. A long one stands on two lines, or on as many as it's given, broken between two brackets.
  */
-export function AlgLine({ groups, at, waits, most, onTurn }: AlgLineProps) {
+export function AlgLine({ groups, at, waits, most, lines, least, onTurn }: AlgLineProps) {
   const box = useRef<HTMLDivElement>(null);
   const of = groups.map((turns) => turns.join(' ')).join('|');
   const [measured, setMeasured] = useState<Measured | null>(null);
   const known = measured?.of === of ? measured : null;
-  const fit: Fit = known ? fitLine(known.widths, known.room, { most }) : fitTurns(groups, roomOf(box.current), { most });
+  const limits = { most, lines, least };
+  const fit: Fit = known ? fitLine(known.widths, known.room, limits) : fitTurns(groups, roomOf(box.current), limits);
+  const breaks = fit.first ? [fit.first, ...(fit.more ?? [])] : [];
   useLayoutEffect(() => {
     const measure = () => {
       const row = box.current?.querySelector<HTMLElement>('.patterns');
@@ -47,8 +52,8 @@ export function AlgLine({ groups, at, waits, most, onTurn }: AlgLineProps) {
     return () => watching.disconnect();
   }, [of]);
   return (
-    <div ref={box} class="alg-line" data-lines={fit.first ? 2 : 1} data-waits={waits || undefined}>
-      <Patterns groups={groups} size={fit.size} at={at} breakAt={fit.first} onTurn={onTurn} />
+    <div ref={box} class="alg-line" data-lines={breaks.length + 1} data-waits={waits || undefined}>
+      <Patterns groups={groups} size={fit.size} at={at} breakAt={breaks} onTurn={onTurn} />
     </div>
   );
 }

@@ -5,8 +5,10 @@
 export interface Fit {
   /** Height of the letters, in px. */
   size: number;
-  /** With two lines: how many brackets stand on the first. */
+  /** With two lines or more: how many brackets stand on the first. */
   first?: number;
+  /** With three lines or more: the brackets that begin the third line and each one after it. */
+  more?: readonly number[];
 }
 
 /** Never larger than this, however short the algorithm. */
@@ -33,21 +35,36 @@ const BRACKETS = 0.61;
 const lineWidth = (widths: readonly number[], gap: number) => widths.reduce((sum, width) => sum + width, 0) + Math.max(widths.length - 1, 0) * gap;
 
 /** `least` is what one line has to reach before it's broken, and `most` the largest it's ever written. */
-export interface FitLimits { gap?: number; least?: number; most?: number }
+/** `lines`: on how many lines it may stand at most. Each more is only taken if it's still under `least` without it. */
+export interface FitLimits { gap?: number; least?: number; most?: number; lines?: number }
 
 /** The size for brackets of these widths (in heights of the letters) in this much room (in px). */
-export function fitLine(widths: readonly number[], room: number, { gap = BRACKET_GAP, least = SMALLEST_IN_ONE, most = LARGEST }: FitLimits = {}): Fit {
+export function fitLine(widths: readonly number[], room: number, { gap = BRACKET_GAP, least = SMALLEST_IN_ONE, most = LARGEST, lines = 2 }: FitLimits = {}): Fit {
   const whole = lineWidth(widths, gap);
   if (!whole || room <= 0) return { size: most };
+  const enough = Math.min(least, most);
   const one = Math.min(most, room / whole);
-  if (one >= Math.min(least, most) || widths.length < 2) return { size: floor(one) };
-  // Where the longer of the two lines is shortest. Of two that are equally good, the first line is the longer one.
-  let [first, widest] = [1, Infinity];
-  for (let i = 1; i < widths.length; i++) {
-    const longer = Math.max(lineWidth(widths.slice(0, i), gap), lineWidth(widths.slice(i), gap));
-    if (longer <= widest + 1e-9) [first, widest] = [i, longer];
+  if (one >= enough || widths.length < 2 || lines < 2) return { size: floor(one) };
+  for (let count = 2; ; count++) {
+    const { starts, widest } = broken(widths, count, gap);
+    const size = Math.min(most, room / widest);
+    if (size >= enough || count >= Math.min(lines, widths.length)) return { size: floor(size), first: starts[0], ...(starts.length > 1 && { more: starts.slice(1) }) };
   }
-  return { size: floor(Math.min(most, room / widest)), first };
+}
+
+/**
+ * These brackets on this many lines, where the longest line is shortest: the bracket each line after the first begins
+ * with, and how wide that longest line is. Of two ways that are equally good, the earlier lines are the longer ones.
+ */
+function broken(widths: readonly number[], count: number, gap: number): { starts: number[]; widest: number } {
+  if (count < 2) return { starts: [], widest: lineWidth(widths, gap) };
+  let best = { starts: [1], widest: Infinity };
+  for (let i = 1; i <= widths.length - (count - 1); i++) {
+    const rest = broken(widths.slice(i), count - 1, gap);
+    const widest = Math.max(lineWidth(widths.slice(0, i), gap), rest.widest);
+    if (widest <= best.widest + 1e-9) best = { starts: [i, ...rest.starts.map((start) => start + i)], widest };
+  }
+  return best;
 }
 /** A tenth of a px less, so that rounding never makes it a hair too wide. */
 const floor = (size: number) => Math.floor(size * 10) / 10;

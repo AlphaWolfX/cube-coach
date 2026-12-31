@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { PageProps } from '../app/router';
 import { useApp, useRouter } from '../app/context';
 import { useActive, usePicture } from '../app/hooks';
-import { type Way, sentenceOf } from '../app/lessons';
+import type { Way } from '../app/lessons';
 import { lookingIn, readRedone, stepsOf } from '../app/steps';
 import { Page } from '../app/Pages';
 import type { Face } from '../cube/state';
@@ -110,10 +110,10 @@ export function ReviewPage({ params }: PageProps) {
   const { yours, best } = lesson ?? {};
   /** The whole solve's turns, counted the same way as each step's. */
   const all = review?.steps.length ? review.turnCount : solve.turns;
-  const said = lesson ? sentenceOf(lesson)
+  const said = lesson ? lesson.line
     : problem === 'unanswered' ? 'It couldn’t be reviewed just now.'
       : problem === 'broken' ? 'This one can’t be played.'
-        : solve.turns > 0 && (review === null || review?.steps.length === 0) ? 'Some of its turns are missing, so it can’t be played.' : undefined;
+        : solve.turns > 0 && (review === null || review?.steps.length === 0) ? 'Some turns are missing, so it can’t play.' : undefined;
   /** One quiet line under the time: what it was, and what it took. */
   const facts = apart ? [`${tenths(looking)} looking`, `${tenths(cut(time) - cut(looking))} turning`] : [
     yours?.name && called(shown[0].kind, yours.name), count(turns, 'turn'), rotations > 0 && count(rotations, 'rotation'),

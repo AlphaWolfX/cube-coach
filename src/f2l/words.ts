@@ -13,7 +13,7 @@ export const say = {
   aboveSlot: () => 'Bring the corner above its slot.',
   offSide: (side: string) => `They match. Slide them off the ${side} side.`,
   slideIn: () => 'Slide them into their slot.',
-  toHide: (piece: Piece, side: string) => `Bring the ${piece} to the ${side} side, to hide it.`,
+  toHide: (piece: Piece, side: string) => `Hide the ${piece} on the ${side} side.`,
   outOfTheWay: (piece: Piece | null) => `Move ${piece ? `the ${piece}` : 'them'} out of the way first.`,
   intoPlace: (piece: Piece) => `First bring the ${piece} to its spot.`,
   across: (piece: Piece) => `Bring the ${piece} across.`,
@@ -29,7 +29,7 @@ export const say = {
 
   // Opening a side.
   /** The most useful sentence there is: it holds for every last opening. */
-  rule: (top: string, side: string) => `The edge is ${top} on top, so open ${side}.`,
+  rule: (top: string, side: string) => `The edge is ${top} on top: open ${side}.`,
   /** What to look at for it, and what it does with the pieces. */
   onTop: (top: string) => `The edge is ${top} on top.`,
   meets: (side: string) => `Open ${side}: the corner meets its edge.`,
@@ -39,7 +39,7 @@ export const say = {
   /** They touch, but don't match. */
   split: (piece: Piece) => `Hide the ${piece}, so they split up.`,
   /** The same for someone who isn't told what's wrong beside it. */
-  splitAlone: (piece: Piece) => `They don’t match: hide the ${piece} to split them.`,
+  splitAlone: (piece: Piece) => `They don’t match: hide the ${piece}.`,
   lift: (piece: Piece, how: 'twisted' | 'flipped' | 'back' | null) => (how === 'back' ? `Lift the ${piece} back out.` : `Lift the ${how ? `${how} ` : ''}${piece} out.`),
   liftToo: (piece: Piece) => `The ${piece} comes up too.`,
   liftBoth: (match: boolean) => (match ? 'Lift them out as one.' : 'Lift both out.'),
@@ -108,9 +108,9 @@ function beatOf(key: string, first = ''): string {
 const FOLLOWS = /-rises$|^slide-over$/;
 const QUIET = /^(close|clear|straight-in|slide-away|just-close|also-.*)$/;
 const END = 'put them in.';
-const MOST_LETTERS = 60;
+const MOST_WORDS = 8;
 
-/** A whole way in one breath, by the keys of its steps: "Hide the corner, bring the edge to it, put them in." */
+/** A whole way in one breath, by the keys of its steps: "Hide the corner, bring the edge to it." */
 export function recapOf(steps: readonly string[]): string {
   // Lifting one and then the other is one thing to remember.
   const [one, two] = steps;
@@ -119,10 +119,14 @@ export function recapOf(steps: readonly string[]): string {
   // Three things are what someone can keep in mind: how it begins, and what brings the two together.
   const last = keys.length > 2 && FOLLOWS.test(keys.at(-1)!) ? keys.at(-2)! : keys[1] && keys.at(-1)!;
   const first = beatOf(keys[0]);
-  const all = [first, ...(last ? [beatOf(last, first)] : []), END].join(', ');
-  const text = all.length > MOST_LETTERS ? all.replace('split them: ', '') : all;
+  // Eight words are what's read at a glance: how it begins, and what brings the two together, or else that they go in.
+  const whole = last ? `${first}, ${beatOf(last, first)}.` : `${first}, ${END}`;
+  const shorter = wordsIn(whole) > MOST_WORDS ? whole.replace('split them: ', '') : whole;
+  const begun = first.replace('split them: ', '');
+  const text = wordsIn(shorter) <= MOST_WORDS ? shorter : wordsIn(`${begun}, ${END}`) <= MOST_WORDS ? `${begun}, ${END}` : `${begun}.`;
   return `${text[0].toUpperCase()}${text.slice(1)}`;
 }
+const wordsIn = (text: string) => text.split(' ').length;
 
 /** What someone did with the two pieces, to go after "instead of". */
 export const doing = {

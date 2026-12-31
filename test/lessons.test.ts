@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Better, type Way, lessonsOf, sentenceOf } from '../src/app/lessons';
+import { type Better, type Way, lessonsOf } from '../src/app/lessons';
 import { type Walk, endOf, stateAfter, turnsIn } from '../src/app/walks';
 import { STEP_ORDER, stepsOf } from '../src/app/steps';
 import { SOLVING_HOLD, readAlg } from '../src/cube/hold';
@@ -28,7 +28,6 @@ const after = ({ walks }: Better) => {
 const all = (knows: readonly ItemId[] = []) => REVIEWS.flatMap((review) => lessonsOf(review, knows, {}).map((lesson, i) => ({ review, i, lesson, step: review.steps[i] })));
 
 /** For a pattern that's cut in another way in the row below. */
-const STOPPED_HERE = /^You stopped for \d+\.\d s here\.$/;
 const flat = ({ groups }: Way) => groups.flat();
 
 describe('what a teacher says about each step', () => {
@@ -54,9 +53,11 @@ describe('what a teacher says about each step', () => {
     expect([...kinds].sort()).toEqual(['cross', 'oll', 'pair', 'pll']);
   });
 
-  it('is one short sentence or two', () => {
+  it('is one sentence of eight words at most', () => {
     for (const { lesson, step } of all()) {
-      const texts = [lesson.fact, lesson.line, ...lesson.better?.walks.flatMap(({ ideas }) => ideas.map(({ text }) => text)) ?? []];
+      // A time with its unit is read as one.
+      if (lesson.line) expect(lesson.line.replace(/(\d) s\b/g, '$1s').replace(/\(.*?\)/g, 'bracket').split(' ').length, lesson.line).toBeLessThanOrEqual(8);
+      const texts = [lesson.line, ...lesson.better?.walks.flatMap(({ ideas }) => ideas.map(({ text }) => text)) ?? []];
       for (const text of texts) {
         if (!text) continue;
         expect(text, step.kind).toMatch(/^[A-Zf0-9].*\.$/);
@@ -86,8 +87,8 @@ describe('what a teacher says about each step', () => {
 
   it('is pale from where they left the best way, and the cube stands there with the better turn', () => {
     let found = 0;
-    for (const { review, lesson: { yours, best, stand, fact }, step } of all()) {
-      if (step.kind !== 'pair' || !best || fact) continue;
+    for (const { review, lesson: { yours, best, stand }, step } of all()) {
+      if (step.kind !== 'pair' || !best) continue;
       const shared = yours!.marks!.findIndex((mark) => mark?.mark === 'wasted');
       if (shared < 0) continue;
       expect(stand.turns).toBe(yours!.at[shared]);
@@ -110,9 +111,8 @@ describe('what a teacher says about each step', () => {
     expect(about).toHaveLength(1);
     const step = review.steps[lessons.indexOf(about[0])];
     expect(step.thinking).toBe(Math.max(...review.steps.map(({ thinking }) => thinking)));
-    const { fact, line, stand, better } = about[0];
-    expect(fact).toMatch(/^\w+-\w+ took 4\.\d s to find\.$/);
-    expect(line).toMatch(/pair 2 (goes|went) in\.$/);
+    const { line, stand, better } = about[0];
+    expect(line).toBe('Find pair 3 while pair 2 goes in.');
     // It's done with the end of the pair before it, from the opening of its insert.
     const { state, slot, first, was } = better!.ahead!;
     expect(state).toBe(review.states[stand.turns]);
@@ -123,7 +123,7 @@ describe('what a teacher says about each step', () => {
     expect(was).toBe(step.thinking);
     expect(stand.lit).toMatchObject({ others: 'ghost' });
     // The finished screen and the review say the same, in the same words.
-    expect(review.takeaway!.text).toBe(`${fact} ${line}`);
+    expect(review.takeaway!.text).toBe(line);
     for (const one of REVIEWS) expect(lessonsOf(one, [], {}).filter(({ better: way }) => way?.ahead).length).toBeLessThanOrEqual(1);
   });
 
@@ -146,7 +146,7 @@ describe('what a teacher says about each step', () => {
         expect(yours!.count! - best!.count! >= 4 || step.thinking > 1_500).toBe(true);
         const { slot } = better!.practice;
         expect(readPairs(step.state)!.find((pair) => pair.slot === slot)!.status).toMatch(/^(together|ready)$/);
-        expect(better!.redo).toMatch(/^Try \w+-\w+ first$/);
+        expect(better!.redo).toBe('Try that pair');
         expect(pairSolved(endOf(better!.walks[0]).state, slot!)).toBe(true);
         expect(stand).toMatchObject({ turns: step.from, next: turnsOf(best!.walk)[0] });
       }
@@ -161,21 +161,16 @@ describe('what a teacher says about each step', () => {
     for (const { lesson, review: { takeaway }, i } of all()) {
       if (takeaway?.step !== i || ['cross-turns', 'long-pair', 'rotations', 'oll-extra', 'pll-extra', 'pll-two-looks'].includes(takeaway.topic)) continue;
       said++;
-      if (takeaway.topic === 'pll-look') expect(lesson.fact).toBe(/^.*?\d s\./.exec(takeaway.text)![0]);
-      else if (lesson.line !== takeaway.text && / \(.+\)\.$/.test(takeaway.text)) expect(lesson.line).toMatch(STOPPED_HERE);
-      else expect([lesson.fact, lesson.line].filter(Boolean).join(' ')).toBe(takeaway.text);
+      // Where another algorithm is offered, the sentence is about that.
+      if (!lesson.better?.choice) expect(lesson.line).toBe(takeaway.text);
     }
     expect(said).toBeGreaterThan(8);
   });
 
-  it('makes the pattern bright that they stopped before, and names it only if it can be seen like that', () => {
+  it('says which bracket they stopped before, and stands the cube there', () => {
     const { solve, recording } = doing("R U R' U' R' F R2 U' R' U' R U R' F'", 300, { 6: 4_000 });
     const lesson = lessonsOf(reviewSolve(solve, recording)!, EVERY_PLL, {}).at(-1)!;
-    const inRow = lesson.yours!.groups.some((texts) => texts.join(' ') === "R2 U' R' U'");
-    expect(lesson.line).toMatch(inRow ? /^You stopped 4\.0 s before \(R2 U′ R′ U′\)\.$/ : STOPPED_HERE);
-    const bright = flat(lesson.yours!).filter((_, i) => !lesson.yours!.marks![i]);
-    expect(bright).toContain('R2');
-    expect(bright.length).toBeLessThan(6);
+    expect(lesson.line).toBe('You stopped 4.0 s before (R2 U′ R′ U′).');
     expect(lesson.stand.turns).toBe(6);
     expect(lesson.better!.practice.items).toEqual(['pll:T']);
   });
@@ -199,8 +194,8 @@ describe('what a teacher says about each step', () => {
     const { solve, recording } = doing("F R U R' U' F' U R U R' U R U2 R' R U R' U' R' F R2 U' R' U' R U R' F'", 300, { 0: 4_000, 6: 5_000, 14: 6_000 });
     const lessons = lessonsOf(reviewSolve({ ...solve, helped: ['f2l', 'oll', 'pll'] }, recording)!, [], {});
     const [oll, pll] = lessons.slice(-2);
-    expect(pll).toMatchObject({ line: 'You needed help with the T perm. Practice it while it’s fresh.', best: null, fine: false, better: { practice: { items: ['pll:T'] } } });
-    expect(oll.line).toMatch(/^You needed help with .*\. Practice it while it’s fresh\.$/);
+    expect(pll).toMatchObject({ line: 'Practice the T perm while it’s fresh.', best: null, fine: false, better: { practice: { items: ['pll:T'] } } });
+    expect(oll.line).toMatch(/^Practice .* while it’s fresh\.$/);
     expect(oll.line).not.toMatch(/\d/);
     expect(oll.better).not.toBeNull();
   });
@@ -250,7 +245,7 @@ describe('what a teacher says about each step', () => {
     const review = reviewSolve(solve, recording)!;
     const { yours, line, best, better, stand } = lessonsOf(review, [], {}).at(-1)!;
     expect(yours).toMatchObject({ name: 'Y, then Ua', groups: [] });
-    expect(line).toMatch(/^\w+\. .*\.$/);
+    expect([line, better!.redo]).toEqual(['One algorithm solves this.', 'Learn it']);
     expect(best!.count).toBeLessThan(yours!.count!);
     // It's known by its look, before the first turn, so there's no arrow.
     expect(stand).toMatchObject({ turns: review.steps.at(-1)!.from });
@@ -264,13 +259,12 @@ describe('what a teacher says about each step', () => {
     const found = edges.flatMap((second) => ['', 'U ', 'U2 ', "U' "].flatMap((turn) => {
       const { solve, recording } = doing(`${Y} ${turn}${second}`);
       const lesson = lessonsOf(reviewSolve(solve, recording)!, [], {}).at(-1)!;
-      return lesson.fact?.startsWith('One ') ? [lesson] : [];
+      return lesson.line?.startsWith('Right ') ? [lesson] : [];
     }));
     expect(found.length).toBeGreaterThan(0);
-    for (const { yours, fact, line, better } of found) {
+    for (const { yours, line, better } of found) {
       expect(yours!.name).toMatch(/^Y, then \w+$/);
-      expect(fact).toBe('One Y perm was enough, held right.');
-      expect(line).toMatch(/^Y\. /);
+      expect(line).toBe('Right algorithm, wrong side of the cube.');
       expect(isSolved(after(better!))).toBe(true);
     }
   });
@@ -281,8 +275,8 @@ describe('what a teacher says about each step', () => {
       return lessonsOf(reviewSolve(solve, recording)!, [], {})[5];
     };
     expect(waited(300, 300)).toMatchObject({ fine: true, best: null });
-    expect(waited(300, 4_000)).toMatchObject({ fact: expect.stringMatching(/^The corners took \d\.\d s to see\.$/), line: 'Watch them while you finish the edges.' });
-    expect(waited(4_000, 300)).toMatchObject({ fact: expect.stringMatching(/^You looked at OLL for \d\.\d s\.$/), line: 'Watch yellow as the last pair goes in.' });
+    expect(waited(300, 4_000)).toMatchObject({ line: 'Watch the corners while you finish the edges.' });
+    expect(waited(4_000, 300)).toMatchObject({ line: 'Watch yellow as the last pair goes in.' });
   });
 
   it('leaves a good two-look OLL alone until every PLL is known', () => {
@@ -342,44 +336,23 @@ describe('the bar of a review', () => {
   });
 
   it('says what happened, and nothing to do instead', () => {
-    expect(lessonsOf(review, [], {})[5]).toMatchObject({ line: 'The green-orange pair came out. It cost 2.4 s.', yours: null, best: null, fine: false, better: null });
+    expect(lessonsOf(review, [], {})[5]).toMatchObject({ line: 'The green-orange pair came out.', yours: null, best: null, fine: false, better: null });
   });
 });
 
 describe('the one sentence a step is left with in the review', () => {
-  it('is what to do about a stop, not how long it was: the bar draws that', () => {
-    expect(sentenceOf({ fact: 'You stopped for 1.5 s here.', line: 'They were already together: slide them into the gap and close.' })).toBe('They were already together: slide them into the gap and close.');
-    expect(sentenceOf({ fact: '3.9 s between pairs.', line: 'Turn slower and watch for the next one.' })).toBe('Turn slower and watch for the next one.');
-  });
-
-  it('is what went wrong, before how to know the case', () => {
-    expect(sentenceOf({ fact: 'You did a T perm on a Y perm.', line: 'Headlights on the left.', mishap: true })).toBe('You did a T perm on a Y perm.');
-  });
-
-  it('is whichever there is, or nothing', () => {
-    expect(sentenceOf({ fact: 'You stopped here.' })).toBe('You stopped here.');
-    expect(sentenceOf({ line: 'Already done.' })).toBe('Already done.');
-    expect(sentenceOf({ line: 'Know it by its bar.', mishap: true })).toBe('Know it by its bar.');
-    expect(sentenceOf({})).toBeUndefined();
-  });
-
   it('is about the algorithm that is offered, where one is, even after a long look: the row and the button below are too', () => {
     const T = PLL.find(({ id }) => id === 'T')!.algs[0].text;
     const { solve, recording } = doing(`F R U R' U' R U R' U' R U R' U' F' ${T}`, 260, { 0: 1_800 });
     const lessons = lessonsOf(reviewSolve(solve, recording)!, [], {});
     const offered = lessons.find((lesson) => lesson.better?.choice)!;
-    expect(offered.better!.redo).toBe('Try this one');
-    expect(sentenceOf(offered)).toMatch(/^Try this /);
-    // How long they looked is still there, behind the time.
-    expect(offered.fact).toMatch(/^You looked at OLL for /);
+    // Said so that nobody has to think: there's one, and the button is how to get it.
+    expect([offered.line, offered.better!.redo]).toEqual(['There’s a shorter algorithm for this.', 'Learn it']);
   });
 
-  it('never needs a third line, and every step with a better way says something', () => {
-    const said = all().map(({ lesson }) => ({ lesson, text: sentenceOf(lesson) }));
-    for (const { lesson, text } of said) {
-      if (lesson.better && !lesson.fine) expect(text ?? lesson.best, JSON.stringify(lesson.better.redo)).toBeTruthy();
-      // Two lines of the usual size hold 76 letters; more is written smaller, and that holds up to 110.
-      if (text) expect(text.length, text).toBeLessThanOrEqual(110);
+  it('says something at every step with a better way', () => {
+    for (const { lesson } of all()) {
+      if (lesson.better && !lesson.fine) expect(lesson.line ?? lesson.best, JSON.stringify(lesson.better.redo)).toBeTruthy();
     }
   });
 });

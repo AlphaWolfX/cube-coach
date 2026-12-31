@@ -11,7 +11,7 @@ import type { Mistake } from './mistakes';
 import type { Earlier, Review, StepReview, Stretch } from './review';
 import { pairTarget, targetFor } from './targets';
 import type { Pause } from './timing';
-import { type Told, compared, helpWords, inFull, lookWords, mistakeWords, ollLookWords, seconds, typed } from './words';
+import { compared, helpWords, lookWords, mistakeWords, ollLookWords, seconds, typed } from './words';
 
 export type Topic =
   | 'cross-turns' | 'cross-stops' | 'after-cross' | 'between-pairs' | 'inside-pairs' | 'long-pair' | 'rotations'
@@ -32,7 +32,7 @@ export interface Finding {
 
 /** The one thing to say about a solve. */
 export interface Takeaway extends Finding {
-  /** What happened, and what to do about it: 17 words at most. */
+  /** The one thing to take from the solve: one sentence of eight words at most. Kept ones from before may be two. */
   text: string;
   to: Destination;
   /** Place in `Review.steps`, and the moment to open the replay at. Before 0 if it went wrong from the first turn. */
@@ -123,30 +123,29 @@ function patternAt({ alg, id }: LookTaken, made: readonly Turn[], done: number):
   return null;
 }
 
+/** The right algorithm, done from a side where it doesn't do it all. */
+export const TURNED = 'Right algorithm, wrong side of the cube.';
+
 /** A pair that took long to find. */
 export interface Search {
   /** Places in the steps: that pair, and what went in just before it, when it could have been found. */
   step: number;
   before: number;
   length: number;
-  told: Told;
+  told: string;
 }
 type Searched = Pick<Review, 'steps' | 'states' | 'moves' | 'holds' | 'helped'>;
 
 /** The one that took the longest, or of these only. Null if they were all found soon enough. One the app pointed out wasn't looked for. */
-export function longestSearch({ steps, states, moves, holds, helped }: Searched, among?: readonly number[]): Search | null {
+export function longestSearch({ steps, helped }: Searched, among?: readonly number[]): Search | null {
   if (helped?.includes('f2l')) return null;
   const searches = steps.flatMap((step, i): Search[] => {
     if (step.kind !== 'pair' || !step.done || step.free || step.thinking < SLOW_SEARCH_MS || among && !among.includes(i)) return [];
     const before = steps.findLastIndex(({ from, to }, k) => k < i && to === step.from && to > from);
     // After something went wrong they'd lost track of all of them.
     if (before < 0 || steps[before].kind === 'mistake') return [];
-    const { from, to, kind } = steps[before];
-    const isPair = kind === 'pair';
-    const plain = isPair && holds.sure
-      ? plainToSee(states.slice(from, to + 1), moves.filter((move) => move.from >= from && move.to <= to).map((move) => move.before), step.slot!) : null;
-    const nth = isPair ? steps.slice(0, before + 1).filter((one) => one.kind === 'pair').length : 0;
-    return [{ step: i, before, length: step.thinking, told: lookWords(nameOfPair(pairSlot(step.slot!)), step.thinking, nth, plain) }];
+    // What there was to see of it meanwhile is the cube's to show: the sentence says when to look.
+    return [{ step: i, before, length: step.thinking, told: lookWords(steps.slice(0, i + 1).filter((one) => one.kind === 'pair').length) }];
   });
   return searches.length ? most(searches, ({ length }) => length) : null;
 }
@@ -186,35 +185,35 @@ function candidates(review: Parts, level: number): Candidate[] {
     found.push({
       topic: 'cross-turns', to: 'cross', weight: 1, step: 0, at: BEFORE_START_MS,
       cost: Math.max(0, cross.turns - needed) * each, fair: FAIR_CROSS_EXTRA * each,
-      say: `Your cross took ${some(cross.turns, 'turn')}. ${needed} is enough.`,
+      say: `This cross takes ${some(needed, 'turn')}, not ${cross.turns}.`,
     });
   }
   if (cross) {
-    stops('cross-stops', 'cross', pausesOf(cross, cross), FAIR_STOPS.cross * targetFor('cross', level), 1, (cost) => ({
-      say: `You stopped for ${seconds(cost)} during the cross. Plan all four edges before your first turn.`,
+    stops('cross-stops', 'cross', pausesOf(cross, cross), FAIR_STOPS.cross * targetFor('cross', level), 1, () => ({
+      say: 'Plan all four edges before your first turn.',
     }));
   }
 
   const searches = pairs.map((step) => ({ step, at: step.start, length: step.thinking, first: step.from === cross?.to }));
   const [afterCross, others] = [true, false].map((first) => searches.filter((one) => Boolean(cross?.turns && one.first) === first));
-  const toFind = ({ step }: Stop) => { const search = longestSearch(review, [step.index]); return search && inFull(search.told); };
-  stops('after-cross', 'lookahead', afterCross, FAIR_STOPS.beforePair * onePair, 1, (cost, first) => ({
-    say: toFind(first) ?? `The first pair took ${seconds(cost)} to find. Look for it while you finish the cross.`,
+  const toFind = ({ step }: Stop) => { const search = longestSearch(review, [step.index]); return search?.told; };
+  stops('after-cross', 'lookahead', afterCross, FAIR_STOPS.beforePair * onePair, 1, (_, first) => ({
+    say: toFind(first) ?? lookWords(1),
   }));
-  stops('between-pairs', 'lookahead', others, FAIR_STOPS.beforePair * onePair * others.length, 1, (cost, longest) => ({
-    short: 'between pairs', say: toFind(longest) ?? `${seconds(cost)} between pairs. Turn slower and watch for the next one.`,
+  stops('between-pairs', 'lookahead', others, FAIR_STOPS.beforePair * onePair * others.length, 1, (_, longest) => ({
+    short: 'between pairs', say: toFind(longest) ?? 'Turn slower and watch for the next pair.',
   }));
-  stops('inside-pairs', 'pair', pairs.flatMap((step) => pausesOf(step, step)), FAIR_STOPS.insidePair * onePair * pairs.length, 1, (_, { step, length }) => ({
-    say: `You stopped for ${seconds(length)} inside ${pairName(step.slot!).replace(/^the | pair$/g, '')}. Plan the whole pair before you start.`,
+  stops('inside-pairs', 'pair', pairs.flatMap((step) => pausesOf(step, step)), FAIR_STOPS.insidePair * onePair * pairs.length, 1, () => ({
+    say: 'Plan the whole pair before you start.',
   }));
 
   for (const step of pairs) {
     if (step.turns >= LONG_PAIR_TURNS * step.pairs) {
       const usual = USUAL_PAIR_TURNS * step.pairs;
-      const which = step.pairs > 1 ? `Your ${step.pairs} pairs at once` : pairName(step.slot!).replace('the', 'The');
+      const which = step.pairs > 1 ? `These ${step.pairs} pairs` : 'This pair';
       found.push({
         topic: 'long-pair', to: 'pair', fair: 0, weight: 0.8, step: step.index, at: beginning(step),
-        cost: (step.turns - usual) * (step.turning / step.turns), say: `${which} took ${step.turns} turns. About ${usual} is usual.`,
+        cost: (step.turns - usual) * (step.turning / step.turns), say: `${which} took ${step.turns} turns, ${usual} is usual.`,
       });
     }
   }
@@ -224,7 +223,7 @@ function candidates(review: Parts, level: number): Candidate[] {
     found.push({
       topic: 'rotations', to: 'pair', cost: rotations * ROTATION_MS, fair: FAIR_ROTATIONS * ROTATION_MS, weight: 0.7,
       step: step.index, at: beginning(step),
-      say: `You turned the whole cube ${rotations} times. Fill the back slots where they are.`,
+      say: 'Fill the back slots without turning the cube.',
     });
   }
 
@@ -238,37 +237,37 @@ function candidates(review: Parts, level: number): Candidate[] {
       const cost = sum(step.misses.map(({ start, end }) => end - start));
       found.push({
         topic: `${kind}-extra`, to: kind, cost, fair: 0, weight: 1, step: step.index, at: Math.max(beginning(step), miss.start - LOOK_BACK_MS),
-        say: `An extra ${name} algorithm cost ${seconds(cost)}. ${kind === 'oll' ? 'Check which way the shape points first.' : 'Match the side colors first.'}`,
+        say: kind === 'oll' ? 'Check which way the shape points first.' : 'Match the side colors first.',
       });
     }
     const looks = step.looks.map((look): Stop => ({ step, at: look.start, length: look.thinking }));
     if (kind === 'oll') {
       // What there is to see before the second look only shows once the edges are done.
       const fair = (FAIR_STOPS.look * target) / Math.max(1, looks.length);
-      looks.slice(0, 2).forEach((look, i) => stops(i ? 'oll-second-look' : 'oll-look', kind, i ? looks.slice(1) : [look], fair, 0.9, (cost) => ({
-        say: inFull(ollLookWords(i, cost)), short: i ? 'looking at the corners' : 'looking at OLL',
+      looks.slice(0, 2).forEach((look, i) => stops(i ? 'oll-second-look' : 'oll-look', kind, i ? looks.slice(1) : [look], fair, 0.9, () => ({
+        say: ollLookWords(i), short: i ? 'looking at the corners' : 'looking at OLL',
       })));
     } else {
-      stops('pll-look', kind, looks, FAIR_STOPS.look * target, 0.9, (cost) => ({
-        say: `You looked at PLL for ${seconds(cost)}. Two sides are enough to tell which it is.`, short: 'looking at PLL',
+      stops('pll-look', kind, looks, FAIR_STOPS.look * target, 0.9, () => ({
+        say: 'Two sides tell you which PLL it is.', short: 'looking at PLL',
       }));
     }
     const made = review.turns.slice(step.from, step.to);
     const ways = reviewLastLayer({ start: step.state, turns: made, times: review.times.slice(step.from, step.to), since: step.start })?.[kind];
     // Stopping before the next try is part of what the last one cost.
     const stuck = step.looks.flatMap((look) => pausesOf(step, look)).filter(({ at }) => !step.misses.some(({ start, end }) => at >= start && at < end));
-    stops(`${kind}-stops`, kind, stuck, FAIR_STOPS.algorithm * target, 0.9, (cost, { at, length }) => {
+    stops(`${kind}-stops`, kind, stuck, FAIR_STOPS.algorithm * target, 0.9, (_, { at, length }) => {
       const done = review.times.findLastIndex((time) => time <= at) + 1 - step.from;
       const way = ways?.looks.find(({ from, to }) => from < done && done < to);
       const pattern = way && length >= LONG_STOP_MS ? patternAt(way, made.slice(way.from, way.to), done - way.from) : null;
       return {
         say: pattern ? `You stopped ${seconds(length)} ${pattern.isNew ? 'before' : 'inside'} (${pattern.text}).`
-          : `You stopped for ${seconds(cost)} partway through ${name}. Repeat it slowly until it flows.`,
+          : `Repeat this ${name} slowly until it flows.`,
       };
     });
     if (step.lineUp) {
-      stops('pll-line-up', kind, [{ step, at: step.lineUp.start, length: step.lineUp.thinking }], FAIR_STOPS.lineUp * target, 0.9, (cost) => ({
-        say: `You stopped for ${seconds(cost)} before the last turn. Follow one corner as PLL finishes.`,
+      stops('pll-line-up', kind, [{ step, at: step.lineUp.start, length: step.lineUp.thinking }], FAIR_STOPS.lineUp * target, 0.9, () => ({
+        say: 'Follow one corner as PLL finishes.',
       }));
     }
     if (kind === 'pll' && step.looks.length === 2 && !step.misses.length) {
@@ -277,7 +276,7 @@ function candidates(review: Parts, level: number): Candidate[] {
       if (ways) found.push({
         topic: 'pll-two-looks', to: 'pll', cost, fair: 0, weight: 0.5, step: step.index, at: beginning(step),
         // They knew the right one, and did it from a side where it doesn't do it all.
-        say: ways.looks[0].id === ways.case ? `One ${ways.case} perm was enough. Held right, it saves ${seconds(cost)}.` : `${ways.case} in two looks. One algorithm saves ${seconds(cost)}.`,
+        say: ways.looks[0].id === ways.case ? TURNED : 'One algorithm solves this PLL.',
       });
     }
   }
@@ -304,7 +303,7 @@ function candidates(review: Parts, level: number): Candidate[] {
     found.push({
       topic: 'unfinished', to: last.kind, cost, fair: last.kind === 'pair' ? onePair : targetFor(last.kind, level), weight: 1,
       step: last.index, at: beginning(last),
-      say: `You stopped at ${where} after ${seconds(cost)}. ${last.kind === 'pair' ? 'Work that pair out' : 'Go through that case'} slowly.`,
+      say: `You stopped at ${where}.`,
     });
   }
 

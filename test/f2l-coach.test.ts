@@ -195,7 +195,7 @@ describe('reviewing a pair', () => {
   it('names only what cost most', () => {
     const search = reviewPair(attempt(joined, "U R U' R'", steady(2300)))!;
     expect(search.costs).toEqual([{ kind: 'search', ms: 2050, from: 0, to: 1 }]);
-    expect(search.say).toBe('Finding this pair took 2.3 s. Look for it while the last one closes.');
+    expect(search.say).toBe('Finding this pair took 2.3 s. Find this pair while the last one closes.');
     expect(search.better).toBeNull();
 
     const loop = reviewPair(attempt(joined, "U2 F' U2 F R U' R' U R U' R'", steady(500)))!;
@@ -205,14 +205,14 @@ describe('reviewing a pair', () => {
 
     const pause = reviewPair(attempt(from("L D L' D' L D' L' D2"), "R U' R' U2 R U R'", (i) => (i === 3 ? 1700 : 250)))!;
     expect(pause.costs).toEqual([{ kind: 'pause', ms: 1450, from: 3, to: 4 }]);
-    expect(pause.say).toBe('Stopping partway cost 1.4 s. The edge showed orange on its side: open orange.');
+    expect(pause.say).toBe('Stopping partway cost 1.4 s. The edge’s side is orange: open orange.');
   });
 
   it('mentions turning the cube only if it’s known and wasn’t needed', () => {
     const start = from(invertTurns(cube("U R' U' R")));
     const holds = [{ at: 5400, hold: rotateHold(HOLD, 'x', 1) }, { at: 5900, hold: rotateHold(HOLD, 'y', 1) }];
     const known = reviewPair(attempt(start, "U R' U' R", steady(1600), { holds }))!;
-    expect(known).toMatchObject({ rotations: 1, say: 'No need to turn the cube: this pair drops in at the back.' });
+    expect(known).toMatchObject({ rotations: 1, say: 'This pair goes in at the back.' });
     expect(known.better!.rotation).toBeNull();
     const unknown = reviewPair(attempt(start, "U R' U' R", steady(1600)))!;
     expect(unknown.rotations).toBeNull();
@@ -238,25 +238,25 @@ describe('reviewing a pair', () => {
     const review = reviewPair(attempt(start, `${detour} ${rest.held}`, steady(400)))!;
     expect(review.turns).toBe(countTurns(cube(`${detour} ${rest.held}`)));
     expect(review.costs[0].kind).toBe('turns');
-    expect(review.say).toMatch(new RegExp(`^A good way takes ${best.count} turns, not ${review.turns}\\.`));
+    expect(review.say).toMatch(new RegExp(`^This pair takes ${best.count} turns, not ${review.turns}\\.`));
   });
 
   it('says what was left to do, if they stopped with a side open', () => {
     const stopped = (held: string, at: number) =>
       reviewPair(attempt(applyTurns(SOLVED, invertTurns(cube(held))), held, (i) => (i === at ? 2450 : 250)))!.say.replace('Stopping partway cost 2.2 s. ', '');
-    expect(stopped("U R U' R'", 2)).toBe('They were already together: slide them into the gap and close.');
+    expect(stopped("U R U' R'", 2)).toBe('They were together: slide them in and close.');
     expect(stopped("U R U' R'", 3)).toBe('They were already together: only closing was left.');
     // The corner has only just met its edge: there's a second opening to come.
-    expect(stopped("U' R U2 R' F' U2 F", 2)).toBe('They’d just met: slide them clear before you close.');
-    expect(stopped("F' U F R U2 R'", 1)).toBe('They’d just met: slide them clear before you close.');
-    expect(stopped("U' R U' R' U R U' R'", 2)).toBe('Before you open a side, know how you’ll close it.');
+    expect(stopped("U' R U2 R' F' U2 F", 2)).toBe('They’d just met: slide them clear, then close.');
+    expect(stopped("F' U F R U2 R'", 1)).toBe('They’d just met: slide them clear, then close.');
+    expect(stopped("U' R U' R' U R U' R'", 2)).toBe('Plan the close before you open a side.');
   });
 
   it('doesn’t call a slow pair clean because it was evenly slow', () => {
     const held = "U' R U' R' U R U' R'";
     const evenly = (ms: number) => reviewPair(attempt(applyTurns(SOLVED, invertTurns(cube(held))), held, () => ms))!;
     expect(evenly(1700)).toMatchObject({
-      time: 13600, better: null, say: '8 turns took 13.6 s. Plan the whole way first, then turn without stopping.',
+      time: 13600, better: null, say: '8 turns took 13.6 s. Plan the whole pair, then turn without stopping.',
     });
     for (const ms of [1200, 1700, 2500]) expect(evenly(ms).costs.map(({ kind }) => kind)).toEqual(['slow']);
     expect(evenly(700).say).toBe('Clean.');

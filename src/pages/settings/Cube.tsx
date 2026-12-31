@@ -26,8 +26,8 @@ export function CubeChoices() {
   }
   return (
     <List>
-      <Row detail={<span role="status">{marked || 'If yours is solved and the one on screen isn’t'}</span>}
-        onPress={() => void link.markSolved().then((worked) => setMarked(worked ? 'Done. Both are solved' : FAILED))}>Mark as solved</Row>
+      <Row detail={<span role="status">{marked || 'When the cube on screen is wrong'}</span>}
+        onPress={() => void link.markSolved().then((worked) => setMarked(worked ? 'Both are solved' : FAILED))}>Mark as solved</Row>
       {!simulator && (
         <Row detail={<span role="status">{copied ? 'Copied' : 'To connect on a computer'}</span>} after={link.address.value}
           onPress={() => void navigator.clipboard?.writeText(link.address.value).then(() => setCopied(true), () => {})}>Address</Row>

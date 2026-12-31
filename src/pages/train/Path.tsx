@@ -19,7 +19,7 @@ const isDue = ({ phase, due }: PathStep, today: number) => phase !== 'check' || 
 
 /** What there is to say about the one to learn, in a few words. */
 function about({ phase, share, due, easier }: PathStep, today: number): string {
-  if (phase === 'easier') return easier?.why ? `Easier than yours: ${easier.why[0].toLowerCase()}${easier.why.slice(1)}.` : 'The one you chose, until it sticks.';
+  if (phase === 'easier') return easier?.why ? `Easier than yours: ${easier.why[0].toLowerCase()}${easier.why.slice(1).split(', ')[0]}.` : 'The one you chose, until it sticks.';
   if (phase !== 'check' || due === undefined) return `Comes up ${howOften(share)}.`;
   const days = due - today;
   return days <= 0 ? 'Once from memory.' : days === 1 ? 'Again tomorrow.' : `Again in ${days} days.`;

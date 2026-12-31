@@ -96,14 +96,14 @@ describe('the cross as a whole', () => {
     expect(three.spoken).toBe('Cross in 6 turns. Blue is in. Orange goes in first, then green, red.');
     expect(three.edges.map(({ colour, text }) => [colour, text])).toEqual([
       ['blue', 'Blue is in.'],
-      ['orange', 'Turn yellow: green and orange can both drop in then.'],
-      ['green', 'Turn yellow: green and orange can both drop in then.'],
-      ['red', 'Red is flipped: its white faces sideways. Bring it out first.'],
+      ['orange', 'Turn yellow: green and orange drop in.'],
+      ['green', 'Turn yellow: green and orange drop in.'],
+      ['red', 'Red is flipped: bring it out first.'],
     ]);
     const around = crossOrder(applyTurns(SOLVED, AROUND), SOLVING_HOLD)!;
     expect(around.spoken).toBe('Cross in 5 turns. Green is in. Blue goes in first, then red, orange.');
     expect(around.edges.map(({ text }) => text)).toEqual([
-      'Place the others around green. Match the centers later.',
+      'Place the others around green.',
       'The blue edge drops in across from green.',
       'Bring the red edge to its gap.',
       'The orange edge drops in next to blue.',
@@ -127,7 +127,7 @@ describe('the coach before the first turn', () => {
     expect(stuck.plan.value).toEqual(plan);
     // The first one to go in is chosen, and the cube shows its place and no turn.
     expect([stuck.planAt.value, stuck.lit.value, stuck.onCube().turn]).toEqual([1, plan.edges[1].lit, undefined]);
-    expect(said).toEqual([`${plan.spoken} Red is flipped: its white faces sideways. Bring it out first.`]);
+    expect(said).toEqual([`${plan.spoken} Red is flipped: bring it out first.`]);
     const before = cube.state;
     stuck.lookAt(3);
     expect([stuck.planAt.value, stuck.lit.value, cube.state, said.length]).toEqual([3, plan.edges[3].lit, before, 1]);

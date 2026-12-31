@@ -157,7 +157,7 @@ describe('one case taken for another', () => {
   const algOf = (item: ItemId) => coachFor(item).solutions(item, SOLVED)[0];
 
   it('knows whose algorithm it was, and says what that one looks like', () => {
-    expect(judged('pll:Jb', algOf('pll:Ja'))).toEqual({ ok: false, mistake: { kind: 'other', item: 'pll:Ja', name: 'Ja' }, said: `That was Ja. ${caseOfLast('Ja').look}` });
+    expect(judged('pll:Jb', algOf('pll:Ja'))).toEqual({ ok: false, mistake: { kind: 'other', item: 'pll:Ja', name: 'Ja' }, said: 'That was Ja.' });
     expect(judged('oll:45', algOf('oll:44')).mistake).toMatchObject({ kind: 'other', item: 'oll:44', name: 'L' });
     // The same, begun from another side.
     expect(judged('pll:T', `y ${algOf('pll:T')}`).mistake).toEqual({ kind: 'angle' });
@@ -174,7 +174,9 @@ describe('one case taken for another', () => {
 
   it('has one rule for Sune and Antisune, and it’s true', () => {
     const { said } = judged('oll:27', algOf('oll:26'));
-    expect(said).toBe('That was Antisune. Corner front-left. Yellow in front: Sune. Front blank: Antisune.');
+    expect(said).toBe('That was Antisune.');
+    // How to tell them apart is the cube's to show, by this rule.
+    expect(coachFor('oll:27').apart?.('oll:27', 'oll:26')).toBe('Corner front-left. Yellow in front: Sune. Front blank: Antisune.');
     // The front-left corner of the top and the front of the top layer, for yellow up and green in front.
     const [corner, front] = [29, [26, 25, 24]];
     for (const [id, isYellow] of [['OLL 27', true], ['OLL 26', false]] as const) {

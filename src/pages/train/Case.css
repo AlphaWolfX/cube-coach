@@ -1,30 +1,12 @@
-/* The cube takes what the words and a line for each bracket leave. The longest algorithm has six. */
-.page-frame:has(.case) { --lines: 4; --names: 0; --facts: 0px; --idea: 0px; --stage: min(100vw - 16px, 460px, 100dvh - var(--top) - var(--bottom) - var(--spare) * .31 - 230px - var(--idea) - var(--facts) - 32px * var(--lines) - 10px * var(--names)); }
-/* Only one that keeps going wrong, or has nothing to think per bracket, has a second sentence. */
-.page-frame:has(.case-idea) { --idea: 46px; }
-.page-frame:has(.case-parts > :nth-child(5)) { --lines: 5; }
-.page-frame:has(.case-parts > :nth-child(6)) { --lines: 6; }
-/* A bracket with a name above it is a little higher, where the lines are close together. */
-.page-frame:has(.case-parts > :nth-child(4)):has(.case-parts > [data-named]) { --names: 1; }
-.page-frame:has(.case-parts > :nth-child(4)):has(.case-parts > [data-named] ~ [data-named]) { --names: 2; }
-.page-frame:has(.case-parts > :nth-child(4)):has(.case-parts > [data-named] ~ [data-named] ~ [data-named]) { --names: 3; }
-@media (min-height: 701px) { .page-frame:has(.case):has(.facts) { --facts: 62px; } }
-.case { display: flex; flex: 1; flex-direction: column; text-align: center; }
-/* As high as two lines, so nothing below it moves when the words change. */
-.case-see { display: grid; align-content: center; min-height: 46px; text-wrap: balance; }
-.case-idea { margin-top: 6px; font-size: calc(var(--size-body) * .882); line-height: 1.3; text-wrap: balance; }
-.case-sentence { display: inline-block; }
-.case-parts { display: grid; justify-items: center; margin: auto 0; padding: var(--2) 0; }
-.case-parts button { display: flex; align-items: center; justify-content: center; min-width: 50%; height: 32px; transition: opacity var(--fade); }
-.case-parts button:active { opacity: .5; }
-.case-parts[data-playing] button:not([data-now]) { opacity: .35; }
-.case-parts:has(> :nth-child(4)) > [data-named] { height: 42px; padding-top: 10px; }
-.case-parts .pattern-name { bottom: calc(100% - .3em); }
-/* Few brackets have the room for more air. */
-.case-parts:not(:has(> :nth-child(4))) button { height: 42px; }
+/* The cube takes what the name and the algorithm leave: the algorithm stands on one to three lines, and is the content of the page. */
+.page-frame:has(.case) { --lines: 1; --stage: min(100vw - 16px, 460px, 100dvh - var(--top) - var(--bottom) - var(--spare) * .31 - 238px - 62px * var(--lines)); }
+.page-frame:has(.case .alg-line[data-lines='2']) { --lines: 2; }
+.page-frame:has(.case .alg-line[data-lines='3']) { --lines: 3; }
+.case { display: flex; flex: 1; flex-direction: column; align-items: center; min-height: 0; text-align: center; }
+/* Room above the first line for a bracket's name. */
+.case > .alg-line { margin: auto 0; padding: var(--4) 0 var(--2); }
+.case .pattern button:active { opacity: .5; }
 
-.case-corner { display: flex; align-items: center; margin-right: calc(-1 * var(--1)); }
-.case-corner .button { padding: 0 var(--3); }
 .case-choice { display: flex; flex-wrap: wrap; gap: 0 14px; }
 /* What a piece is called, above it. Where one of an algorithm has a name, all its pieces leave room for one. */
 .case-choice > span { position: relative; }
