@@ -1,19 +1,7 @@
+import { PhoneRecognition, type Recognition } from './hearing';
 import { safely } from './safely';
+import { speaker } from './speaker';
 
-/** The parts of the browser's speech recognition that are used. TypeScript doesn't know it yet, because it still goes by two names. */
-interface Recognition {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  maxAlternatives: number;
-  processLocally?: boolean;
-  onstart: (() => void) | null;
-  onend: (() => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  start(): void;
-  abort(): void;
-}
 interface RecognitionClass {
   new (): Recognition;
   /** Newer browsers can say whether the device does it by itself. */
@@ -21,6 +9,9 @@ interface RecognitionClass {
 }
 
 const found = (): RecognitionClass | undefined => {
+  const phone = speaker();
+  // The web page's microphone makes everything the phone plays crackle.
+  if (phone) return PhoneRecognition.on(phone);
   const page = globalThis as { SpeechRecognition?: RecognitionClass; webkitSpeechRecognition?: RecognitionClass };
   return page.SpeechRecognition ?? page.webkitSpeechRecognition;
 };

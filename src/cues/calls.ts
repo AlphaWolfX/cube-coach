@@ -1,6 +1,7 @@
 /** Competition rules: 15 seconds to look, with a call at 8 and at 12. */
 const INSPECTION_MS = 15_000;
 const CALLS = [[8_000, '8 seconds.'], [12_000, '12 seconds.']] as const;
+export const INSPECTION_LINES: readonly string[] = CALLS.map(([, line]) => line);
 /** A call later than this would mislead. */
 const TOO_LATE_MS = 1_000;
 

@@ -90,8 +90,8 @@ const slowly = async () => {
   while (isTalking) await pass(50);
   await pass(400);
 };
-/** The first turn that's read out in a line, whether its name comes first or not. */
-const firstIn = (words: string) => words.replace(/^T perm\. /, '').replace(/^sexy move/i, 'R').split(/[,.]/)[0];
+/** The first turn that's read out in a line. Its turns come last, after the name and a few words about them. */
+const firstIn = (words: string) => words.replace(/\.$/, '').split('. ').at(-1)!.replace(/^sexy move/i, 'R').split(',')[0];
 
 describe.each(['phone', 'browser'] as const)('someone who turns along with the voice of the %s', (mouth) => {
   const last = "R U R'";
@@ -104,7 +104,10 @@ describe.each(['phone', 'browser'] as const)('someone who turns along with the v
   it('hears every pattern in full if they wait for it', async () => {
     MOUTHS[mouth]();
     await turnAlong(applyTurns(start, invertTurns(last)), last, slowly);
-    expect(lines.map(({ words }) => words.replace(/^T perm\. /, ''))).toEqual(pattern());
+    const [said, turns] = [lines.map(({ words }) => words.replace(/^T perm\. /, '')), pattern()];
+    expect(said.map((words, i) => words.endsWith(turns[i] ?? 'nothing'))).toEqual(turns.map(() => true));
+    // Before its turns, a few words on what a pattern is.
+    expect(said.filter((words, i) => words !== turns[i]).length).toBeGreaterThan(1);
   });
 
   it.each([120, 250, 400, 700])('hears no line cut off and none that’s old, with a turn every %i ms', async (every) => {

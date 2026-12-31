@@ -15,6 +15,8 @@
 .button-beside { flex: none; width: auto; background: var(--sheet); }
 .button-quiet { display: inline-flex; width: auto; min-height: var(--touch); color: var(--text-2); }
 .button-quiet.red { color: var(--red); }
+/* Something that's switched on. */
+.button-quiet[aria-pressed='true'] { color: var(--text); }
 /* Pressing shows at once; only letting go is animated. */
 .button:active { transform: scale(.97); transition-duration: 0s; }
 .button-primary:active { background: #d2d2d6; }

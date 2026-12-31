@@ -1,3 +1,4 @@
+import { INSPECTION_LINES } from './calls';
 import { safely } from './safely';
 import { type Speaker, speaker } from './speaker';
 import { ownLanguage, pickVoice, region } from './voices';
@@ -29,6 +30,8 @@ export class Voice {
   private line: Line | null = null;
   private waiting: Line | null = null;
   private unlocked = false;
+  /** The voice that was made ready. */
+  private prepared: string | null = null;
   /** The installed app speaks by itself, everything else through the browser. */
   private readonly native = speaker();
 
@@ -37,8 +40,15 @@ export class Voice {
   /** Something is being said, or about to be. */
   get isTalking(): boolean { return !!this.line; }
 
-  /** iPhone browsers only allow speech once some has started in a real tap, so call this in every one. */
+  /**
+   * iPhone browsers only allow speech once some has started in a real tap, so call this in every one. In the installed app it
+   * makes the voice ready, which takes the first line much longer than the others, and the calls that have to come on time.
+   */
   unlock(): void {
+    if (this.native && this.prepared !== this.chosen) {
+      this.prepared = this.chosen;
+      this.native.prepare({ lines: INSPECTION_LINES, voice: this.chosen }).catch(console.error);
+    }
     if (this.native || this.unlocked || !supported() || this.line) return;
     const silence = new SpeechSynthesisUtterance(' ');
     silence.volume = 0;

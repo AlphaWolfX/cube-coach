@@ -317,6 +317,31 @@ describe('a solve from start to finish', { timeout: 30_000 }, () => {
     expect([library.current.value, library.deleted.value, await store.all()]).toEqual([[], [], []]);
   });
 
+  it('lets the coach join in the middle of a solve, which doesn’t count from then on', async () => {
+    const { link, library, solving, simulator, store, stuck } = setUp();
+    link.follow(solving);
+    await simulator.connect();
+    await simulator.scramble(0);
+    await until(() => solving.screen.value === 'ready');
+    await simulator.solve(0.3, 0.2);
+    expect([solving.phase.value, stuck.helping.value]).toEqual(['solving', false]);
+    solving.coach(true);
+    expect([solving.phase.value, solving.isCoached.value]).toEqual(['solving', true]);
+    // It shows the way from where the cube is.
+    for (let i = 0; i < 200 && !link.solved; i++) {
+      await until(() => stuck.next.value !== undefined);
+      const after = applyTurns(link.state.value, stuck.next.value!.text);
+      simulator.turn(stuck.next.value!.text);
+      await until(() => link.state.value === after);
+    }
+    await until(() => solving.coached.value === 1);
+    await new Promise((done) => setTimeout(done, 50));
+    expect([solving.finished.value, library.current.value, library.deleted.value, await store.all()]).toEqual([null, [], [], []]);
+    // Nothing of it was put aside to come back as a solve that was never finished.
+    await library.recoverUnfinished();
+    expect(library.current.value).toEqual([]);
+  });
+
   it('writes a double turn the same until both halves are done, also one that undoes a mistake', async () => {
     const { link, solving, simulator } = setUp();
     link.follow(solving);

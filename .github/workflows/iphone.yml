@@ -1,7 +1,9 @@
 name: iPhone app
 
-# Builds the app, opens the finished version in a simulated iPhone and goes through it (ios/check/tour.js), and only
-# then replaces the one behind the download link. Run it by hand on any branch, or push to a branch called `iphone`.
+# Builds the app and puts it behind the download link as soon as it's built and the tests pass: about two minutes once one
+# of GitHub's Macs is free. Meanwhile the finished version is opened in a simulated iPhone and gone through
+# (ios/check/tour.js), which takes about ten minutes. If that fails, the version from before goes back behind the link.
+# Run it by hand on any branch, or push to a branch called `iphone`.
 on:
   workflow_dispatch:
     inputs:
@@ -23,6 +25,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Not on the Mac, which is slower at it and has the app to build.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc
+      - run: npm test
+
   build:
     runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 25
@@ -32,9 +48,13 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The parts of the app that others wrote, which are the same from one build to the next.
+      - uses: actions/cache@v6
+        with:
+          path: build/SourcePackages
+          key: packages-${{ runner.os }}-${{ hashFiles('package-lock.json', 'ios/App/CapApp-SPM/Package.swift') }}
       - run: npm ci
-      - run: npm test
-      - run: npm run sync:ios
+      - run: npx vite build && npx cap sync ios
       # Unsigned: the install tool on the PC signs it with the owner's Apple account.
       - name: Build
         run: |
@@ -83,7 +103,11 @@ jobs:
           PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([p['udid'] for r in sorted(d) if 'iOS' in r for p in d[r] if p['name']=='iPhone 17 Pro'][-1])")
           echo "PHONE=$PHONE" >> "$GITHUB_ENV"
           xcrun simctl boot "$PHONE"
-      - run: npm ci && npm run sync:ios
+      - uses: actions/cache@v6
+        with:
+          path: build/SourcePackages
+          key: packages-${{ runner.os }}-${{ hashFiles('package-lock.json', 'ios/App/CapApp-SPM/Package.swift') }}
+      - run: npm ci && npx vite build && npx cap sync ios
       - name: Build
         run: |
           xcodebuild build -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
@@ -134,7 +158,7 @@ jobs:
           cd .. && test ! -s shots/crash.txt
 
   share:
-    needs: [build, open]
+    needs: [build, test]
     if: inputs.share || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -145,4 +169,28 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: CubeCoach-iphone
+      # The one from before stays beside it, in case this one doesn't open.
+      - run: |
+          mkdir before
+          if gh release download test-app -p CubeCoach.ipa -D before; then
+            mv before/CubeCoach.ipa CubeCoach-before.ipa
+            gh release upload test-app CubeCoach-before.ipa --clobber
+          fi
       - run: gh release upload test-app CubeCoach.ipa --clobber
+
+  # The version that was shared doesn't open, or doesn't get through the app: the one from before is behind the link again.
+  take-back:
+    needs: [share, open]
+    if: always() && needs.share.result == 'success' && needs.open.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh release download test-app -p CubeCoach-before.ipa
+          mv CubeCoach-before.ipa CubeCoach.ipa
+          gh release upload test-app CubeCoach.ipa --clobber
+          echo "The new version didn't pass the check in the simulated iPhone. The one from before is behind the link again."
+          exit 1

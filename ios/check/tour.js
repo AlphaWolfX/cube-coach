@@ -34,12 +34,26 @@
   /** Lets the page come to rest, and leaves time for a picture of it. */
   const seen = async (place) => { await wait(700); await note(place); await wait(2_500); };
 
+  /** The longest time without a new picture since it was last written down. Something that holds up the whole app shows here. */
+  let [longest, drawnAt] = [0, performance.now()];
+  requestAnimationFrame(function draw(now) {
+    [longest, drawnAt] = [Math.max(longest, now - drawnAt), now];
+    requestAnimationFrame(draw);
+  });
+  const standstill = async (when) => {
+    await note(`Longest standstill ${when} ${Math.round(longest)} ms`);
+    longest = 0;
+  };
+
   let failed = '';
   addEventListener('error', ({ message }) => { failed ||= message; });
   addEventListener('unhandledrejection', ({ reason }) => { failed ||= String(reason); });
   try {
+    await until('a cube to connect', () => button(/^Connect cube$/));
+    await standstill('while opening');
     await press(/^Connect cube$/);
-    await until('a scramble', () => document.querySelector('.turn-strip'));
+    // Also the first tap, which makes the voice ready.
+    await until('a scramble', () => document.querySelector('.turn-strip')).finally(() => standstill('after the first tap'));
     await simulate.fill(30);
     await seen('Scramble');
     await simulate.scramble(120);
@@ -88,8 +102,14 @@
     const speech = (name, options) => Promise.race([window.Capacitor?.nativePromise?.('Speech', name, options), wait(12_000).then(() => 'no answer')]).catch((error) => String(error.message ?? error));
     const plain = (answer) => JSON.stringify(answer ?? 'none').replace(/\W+/g, ' ').trim();
     await note(`Voice ${plain(await speech('voices', {}))}`);
-    await note(`Speech ${plain(await speech('say', { words: 'U B perm.' }))}`);
+    // Worked out before it's played, as every line should be, and the way it goes if that gives nothing. Each says which one it was.
+    await note(`Speech ${plain(await speech('say', { words: 'U B perm. M two, U.' }))}`);
+    await note(`Speech by iOS itself ${plain(await speech('say', { words: 'M two, U two.', direct: true }))}`);
+    await standstill('from there to the voice');
     await backTo(/^Solve$/);
+    // Last, because the question about the microphone lies on top of everything from then on, and nobody answers it here.
+    await note(`Listening ${plain(await speech('listen', { id: 1, language: 'en-US' }))}`);
+    await speech('deafen', {});
     if (failed) throw new Error(failed);
     await note('Finished');
   } catch (error) {
