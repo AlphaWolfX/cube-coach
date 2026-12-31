@@ -91,6 +91,12 @@ export class CubeView {
     return all;
   }
 
+  /** Keeps what's marked in view by itself, from further round or from below if it has to, until it's told where to look again. */
+  keepInView(pieces: readonly string[], colour?: Face): void {
+    this.director.keepInView(pieces, performance.now(), colour);
+    this.after(true);
+  }
+
   /** Swings round briefly to show hidden pieces, or the whole far side. Resolves when it swings back, or is cut short. */
   peek(pieces: readonly string[] | null = null): Promise<void> {
     if (this.stop.signal.aborted) return Promise.resolve();

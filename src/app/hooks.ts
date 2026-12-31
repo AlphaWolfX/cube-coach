@@ -67,14 +67,17 @@ export function useNextTurn(read: () => NextOnCube): void {
   }, [active, live]);
 }
 
-/** Turns everything but these pieces of the real cube black, and looks from where they show, while this page is the one being looked at. */
+/**
+ * Turns everything but these pieces of the real cube black, and looks from where they show, while this page is the one being
+ * looked at. A mark at the back or underneath is looked at from further round until it shows by itself or has gone.
+ */
 export function useHighlight(highlight: Highlight | null): void {
   const { live } = useApp().picture;
   const active = useActive().value;
   useEffect(() => {
     if (!active || !highlight) return;
     live.highlight(highlight);
-    live.lookAt(highlight.pieces ?? null, highlight.colour);
+    live.lookAt(highlight.pieces ?? (highlight.goals?.length ? [] : null), highlight.colour, true);
     return () => { live.highlight(null); live.lookAt(null); };
   }, [active, live, JSON.stringify(highlight)]);
 }
