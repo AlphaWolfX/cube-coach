@@ -27,7 +27,7 @@ const seconds = (ms: number) => (ms / 1_000).toFixed(1);
 
 /** The time they're working towards, what each step takes and what it may take for that, and the way to practise. */
 export function TrainPage() {
-  const { training: { value: training }, progress } = useApp();
+  const { training: { value: training }, progress, trouble, retry } = useApp();
   const router = useRouter();
   const [choosing, setChoosing] = useState(false);
   const goal = progress.goal.time.value;
@@ -51,12 +51,14 @@ export function TrainPage() {
   const pointed = isWorst(worst) && worst.step !== 'f2l' ? worst.step : undefined;
   const line = !training ? '' : session ? (first && training.lineFor([first])) || first?.why : training.lineFor(undefined, pointed);
   // Better nothing than a reason that's about to change.
-  const why = !session && !training?.isPlanned ? '' : line || other;
+  // Without practice the button can't be pressed, and this says why. It opens by itself.
+  const why = !training ? trouble.value || 'Getting practice ready…' : !session && !training.isPlanned ? '' : line || other;
   return (
     <Page tabs corner={<CubeSign />} action={(
       <>
         <p class="body centre second train-why">{why}</p>
-        <Button disabled={!training} onPress={() => router.go('train/session')}>{session ? 'Continue' : 'Practice'}</Button>
+        {!training && trouble.value ? <Button onPress={retry}>Try again</Button>
+          : <Button disabled={!training} onPress={() => router.go('train/session')}>{session ? 'Continue' : 'Practice'}</Button>}
       </>
     )}>
       <button type="button" class="result train-goal" aria-label={`Goal: under ${formatSeconds(goal)} seconds. Change it`} onClick={() => setChoosing(true)}>

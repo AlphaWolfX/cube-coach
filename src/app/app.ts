@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
-import { type Signal, computed, effect, signal } from '@preact/signals';
-import { askWorker } from '../background';
+import { type ReadonlySignal, type Signal, computed, effect, signal } from '@preact/signals';
+import { Unanswered, askWorker } from '../background';
 import { openKnownCube, openNativeCube } from '../bluetooth/native';
 import { SimulatedCube } from '../bluetooth/simulated';
 import { openWebCube, webBluetoothAvailable } from '../bluetooth/web';
@@ -12,8 +12,10 @@ import { FilesBackup } from '../storage/files';
 import { Store } from '../storage/store';
 import type { AskCoach, answers } from './answers';
 import { OnlineBackup } from './backup';
+import { CATALOGUE } from './catalogue';
 import { createPicture } from './cube';
 import { SolveFiles } from './files';
+import { Health } from './health';
 import { Library } from './library';
 import { CubeLink } from './link';
 import type { Picture } from './picture';
@@ -25,7 +27,7 @@ import { shareFile } from './share';
 import { Solving } from './solving';
 import { Stuck } from './stuck';
 import { Training } from './training';
-import { watchForUpdates } from './updating';
+import { RESTART_AT, watchForUpdates } from './updating';
 import type { Updates } from '../updates';
 import type { Seen } from '../view3d';
 import { endOf, holdAt } from './walk';
@@ -61,6 +63,19 @@ export interface App {
   simulator: Simulator | null;
   /** Practice. While it's null there's no Train tab, because it would lead nowhere. */
   training: Signal<Training | null>;
+  /**
+   * Why something that's worked out from the solves isn't there: practice couldn't open, or the steps couldn't be worked out.
+   * Empty while all is well or still on its way. It's tried again by itself, and at once by `retry`.
+   */
+  trouble: ReadonlySignal<string>;
+  retry(): void;
+  /** What went wrong behind the scenes, for Settings to show as text. */
+  health: Health;
+  /**
+   * What was worked out from the solves before is read, and practice is open: a page that shows both draws them together, and not
+   * the solves first with gaps beside them. It doesn't stay false for long, whatever happens.
+   */
+  whole: ReadonlySignal<boolean>;
   /** When this version was made, in milliseconds. */
   version: number;
   /** Keeps the installed app as new as the published one. Null in a browser, which loads the newest anyway. */
@@ -89,11 +104,15 @@ export function createApp({ simulate = false } = {}): App {
   // With a pretend cube, what's drawn can be asked for afterwards: the last minute or so.
   const frames: Seen[] = [];
   const picture = createPicture(simulate ? (seen) => { if (frames.push(seen) > 6_000) frames.splice(0, 2_000); } : undefined);
-  const ask = askWorker<typeof answers>(new Worker(new URL('./answers.worker.ts', import.meta.url), { type: 'module' }));
-  const progress = new Progress(library, store, ask);
+  const health = new Health({ version: __MADE__, inPlace: startedInPlace(), key: simulate ? 'health-simulated' : 'health' });
+  // One that doesn't answer is started again and asked again. Whoever asked hears if that didn't help either.
+  const ask = askWorker<typeof answers>(() => new Worker(new URL('./answers.worker.ts', import.meta.url), { type: 'module' }), {
+    trouble: ({ what, why }) => (what === 'again' ? health.restarted(why) : health.note(why)),
+  });
+  const progress = new Progress(library, store, ask, health);
   const files = new SolveFiles({ store, library, ask, share: shareFile, saved });
   const reviews = new Reviews({
-    ask, library, store, tiltStart: () => link.tiltStart, theirs: () => Object.values(training.peek()?.taught.peek() ?? {}).filter((alg) => alg !== undefined),
+    ask, library, store, health, tiltStart: () => link.tiltStart, theirs: () => Object.values(training.peek()?.taught.peek() ?? {}).filter((alg) => alg !== undefined),
   });
   const cues = new Cues();
   effect(() => { cues.settings = settings.cues.value; });
@@ -157,6 +176,8 @@ export function createApp({ simulate = false } = {}): App {
     keepScreenOn();
     void link.find();
     training.peek()?.wake();
+    // What couldn't be done before may work now.
+    if (trouble.peek()) retry();
   });
   void link.find();
 
@@ -170,28 +191,76 @@ export function createApp({ simulate = false } = {}): App {
       },
       () => library.recoverUnfinished(),
       () => copies?.run(),
-      () => reviews.warmUp(),
       () => store.clearOldDeleted(),
       () => backup?.start(),
     ];
     for (const step of rest) await Promise.resolve().then(step).catch(console.error);
+    // Last, and nothing waits for it: it's only there to save time later.
+    reviews.warmUp().catch(console.error);
   }
 
   /** Opens practice, and reads it again after a backup was restored, because that may have brought more. */
   let opening = Promise.resolve();
-  effect(() => {
-    if (!library.reloads.value) return;
+  const trainingProblem = signal('');
+  let tries = 0;
+  let again: ReturnType<typeof setTimeout> | undefined;
+  const openTraining = () => {
+    clearTimeout(again);
     opening = opening.then(async () => {
       if (training.peek()) return training.peek()!.reload();
-      training.value = await Training.open({ ask, path: real.path, link, settings, progress, notes: store, cues, asAsked, saved });
-    }).catch(console.error);
-  });
+      training.value = await Training.open({ ask, catalogue: CATALOGUE, path: real.path, link, settings, progress, notes: store, cues, asAsked, saved });
+      tries = 0;
+      trainingProblem.value = '';
+    }).catch((error: unknown) => {
+      console.error(error);
+      health.note(error);
+      if (training.peek()) return;
+      trainingProblem.value = error instanceof Unanswered ? 'Practice isn’t ready.' : 'Practice couldn’t be opened.';
+      // By itself, a little later each time.
+      again = setTimeout(openTraining, AGAIN_MS[Math.min(tries++, AGAIN_MS.length - 1)]);
+    });
+  };
+  // At once, beside the solves, so that both are there together. Then again whenever the solves were read again.
+  openTraining();
+  effect(() => { if (library.reloads.value > 1) openTraining(); });
+  const late = signal(false);
+  setTimeout(() => { late.value = true; }, WHOLE_MS);
+  const whole = computed(() => late.value || (progress.opened.value && (training.value !== null || trainingProblem.value !== '')));
+  const trouble = computed(() => (library.problem.value && 'Saved solves couldn’t be opened.') || trainingProblem.value || (progress.problem.value && 'Some of this couldn’t be worked out.'));
+  const retry = () => {
+    if (library.problem.peek()) return void open();
+    if (progress.problem.peek()) progress.retry();
+    if (!training.peek()) openTraining();
+  };
   // That may have brought other choices too.
   effect(() => { if (library.reloads.value) settings.reload().catch(console.error); });
   // Asks the browser not to clear this app's data when space runs low.
   void navigator.storage?.persist?.().catch(() => {});
   void open();
-  const updates = native ? watchForUpdates({ link, solving, cues }, { look: !simulate }) : null;
+  /** Starting the page anew now would throw away work, or cut off something being written. */
+  const isBusy = () => !library.loaded.peek() || !progress.settled.peek() || reviews.isWorking || store.isWriting || files.busy.peek() !== null;
+  const updates = native ? watchForUpdates({ link, solving, cues, isBusy }, { look: !simulate }) : null;
+  addEventListener('unhandledrejection', ({ reason }) => health.note(reason));
+  addEventListener('error', ({ message }) => health.note(message));
 
-  return { link, picture, solving, stuck, library, settings, progress, reviews, ask, path: real.path, cues, files, backup, store, simulator, training, version: __MADE__, updates, open };
+  return {
+    link, picture, solving, stuck, library, settings, progress, reviews, ask, path: real.path, cues, files, backup, store, simulator, training, trouble, retry, health, whole,
+    version: __MADE__, updates, open,
+  };
+}
+
+/** How long a page waits for everything that goes with the solves before it draws what there is. */
+const WHOLE_MS = 1_500;
+/** How long until practice is opened again by itself, after it couldn't be. */
+const AGAIN_MS = [3_000, 10_000, 30_000, 60_000];
+
+/** The page started anew for a newer version, with the app open: main.tsx has read where to go back to, and left this for here. */
+function startedInPlace(): boolean {
+  try {
+    const was = sessionStorage.getItem(`${RESTART_AT}-done`) !== null;
+    sessionStorage.removeItem(`${RESTART_AT}-done`);
+    return was;
+  } catch {
+    return false;
+  }
 }

@@ -59,7 +59,7 @@ export function ReviewPage({ params }: PageProps) {
   const router = useRouter();
   const active = useActive().value;
   const [id, asked] = params.solve.split(':');
-  const { solve, review, lessons } = useReviewed(id);
+  const { solve, review, lessons, problem, retry } = useReviewed(id);
   const redone = settings.of('redone', [], readRedone).value;
   const [editing, setEditing] = useState(false);
   /** The time taken apart into looking and turning, for whoever taps it. */
@@ -110,14 +110,17 @@ export function ReviewPage({ params }: PageProps) {
   const { yours, best } = lesson ?? {};
   /** The whole solve's turns, counted the same way as each step's. */
   const all = review?.steps.length ? review.turnCount : solve.turns;
-  const said = lesson ? sentenceOf(lesson) : solve.turns > 0 && (review === null || review?.steps.length === 0) ? 'Some of its turns are missing, so it can’t be played.' : undefined;
+  const said = lesson ? sentenceOf(lesson)
+    : problem === 'unanswered' ? 'It couldn’t be reviewed just now.'
+      : problem === 'broken' ? 'This one can’t be played.'
+        : solve.turns > 0 && (review === null || review?.steps.length === 0) ? 'Some of its turns are missing, so it can’t be played.' : undefined;
   /** One quiet line under the time: what it was, and what it took. */
   const facts = apart ? [`${tenths(looking)} looking`, `${tenths(cut(time) - cut(looking))} turning`] : [
     yours?.name && called(shown[0].kind, yours.name), count(turns, 'turn'), rotations > 0 && count(rotations, 'rotation'),
   ].filter(Boolean);
 
   return (
-    <Page back corner={<IconButton icon="more" label="More about this solve" onPress={() => setEditing(true)} />} action={isReady && (
+    <Page back corner={<IconButton icon="more" label="More about this solve" onPress={() => setEditing(true)} />} action={!isReady ? problem === 'unanswered' && <Button onPress={retry}>Try again</Button> : (
       worth.includes(first) ? <Button onPress={() => router.go(`better/${id}:${first}`)}>{lesson!.better!.redo}</Button>
         : next !== undefined ? <Button onPress={() => look([next])}>Next: {steps.steps[next].kind === 'mistake' ? lessons[next].better!.redo.replace(/^Redo (the )?/, '') : stepName(steps.steps, next)}</Button>
           : <Button onPress={() => router.back()}>Done</Button>

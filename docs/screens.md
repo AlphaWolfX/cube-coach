@@ -182,7 +182,7 @@ Three groups without titles: solving (goal, inspection, how long today's session
 
 **Import** reads csTimer and the app's own export. If a csTimer session doesn't look like ordinary solves, it asks which to bring in. The same file twice adds nothing.
 
-**Version**, the last line, small and gray: when this version was made, as a date and time. The installed app adds "Up to date", "A newer one begins at the next start", or what kept it from getting the newest. Nothing else about updates is ever shown or asked: the installed app fetches a newer version of everything but its iPhone part from the published site by itself, when it opens or comes back, and begins with it at the next start, or by starting the page anew within some seconds of opening while nothing is going on (a tab or Settings in front, no sheet, no solve, no scramble begun, no coach, nothing being said).
+**Version**, the last line, small and gray: when this version was made, as a date and time. The installed app adds "Up to date", "A newer one begins at the next start", or what kept it from getting the newest. Nothing else about updates is ever shown or asked: the installed app fetches a newer version of everything but its iPhone part from the published site by itself, when it opens or comes back, and begins with it at the next start, or by starting the page anew within some seconds of opening while nothing is going on (a tab or Settings in front, no sheet, no solve, no scramble begun, no coach, nothing being said). Tapping it shows, as plain text with Copy: the version running and the one waiting, when and how it last updated, how often the background work was started again, how many reviews failed, and the last error. Nothing of a solve is in it.
 
 ## First time
 

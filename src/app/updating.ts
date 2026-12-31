@@ -5,7 +5,7 @@ import type { Solving } from './solving';
 
 /** The tabs and Settings. Anywhere deeper, they're in the middle of something. */
 const CALM_PLACES = ['', '#/', '#/solve', '#/train', '#/progress', '#/settings'];
-const RESTART_AT = 'restart-at';
+export const RESTART_AT = 'restart-at';
 /** After the page is there, so that looking for a newer one doesn't slow down the start. */
 const FIRST_LOOK_MS = 1_500;
 
@@ -13,21 +13,29 @@ export interface Watched {
   link: Pick<CubeLink, 'status' | 'disconnect' | 'findAgain'>;
   solving: Pick<Solving, 'phase' | 'finished' | 'isCoached' | 'scramble' | 'turns'>;
   cues: Pick<Cues, 'isTalking' | 'hush'>;
+  /** Solves are being read or reviewed, or something is being written. */
+  isBusy?: () => boolean;
 }
 
-/** Nothing that starting the page anew would take away: no solve or result, no scramble begun, no practice, no sheet, nothing being said. */
-export const isCalm = ({ solving, cues }: Pick<Watched, 'solving' | 'cues'>, page: Pick<Location, 'hash'> = location, sheet: () => unknown = () => document.querySelector('dialog[open]')): boolean =>
+/**
+ * Nothing that starting the page anew would take away: no solve or result, no scramble begun, no practice, no sheet, nothing being said,
+ * and nothing being worked out or written behind it.
+ */
+export const isCalm = ({ solving, cues, isBusy }: Pick<Watched, 'solving' | 'cues' | 'isBusy'>, page: Pick<Location, 'hash'> = location, sheet: () => unknown = () => document.querySelector('dialog[open]')): boolean =>
   CALM_PLACES.includes(page.hash)
   && !sheet()
   && !['ready', 'solving', 'own'].includes(solving.phase.peek())
   && !solving.finished.peek() && !solving.isCoached.peek()
   && solving.scramble.peek().done === 0 && !solving.turns.peek().some(({ wrong }) => wrong)
-  && !cues.isTalking;
+  && !cues.isTalking
+  && !isBusy?.();
 
 /** The tab that a page which started anew goes back to, once. */
-export function placeToReturnTo(storage: Pick<Storage, 'getItem' | 'removeItem'> = sessionStorage): string | null {
+export function placeToReturnTo(storage: Pick<Storage, 'getItem' | 'removeItem'> & Partial<Pick<Storage, 'setItem'>> = sessionStorage): string | null {
   const place = storage.getItem(RESTART_AT);
   storage.removeItem(RESTART_AT);
+  // For whoever keeps track of how this version came.
+  if (place !== null) storage.setItem?.(`${RESTART_AT}-done`, '1');
   return place !== null && CALM_PLACES.includes(place) ? place : null;
 }
 

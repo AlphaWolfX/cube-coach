@@ -28,10 +28,13 @@ export async function addSolves(store: Store, solves: number): Promise<void> {
   }
 }
 
+/** Tests that move the clock by hand would otherwise run the storage out of patience: it answers in real time. */
+export const PATIENT = { open: 1e9, read: 1e9, write: 1e9 };
+
 let stores = 0;
 /** An app's training, with this many solves behind it. */
 export async function setUp(solves = 0, name = `practice-test-${++stores}`) {
-  const store = new Store(name, ['github']);
+  const store = new Store(name, ['github'], PATIENT);
   await addSolves(store, solves);
   const library = new Library(store, () => {});
   const settings = new Settings(store);

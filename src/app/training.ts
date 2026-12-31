@@ -20,6 +20,8 @@ import { FIRST_PACE } from './steps';
 import { choicesFor, easierThan, waysOf } from './walks';
 
 export interface TrainingOptions extends Pick<PracticeOptions, 'ask' | 'path' | 'cues' | 'asAsked'> {
+  /** Everything there is to learn, if that's known already. Otherwise it's asked for, which takes a moment. */
+  catalogue?: readonly CatalogueItem[];
   settings: Settings;
   progress: Progress;
   link: Pick<CubeLink, 'hold' | 'asked'>;
@@ -160,7 +162,7 @@ export class Training {
 
   /** Reads every go so far. The latest solves say what to work on, so it waits for those. */
   static async open(options: TrainingOptions): Promise<Training> {
-    const [catalogue, log] = await Promise.all([options.ask('catalogue'), PracticeLog.open(options.notes)]);
+    const [catalogue, log] = await Promise.all([options.catalogue ?? options.ask('catalogue'), PracticeLog.open(options.notes)]);
     const training = new Training(options, catalogue, log);
     await training.readNotes();
     await comesTrue(options.progress.ready);
