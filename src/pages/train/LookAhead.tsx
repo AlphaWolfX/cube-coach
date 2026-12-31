@@ -98,8 +98,6 @@ function PaceRing({ round, isRunning }: { round: Round | null; isRunning: boolea
   );
 }
 
-const mean = (list: readonly number[]) => list.reduce((sum, value) => sum + value, 0) / list.length;
-
 /** How a round went: the stops, what the pace does next, and where the longest stop was. */
 function resultOf(round: Round | null, last: Attempt | null): { now: string; next: string; where: string } | null {
   if (!round || !last?.bpm || round.pairs.length < round.of) return null;
@@ -118,7 +116,7 @@ function Going({ ahead, was, isDone }: { ahead: Ahead; was?: number; isDone: boo
   const { gaps: { value: gaps }, left: { value: [due] }, round: { value: round }, first, coached } = ahead;
   const stops = round?.stops.length ?? 0;
   // In a round it's the stops so far, and with one pair the time before it.
-  const time = round ? (stops ? `${plural(stops, 'stop')}.` : '') : !gaps.length || ahead.missed.value ? '' : `${tenths(isDone ? mean(gaps) : gaps.at(-1)!)} s between them.`;
+  const time = round ? (stops ? `${plural(stops, 'stop')}.` : '') : !gaps.length || ahead.missed.value ? '' : `${tenths(gaps.at(-1)!)} s between them.`;
   return (
     <>
       <div key={round ? stops : time && gaps.length}><Headline now={time} /></div>

@@ -10,20 +10,23 @@ import type { Player } from '../../app/player';
 import type { Training } from '../../app/training';
 import { type CaseNotes, caseNotes, caseWalk, choicesFor } from '../../app/walks';
 import { type CaseId, caseOf } from '../../lastlayer';
-import { type ItemId, NEW_GOES, kindOf } from '../../training';
+import { type ItemId, LOOK_AHEAD, NEW_GOES, kindOf } from '../../training';
 import { Button, Facts, Icon, IconButton, List, Patterns, Row, Sheet, turnText } from '../../ui';
 import { Trainer } from '../coach/Trainer';
 import { WalkPage } from '../coach/WalkPage';
 import { tenths } from '../numbers';
 import { Dots } from './Dots';
 import { PairTrainer } from './F2l';
+import { LookAhead } from './LookAhead';
 
-/** One case: `train/case/` and its item, encoded, such as `oll:27` or `f2l:top-front%2Fright-r`. */
+/** One thing to practice: `train/case/` and its item, encoded, such as `oll:27`, `f2l:top-front%2Fright-r` or `look:ahead`. */
 export function CasePage({ params }: PageProps) {
   const training = useApp().training.value;
   const router = useRouter();
   const [coached, setCoached] = useState<Coached | null>(null);
   const item = training?.catalogue.find(({ id }) => id === params.id)?.id;
+  // Not a case, but something to practice all the same: the pairs without a stop.
+  if (training && params.id === LOOK_AHEAD) return <LookAhead training={training} />;
   if (!training || !item) return <Page back>{null}</Page>;
   if (kindOf(item) === 'f2l') return <PairTrainer training={training} item={item} />;
   const now = coached?.practice.task.value?.item;
