@@ -5,8 +5,12 @@ import type { Move } from './moves';
 import { type Naming, namings, rotationText, sameHold } from './naming';
 import { type Pose, type Tilt, firstAfter, holdRotation, poseBetween, readTilt, straighten } from './tilt';
 
-/** Turning the whole cube between two moves. However it was done, it counts once. */
-export interface Rotation { at: number; text: string }
+/**
+ * Turning the whole cube between two moves. However it was done, it counts once, and only if it `stays`: the cube
+ * got to the new hold and was turned in it. Leaning it most of the way to reach a slot and back is how the cube was
+ * held for a moment, and so is the way back from that.
+ */
+export interface Rotation { at: number; text: string; stays: boolean }
 
 /** How one move looked to the person making it. */
 export interface HeldMove {
@@ -225,14 +229,49 @@ function turnHolds(path: readonly Seen[], turn: Quaternion): Seen[] {
   });
 }
 
-const heldMoves = (moves: readonly Move[], path: readonly Seen[], pose: Pose | null): HeldMove[] => path.map(({ before, naming }, m) => {
-  const last = path[m - 1]?.naming.after ?? before;
-  return {
-    before, after: naming.after, text: naming.text,
-    rotation: sameHold(last, before) ? null
-      : { at: whenTurned(pose!, last, before, moves[m - 1].end, moves[m].start), text: rotationText(last, before) },
+function heldMoves(moves: readonly Move[], path: readonly Seen[], pose: Pose | null): HeldMove[] {
+  const held = path.map(({ before, naming }, m): HeldMove => {
+    const last = path[m - 1]?.naming.after ?? before;
+    return {
+      before, after: naming.after, text: naming.text,
+      rotation: sameHold(last, before) ? null
+        : { at: whenTurned(pose!, last, before, moves[m - 1].end, moves[m].start), text: rotationText(last, before), stays: true },
+    };
+  });
+  if (!pose) return held;
+
+  /** How far the cube was from how this move says it was held, just before it and just after, in degrees. */
+  const off = (m: number): number => {
+    const gapBefore = m ? moves[m].start - moves[m - 1].end : Infinity;
+    const gapAfter = m + 1 < moves.length ? moves[m + 1].start - moves[m].end : Infinity;
+    const before = pose(gapBefore < 2 * TURN_MS ? moves[m].start - gapBefore / 2 : moves[m].start - TURN_MS).angleTo(holdRotation(held[m].before));
+    const after = pose(moves[m].end + Math.min(100, gapAfter / 2)).angleTo(holdRotation(held[m].after));
+    return Math.min(before, after) * DEGREES;
   };
-});
+  /** What the cube has been leant by without getting anywhere, as one rotation. */
+  let leant = new Quaternion();
+  held.forEach(({ rotation }, m) => {
+    if (!rotation) return;
+    const turned = holdRotation(held[m].before).clone().multiply(holdRotation(held[m - 1].after).clone().invert());
+    const back = turned.clone().multiply(leant);
+    // The way back from a lean is no rotation either.
+    if (leant.w < 0.99 && Math.abs(back.w) > 0.99) {
+      rotation.stays = false;
+      leant = new Quaternion();
+      return;
+    }
+    let until = m + 1;
+    while (until < held.length && !held[until].rotation) until++;
+    let nearest = Infinity;
+    for (let k = m; k < until; k++) nearest = Math.min(nearest, off(k));
+    rotation.stays = nearest <= ARRIVED;
+    leant = rotation.stays ? new Quaternion() : back;
+  });
+  return held;
+}
+
+/** Within this many degrees of a hold, the cube was in it. A quarter turn that stops over a third short of that was a lean. */
+const ARRIVED = 28;
 
 /** The last moment before `end` when the cube was still closer to the hold it came from. */
 function whenTurned(pose: Pose, from: Hold, to: Hold, start: number, end: number): number {

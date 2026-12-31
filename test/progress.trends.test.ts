@@ -236,6 +236,33 @@ describe('steps', () => {
     expect(newer.missing(solves)).toHaveLength(120);
   });
 
+  it('keeps how often the cube was turned for solves that have it, and reads those kept before without it', async () => {
+    const reviewed = someone(9).slice(-6);
+    const solves = reviewed.map(({ solve }) => solve);
+    const withGyro = (steps: StepSummary, each: number): StepSummary => {
+      const turned = (step: StepSummary['cross'], rotations: number) => ({ ...step, rotations });
+      return { ...steps, cross: turned(steps.cross, 0), f2l: turned(steps.f2l, each * steps.pairs.length), oll: turned(steps.oll, 0), pll: turned(steps.pll, 1), pairs: steps.pairs.map((pair) => turned(pair, each)), mistakes: steps.mistakes.map((one) => turned(one, 0)) };
+    };
+    // Every other solve was made with a gyro.
+    const steps = new Map(reviewed.map(({ solve, steps: plain }, i) => [solve.id, i % 2 ? plain : withGyro(plain, i)]));
+    const disk = new Map<string, unknown>();
+    const cache = { setting: async <T>(key: string) => structuredClone(disk.get(key)) as T | undefined, set: async (key: string, value: unknown) => { disk.set(key, structuredClone(value)); } };
+    const recording = async (id: string) => ({ id, start: '', turns: '', times: [], tilt: [], cube: '' });
+    const first = new Summaries(cache, recording, (solve) => steps.get(solve.id)!, 1);
+    await first.catchUp(solves);
+    const second = new Summaries(cache, recording, () => null, 1);
+    await second.load(solves);
+    const read = second.reviewed(solves);
+    expect(read.map((one) => one.steps)).toEqual(solves.map(({ id }) => steps.get(id)));
+    expect(read.map((one) => one.steps.f2l.rotations === undefined)).toEqual([false, true, false, true, false, true]);
+    expect(read[4].steps.pairs[0].rotations).toBe(4);
+    // What a version before this one kept has two lists for each solve, and still reads.
+    for (const [key, chunk] of disk) disk.set(key, { ...(chunk as object), steps: Object.fromEntries(Object.entries((chunk as { steps: Record<string, unknown[]> }).steps).map(([id, kept]) => [id, kept.slice(0, 2)])) });
+    const older = new Summaries(cache, recording, () => null, 1);
+    await older.load(solves);
+    expect(older.reviewed(solves).map((one) => one.steps.f2l)).toEqual(reviewed.map((one) => one.steps.f2l));
+  });
+
   it('must add up to the whole solve', () => {
     const [{ solve, steps }] = someone(8);
     expect(addsUp(solve, steps)).toBe(true);

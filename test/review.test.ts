@@ -313,7 +313,7 @@ describe('timing', () => {
     expect(pair("U R U' R' R U R' R U' R' U' L' U L").map(([, ok]) => ok)).toEqual([true, false]);
     for (const [i, { solve, recording }] of SOLVES.entries()) {
       const { cases, pairs } = summarise(solve, recording)!;
-      for (const { step, thinking, turning, turns } of cases.filter(({ step }) => step < 5)) expect({ thinking, turning, turns }).toEqual(pairs[step - 1]);
+      for (const { step, thinking, turning, turns } of cases.filter(({ step }) => step < 5)) expect(pairs[step - 1]).toMatchObject({ thinking, turning, turns });
       expect(cases.some(({ step, ok }) => step === 6 && !ok)).toBe(REVIEWS[i].steps[6].looks.length > 1);
     }
   });
