@@ -2,6 +2,7 @@ import { type ReadonlySignal, batch, computed, effect, signal, untracked } from 
 import type { CubeMove } from '../bluetooth/session';
 import { type AlgStep, type Hold, SOLVING_HOLD, heldText } from '../cube/hold';
 import { SOLVED, type Turn, applyTurns, formatTurn, formatTurns, parseTurn, parseTurns } from '../cube/state';
+import { titled, triggerOf } from '../cube/triggers';
 import { DOT_MOVE, LINE_MOVE } from '../lastlayer';
 import { type Attempt, type ItemId, isLastLayer, kindOf } from '../training';
 import type { Highlight } from '../view3d';
@@ -46,14 +47,12 @@ const MOST_TIMES = 3;
 /** Most people notice a wrong turn themselves. */
 const WRONG_MS = 500;
 const CENTERS = ['F', 'R', 'B', 'L'];
-/** Patterns that everyone knows by a name. */
-const NAMES: Record<string, string> = { "R U R' U'": 'Sexy move', "R' F R F'": 'Sledgehammer' };
 /** In two looks, these are done the same from any side that shows a line or a dot. Only one of those is the whole case. */
 const STRAIGHT: readonly ItemId[] = [LINE_MOVE, DOT_MOVE].map((id) => itemOf('oll', id));
 
 /** A way, and how many of its turns are done. */
 interface At { walk: Walk; done: number }
-/** All of its turns, in patterns. They stay in view until they're done. `step`: they take one pattern at a time. */
+/** All of its turns, in patterns. They stay in view until they're done, on one line. `step`: they're led through it a pattern at a time. */
 export interface Alg { patterns: readonly (readonly string[])[]; done: number; step: boolean }
 /** The algorithm as the way to where it begins: done twice or three times, it brings the cube back. `left` counts this time as well. */
 export interface Round extends Alg { left: number; of: number }
@@ -466,7 +465,9 @@ export class Coached implements CubeListener {
   private thoughtAt({ walk, done }: At, pattern = ''): Said {
     if (isLastLayer(this.practice.task.peek()!.item)) {
       const { text, lit } = hintIn(walk, done);
-      const name = NAMES[pattern] ?? '';
+      // A pattern that everyone knows by a name.
+      const known = triggerOf(pattern);
+      const name = known ? titled(known) : '';
       return { look: text.toLowerCase().includes(name.toLowerCase()) ? '' : name && `${name}.`, text, lit, about: [] };
     }
     const { ideas } = walk;
