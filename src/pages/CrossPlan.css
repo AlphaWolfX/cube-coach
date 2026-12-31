@@ -1,0 +1,19 @@
+/* The whole cross before the first turn: its edges in the order they go in, and a sentence for the one that's looked at. */
+.cross-plan { display: flex; flex: none; flex-direction: column; align-items: center; width: 100%; animation: solve-in .35s ease-out; }
+.cross-plan-title { margin: 0; }
+.cross-plan-edges { display: flex; justify-content: center; gap: var(--1); }
+/* An edge of the cross as it lies in the hand: its color on the side, white below. The same colors as in src/view3d/studio.ts. */
+.cross-plan-edges button { --ink: #000; position: relative; display: grid; place-items: center; width: 52px; height: var(--touch); padding: 0; border: 0; background: none; -webkit-tap-highlight-color: transparent; }
+.cross-plan-edges [data-edge='R'] { --edge: #d8100c; --ink: #fff; }
+.cross-plan-edges [data-edge='L'] { --edge: #ff7600; }
+.cross-plan-edges [data-edge='F'] { --edge: #12bf1c; }
+.cross-plan-edges [data-edge='B'] { --edge: #0063d8; --ink: #fff; }
+.cross-plan-edges span { display: grid; place-items: center; width: 30px; height: 21px; border-radius: 6px 6px 3px 3px; background: var(--edge); color: var(--ink); font: 600 13px/1 var(--font); font-variant-numeric: tabular-nums; margin-bottom: 9px; box-shadow: 0 9px 0 -1px #eeeeec; }
+/* The one that's looked at. */
+.cross-plan-edges button::after { content: ''; position: absolute; inset: 2px 5px; border: 2px solid transparent; border-radius: 12px; transition: border-color var(--fade); }
+.cross-plan-edges [aria-pressed='true']::after { border-color: var(--text); }
+.cross-plan-edges button:focus-visible::after { border-color: var(--f2l); }
+/* In already: there, but not among those to place. */
+.cross-plan-edges [data-in] span { opacity: .38; }
+.cross-plan-edges [data-in]:has(+ :not([data-in])) { margin-right: var(--2); }
+.cross-plan-idea { display: grid; align-content: center; width: 100%; min-height: 46px; margin: 0; padding: 0 var(--2); text-wrap: balance; }

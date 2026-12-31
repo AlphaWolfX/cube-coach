@@ -15,7 +15,7 @@ import type { CubeLink } from './link';
 import type { Helper } from './settings';
 import { halfOf } from './solving';
 import type { Training } from './training';
-import { type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, litNow, nextOnCube, pictureOf, turnsIn } from './walks';
+import { type CrossOrder, type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, litNow, nextOnCube, pictureOf, turnsIn } from './walks';
 
 export interface StuckOptions {
   ask: AskCoach;
@@ -100,6 +100,9 @@ export class Stuck {
 
   /** With the helper on: what to look for next, before it's time for that. */
   readonly coming = signal('');
+  /** Led through every step, before the first turn: the whole cross to think through, and which of its edges is looked at. */
+  readonly plan = signal<CrossOrder | null>(null);
+  readonly planAt = signal(0);
 
   private readonly helped = new Set<Step>();
   /** The cube as it is. Empty outside a solve. */
@@ -110,6 +113,9 @@ export class Stuck {
   private at: { walk: Walk; done: number } | null = null;
   /** Something else than the yellow side was turned since. */
   private begun = false;
+  /** Anything was turned since the scramble, and the plan was said. */
+  private moved = false;
+  private planSaid = false;
   private astray = 0;
   /** They asked out loud, so it answers out loud. */
   private isAloud = false;
@@ -144,14 +150,23 @@ export class Stuck {
   /** The scramble is done, and they're looking at the cross. */
   ready(state: string): void {
     [this.state, this.hadCross, this.asked.value, this.coming.value, this.left] = [state, false, false, '', 4];
-    [this.told, this.toldLeft] = ['', NONE];
+    [this.told, this.toldLeft, this.moved, this.planSaid] = ['', NONE, false, false];
     this.listen();
     if (this.leads) this.lead();
+  }
+
+  /** Another edge of the plan: its place on the cube, and what gets it there. Nothing is turned for that. */
+  lookAt(edge: number): void {
+    const planned = this.plan.peek()?.edges[edge];
+    if (!planned || this.planAt.peek() === edge) return;
+    batch(() => { [this.planAt.value, this.lit.value] = [edge, planned.lit]; });
   }
 
   /** One turn of a running solve, in cube names, and the cube after it. */
   turn(turn: Turn, state: string): void {
     this.state = state;
+    // The plan was for before. From here every turn has its own idea.
+    [this.moved, this.plan.value] = [true, null];
     if (!this.isTold) this.lit.value = null;
     if (crossDone(state)) this.hadCross = true;
     const { met } = this;
@@ -177,7 +192,7 @@ export class Stuck {
   /** Turns were lost, and this is how the cube really is. */
   startFrom(state: string): void {
     this.forget();
-    this.state = state;
+    [this.state, this.moved] = [state, true];
     if (crossDone(state)) this.hadCross = true;
     this.lookAtTop(state);
     this.update();
@@ -208,7 +223,7 @@ export class Stuck {
   /** The voice was switched on again. */
   sayAgain(): void {
     if (!this.helping.peek() || !this.at) return;
-    [this.isAloud, this.said] = [true, ''];
+    [this.isAloud, this.said, this.planSaid] = [true, '', false];
     this.update();
   }
 
@@ -363,6 +378,11 @@ export class Stuck {
     if (this.state !== state || this.met) return;
     if (!next) return this.notNow();
     this.meet(this.early(next, state, hold));
+    const order = (this.leads && !this.moved && next.order) || null;
+    // Held another way round, it's the same cross, and they were looking at one of its edges.
+    const looked = this.plan.peek()?.edges[this.planAt.peek()]?.edge;
+    const at = order?.edges.findIndex(({ edge, isIn }) => (looked ? edge === looked : !isIn)) ?? 0;
+    batch(() => { [this.plan.value, this.planAt.value] = [order, Math.max(0, at)]; });
     if (this.isAsked) this.helped.add(next.step);
     if (this.helping.peek() || this.name.peek()) {
       this.name.value = next.name;
@@ -526,6 +546,8 @@ export class Stuck {
 
   /** The next turn as the cube shows it: a turn of the middle layer is one arrow. */
   onCube(): NextOnCube {
+    // While the cross is thought through, the cube shows where an edge goes, and no turn.
+    if (this.plan.value) return nextOnCube(undefined, []);
     const { value: turn } = this.next;
     const { met, at } = this;
     return turn && met?.follower && at ? nextOnCube(turn, met.follower.ahead, turnsIn(at.walk), met.follower.way?.done) : nextOnCube(turn, []);
@@ -558,6 +580,8 @@ export class Stuck {
       // It stays in view, but nobody who has another way in mind has to take that back.
       const isOwn = this.isOffered && this.astray > OWN_WAY;
       this.next.value = ahead.length && !isOwn ? halfOf({ id: `help ${ahead.length}`, text: formatTurn(ahead[0]), wrong: isOff }, before ? [before] : []) : undefined;
+      const planned = this.plan.peek()?.edges[this.planAt.peek()];
+      if (planned) this.lit.value = planned.lit;
     });
   }
 
@@ -583,8 +607,8 @@ export class Stuck {
       [this.said, this.times, this.isDue] = [what, isNew ? 1 : this.times + 1, false];
       cues.talk(() => {
         if (!this.isStill(what)) return '';
-        // The cross's ideas say which edge it is.
-        if (idea) return spokenText(this.met!.step === 'cross' ? idea : this.introduce(idea));
+        // The cross's ideas say which edge it is. The plan for all of it comes before the first one, once.
+        if (idea) return spokenText(`${this.planOnce()}${this.met!.step === 'cross' ? idea : this.introduce(idea)}`);
         return back ? `Back. ${spokenTurn(back)}.` : this.introduce(spokenBite(this.news(hintIn(walk, this.at!.done).text), due(turnsIn(walk), this.at!.done)));
       });
       if (this.times < MOST_TIMES) again();
@@ -598,6 +622,13 @@ export class Stuck {
     if (back && isNew) this.timer = setTimeout(tell, WRONG_MS);
     else if (isNew || this.isDue) tell();
     else if (this.times < MOST_TIMES) again();
+  }
+
+  private planOnce(): string {
+    const plan = this.plan.peek();
+    if (!plan || this.planSaid) return '';
+    this.planSaid = true;
+    return `${plan.spoken} `;
   }
 
   /** Nothing else has come up since. If something has, this is told again once it's due again. */
@@ -623,7 +654,7 @@ export class Stuck {
     clearTimeout(this.timer);
     const isTalking = this.name.peek() !== '' || this.helping.peek();
     this.forgetName();
-    [this.helping.value, this.isAloud, this.isShowing, this.isOffered, this.called] = [false, false, false, false, ''];
+    [this.helping.value, this.isAloud, this.isShowing, this.isOffered, this.called, this.plan.value] = [false, false, false, false, '', null];
     if (isTalking) this.options.cues.finish();
     [this.met, this.said, this.times, this.isDue, this.begun, this.astray] = [null, '', 0, false, false, 0];
   }
