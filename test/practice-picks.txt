@@ -41,7 +41,7 @@ weak cross and looking, last layer fine (48 s)
     sessions with more than one new thing: 0
     sessions where the new thing came before the weak point: 0
     sessions with a new thing and no weak point: 2
-    in 5-minute sessions, week 1: cross 27%, looking 63%, new 0%, review 0%; sessions without cross or looking: 0 of 7
+    in 5-minute sessions, week 1: cross 21%, looking 79%, new 0%, review 0%; sessions without cross or looking: 0 of 7
 first two layers fine, last layer weak (47 s)
   week 1                          0%      0%       0%       86%         6%    7%      4.6 / 6.8 s
   week 2                          0%      0%       0%       89%         4%    7%      4.6 / 6.8 s

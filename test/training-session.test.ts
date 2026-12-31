@@ -215,14 +215,14 @@ describe('today’s session', () => {
   it('never lets something new push the weak point out: where there isn’t room for both, the new one waits', () => {
     const known = [...two, go('pll:T', 19)];
     const names = (more: Partial<SessionInput>) => plan({ attempts: known, ...more }).map(({ part }) => part);
-    for (const minutes of [3, 4]) expect(names({ minutes }), `${minutes} minutes`).toEqual(['weak', 'solves']);
-    for (const minutes of [5, 8, 10, 15, 30]) expect(names({ minutes }).filter((part) => part !== 'review'), `${minutes} minutes`).toEqual([...names({ minutes }).filter((part) => part === 'weak'), 'new', 'solves']);
-    // However long the session, the new one never takes more than the weak points.
+    for (const minutes of [3, 4, 5, 6]) expect(names({ minutes }).filter((part) => part !== 'weak'), `${minutes} minutes`).toEqual(['solves']);
+    for (const minutes of [7, 8, 10, 15, 30]) expect(names({ minutes }).filter((part) => part !== 'review'), `${minutes} minutes`).toEqual([...names({ minutes }).filter((part) => part === 'weak'), 'new', 'solves']);
+    // However long the session, the new one is planned for a quarter of the practice at most.
     for (let minutes = 3; minutes <= 30; minutes++) {
       const parts = plan({ attempts: known, minutes });
       const [weak, fresh] = [seconds(parts.filter(({ part }) => part === 'weak')), seconds(parts.filter(({ part }) => part === 'new'))];
       expect(weak, `${minutes} minutes`).toBeGreaterThanOrEqual(minutes > 3 ? 90 : 55);
-      expect(fresh, `${minutes} minutes`).toBeLessThanOrEqual(weak);
+      expect(fresh, `${minutes} minutes`).toBeLessThanOrEqual(weak / 2);
     }
     // One that was begun and has to wait is at least gone over, so that it isn't lost.
     const started = [...known, go('pll:Jb', 19, 0, { mode: 'learn', helped: true }), go('pll:Jb', 19, 1, { ok: false })];

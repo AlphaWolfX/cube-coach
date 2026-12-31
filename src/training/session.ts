@@ -83,6 +83,8 @@ const ENOUGH_GAPS = 5;
 const LEAST_NEW = 4;
 /** What a new case usually takes, to plan the rest by. */
 const USUAL_NEW = 5;
+/** Beside weak points, something new is planned for this part of the practice at most. */
+const NEW_PART = 1 / 4;
 /** One weak point takes at least this long and at most that, however long the session is. All of them together take this part of the session at most: the rest is for real solves. */
 const WEAK_SECONDS = { least: 90, most: 240 };
 const WEAK_PART = 2 / 3;
@@ -160,11 +162,13 @@ export function planSession(input: SessionInput): SessionPart[] {
   let due = goOver(fresh?.item);
   const room = left - cost(due.items);
 
-  // The weak point comes first. Something new only comes besides it, never instead: without room for both, it waits.
+  // The weak points come first. Something new only comes besides them, never instead: it's planned for a quarter of the
+  // practice at most, and where that's too little to learn anything, it waits for a longer session.
   const perNew = fresh ? perGo(fresh.item) : 0;
-  const forNew = room - (weak.length && !newLeads ? WEAK_SECONDS.least : 0);
-  const newGoes = fresh && forNew >= LEAST_NEW * perNew ? Math.min(NEW_GOES, Math.floor(forNew / perNew)) : 0;
-  const newSeconds = Math.min(newGoes, weak.length ? USUAL_NEW : NEW_GOES) * perNew;
+  const beside = weak.length > 0 && !newLeads;
+  const forNew = beside ? room * NEW_PART : room;
+  const newGoes = fresh && forNew >= LEAST_NEW * perNew ? Math.min(NEW_GOES, Math.floor(room / perNew)) : 0;
+  const newSeconds = Math.min(newGoes, beside ? Math.min(USUAL_NEW, Math.floor(forNew / perNew)) : NEW_GOES) * perNew;
   // An unfinished case that has to wait is at least gone over.
   if (fresh && !newGoes) due = goOver();
 

@@ -299,7 +299,7 @@ export class Training {
 
   /** The cases nothing begins: the perms that wait on the path, and every OLL beyond two looks until solves are fast enough for those. */
   private waits(): Set<ItemId> {
-    return new Set([...heldBack(this.way.peek()), ...waiting({ catalogue: this.catalogue, reports: this.reports })]);
+    return waiting({ catalogue: this.catalogue, reports: this.reports, path: this.way.peek() });
   }
 
   /** One case until it's gone right three times in a row. With `alg`, by another algorithm than the one that's taught. */
