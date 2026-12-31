@@ -10,7 +10,7 @@ import { pathBetween } from '../src/scramble/generate';
 import { Store } from '../src/storage/store';
 import { LOOK_PAIRS, type NextTask, type Task, reviews } from '../src/training';
 import { ask } from './ask';
-import { HELD, Hands, setUp, addSolves } from './practice-bench';
+import { HELD, Hands, PATIENT, setUp, addSolves } from './practice-bench';
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeEach(() => {
@@ -206,7 +206,7 @@ describe('today’s session', () => {
     expect(training.session()).not.toBe(session);
     vi.useRealTimers();
     await new Promise((done) => setTimeout(done, 50));
-    const again = new Store(name, ['github']);
+    const again = new Store(name, ['github'], PATIENT);
     const stored = (await again.notes<{ attempts: { at: string }[] }>('practice')).flatMap(({ data }) => data.attempts);
     expect(stored.sort((a, b) => (a.at < b.at ? -1 : 1))).toEqual(drilled);
   });

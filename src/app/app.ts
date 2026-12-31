@@ -12,6 +12,7 @@ import { FilesBackup } from '../storage/files';
 import { Store } from '../storage/store';
 import type { AskCoach, answers } from './answers';
 import { OnlineBackup } from './backup';
+import { CATALOGUE } from './catalogue';
 import { createPicture } from './cube';
 import { SolveFiles } from './files';
 import { Health } from './health';
@@ -207,7 +208,7 @@ export function createApp({ simulate = false } = {}): App {
     clearTimeout(again);
     opening = opening.then(async () => {
       if (training.peek()) return training.peek()!.reload();
-      training.value = await Training.open({ ask, catalogue: __CATALOGUE__, path: real.path, link, settings, progress, notes: store, cues, asAsked, saved });
+      training.value = await Training.open({ ask, catalogue: CATALOGUE, path: real.path, link, settings, progress, notes: store, cues, asAsked, saved });
       tries = 0;
       trainingProblem.value = '';
     }).catch((error: unknown) => {

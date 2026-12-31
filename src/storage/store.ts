@@ -13,19 +13,18 @@ const asPromise = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject
   request.onerror = () => reject(request.error);
 });
 
+/** How long the database may take to open, to read and to write before it's taken for stuck. A big import is one write. */
+const GRACE_MS = 300;
+export const PATIENCE = { open: 4_000, read: 4_000, write: 60_000 };
+
 /**
  * Solves on this device. Everything saved or changed is also queued for each
  * backup, in the same step, so nothing can be saved without being backed up later.
  */
-/** How long the database may take to open, to read and to write before it's taken for stuck. A big import is one write. */
-const OPEN_MS = 4_000;
-const READ_MS = 8_000;
-const WRITE_MS = 60_000;
-
 export class Store {
   private db: Promise<IDBDatabase> | null = null;
 
-  constructor(readonly name: string, private readonly targets: readonly string[] = []) {}
+  constructor(readonly name: string, private readonly targets: readonly string[] = [], private readonly patience = PATIENCE) {}
 
   private open(): Promise<IDBDatabase> {
     this.db ??= new Promise((resolve, reject) => {
@@ -35,7 +34,7 @@ export class Store {
       const late = setTimeout(() => {
         isLate = true;
         reject(new Error('The storage didn’t open.'));
-      }, OPEN_MS);
+      }, this.patience.open);
       request.onupgradeneeded = ({ oldVersion }) => {
         const db = request.result;
         if (oldVersion < 1) {
@@ -85,7 +84,10 @@ export class Store {
       finished.catch(() => {});
       let timer: ReturnType<typeof setTimeout>;
       const silent = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('The storage isn’t answering.')), mode === 'readonly' ? READ_MS : WRITE_MS);
+        // A phone that slept through the wait lets this fire before the answers that were held up with it: those get a moment more.
+        timer = setTimeout(() => {
+          timer = setTimeout(() => reject(new Error('The storage isn’t answering.')), GRACE_MS);
+        }, mode === 'readonly' ? this.patience.read : this.patience.write);
       });
       silent.catch(() => {});
       try {

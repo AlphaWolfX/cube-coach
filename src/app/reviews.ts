@@ -1,7 +1,7 @@
 import { Unanswered } from '../background';
 import type { Hold } from '../cube/hold';
 import { type Earlier, REVIEW_VERSION, type Review } from '../review';
-import type { Solve } from '../solve/solve';
+import type { Recording, Solve } from '../solve/solve';
 import type { Store } from '../storage/store';
 import type { ItemId } from '../training';
 import type { AskCoach } from './answers';
@@ -105,7 +105,7 @@ export class Reviews {
   }
 
   private async quick(solve: Solve, before: readonly Earlier[]): Promise<Review | null> {
-    const [recording, own] = await Promise.all([this.options.library.recording(solve.id), this.read(solve)]);
+    const [recording, own] = await Promise.all([this.recording(solve), this.read(solve)]);
     if (!recording) return null;
     const review = await this.options.ask('reviewSolve', solve, recording, before, own?.centre ?? this.centres.get(solve.id) ?? null, this.options.theirs?.() ?? []);
     return review && own ? { ...review, takeaway: own.takeaway, findings: own.findings } : review;
@@ -135,13 +135,20 @@ export class Reviews {
 
   private async look(solve: Solve, centre: Hold | null = null): Promise<Review | null> {
     const { ask, library } = this.options;
-    const [recording, before, kept] = await Promise.all([library.recording(solve.id), this.before(solve), this.read(solve)]);
+    const [recording, before, kept] = await Promise.all([this.recording(solve), this.before(solve), this.read(solve)]);
     if (!recording) return null;
     const review = await ask('reviewSolve', solve, recording, before, kept?.centre ?? this.centres.get(solve.id) ?? centre, this.options.theirs?.() ?? []);
     if (!review) return null;
     if (kept) return { ...review, takeaway: kept.takeaway, findings: kept.findings };
     this.keep(solve, review);
     return review;
+  }
+
+  /** Its turns. If they can't be read, that's the storage and not the solve: it may be different the next time. */
+  private recording(solve: Solve): Promise<Recording | null> {
+    return this.options.library.recording(solve.id).catch((error: unknown) => {
+      throw new Unanswered(error instanceof Error ? error.message : String(error));
+    });
   }
 
   /** The solves one is compared with: those before it, or the latest. Newest first. */
@@ -185,7 +192,7 @@ export class Reviews {
     let work = this.works.get(solve.id);
     if (!work) {
       work = (async () => {
-        const recording = await this.options.library.recording(solve.id);
+        const recording = await this.recording(solve);
         const review = recording && await this.options.ask('reviewSolve', solve, recording, before, this.centres.get(solve.id) ?? null, this.options.theirs?.() ?? []);
         return review && this.keep(solve, review);
       })().finally(() => this.works.delete(solve.id));
