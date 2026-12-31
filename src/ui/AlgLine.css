@@ -1,7 +1,7 @@
 /* The whole algorithm on one line, as wide as the page allows. The gaps are the ones in fit.ts. */
 .alg-line { display: grid; align-content: center; justify-items: center; width: 100%; min-width: 0; }
 .alg-line .patterns { flex-wrap: nowrap; justify-content: center; column-gap: .24em; row-gap: 18px; line-height: 1.3; letter-spacing: -.02em; }
-.alg-line[data-lines='2'] .patterns { flex-wrap: wrap; }
+.alg-line:not([data-lines='1']) .patterns { flex-wrap: wrap; }
 .alg-line .pattern { gap: .14em; }
 .alg-line .pattern::before { margin-right: -.2em; }
 .alg-line .pattern::after { margin-left: -.2em; }
