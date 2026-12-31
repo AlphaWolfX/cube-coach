@@ -3,7 +3,7 @@ import { cubeFace, type Hold } from '../cube/hold';
 import { FACES, type Face, NORMALS, type NextTurn, type Turn, type Vec } from '../cube/state';
 import { PIECES, type Sticker } from './pieces';
 import { axisOf } from './motion';
-import { DEGREE, type Quat, around, cross, dot, fromAxes, invert, multiply, rotate } from './quat';
+import { DEGREE, type Quat, angleBetween, around, cross, dot, fromAxes, invert, multiply, rotate } from './quat';
 
 /** Degrees to the right of the front, and above it. */
 export interface Look { turn: number; height: number }
@@ -40,7 +40,7 @@ export function facing(sticker: Sticker, at: Vec, toCamera: Quat): number {
 }
 
 /** A sticker seen flatter than this is hard to read. */
-const READABLE = 0.2;
+export const READABLE = 0.2;
 
 export interface Placed { sticker: Sticker; at: Vec }
 
@@ -71,6 +71,22 @@ export function peekLook(placed: readonly Placed[], orientation: Quat, from: Loo
   }
   return best;
 }
+
+/**
+ * Where the two usual sides don't reach: from below, from further round, and from both. The back and the underside
+ * each show from some of them, and none is more than a quarter turn and a tip away, so it never spins.
+ */
+export const furtherLooks = ({ turn, height }: Look): Look[] => {
+  const side = Math.abs(turn);
+  return [1, -1].flatMap((to) => [{ turn: to * side, height: -height }, { turn: to * (side + 90), height }, { turn: to * (side + 90), height: -height }]);
+};
+
+/** How far the camera goes from one look to another, as an angle. */
+export const lookAngle = (a: Look, b: Look): number => angleBetween(lookTurn(a), lookTurn(b));
+
+/** How many of these marks show. One readable sticker of a piece or of a place is enough to find it. */
+export const marksSeen = (marks: readonly (readonly Placed[])[], toCamera: Quat, least = READABLE): number =>
+  marks.filter((mark) => mark.some(({ sticker, at }) => facing(sticker, at, toCamera) > least)).length;
 
 /** The view from exactly the other side: it shows every sticker the first one hides. */
 export const fromBehind = ({ turn, height }: Look): Look => ({ turn: turn + 180, height: -height });

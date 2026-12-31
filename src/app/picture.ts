@@ -19,8 +19,12 @@ export interface CubePicture {
   next(turn: NextTurn | null, wrong?: boolean): void;
   /** Keeps these pieces in colour and turns all others black. Null brings every colour back. */
   highlight(highlight: Highlight | null): void;
-  /** Looks from whichever side shows these pieces better, or from the usual one with null. False if some stay hidden: then `peek`. */
-  lookAt(pieces: readonly string[] | null, colour?: Face): boolean;
+  /**
+   * Looks from whichever side shows these pieces better, or from the usual one with null. False if some stay hidden: then `peek`.
+   * With `keep`, what's marked stays in view by itself from then on: a mark at the back or underneath is looked at from
+   * further round until a turn or a tilt of the real cube shows it, and nothing has to peek.
+   */
+  lookAt(pieces: readonly string[] | null, colour?: Face, keep?: boolean): boolean;
   /** Swings round for a moment to show hidden pieces, or the whole far side. Resolves once it's back, or cut short. */
   peek(pieces?: readonly string[]): Promise<void>;
 }
@@ -35,7 +39,7 @@ class Remembered implements CubePicture {
   coming: NextTurn | null = null;
   private wrong = false;
   private lit: Highlight | null = null;
-  private looking: { pieces: readonly string[] | null; colour?: Face } = { pieces: null };
+  private looking: { pieces: readonly string[] | null; colour?: Face; keep?: boolean } = { pieces: null };
   constructor(private readonly view: () => CubePicture | null, private state = SOLVED, private held: Quat | Hold | null = null) {}
 
   show(state: string): void { this.state = state; this.parts = []; this.view()?.show(state); }
@@ -48,9 +52,9 @@ class Remembered implements CubePicture {
   setHold(hold: Hold): void { this.held = hold; this.view()?.setHold(hold); }
   next(turn: NextTurn | null, wrong = false): void { this.coming = turn; this.wrong = wrong; this.view()?.next(turn, wrong); }
   highlight(highlight: Highlight | null): void { this.lit = highlight; this.view()?.highlight(highlight); }
-  lookAt(pieces: readonly string[] | null, colour?: Face): boolean {
-    this.looking = { pieces, colour };
-    return this.view()?.lookAt(pieces, colour) ?? true;
+  lookAt(pieces: readonly string[] | null, colour?: Face, keep?: boolean): boolean {
+    this.looking = { pieces, colour, keep };
+    return this.view()?.lookAt(pieces, colour, keep) ?? true;
   }
   peek(pieces?: readonly string[]): Promise<void> { return this.view()?.peek(pieces) ?? Promise.resolve(); }
 
@@ -68,7 +72,7 @@ class Remembered implements CubePicture {
     }
     view.next(this.coming, this.wrong);
     view.highlight(this.lit);
-    view.lookAt(this.looking.pieces, this.looking.colour);
+    view.lookAt(this.looking.pieces, this.looking.colour, this.looking.keep);
   }
 }
 

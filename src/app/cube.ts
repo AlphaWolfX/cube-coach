@@ -16,7 +16,8 @@ function draw(host: HTMLElement): DrawnCube {
     setHold: (hold) => view.setHold(hold),
     next: (turn, wrong) => view.showNext(turn, { wrong }),
     highlight: (highlight) => view.highlight(highlight),
-    lookAt(pieces, colour) {
+    lookAt(pieces, colour, keep) {
+      if (pieces && keep) { view.keepInView(pieces, colour); return true; }
       if (pieces) return view.bringIntoView(pieces, colour);
       view.setLook(LOOK);
       return true;
