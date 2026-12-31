@@ -300,6 +300,8 @@ private final class Reader: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizer
     }
 
     private static let pause = 0.3
+    /// Whoever waits longer than this for a line hears it the other way.
+    private static let patience = 4.0
     private let sound: Sound
     private let renderer = Renderer()
     private var synthesizer = AVSpeechSynthesizer()
@@ -387,8 +389,12 @@ private final class Reader: NSObject, AVAudioPlayerDelegate, AVSpeechSynthesizer
     }
 
     private func play(_ line: Line) {
-        renderer.render(line.sentences[line.at], with: line.voice, isUrgent: true) { take in
-            guard self.current === line else { return }
+        let at = line.at
+        after(Self.patience) {
+            if self.current === line, line.at == at, line.utterance == nil, self.player == nil { self.speak(line) }
+        }
+        renderer.render(line.sentences[at], with: line.voice, isUrgent: true) { take in
+            guard self.current === line, line.utterance == nil else { return }
             guard let take, let player = try? AVAudioPlayer(data: take.data, fileTypeHint: AVFileType.wav.rawValue) else { return self.speak(line) }
             player.delegate = self
             guard player.play() else { return self.speak(line) }
@@ -525,7 +531,8 @@ private final class Take {
     }
 }
 
-/// Turns sentences into finished sound, one after the other, and remembers them. Everything here is on the main thread.
+/// Turns sentences into finished sound, one after the other, and remembers them. Loading a voice can take seconds, in which
+/// the thread that asked for it stands still. So that happens on a queue of its own. It's asked, and answers, on the main thread.
 private final class Renderer: NSObject, AVSpeechSynthesizerDelegate {
     private final class Job {
         let key: NSString
@@ -547,11 +554,14 @@ private final class Renderer: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Nothing for this long means that nothing will come.
     private static let patience = 3.0
-    private var synthesizer = AVSpeechSynthesizer()
+    private let takes = NSCache<NSString, Take>()
+    /// Only touched on the main thread.
+    private var fails = 0
+    private let queue = DispatchQueue(label: "voice", qos: .userInitiated)
+    // These only on the queue.
+    private var synthesizer: AVSpeechSynthesizer?
     private var running: Job?
     private var jobs: [Job] = []
-    private let takes = NSCache<NSString, Take>()
-    private var fails = 0
 
     /// It failed twice in a row, so the next line shouldn't wait for it.
     var isUseful: Bool { fails < 2 }
@@ -562,10 +572,8 @@ private final class Renderer: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func setUp() {
-        synthesizer = AVSpeechSynthesizer()
-        synthesizer.delegate = self
         fails = 0
-        if let job = running { finish(job, nil) }
+        queue.async { if let job = self.running { self.giveUp(job) } else { self.synthesizer = nil } }
     }
 
     func tryAgain() { fails = 0 }
@@ -576,34 +584,41 @@ private final class Renderer: NSObject, AVSpeechSynthesizerDelegate {
             then?(take)
             return
         }
-        let job: Job
-        if let running, running.key == key {
-            job = running
-        } else {
-            if let index = jobs.firstIndex(where: { $0.key == key }) {
-                job = jobs.remove(at: index)
+        queue.async {
+            // It may have been finished just now.
+            if let take = self.takes.object(forKey: key) { return DispatchQueue.main.async { then?(take) } }
+            let job: Job
+            if let running = self.running, running.key == key {
+                job = running
             } else {
-                let utterance = AVSpeechUtterance(string: words)
-                utterance.voice = voice
-                job = Job(key: key, utterance: utterance, isUrgent: isUrgent)
+                if let index = self.jobs.firstIndex(where: { $0.key == key }) {
+                    job = self.jobs.remove(at: index)
+                } else {
+                    let utterance = AVSpeechUtterance(string: words)
+                    utterance.voice = voice
+                    job = Job(key: key, utterance: utterance, isUrgent: isUrgent)
+                }
+                if isUrgent { job.isUrgent = true }
+                self.jobs.insert(job, at: job.isUrgent ? self.jobs.firstIndex { !$0.isUrgent } ?? self.jobs.count : self.jobs.count)
             }
-            if isUrgent { job.isUrgent = true }
-            jobs.insert(job, at: job.isUrgent ? jobs.firstIndex { !$0.isUrgent } ?? jobs.count : jobs.count)
+            if let then { job.waiting.append(then) }
+            self.start()
         }
-        if let then { job.waiting.append(then) }
-        start()
     }
 
     private func start() {
         guard running == nil, !jobs.isEmpty else { return }
         let job = jobs.removeFirst()
         running = job
-        job.lastSign = Date()
+        let synthesizer = self.synthesizer ?? AVSpeechSynthesizer()
+        self.synthesizer = synthesizer
+        synthesizer.delegate = self
         synthesizer.write(job.utterance) { [weak self] buffer in
             // It may be used again for the next part, so this can't wait.
-            let part = Self.read(buffer)
-            DispatchQueue.main.async { self?.add(part, to: job) }
+            let part = Renderer.read(buffer)
+            self?.queue.async { self?.add(part, to: job) }
         }
+        job.lastSign = Date()
         watch(job)
     }
 
@@ -623,26 +638,24 @@ private final class Renderer: NSObject, AVSpeechSynthesizerDelegate {
     private func finish(_ job: Job, _ take: Take?) {
         guard running === job else { return }
         running = nil
-        if let take {
-            fails = 0
-            takes.setObject(take, forKey: job.key, cost: take.data.count)
-        } else {
-            fails += 1
+        if let take { takes.setObject(take, forKey: job.key, cost: take.data.count) }
+        let waiting = job.waiting
+        DispatchQueue.main.async {
+            self.fails = take == nil ? self.fails + 1 : 0
+            waiting.forEach { $0(take) }
         }
-        job.waiting.forEach { $0(take) }
         start()
     }
 
     private func giveUp(_ job: Job) {
-        synthesizer.delegate = nil
-        synthesizer.stopSpeaking(at: .immediate)
-        synthesizer = AVSpeechSynthesizer()
-        synthesizer.delegate = self
+        synthesizer?.delegate = nil
+        synthesizer?.stopSpeaking(at: .immediate)
+        synthesizer = nil
         finish(job, nil)
     }
 
     private func watch(_ job: Job) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) {
+        queue.asyncAfter(deadline: .now() + Self.patience) {
             guard self.running === job else { return }
             if Date().timeIntervalSince(job.lastSign) >= Self.patience { self.giveUp(job) } else { self.watch(job) }
         }
@@ -650,7 +663,7 @@ private final class Renderer: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Not every voice marks its end with an empty part.
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        queue.asyncAfter(deadline: .now() + 0.2) {
             guard let job = self.running, job.utterance === utterance else { return }
             self.finish(job, Take(job.sound, rate: job.rate))
         }
