@@ -1,5 +1,6 @@
 import AVFoundation
 import Capacitor
+import CryptoKit
 import Speech
 import UIKit
 import WebKit
@@ -10,6 +11,14 @@ final class MainViewController: CAPBridgeViewController {
         // Until the page is drawn, an opaque web view is white. This way its own background shows, from capacitor.config.ts.
         webView?.isOpaque = false
         bridge?.registerPluginInstance(SpeechPlugin())
+        bridge?.registerPluginInstance(UpdatesPlugin())
+    }
+
+    /// Where the web part is read from, settled before the web view exists. Capacitor asks once for every start of the app.
+    override func instanceDescriptor() -> InstanceDescriptor {
+        let descriptor = super.instanceDescriptor()
+        if let folder = WebPart.begin() { descriptor.appLocation = folder }
+        return descriptor
     }
 
     override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
@@ -873,6 +882,219 @@ private final class Listener {
                 // One that ends at once never really began.
                 if Date().timeIntervalSince(begunAt) > 1 { self.understand() } else { self.giveUp() }
             }
+        }
+    }
+}
+
+// MARK: - The web part, and newer versions of it from the app's own site
+
+/// Which web part a start begins with: the one the app came with, or a newer one that the web part itself downloaded from
+/// the app's site and checked (src/updates). A downloaded one has one start to show that it draws. If it doesn't, the
+/// app's own is back, so a version that's broken can never lock anybody out. The page's address is the same either way,
+/// and with it everything the app has stored.
+enum WebPart {
+    /// What this app offers the web part. SHELL in vite.config.ts is what the web part needs: raise both together.
+    static let shell = 1
+
+    private enum Key {
+        /// The downloaded one to start from.
+        static let use = "update.use"
+        /// One that was started and hasn't drawn yet.
+        static let trying = "update.trying"
+        /// One that has drawn, in this build of the app.
+        static let drawn = "update.drawn"
+        /// One that never drew. The web part doesn't fetch it again.
+        static let failed = "update.failed"
+        static let build = "update.build"
+    }
+    private static let store = UserDefaults.standard
+
+    /// The downloaded one the page was last started from. Empty for the app's own. Only touched on the main thread.
+    private(set) static var started = ""
+
+    /// The web part the app came with.
+    static var own: URL { (Bundle.main.resourceURL ?? Bundle.main.bundleURL).appendingPathComponent("public", isDirectory: true) }
+
+    /// What a web part is made of: update.json, beside its index.html.
+    private struct Listing: Decodable {
+        struct File: Decodable {
+            let path: String
+            let size: Int
+            let sha256: String
+        }
+        let made: Int
+        let shell: Int
+        let files: [File]
+    }
+
+    private static func listing(in folder: URL) -> Listing? {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("update.json")) else { return nil }
+        return try? JSONDecoder().decode(Listing.self, from: data)
+    }
+
+    /// Where a downloaded one is kept: phoneShelf in src/updates/phone.ts writes there. Nil for a name that isn't one.
+    private static func place(of name: String) -> URL? {
+        guard name.range(of: "^v[0-9]{1,17}$", options: .regularExpression) != nil,
+              let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else { return nil }
+        return library.appendingPathComponent("NoCloud", isDirectory: true).appendingPathComponent("updates", isDirectory: true)
+            .appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// Why this one can't be started from, or nil if it can: it's all there, newer than the app's own, and needs no more than the app offers.
+    private static func problem(with name: String) -> String? {
+        guard let folder = place(of: name), let its = listing(in: folder), name == "v\(its.made)",
+              FileManager.default.fileExists(atPath: folder.appendingPathComponent("index.html").path) else { return "It isn’t there" }
+        guard its.shell <= shell else { return "It needs the app installed anew" }
+        guard let ours = listing(in: own), its.made > ours.made else { return "It’s no newer than the app’s own" }
+        return nil
+    }
+
+    /// The downloaded one that the next start begins with, if there's one.
+    static func waiting() -> String? {
+        guard let name = store.string(forKey: Key.use), problem(with: name) == nil else { return nil }
+        return name
+    }
+
+    /// Makes a downloaded one the one to start from, once every file in it is what its list says. Otherwise says what's wrong.
+    static func use(_ name: String) -> String? {
+        if let wrong = problem(with: name) { return wrong }
+        guard let folder = place(of: name), let its = listing(in: folder), its.files.contains(where: { $0.path == "index.html" }) else { return "It isn’t there" }
+        for file in its.files {
+            let parts = file.path.split(separator: "/", omittingEmptySubsequences: false)
+            guard !parts.contains(where: { $0.isEmpty || $0.hasPrefix(".") || $0.contains("\\") }),
+                  let data = try? Data(contentsOf: folder.appendingPathComponent(file.path)),
+                  data.count == file.size,
+                  SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == file.sha256 else { return "\(file.path) isn’t whole" }
+        }
+        store.set(name, forKey: Key.use)
+        return nil
+    }
+
+    /// For every start of the page, before it loads: the folder to read it from, or nil for the app's own.
+    static func begin() -> URL? {
+        started = ""
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+        if store.string(forKey: Key.build) != build {
+            // Another app around it, so what drew before has to show it again.
+            store.set(build, forKey: Key.build)
+            store.removeObject(forKey: Key.drawn)
+            store.removeObject(forKey: Key.trying)
+        }
+        guard let name = waiting(), let folder = place(of: name) else {
+            store.removeObject(forKey: Key.use)
+            return nil
+        }
+        if store.string(forKey: Key.drawn) != name {
+            if store.string(forKey: Key.trying) == name {
+                // The start before this one never drew.
+                giveUp(on: name)
+                return nil
+            }
+            store.set(name, forKey: Key.trying)
+        }
+        started = name
+        return folder
+    }
+
+    /// The page is there.
+    static func drew() {
+        guard !started.isEmpty else { return }
+        store.set(started, forKey: Key.drawn)
+        store.removeObject(forKey: Key.trying)
+    }
+
+    /// Whether what runs has shown that it draws. The app's own always has.
+    static var hasDrawn: Bool { started.isEmpty || store.string(forKey: Key.drawn) == started }
+
+    static var failed: String { store.string(forKey: Key.failed) ?? "" }
+
+    /// Never this one again.
+    static func giveUp(on name: String) {
+        guard !name.isEmpty else { return }
+        store.set(name, forKey: Key.failed)
+        if store.string(forKey: Key.use) == name { store.removeObject(forKey: Key.use) }
+        store.removeObject(forKey: Key.trying)
+        if started == name { started = "" }
+    }
+}
+
+/// What the web part asks the app about newer versions of itself. src/updates/phone.ts is the other side of it.
+@objc(UpdatesPlugin)
+final class UpdatesPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "UpdatesPlugin"
+    let jsName = "Updates"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "state", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "use", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "drawn", returnType: CAPPluginReturnPromise)
+    ]
+
+    /// A downloaded web part that hasn't drawn after this many seconds in front goes, and the app's own is back at once.
+    private static let patience = 10
+    private var watch: Timer?
+    private var seconds = 0
+
+    override func load() {
+        DispatchQueue.main.async { self.watchForDrawing() }
+    }
+
+    @objc func state(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let waiting = WebPart.waiting() ?? ""
+            call.resolve([
+                "shell": WebPart.shell, "started": WebPart.started, "waiting": waiting == WebPart.started ? "" : waiting, "failed": WebPart.failed
+            ])
+        }
+    }
+
+    @objc func use(_ call: CAPPluginCall) {
+        // Reads every file, so not on the main thread.
+        DispatchQueue.global(qos: .utility).async {
+            if let problem = WebPart.use(call.getString("name") ?? "") { call.reject(problem) } else { call.resolve() }
+        }
+    }
+
+    @objc func drawn(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            WebPart.drew()
+            self.watchForDrawing()
+            call.resolve()
+        }
+    }
+
+    /// Starts the page anew from the one that's waiting.
+    @objc func restart(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let before = WebPart.started
+            guard let waiting = WebPart.waiting(), waiting != before else { return call.reject("Nothing newer to start") }
+            let folder = WebPart.begin()
+            guard WebPart.started != before else { return call.reject("It didn’t start the last time") }
+            call.resolve()
+            self.open(folder)
+        }
+    }
+
+    /// Loads the page anew from this folder, or from the web part the app came with.
+    private func open(_ folder: URL?) {
+        (bridge?.viewController as? CAPBridgeViewController)?.setServerBasePath(path: (folder ?? WebPart.own).path)
+        watchForDrawing()
+    }
+
+    private func watchForDrawing() {
+        watch?.invalidate()
+        watch = nil
+        seconds = 0
+        guard !WebPart.hasDrawn else { return }
+        watch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            guard !WebPart.hasDrawn else { return self.watchForDrawing() }
+            // Only time in front counts: behind other apps, nothing is drawn.
+            guard UIApplication.shared.applicationState == .active else { return }
+            self.seconds += 1
+            guard self.seconds >= UpdatesPlugin.patience else { return }
+            WebPart.giveUp(on: WebPart.started)
+            self.open(nil)
         }
     }
 }

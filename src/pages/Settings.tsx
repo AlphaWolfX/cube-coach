@@ -47,6 +47,7 @@ export function SettingsPage() {
           <FileRows />
           {deleted.length > 0 && <Row before={<Icon name="delete" />} chevron onPress={() => setSheet('deleted')} after={deleted.length.toLocaleString()}>Deleted solves</Row>}
         </List>
+        <Version />
       </div>
       <GoalSheet open={sheet === 'goal'} onClose={close} />
       {backup && <BackupSheet open={sheet === 'backup'} onClose={close} />}
@@ -123,6 +124,15 @@ function VibrationRow() {
     }>Vibration</Row>
   );
 }
+
+/** Which version this is: when its last change was made. The installed app also says whether that's the newest, because it fetches newer ones itself. */
+function Version() {
+  const { version, updates } = useApp();
+  const state = updates?.state.value;
+  const about = !state ? '' : state.is === 'failed' ? state.why : state.is === 'current' ? 'Up to date' : state.is === 'ready' ? 'A newer one begins at the next start' : '';
+  return <p class="small second centre">{`Version ${versionText(version)}`}{about && ` · ${about}`}</p>;
+}
+export const versionText = (made: number): string => new Date(made).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** Import and export. What came of it is said in the row itself. */
 function FileRows() {

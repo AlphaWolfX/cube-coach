@@ -25,6 +25,8 @@ import { shareFile } from './share';
 import { Solving } from './solving';
 import { Stuck } from './stuck';
 import { Training } from './training';
+import { watchForUpdates } from './updating';
+import type { Updates } from '../updates';
 import { endOf, holdAt } from './walk';
 
 /** Everything the app knows and can do. Pages read its signals and call its methods. */
@@ -58,6 +60,10 @@ export interface App {
   simulator: Simulator | null;
   /** Practice. While it's null there's no Train tab, because it would lead nowhere. */
   training: Signal<Training | null>;
+  /** When this version was made, in milliseconds. */
+  version: number;
+  /** Keeps the installed app as new as the published one. Null in a browser, which loads the newest anyway. */
+  updates: Updates | null;
   /** Reads what's stored. Again, if it didn't work the first time. */
   open(): Promise<void>;
 }
@@ -180,6 +186,7 @@ export function createApp({ simulate = false } = {}): App {
   // Asks the browser not to clear this app's data when space runs low.
   void navigator.storage?.persist?.().catch(() => {});
   void open();
+  const updates = native ? watchForUpdates({ link, solving, cues }, { look: !simulate }) : null;
 
-  return { link, picture, solving, stuck, library, settings, progress, reviews, ask, path: real.path, cues, files, backup, store, simulator, training, open };
+  return { link, picture, solving, stuck, library, settings, progress, reviews, ask, path: real.path, cues, files, backup, store, simulator, training, version: __MADE__, updates, open };
 }
