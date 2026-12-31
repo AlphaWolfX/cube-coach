@@ -63,7 +63,9 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
     const knows = (id: CaseId) => known.includes(itemOf(caseOf(id).step as 'oll' | 'pll', id));
     const all = caseNotes(item, taught, knows);
     const habit = habitOf(item, training.goesAt(item), training.taught.peek());
-    return [[caseWalk(item, taught, knows)], habit ? { ...all, idea: habit.said } : all];
+    // How it goes is said once: a thought per bracket, in the line above them as each plays. The idea as a whole is only for one that has none of those.
+    // What keeps going wrong for them is another matter, and stays in view.
+    return [[caseWalk(item, taught, knows)], { ...all, idea: habit?.said ?? (all.parts.some(({ thought }) => thought) ? '' : all.idea) }];
   }, [item, taught, known, skill]);
   const [choosing, setChoosing] = useState(false);
   // Until the first go there's only their word for it, unless a solve showed it done some other way: then there's nothing to say.
@@ -119,7 +121,7 @@ function Sentences({ text }: { text: string }) {
   return <span>{sentences.map((sentence, i) => <Fragment key={i}><span class="case-sentence">{sentence}</span>{' '}</Fragment>)}</span>;
 }
 
-/** What to look for and what it's like, and the algorithm a bracket at a time. Tapping one plays it, and says all there is to think there. */
+/** What to look for, and the algorithm a bracket at a time. Tapping one plays it, and the line above says what to think there. */
 function Notes({ notes: { name, see, idea, parts }, player }: { notes: CaseNotes; player: Player }) {
   const at = player.at.value;
   const starts = parts.map((_, i) => parts.slice(0, i).reduce((sum, { turns }) => sum + turns.length, 0));
@@ -130,10 +132,9 @@ function Notes({ notes: { name, see, idea, parts }, player }: { notes: CaseNotes
       <p class="case-see body" role="status"><Sentences text={parts[now]?.thought || see} /></p>
       {idea && <p class="case-idea second"><Sentences text={idea} /></p>}
       <div class="case-parts" data-playing={now >= 0 || undefined}>
-        {parts.map(({ turns, thought }, i) => (
+        {parts.map(({ turns }, i) => (
           <button key={i} type="button" data-now={i === now || undefined} data-named={namedBy(turns) ? '' : undefined} onClick={() => player.look(starts[i])}>
             <Patterns groups={[turns]} size={24} />
-            <span class="case-thought second"><span>{turnText(thought)}</span></span>
           </button>
         ))}
       </div>
