@@ -4,7 +4,7 @@ import {
   type Case, type CaseId, type Choice, type EdgeShape, type Quarters, type Written, HANDLES, TWO_LOOK_OLL, afterTop, algorithms, caseOf, casesIn, deciding, describe, edgeLook, edgesFor, edgesOriented, lineUp, lookCase,
   nameOfWay, readChunks, readyState, recognise, suggestion, twoLook,
 } from '../lastlayer';
-import { type Attempt, type ItemId, type ShownWay, type UsualWay, kindOf, usualWay } from '../training';
+import { type Attempt, type Easier, IN_A_ROW, type ItemId, type ShownWay, type UsualWay, isClean, kindOf, usualWay } from '../training';
 import type { Highlight } from '../view3d';
 import { type Preferred, bracketIn, caseIn, chunksOf, itemOf } from './coaches';
 import { type Hint, type Idea, LAST_LAYER, type Plan, type Walk, endOf, stateAfter, written } from './walk';
@@ -197,6 +197,43 @@ export function waysOf(item: ItemId, goes: readonly Attempt[]): { usual: UsualWa
   return { usual, theirs: isTheirs ? usual.alg : null };
 }
 const OFTEN = 2;
+
+/**
+ * They chose another algorithm than the one their solves show, and it hasn't stuck yet. It has once it's gone right
+ * three times in a row, in practice or in solves. From then on one go the old way is a slip, and two of the last three
+ * mean it's the old one again.
+ */
+export function isChanging(item: ItemId, alg: string, goes: readonly Attempt[]): boolean {
+  const name = nameOfWay(alg);
+  const { usual } = waysOf(item, goes);
+  if (usual.alg === null || usual.alg === name) return false;
+  // A go that went wrong, or with the turns in view, was neither way. It ends a row.
+  const shown = goes.flatMap((go) => {
+    const text = go.alg ?? go.own ?? go.way;
+    return !isClean(go) ? [null] : text ? [nameOfWay(text) === name] : [];
+  });
+  let stuck = false;
+  shown.forEach((_, i) => {
+    const latest = shown.slice(Math.max(0, i + 1 - IN_A_ROW), i + 1);
+    if (latest.filter((one) => one === true).length === IN_A_ROW) stuck = true;
+    else if (latest.filter((one) => one === false).length > 1) stuck = false;
+  });
+  return !stuck;
+}
+
+/**
+ * For a case they know: an algorithm that's easier than theirs and hasn't stuck yet, or null. That's a listed one that's
+ * clearly better, or one they chose themselves. Whoever chose to keep theirs isn't asked again.
+ */
+export function easierThan(item: ItemId, preferred: string | undefined, goes: readonly Attempt[]): Easier | null {
+  const it = caseOf(caseIn(item));
+  const { theirs, usual } = waysOf(item, goes);
+  if (!theirs) return null;
+  const offered = suggestion(it, theirs, usual.turnMs ?? 0);
+  if (preferred === undefined) return offered;
+  if (!isChanging(item, preferred, goes)) return null;
+  return { alg: preferred, why: offered && nameOfWay(offered.alg) === nameOfWay(preferred) ? offered.why : '', taken: true };
+}
 
 /** One algorithm for a case, to choose from. */
 export interface Option extends Choice {

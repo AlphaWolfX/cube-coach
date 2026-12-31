@@ -10,7 +10,7 @@ import type { Player } from '../../app/player';
 import type { Training } from '../../app/training';
 import { type CaseNotes, caseNotes, caseWalk, choicesFor } from '../../app/walks';
 import { type CaseId, caseOf } from '../../lastlayer';
-import { type ItemId, LOOK_AHEAD, NEW_GOES, kindOf } from '../../training';
+import { type ItemId, LOOK_AHEAD, NEW_GOES, kindOf, nowOn } from '../../training';
 import { Button, Facts, Icon, IconButton, List, Patterns, Row, Sheet, turnText } from '../../ui';
 import { Trainer } from '../coach/Trainer';
 import { WalkPage } from '../coach/WalkPage';
@@ -37,6 +37,9 @@ export function CasePage({ params }: PageProps) {
 /** One case until it goes right, the part that keeps going wrong first. After the first of two looks, the corners it leaves come next. */
 function practiceOf(training: Training, item: ItemId): Coached {
   const part = habitOf(item, training.goesAt(item), training.taught.peek())?.part;
+  // The perm that's next on the path is learned the way it's due there.
+  const step = nowOn(training.path.peek());
+  if (!part && step?.item === item) return training.learnOn(step);
   if (!part && !firstLookOf(item)) return training.learn(item);
   const goes = training.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '' });
   // From the middle of an algorithm there's only one side it can go on from.

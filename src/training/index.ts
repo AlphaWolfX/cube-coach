@@ -17,7 +17,7 @@ export { type Skill, type SkillState, IN_A_ROW, fromSolves, isClean, isKnown, is
 export { type Focus, type FocusFacts, type Trouble, focusOn, focusRun, forOneRun, isWithin, streak } from './focus';
 export { type CaseRecord, STANDINGS, type Standing, isMastered, recordsOf } from './record';
 export { type Part, type PracticeSet, PracticeLog } from './log';
-export { type SessionInput, type SessionPart, SESSION_MINUTES, newItem, planSession } from './session';
+export { type SessionInput, type SessionPart, SESSION_MINUTES, howOften, newItem, planSession } from './session';
 export { LOOK_AHEAD, LOOK_FIRST, LOOK_PAIRS } from './weak';
 export { type BlockFacts, type WeakFacts, NEW_GOES, crosses, mixed, newCase, reviews, tasksFor, toTheBeat, weakCases } from './blocks';
 export { type Spot, type WeakSpot, itemTarget, median, nextTarget, stepTarget, weakSpots } from './targets';
@@ -29,3 +29,4 @@ export { dayOf, practiceDays, practiceDaysText } from './days';
 export { type WeekChoice, type WeekFocus, chooseWeek, weekFocus, weekOf, weekWords } from './week';
 export { howTo } from './say';
 export { type UsualWay, usualWay } from './usual';
+export { type Easier, type PathFacts, type PathStep, heldBack, nowOn, pathOf } from './path';

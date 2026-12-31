@@ -67,6 +67,11 @@ describe('what to work on', () => {
     const slow = focusOn('pll', facts(known, { reports: solves(12, false) }));
     expect(slow).toMatchObject([{ trouble: 'new', usualMs: 12_000, targetMs: 7_200 }]);
     expect(slow[0].item).not.toBe('pll:T');
+    // Not one that waits its turn on the way to full PLL: the next one there, or none while an easier algorithm is being learned.
+    const [first, second] = ALL.filter(({ id }) => id.startsWith('pll:') && id !== 'pll:T').map(({ id }) => id);
+    expect(slow[0].item).toBe(first);
+    expect(focusOn('pll', facts(known, { reports: solves(12, false), held: new Set([first]) }))).toMatchObject([{ trouble: 'new', item: second }]);
+    expect(focusOn('pll', facts(known, { reports: solves(12, false), held: new Set(ALL.map(({ id }) => id)) }))).toEqual([]);
     expect(focusOn('pll', facts(known, { reports: solves(6, false) }))).toEqual([]);
   });
 

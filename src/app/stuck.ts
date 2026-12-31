@@ -22,7 +22,7 @@ export interface StuckOptions {
   cues: Pick<Cues, 'talk' | 'finish' | 'isTalking' | 'listen'>;
   link: Pick<CubeLink, 'hold' | 'asked'>;
   /** What's known about them. Null while that isn't loaded. */
-  training: () => Pick<Training, 'records' | 'taught'> | null;
+  training: () => (Pick<Training, 'records' | 'taught'> & Partial<Pick<Training, 'path'>>) | null;
   /** Whether it may speak first. */
   helper: ReadonlySignal<Helper>;
 }
@@ -345,7 +345,9 @@ export class Stuck {
     const { step, case: { id, name, shape } } = reading;
     const item = itemOf(step, id);
     const [first, second] = twoLook(state);
-    const isTwo = second && this.recordOf(item)?.standing === 'never';
+    // A perm is one look once it's known or being learned. One that waits its turn on the way to full PLL isn't yet.
+    const waits = this.options.training()?.path?.peek().some((one) => one.item === item && one.is === 'later');
+    const isTwo = second && (waits || this.recordOf(item)?.standing === 'never');
     if (step === 'pll') {
       const perm = (which: string) => ({ name: `${which} perm`, spoken: `${[...which.toUpperCase()].join(' ')} perm` });
       if (isTwo) return { item: itemOf(step, first.id), ...perm(nameOf(first.id)), goal: (now) => f2lSolved(now) && oriented(now) && cornersPlaced(now), see: CORNERS };

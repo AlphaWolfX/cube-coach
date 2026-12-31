@@ -175,6 +175,16 @@ describe('practice in a week with a focus', () => {
     expect(plan({ attempts: two, week: { spot: 'pll' } })[0].why).toBe('PLL takes you 8 seconds, so here’s Jb.');
   });
 
+  it('never begins a perm that waits its turn on the way to full PLL', () => {
+    // The week is about PLL, and Jb would be the new one. Where that one waits, it's the next that doesn't.
+    expect(parts({ attempts: two, week: { spot: 'pll' } })[0]).toEqual(['new', 'pll:Jb', '']);
+    expect(parts({ attempts: two, week: { spot: 'pll' }, held: new Set(['pll:Jb']) })[0]).toEqual(['new', 'pll:H', '']);
+    // With every perm waiting, behind an easier algorithm that's learned first, the week brings no new perm at all.
+    const none = plan({ attempts: two, week: { spot: 'pll' }, held: new Set(['pll:Jb', 'pll:H']) });
+    expect(none.flatMap(({ part, items }) => (part === 'new' ? items : [])).filter((item) => item.startsWith('pll:'))).toEqual([]);
+    expect(none.flatMap(({ items, focus = [] }) => [...items, ...focus.map(({ item }) => item)]).filter((item) => ['pll:Jb', 'pll:H'].includes(item))).toEqual([]);
+  });
+
   it('comes before the few crosses a session warms up with', () => {
     const stopping = usual(19).map((one) => ({ ...one, steps: one.steps.map((step) => (step.step === 'cross' ? { ...step, seeing: 4_000, turning: 3_000 } : step)) }));
     expect(parts({ reports: stopping, attempts: two }).map(([part]) => part).slice(0, 2)).toEqual(['crosses', 'weak']);

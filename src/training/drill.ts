@@ -440,6 +440,9 @@ export class Drill {
     const { item, mode, bpm } = this.task!;
     const lastLayer = isLastLayer(item);
     const { ok, slips, mistake, own, again } = this.follower!.judge(reached, this.helped, this.state);
+    // Which of the listed ones it was done by, unless it took a detour.
+    const followed = lastLayer && ok && !own && mistake?.kind !== 'long' ? this.follower!.way : null;
+    const way = followed ? this.options.coach(item).solutions(item, followed.from)[followed.alg] : undefined;
 
     const times = turnTimes(this.turns);
     const text = formatTurns(this.turns.map(({ turn }) => turn));
@@ -470,6 +473,7 @@ export class Drill {
       ...(held && { pause: { step: held.step, before: held.text } }),
       ...(stops.length && { planned: countTurns(this.turns.slice(0, stops[0]).map(({ turn }) => turn)) }),
       ...(own && { own }),
+      ...(way && { way }),
       ...(bpm && { bpm, missed: missedBeats(text, times, bpm) }),
     };
     this.repeat = again ? { from: this.state, way: again } : null;

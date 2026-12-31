@@ -41,6 +41,8 @@ export interface SessionInput {
   week?: { spot: Spot; item?: ItemId };
   /** Usual seconds for one go, set-up included, once measured. */
   secondsPerGo?: (what: Kind | ItemId) => number | null;
+  /** Cases that wait their turn: no new part begins one of these. */
+  held?: ReadonlySet<ItemId>;
   /** Once it's under way: how many minutes are gone, and which parts have been done. */
   spent?: number;
   done?: readonly SessionPart['part'][];
@@ -110,7 +112,8 @@ export function planSession(input: SessionInput): SessionPart[] {
     wanted.delete('f2l');
     facts.catalogue = catalogue.filter(({ id }) => kindOf(id) !== 'f2l');
   }
-  const wantedCases = catalogue.filter(({ id }) => wanted.has(kindOf(id)));
+  // A perm that waits its turn on the way to full PLL is never the new one.
+  const wantedCases = catalogue.filter(({ id }) => wanted.has(kindOf(id)) && !input.held?.has(id));
   const next = isOpen('new') ? newItem(wantedCases, skills, knows) : null;
   // A new case of the week's step, unless another one is begun already.
   const ofWeek = next && week && wanted.has(week.spot as Kind) && kindOf(next.item) !== week.spot && !skills.get(next.item)!.goes
@@ -237,7 +240,8 @@ export function newItem(
 
 const called = ({ name }: CatalogueItem) => name || 'This pair';
 
-function howOften(share: number): string {
+/** How often something with this chance in one solve comes up, in the middle of a sentence. */
+export function howOften(share: number): string {
   const every = Math.round(1 / share);
   return every < 2 ? 'in most solves' : every === 2 ? 'in every other solve' : `once in ${every} solves`;
 }

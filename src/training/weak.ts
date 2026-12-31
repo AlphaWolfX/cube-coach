@@ -98,7 +98,7 @@ function exerciseFor({ spot, over }: WeakSpot, facts: Facts): Omit<Exercise, 'sp
 function casesOf(kind: 'f2l' | 'oll' | 'pll', facts: Facts): Focus[] {
   const { catalogue, attempts, skills, goalMs, reports } = facts;
   const knows = facts.knows ?? new Set<ItemId>();
-  return focusOn(kind, { catalogue, attempts, reports, skills, records: recordsOf(catalogue, attempts, skills, knows, facts.now), knows, goalMs });
+  return focusOn(kind, { catalogue, attempts, reports, skills, records: recordsOf(catalogue, attempts, skills, knows, facts.now), knows, goalMs, ...(facts.held && { held: facts.held }) });
 }
 
 /** The reason the first time, and after that only what got better. Works out again what was said at each block before. */

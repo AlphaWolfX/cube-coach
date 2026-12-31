@@ -12,18 +12,12 @@ import { StillCube } from '../StillCube';
 import { standing } from './standing';
 
 export const OllPage = () => <Cases step="oll" />;
-export const PllPage = () => <Cases step="pll" />;
 
 /** An OLL is found by the edges on top, and the ones that make it in two looks come first. */
 const SHAPES = { line: 'Line', L: 'L', dot: 'Dot' } as const satisfies Record<EdgeShape, string>;
-/** A PLL is found by what's seen first, side by side with the ones that look like it. */
-const PLL_GROUPS: Record<string, string> = {
-  'Headlights all around': 'Ua Ub Z H', 'Headlights on one side': 'T Ra Rb Ga Gd Gb Gc Aa Ab', Bar: 'Ja Jb F', 'No headlights': 'V Y E Na Nb',
-};
 
 interface Group { heading: string; items: readonly ItemId[]; named: boolean }
-const groupsOf = (step: 'oll' | 'pll', items: readonly ItemId[]): Group[] => {
-  if (step === 'pll') return Object.entries(PLL_GROUPS).map(([heading, ids]) => ({ heading, items: ids.split(' ').map((id) => itemOf(step, id)), named: true }));
+const groupsOf = (items: readonly ItemId[]): Group[] => {
   const isTwo = (id: ItemId) => TWO_LOOK_OLL.includes(caseIn(id));
   return [
     { heading: 'Two looks', items: items.filter(isTwo), named: true },
@@ -32,7 +26,7 @@ const groupsOf = (step: 'oll' | 'pll', items: readonly ItemId[]): Group[] => {
 };
 
 /** Every case of a step. What's done right every time steps back, so that the rest stands out. */
-function Cases({ step }: { step: 'oll' | 'pll' }) {
+function Cases({ step }: { step: 'oll' }) {
   const training = useApp().training.value;
   const router = useRouter();
   if (!training) return <Page back>{null}</Page>;
@@ -47,7 +41,7 @@ function Cases({ step }: { step: 'oll' | 'pll' }) {
   return (
     <Page back scroll action={action}>
       <div class="cases-page">
-        {groupsOf(step, cases.map(({ id }) => id)).map(({ heading, items, named }) => (
+        {groupsOf(cases.map(({ id }) => id)).map(({ heading, items, named }) => (
           <section key={heading} aria-label={heading}>
             <h2 class="body strong">{heading}</h2>
             <div class="cases" data-step={step}>

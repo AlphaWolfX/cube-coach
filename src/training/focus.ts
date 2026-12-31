@@ -33,6 +33,8 @@ export interface FocusFacts {
   records: ReadonlyMap<ItemId, CaseRecord>;
   knows: ReadonlySet<ItemId>;
   goalMs: number;
+  /** Cases that wait their turn: nothing begins one of these. */
+  held?: ReadonlySet<ItemId>;
 }
 
 /** Cases in one run: few enough to get somewhere with each. */
@@ -112,7 +114,7 @@ function pairs({ catalogue, attempts, goalMs }: FocusFacts, goes: ReadonlyMap<It
   });
 }
 
-function lastLayer(kind: 'oll' | 'pll', { catalogue, reports, skills, records, knows, goalMs }: FocusFacts): Focus[] {
+function lastLayer(kind: 'oll' | 'pll', { catalogue, reports, skills, records, knows, goalMs, held }: FocusFacts): Focus[] {
   const cases = catalogue.filter(({ id }) => kindOf(id) === kind);
   const isTheirs = ({ id }: CatalogueItem) => isKnown(skills.get(id)!, knows);
   const known = cases.filter(isTheirs).flatMap((info): Focus[] => {
@@ -131,7 +133,7 @@ function lastLayer(kind: 'oll' | 'pll', { catalogue, reports, skills, records, k
   });
 
   // The one that was begun, or else the next in the order they're best learned in.
-  const others = cases.filter((info) => !isTheirs(info));
+  const others = cases.filter((info) => !isTheirs(info) && !held?.has(info.id));
   const next = others.find(({ id }) => skills.get(id)!.goes > 0) ?? others[0];
   const looks = next && usualInTwo(kind, reports);
   if (!looks) return known;
