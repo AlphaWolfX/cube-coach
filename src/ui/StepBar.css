@@ -1,4 +1,7 @@
 /* What a finger takes hold of. The row it's in is 44 high. */
+.step-slide { position: relative; height: 44px; }
+.step-slide:focus-visible { outline: none; }
+.step-slide:focus-visible .step-knob::after { box-shadow: 0 0 0 3px var(--base), 0 0 0 5px var(--text-2); }
 .step-knob {
   position: absolute;
   top: calc(50% - 11px);
@@ -17,3 +20,20 @@
   transition: transform var(--quick);
 }
 [data-scrubbing] .step-knob::after { transform: scale(1.3); }
+
+/* Each name stands under the middle of its line. A finger meets the bar there too, so they're one thing to touch. */
+.step-names { position: relative; height: 26px; margin-top: -12px; pointer-events: none; }
+.step-names button {
+  position: absolute;
+  top: 0;
+  min-width: 28px;
+  font-size: var(--size-small);
+  line-height: 26px;
+  color: var(--text-2);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  transition: color var(--fade), opacity var(--fade);
+}
+.step-names [aria-pressed='true'] { font-weight: 600; color: var(--text); }
+.step-names button:disabled { opacity: .4; }
+.step-names button:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; border-radius: 6px; }

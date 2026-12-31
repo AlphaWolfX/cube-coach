@@ -1,20 +1,19 @@
 import './Review.css';
-import { useComputed } from '@preact/signals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { PageProps } from '../app/router';
 import { useApp, useRouter } from '../app/context';
 import { useActive, usePicture } from '../app/hooks';
-import type { Way } from '../app/lessons';
+import { type Way, sentenceOf } from '../app/lessons';
 import { lookingIn, readRedone, stepsOf } from '../app/steps';
 import { Page } from '../app/Pages';
 import type { Face } from '../cube/state';
 import { hasDate } from '../progress';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, GROUP_NAMES, Icon, IconButton, NumberDisplay, Patterns, SpeedSlider, StepBar, StepTabs, type SolveSteps, type StepGroup, inGroup,
+  Button, CubeStage, Facts, GROUP_NAMES, IconButton, NumberDisplay, Patterns, SpeedSlider, StepBar, type SolveSteps, type StepGroup, inGroup,
   isPrime, readSpeed, stepAt, stepName, turnText,
 } from '../ui';
-import { resultText, tenths, when, whenExactly } from './numbers';
+import { resultText, tenths, whenExactly } from './numbers';
 import { Film } from './review/film';
 import { useReviewed } from './review/reviewed';
 import { SolveSheet } from './SolveSheet';
@@ -38,31 +37,21 @@ const MOST_IN_LINE = 20;
 /** The width of the wider of two lines, broken where they come out most alike. */
 const inTwo = (groups: Way['groups']) => Math.min(...groups.map((_, i) => Math.max(lineWidth(groups.slice(0, i + 1)), lineWidth(groups.slice(i + 1)))));
 
-/** One way through a step: whose it is, its patterns, and how many turns that is. Letters get smaller before they need a second line. */
-function WayRow({ who, way, at, fine, onGroup }: { who: string; way: Way; /** The turn that's due, while this one is on the cube. */ at?: number; fine?: boolean; onGroup: (group: number) => void }) {
-  const { name, groups, marks, count } = way;
-  // Turns that weren't thought of in pieces have no brackets either.
-  const isLoose = groups.every(({ length }) => length === 1);
-  const wide = lineWidth(groups, isLoose ? 0.2 : 0.8) - (isLoose ? 0.8 * groups.length : 0);
-  const lines = wide > MOST_IN_LINE && !isLoose ? 2 : 1;
-  return (
-    <div class="review-way" data-who={who} data-loose={isLoose || undefined}>
-      <span class="body second">{who}</span>
-      {name && <b class="body">{name}</b>}
-      <div class="review-turns" data-lines={lines} style={{ '--wide': (lines > 1 ? inTwo(groups) : wide).toFixed(2) }}>
-        {groups.length > 0 && <Patterns groups={groups} size={17} at={at} onGroup={onGroup}
-          marks={at === undefined ? marks?.map((one) => one && { ...(one.mark && { mark: one.mark }), ...(one.dot && { dot: DOTS[one.dot] }) }) : undefined} />}
-      </div>
-      <span class="review-count body number">{count}{fine && <span class="review-fine"><Icon name="check" size={18} /><span class="sr">Well done</span></span>}</span>
-    </div>
-  );
-}
+/** Turns that weren't thought of in pieces have no brackets either. */
+const isLoose = ({ groups }: Way) => groups.every(({ length }) => length === 1);
+const lengthOf = (way: Way) => lineWidth(way.groups, isLoose(way) ? 0.2 : 0.8) - (isLoose(way) ? 0.8 * way.groups.length : 0);
+/** Letters get smaller before a way needs a second line. */
+const linesOf = (way: Way) => (lengthOf(way) > MOST_IN_LINE && !isLoose(way) ? 2 : 1);
+const widthOf = (way: Way) => (linesOf(way) > 1 ? inTwo(way.groups) : lengthOf(way));
 
 /** Two colors are one name, so it never breaks between them. */
 const readable = (text: string) => turnText(text).replaceAll('-', '\u2011');
 
-/** A longer sentence is written smaller, so that it takes two lines at most. */
-const lengthOf = ({ length }: string, most: number) => (length > 78 ? 'very' : length > most ? 'yes' : undefined);
+/** More than fits in two lines is written smaller. */
+const MOST_IN_TWO = 76;
+/** "Ub perm", as it's said. An OLL has a name or a number of its own. */
+const called = (kind: string, name: string) => (kind === 'pll' && /^[A-Z][a-z]?$/.test(name) ? `${name} perm` : name);
+const count = (many: number, one: string) => `${many} ${one}${many === 1 ? '' : 's'}`;
 
 /** One solve again, on the cube, step by step: what they did, what's best, and the moment that matters. Nothing plays by itself. */
 export function ReviewPage({ params }: PageProps) {
@@ -73,6 +62,8 @@ export function ReviewPage({ params }: PageProps) {
   const { solve, review, lessons } = useReviewed(id);
   const redone = settings.of('redone', [], readRedone).value;
   const [editing, setEditing] = useState(false);
+  /** The time taken apart into looking and turning, for whoever taps it. */
+  const [apart, setApart] = useState(false);
   const speed = settings.of('replaySpeed', 1, readSpeed);
   const [steps, film] = useMemo(() => (review?.steps.length ? [stepsOf(review, progress.pace.peek()), new Film(review, () => speed.peek())] : [null, null]), [review]);
   const isReady = !!film && !!lessons;
@@ -81,7 +72,6 @@ export function ReviewPage({ params }: PageProps) {
   // Until it's known what to show, the cube stays as it is.
   usePicture((picture) => (isReady ? film.on(picture) : undefined), [film, isReady]);
   useEffect(() => (active ? undefined : film?.pause()), [film, active]);
-  const now = useComputed(() => (steps ? stepAt(steps, film.position.value) : -1));
 
   /** They've moved on to this step by themselves. */
   const reach = (step: number) => { if (film!.reach(step)) cues.feel('tap'); };
@@ -115,15 +105,16 @@ export function ReviewPage({ params }: PageProps) {
   const playing = film?.playing.value;
   const playOrPause = () => (playing ? film!.pause() : film!.play());
   const pick = (i: number) => look(first === i ? null : [i]);
-  const turn = (by: 1 | -1) => {
-    const step = film!.step(by);
-    if (step !== null) reach(step);
-  };
   /** The place of the first turn of a pattern. */
   const beginningOf = ({ groups }: Way, group: number) => groups.slice(0, group).reduce((sum, { length }) => sum + length, 0);
   const { yours, best } = lesson ?? {};
   /** The whole solve's turns, counted the same way as each step's. */
   const all = review?.steps.length ? review.turnCount : solve.turns;
+  const said = lesson ? sentenceOf(lesson) : solve.turns > 0 && (review === null || review?.steps.length === 0) ? 'Some of its turns are missing, so it can’t be played.' : undefined;
+  /** One quiet line under the time: what it was, and what it took. */
+  const facts = apart ? [`${tenths(looking)} looking`, `${tenths(cut(time) - cut(looking))} turning`] : [
+    yours?.name && called(shown[0].kind, yours.name), count(turns, 'turn'), rotations > 0 && count(rotations, 'rotation'),
+  ].filter(Boolean);
 
   return (
     <Page back corner={<IconButton icon="more" label="More about this solve" onPress={() => setEditing(true)} />} action={isReady && (
@@ -140,32 +131,26 @@ export function ReviewPage({ params }: PageProps) {
             if (when === 'end') film.letGo();
           }} />} />
       <div class="review">
-        {steps && <StepTabs data={steps} selected={chosen} now={now} worth={worth} onStep={pick} />}
-        <div class="review-time">
+        <button type="button" class="review-time" disabled={!steps} aria-pressed={apart} onClick={() => setApart(!apart)}>
           <NumberDisplay size="result" read={() => (chosen ? tenths(time) : resultText(solve))} note={!chosen && solve.penalty === '+2' && '+2'} />
-          {steps && (
-            <p class="small second review-split" data-step={chosen ? shown[0].kind : undefined}>
-              <span><i /> Looking <b>{tenths(looking)}</b></span><span><i /> Turning <b>{tenths(cut(time) - cut(looking))}</b></span>
-              <span><b>{turns}</b> {turns === 1 ? 'turn' : 'turns'}</span>
-              {rotations > 0 && <span><b>{rotations}</b> {rotations === 1 ? 'rotation' : 'rotations'}</span>}
-            </p>
-          )}
-        </div>
-        <div key={first} class="review-said">
-          {!chosen && hasDate(solve) && <p class="body second">{when(solve.at)}</p>}
-          {lesson?.fact && <p class="body second">{readable(lesson.fact)}</p>}
-          {lesson?.line && <p class="review-line" data-long={lengthOf(lesson.line, lesson.fact ? 30 : 56)}>{readable(lesson.line)}</p>}
-          {solve.turns > 0 && (review === null || review?.steps.length === 0) && <p class="body second">Some of its turns are missing, so it can’t be played.</p>}
-        </div>
-        <div class="review-ways">
-          {yours && <WayRow who="You" way={yours} fine={lesson!.fine} onGroup={(group) => film!.before(yours.at[beginningOf(yours, group)])} />}
-          {best && <WayRow who="Best" way={best} at={film!.best.value ?? undefined} onGroup={(group) => film!.beforeBest(best, beginningOf(best, group))} />}
-        </div>
+          {(steps || turns > 0) && <span class="small second">{facts.join(' · ')}</span>}
+          <span class="sr">{apart ? 'Show its turns' : 'Show looking and turning'}</span>
+        </button>
+        <p key={first} class="review-line" data-long={(said?.length ?? 0) > MOST_IN_TWO || undefined}>{said && readable(said)}</p>
+        {best && (
+          <div key={first} class="review-way" data-loose={isLoose(best) || undefined}>
+            <span class="small second">Best</span>
+            {best.name && <b class="body">{best.name}</b>}
+            <div class="review-turns" data-lines={linesOf(best)} style={{ '--wide': widthOf(best).toFixed(2) }}>
+              <Patterns groups={best.groups} size={17} at={film!.best.value ?? undefined} onGroup={(group) => film!.beforeBest(best, beginningOf(best, group))}
+                marks={film!.best.value === null ? best.marks?.map((one) => one && { ...(one.mark && { mark: one.mark }), ...(one.dot && { dot: DOTS[one.dot] }) }) : undefined} />
+            </div>
+            <span class="small second">{best.count}</span>
+          </div>
+        )}
         {isReady && (
           <div class="review-play">
-            <IconButton icon="back" label="Last turn back" onPress={() => turn(-1)} />
             <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} filled onPress={playOrPause} />
-            <IconButton icon="forward" label="Next turn" onPress={() => turn(1)} />
             <SpeedSlider speed={speed} onTick={() => cues.feel('tap')} />
           </div>
         )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Better, type Way, lessonsOf } from '../src/app/lessons';
+import { type Better, type Way, lessonsOf, sentenceOf } from '../src/app/lessons';
 import { type Walk, endOf, stateAfter, turnsIn } from '../src/app/walks';
 import { STEP_ORDER, stepsOf } from '../src/app/steps';
 import { SOLVING_HOLD, readAlg } from '../src/cube/hold';
@@ -343,5 +343,32 @@ describe('the bar of a review', () => {
 
   it('says what happened, and nothing to do instead', () => {
     expect(lessonsOf(review, [], {})[5]).toMatchObject({ line: 'The green-orange pair came out. It cost 2.4 s.', yours: null, best: null, fine: false, better: null });
+  });
+});
+
+describe('the one sentence a step is left with in the review', () => {
+  it('is what to do about a stop, not how long it was: the bar draws that', () => {
+    expect(sentenceOf({ fact: 'You stopped for 1.5 s here.', line: 'They were already together: slide them into the gap and close.' })).toBe('They were already together: slide them into the gap and close.');
+    expect(sentenceOf({ fact: '3.9 s between pairs.', line: 'Turn slower and watch for the next one.' })).toBe('Turn slower and watch for the next one.');
+  });
+
+  it('is what went wrong, before how to know the case', () => {
+    expect(sentenceOf({ fact: 'You did a T perm on a Y perm.', line: 'Headlights on the left.', mishap: true })).toBe('You did a T perm on a Y perm.');
+  });
+
+  it('is whichever there is, or nothing', () => {
+    expect(sentenceOf({ fact: 'You stopped here.' })).toBe('You stopped here.');
+    expect(sentenceOf({ line: 'Already done.' })).toBe('Already done.');
+    expect(sentenceOf({ line: 'Know it by its bar.', mishap: true })).toBe('Know it by its bar.');
+    expect(sentenceOf({})).toBeUndefined();
+  });
+
+  it('never needs a third line, and every step with a better way says something', () => {
+    const said = all().map(({ lesson }) => ({ lesson, text: sentenceOf(lesson) }));
+    for (const { lesson, text } of said) {
+      if (lesson.better && !lesson.fine) expect(text ?? lesson.best, JSON.stringify(lesson.better.redo)).toBeTruthy();
+      // Two lines of the usual size hold 76 letters; more is written smaller, and that holds up to 110.
+      if (text) expect(text.length, text).toBeLessThanOrEqual(110);
+    }
   });
 });

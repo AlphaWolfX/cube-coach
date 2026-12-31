@@ -14,7 +14,6 @@ export { SpeedSlider, readSpeed } from './SpeedSlider';
 export { SplitChart, type SplitChartProps, type SplitRow } from './SplitChart';
 export { StepBar, type StepBarProps } from './StepBar';
 export { StepRing, type StepRingProps } from './StepRing';
-export { StepTabs, type StepTabsProps } from './StepTabs';
 export {
   GROUP_NAMES, currentStep, groupOf, inGroup, stepAt, stepName, stepStart,
   type SolveSteps, type StepGroup, type StepKind, type StepTime,

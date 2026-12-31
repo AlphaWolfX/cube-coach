@@ -2,7 +2,7 @@
 .speed-slider {
   display: grid;
   flex: none;
-  grid-template-columns: 44px 1fr;
+  grid-template-columns: 36px 1fr;
   align-items: center;
   height: var(--touch);
   margin: auto 0 var(--3);
@@ -10,8 +10,7 @@
   touch-action: none;
   cursor: pointer;
 }
-.speed-value { text-align: left; color: var(--text-2); }
-.speed-value small { margin-left: 1px; font-size: .88em; }
+.speed-value { text-align: left; }
 .speed-track {
   position: relative;
   height: 4px;
