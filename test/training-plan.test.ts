@@ -4,9 +4,10 @@ import { Store } from '../src/storage/store';
 import {
   type Attempt, type SolveReport,
   PracticeLog, Race, firstTempo, fromSolves, gapText, isClean, learning, learningText, loadAims, missedBeats,
-  nextTarget, nextTempo, pace, paceText, practiceDays, practiceDaysText,
+  nextTarget, nextTempo, pace, paceFor, paceText, pairStops, practiceDays, practiceDaysText,
   rival, saveAim, skillOf, skillsOf, tempoNow, weakSpots,
 } from '../src/training';
+import { parseTurns } from '../src/cube/state';
 import { dayOf } from '../src/training/days';
 import { type Grade, type Memory, recall, review } from '../src/training/fsrs';
 import { remark } from '../src/training/say';
@@ -286,8 +287,11 @@ describe('racing', () => {
 describe('look-ahead', () => {
   it('starts a little under the solver’s own pace', () => {
     expect(Math.round(firstTempo(34, 29_000))).toBe(63);
-    expect(nextTempo(60, 1)).toBeCloseTo(61.5);
+    // Faster only after a go without a stop. One stop is a slip, and more are too many.
+    expect(nextTempo(60, 0)).toBeCloseTo(61.5);
+    expect(nextTempo(60, 1)).toBe(60);
     expect(nextTempo(60, 2)).toBeCloseTo(54);
+    expect([go('look:ahead', 0, 0, { bpm: 60, missed: 0 }), go('look:ahead', 0, 0, { bpm: 60, missed: 1 }), go('look:ahead', 0, 0, { bpm: 60, missed: 0, ok: false })].map(paceFor)).toEqual(['faster', 'same', 'slower']);
     expect(tempoNow([], 60, 'look:pairs')).toBe(60);
     // Every exercise has its own tempo, and one that went wrong gets slower, not faster.
     const goes = [go('look:first', 0, 0, { bpm: 80, missed: 0 }), go('look:pairs', 0, 1, { bpm: 60, missed: 0, ok: false })];
@@ -303,6 +307,20 @@ describe('look-ahead', () => {
     // The wait is measured from the start of the turn before, not from its second half.
     expect(missedBeats("U U R", [0, 300, 2_600], 60)).toBe(1);
     expect(missedBeats("R L' U", [0, 80, 2_600], 60)).toBe(1);
+  });
+
+  it('says where each stop was: before a pair began, or in the middle of one', () => {
+    // Two pairs of three turns each, and the second begins with the fourth turn.
+    const turns = parseTurns("R U R' F' U' F");
+    const at = (...gaps: number[]) => gaps.reduce<number[]>((times, gap) => [...times, times.at(-1)! + gap], [0]);
+    expect(pairStops(turns, at(500, 500, 500, 500, 500), 60, [3])).toEqual([]);
+    expect(pairStops(turns, at(500, 500, 3_100, 500, 500), 60, [3])).toEqual([{ pair: 1, between: true, ms: 3_100 }]);
+    expect(pairStops(turns, at(500, 2_700, 500, 500, 4_000), 60, [3])).toEqual([{ pair: 0, between: false, ms: 2_700 }, { pair: 1, between: false, ms: 4_000 }]);
+    // A faster pace forgives less.
+    expect(pairStops(turns, at(500, 500, 1_600, 500, 500), 120, [3])).toMatchObject([{ pair: 1, between: true }]);
+    // Two opposite sides are one turn when they're made together, and two with a stop between them.
+    expect(pairStops(parseTurns("R U R' L' U' L"), at(500, 500, 3_100, 500, 500), 60, [3])).toEqual([{ pair: 1, between: true, ms: 3_100 }]);
+    expect(pairStops(parseTurns("R U R' L' U' L"), at(500, 500, 100, 3_000, 500), 60, [3])).toEqual([{ pair: 1, between: false, ms: 3_100 }]);
   });
 });
 

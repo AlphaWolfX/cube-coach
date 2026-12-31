@@ -13,7 +13,6 @@ vi.mock('@capacitor/core', async (original) => {
 });
 const { CUE_SETTINGS, Cues, voiceInUse, watchVoices } = await import('../src/cues');
 const { Ear } = await import('../src/cues/ear');
-const { Metronome } = await import('../src/cues/metronome');
 
 /** Ends the line that's being said. */
 let end: (said: boolean) => void = () => {};
@@ -124,18 +123,6 @@ it('makes the voice ready in the first tap, and again once they chose another', 
   expect(native.prepare).toHaveBeenLastCalledWith({ lines: ['8 seconds.', '12 seconds.'], voice: AVA.id });
   cues.settings = { ...CUE_SETTINGS, voice: false, speaksWith: SERENA.id };
   expect(native.prepare).toHaveBeenCalledTimes(2);
-  vi.unstubAllGlobals();
-});
-
-it('leaves the page’s sound alone in the installed app until there’s a beat', () => {
-  const opened = vi.fn();
-  vi.stubGlobal('AudioContext', class { state = 'suspended'; currentTime = 0; constructor() { opened(); } async resume() {} async suspend() {} });
-  const beat = new Metronome();
-  beat.wake();
-  expect(opened).not.toHaveBeenCalled();
-  beat.start(60);
-  expect(opened).toHaveBeenCalledOnce();
-  beat.stop();
   vi.unstubAllGlobals();
 });
 

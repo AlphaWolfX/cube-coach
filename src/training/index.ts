@@ -23,7 +23,7 @@ export { type BlockFacts, type WeakFacts, NEW_GOES, crosses, mixed, newCase, rev
 export { type Spot, type WeakSpot, itemTarget, median, nextTarget, stepTarget, weakSpots } from './targets';
 export { type Aim, type Pace, learning, learningText, loadAims, pace, paceText, saveAim, weeksText } from './goals';
 export { type Run, Race, gapText, rival, runOf } from './race';
-export { firstTempo, missedBeats, nextTempo, tempoNow, wasTooFast } from './lookahead';
+export { type PaceNext, type PairStop, firstTempo, missedBeats, nextTempo, paceFor, pairStops, tempoNow } from './lookahead';
 export { CROSS_LEVELS, type CrossLevel, crossLevel, crossTask } from './crosses';
 export { dayOf, practiceDays, practiceDaysText } from './days';
 export { howTo } from './say';

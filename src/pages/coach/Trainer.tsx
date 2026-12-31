@@ -13,7 +13,7 @@ import { plural } from '../../app/words';
 import { SOLVING_HOLD } from '../../cube/hold';
 import { SLOTS } from '../../f2l';
 import { caseOf, edgeLook, nameOf } from '../../lastlayer';
-import { type Attempt, type ItemId, howTo, isLastLayer, kindOf, wasTooFast } from '../../training';
+import { type Attempt, type ItemId, howTo, isLastLayer, kindOf, paceFor } from '../../training';
 import { Button, CubeStage, IconButton, NumberDisplay, Patterns, TurnStrip, nextSpoken, turnSpoken, turnText } from '../../ui';
 import type { Highlight } from '../../view3d';
 import { tenths } from '../numbers';
@@ -222,7 +222,7 @@ function Result({ coached, last, aim, line }: { coached: Coached; last: Attempt;
   if (story) return of(countsOf(coached, story));
   if (last.bpm) {
     const { ok, missed: beats = 0 } = last;
-    return of({ now: !ok ? 'Not finished.' : beats ? `${plural(beats, 'stop')}.` : 'No stops.', before: wasTooFast(last) ? 'Slower next.' : 'Faster next.' });
+    return of({ now: !ok ? 'Not finished.' : beats ? `${plural(beats, 'stop')}.` : 'No stops.', before: PACE_NEXT[paceFor(last)] });
   }
   if (!isLastLayer(last.item)) return <Words>{text}</Words>;
   // What it says then is whose algorithm that was.
@@ -230,6 +230,9 @@ function Result({ coached, last, aim, line }: { coached: Coached; last: Attempt;
   if (!last.ok) return of({ now: 'Not yet.' });
   return of({ now: `${tenths((last.seeMs ?? 0) + last.turnMs)} s.`, before: last.seeMs === null ? '' : `${tenths(last.seeMs)} s looking.` });
 }
+
+/** What the pace does after a go to it. */
+export const PACE_NEXT = { faster: 'Faster next.', same: '', slower: 'Slower next.' };
 
 /** Looking and turning. */
 function Running({ coached, tip, aims, isChoosing }: { coached: Coached; tip?: string; aims?: readonly Aim[]; isChoosing: boolean }) {

@@ -132,18 +132,6 @@ describe('practice on the cube', () => {
     await hands.turn('F');
     expect(practice.hidden.value).toBe(true);
   });
-
-  it('plays the beat only while turning is due', async () => {
-    const { training, cues } = await setUp();
-    const metronome = vi.spyOn(cues, 'metronome');
-    const coached = training.practise({ next: list({ item: LOOK_PAIRS, mode: 'test', bpm: 60 }) });
-    const { practice } = coached;
-    const hands = new Hands(coached);
-    await hands.setUp();
-    expect(metronome.mock.calls).toEqual([[60]]);
-    practice.skip();
-    expect(metronome).toHaveBeenLastCalledWith(null);
-  });
 });
 
 describe('today’s session', () => {

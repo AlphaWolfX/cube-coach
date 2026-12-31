@@ -1,17 +1,16 @@
 import { InspectionCalls } from './calls';
 import { Ear, type Word } from './ear';
-import { Metronome } from './metronome';
 import { safely } from './safely';
 import { CUE_SETTINGS, type CueSettings } from './settings';
 import { type Felt, vibrate } from './touch';
 import { Voice, type Words } from './voice';
 
 /**
- * Voice, vibration, listening and the beat of a metronome, behind a few calls that return at once and never fail.
- * Make one for the whole app. Nothing else makes a sound: whoever turns a cube well shouldn't hear about every turn.
+ * Voice, vibration and listening, behind a few calls that return at once and never fail.
+ * Make one for the whole app. Only the voice makes a sound: whoever turns a cube well shouldn't hear about every turn,
+ * and a pace to turn at is something to see.
  */
 export class Cues {
-  private readonly beat = new Metronome();
   private readonly voice = new Voice();
   private readonly ear = new Ear();
   private readonly countdown = new InspectionCalls();
@@ -81,24 +80,15 @@ export class Cues {
     if (call) this.interrupt(call);
   }
 
-  /** Beats a minute, or null to stop. It also stops when the app is hidden or the cube goes. */
-  metronome(bpm: number | null): void {
-    safely(() => (bpm ? this.beat.start(bpm) : this.beat.stop()));
-  }
-
   /** Stops everything at once and saves battery. */
   hush(): void {
     safely(() => {
       this.voice.stop();
       this.ear.stop();
-      this.beat.stop();
     });
   }
 
   private wake(): void {
-    safely(() => {
-      this.beat.wake();
-      if (this.current.voice) this.voice.unlock();
-    });
+    safely(() => { if (this.current.voice) this.voice.unlock(); });
   }
 }

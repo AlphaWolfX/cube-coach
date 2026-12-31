@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CUE_SETTINGS, Cues, readCueSettings, watchVoices } from '../src/cues';
 import { pickVoice } from '../src/cues/voices';
 
-const RATE = 8_000;
 const VOICES = [
   { name: 'Albert', lang: 'en-US', voiceURI: 'a', localService: true },
   { name: 'Eddy (English (UK))', lang: 'en-GB', voiceURI: 'com.apple.eloquence.en-GB.Eddy', localService: true },
@@ -13,19 +12,13 @@ const VOICES = [
   { name: 'Amélie', lang: 'fr-CA', voiceURI: 'f', localService: true },
 ];
 
-/** Everything that is started: [milliseconds, 'beat' or words]. */
+/** Everything that is said: [milliseconds, words]. */
 let heard: [number, string][] = [];
 const names = () => heard.map(([, what]) => what);
-/** How many milliseconds of beats really came out, since audio that's turned off only pauses what's playing. */
-let beatsFor = (): number => 0;
 /** A finger on the screen. */
 let tap = () => {};
 
 interface Phone {
-  /** How long audio takes to come on; null means it never does. */
-  resumeAfter?: number | null;
-  /** How long audio still says it's running after being turned off. */
-  suspendAfter?: number;
   voices?: typeof VOICES;
   /** 'refused' as in Chrome, with an error. 'stuck' accepts a line but never begins. */
   speech?: 'works' | 'refused' | 'stuck';
@@ -33,8 +26,8 @@ interface Phone {
   needsTap?: boolean;
 }
 
-/** A phone, as far as sound goes, following WebKit's AudioContext.cpp and SpeechSynthesis.cpp. */
-function pretendPhone({ resumeAfter = 0, suspendAfter = 0, voices = VOICES, speech = 'works', needsTap = false }: Phone = {}) {
+/** A phone, as far as speech goes, following WebKit's SpeechSynthesis.cpp. */
+function pretendPhone({ voices = VOICES, speech = 'works', needsTap = false }: Phone = {}) {
   heard = [];
   let tapping = false;
   let allowed = !needsTap;
@@ -46,47 +39,6 @@ function pretendPhone({ resumeAfter = 0, suspendAfter = 0, voices = VOICES, spee
     tapping = false;
   };
 
-  const later = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
-  const sources: { from: number; to: number; audio: FakeAudio }[] = [];
-  beatsFor = () => Math.round(1_000 * sources.reduce((sum, { from, to, audio }) => sum + Math.max(0, Math.min(audio.currentTime, to) - from), 0));
-  class FakeAudio {
-    state = 'suspended';
-    sampleRate = RATE;
-    destination = {};
-    private played = 0;
-    private since: number | null = null;
-    /** Turning on and off happens in the order it was asked for. */
-    private turn = Promise.resolve();
-    get currentTime() { return this.played + (this.since === null ? 0 : (performance.now() - this.since) / 1_000); }
-    resume() {
-      if (resumeAfter === null) return new Promise<void>(() => {});
-      return (this.turn = this.turn.then(() => later(resumeAfter)).then(() => {
-        this.since ??= performance.now();
-        this.state = 'running';
-      }));
-    }
-    suspend() {
-      return (this.turn = this.turn.then(() => {
-        this.played = this.currentTime;
-        this.since = null;
-        return later(suspendAfter);
-      }).then(() => { this.state = 'suspended'; }));
-    }
-    createBuffer = (_: number, length: number) => ({ length, copyToChannel() {} });
-    createBufferSource = () => {
-      const audio = this;
-      const sound = { from: 0, to: 0, audio };
-      return {
-        buffer: null as { length: number } | null, connect: (to: unknown) => to,
-        start(when = 0) {
-          const from = Math.max(when, audio.currentTime);
-          sources.push(Object.assign(sound, { from, to: from + this.buffer!.length / RATE }));
-          heard.push([Math.round(performance.now() + (from - audio.currentTime) * 1_000), 'beat']);
-        },
-        stop() { sound.to = Math.min(sound.to, audio.currentTime); },
-      };
-    };
-  }
   class Utterance {
     volume = 1;
     onstart = () => {};
@@ -108,7 +60,6 @@ function pretendPhone({ resumeAfter = 0, suspendAfter = 0, voices = VOICES, spee
       begin();
     }, 10 + words.length * 60);
   };
-  vi.stubGlobal('AudioContext', FakeAudio);
   vi.stubGlobal('SpeechSynthesisUtterance', Utterance);
   vi.stubGlobal('speechSynthesis', {
     getVoices: () => voices,
@@ -147,8 +98,6 @@ describe('where nothing is supported', () => {
     cues.talk('M two, U.', over);
     cues.talk('');
     cues.listen(() => {});
-    cues.metronome(80);
-    cues.metronome(null);
     cues.inspection(7_010);
     cues.inspection(6_990);
     cues.settings = { ...CUE_SETTINGS, voice: false };
@@ -168,69 +117,13 @@ describe('where nothing is supported', () => {
   it('survives a browser that refuses everything', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const refuse = class { constructor() { throw new Error('no'); } };
-    vi.stubGlobal('AudioContext', refuse);
     vi.stubGlobal('SpeechSynthesisUtterance', refuse);
     everything(new Cues());
     await pass(20_000);
-    pretendPhone({ resumeAfter: null, speech: 'refused' });
+    pretendPhone({ speech: 'refused' });
     everything(new Cues());
     await pass(20_000);
     expect(heard).toEqual([]);
-  });
-});
-
-describe('the beat', () => {
-  it('is even, changes speed without a stumble and stops', async () => {
-    const cues = new Cues();
-    cues.metronome(120);
-    await pass(2_990);
-    cues.metronome(60);
-    await pass(3_000);
-    cues.metronome(null);
-    const beats = heard.map(([at]) => at - heard[0][0]);
-    // The speed changes after beats that were already on their way.
-    const gaps = beats.slice(1).map((at, i) => at - beats[i]);
-    expect(gaps.filter((gap) => gap === 500).length).toBeGreaterThanOrEqual(5);
-    expect(new Set(gaps)).toEqual(new Set([500, 1_000]));
-    expect(gaps).toEqual([...gaps].sort((a, b) => a - b));
-    heard = [];
-    await pass(3_000);
-    expect(heard).toEqual([]);
-  });
-
-  it('stops beats that were already on their way, and begins again right after', async () => {
-    for (const suspendAfter of [0, 15]) {
-      pretendPhone({ suspendAfter });
-      const cues = new Cues();
-      cues.metronome(120);
-      while (heard.length < 3) await pass(1);
-      cues.hush();
-      const before = beatsFor();
-      await pass(1_000);
-      expect(beatsFor()).toBe(before);
-      cues.metronome(120);
-      await pass(1_000);
-      expect(beatsFor()).toBeGreaterThan(before);
-    }
-  });
-
-  it('stays off if it’s stopped while still coming on, and after a tap that only allows it', async () => {
-    pretendPhone({ resumeAfter: 50 });
-    const contexts: AudioContext[] = [];
-    const Audio = AudioContext;
-    vi.stubGlobal('AudioContext', class extends Audio { constructor() { super(); contexts.push(this); } });
-    const cues = new Cues();
-    cues.metronome(120);
-    await pass(20);
-    cues.hush();
-    await pass(1_000);
-    tap();
-    await pass(1_000);
-    expect(heard).toEqual([]);
-    expect(contexts.map(({ state }) => state)).toEqual(['suspended']);
-    cues.metronome(120);
-    await pass(200);
-    expect(names()).toContain('beat');
   });
 });
 
@@ -266,15 +159,13 @@ describe('the phone', () => {
     const cues = new Cues();
     tap();
     await pass(100);
-    cues.metronome(120);
-    await pass(1_200);
     cues.talk('M two, U prime, M.');
     await pass(100);
     Object.assign(document, { hidden: true });
     document.dispatchEvent(new Event('visibilitychange'));
-    expect(names()).toEqual(['beat', 'beat', 'beat', '“M two, U prime, M.”', 'cut off']);
+    expect(names()).toEqual(['“M two, U prime, M.”', 'cut off']);
     await pass(5_000);
-    expect(heard).toHaveLength(5);
+    expect(heard).toHaveLength(2);
   });
 
   it('vibrates in the installed app only, and doesn’t mind if it can’t', async () => {

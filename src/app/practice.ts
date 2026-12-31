@@ -89,8 +89,6 @@ export class Practice implements CubeListener {
   private readonly coaches = new Map<ItemId, Coach>();
   private readonly now: () => number;
   private state = '';
-  /** The metronome's tempo, if it's on. */
-  private beat: number | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly options: PracticeOptions) {
@@ -203,7 +201,6 @@ export class Practice implements CubeListener {
       this.problem.value = drill.problem;
       this.goes.value = drill.attempts.length;
     });
-    this.beatOn();
     this.schedule();
   }
 
@@ -218,11 +215,5 @@ export class Practice implements CubeListener {
     this.drill.tick();
     // It was turned in the meantime, so it isn't due yet.
     this.sync();
-  }
-
-  private beatOn(): void {
-    const { drill, options: { cues } } = this;
-    const bpm = drill.phase === 'ready' || drill.phase === 'turning' ? drill.task!.bpm ?? null : null;
-    if (bpm !== this.beat) cues?.metronome(this.beat = bpm);
   }
 }
