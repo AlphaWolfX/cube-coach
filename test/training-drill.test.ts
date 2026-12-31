@@ -197,7 +197,7 @@ describe('a go', () => {
     expect(bench.drill.phase).toBe('turning');
     await bench.wait(1_600);
     expect(bench.saved[0]).toMatchObject({ ok: false, mistake: { kind: 'twin' } });
-    expect(bench.drill.remark).toBe('Other way round. Do the same again and it’s solved.');
+    expect(bench.drill.remark).toBe('Other way round: do the same again.');
     await bench.wait(1_600);
     expect(heldText(SOLVING_HOLD, formatTurns(bench.drill.guide.todo))).toBe(PLL.Ub[0]);
     await bench.do(PLL.Ub[0]);
@@ -210,7 +210,7 @@ describe('a go', () => {
     await bench.do(PLL.T[0]);
     await bench.wait(1_600);
     expect(bench.saved[0]).toMatchObject({ ok: false, mistake: { kind: 'angle' } });
-    expect(bench.drill.remark).toBe('Right one, wrong angle. Matching corners go on your left.');
+    expect(bench.drill.remark).toBe('Right one, wrong side of the cube.');
   });
 
   it('doesn’t take a case solved with two algorithms for a known one', async () => {

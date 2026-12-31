@@ -91,7 +91,7 @@ export class CubeLink {
     options.picture.setHold(this.asked.peek());
     if (options.open) return;
     this.status.value = 'unsupported';
-    this.problem.value = `Open this page in ${isPhone() ? 'Bluefy' : 'Chrome or Edge'} to connect.`;
+    this.problem.value = `Open this page in ${isPhone() ? 'Bluefy' : 'Chrome or Edge'}.`;
   }
 
   /**
@@ -233,7 +233,7 @@ export class CubeLink {
       }
     }
     this.status.value = 'off';
-    if (!this.left) this.problem.value = 'The cube disconnected. Turn a side to wake it, then connect.';
+    if (!this.left) this.problem.value = 'The cube disconnected: turn a side.';
     if (waiting) this.tell((listener) => listener.cubeGone());
   }
 

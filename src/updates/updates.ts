@@ -172,7 +172,7 @@ export class Updates {
       return;
     }
     if (listing.shell > shell) throw new Error('The newest version needs the app installed anew');
-    if (name === failed) throw new Error('The newest version didn’t start, so this one stays');
+    if (name === failed) throw new Error('The newest version didn’t start: this one stays');
     await this.download(listing, name);
     await around.use({ name });
     this.state.value = { is: 'ready', made: listing.made };
@@ -209,7 +209,7 @@ export class Updates {
       if (copy && await isRight(copy)) return copy;
     }
     const bytes = await this.options.site.file(file.path).catch(() => { throw new Error('The connection broke off while downloading'); });
-    if (!await isRight(bytes)) throw new Error('A downloaded file wasn’t whole, so this version stays');
+    if (!await isRight(bytes)) throw new Error('A download wasn’t whole: this version stays');
     return bytes;
   }
 

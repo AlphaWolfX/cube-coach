@@ -32,11 +32,11 @@ const DEVICES = 'chrome://bluetooth-internals/#devices';
 /** Where to find it, only once for each cube. */
 function Where() {
   const [copied, setCopied] = useState(false);
-  if (isPhone()) return <p class="body">Copy your cube’s MAC address from its settings in the GAN app.</p>;
-  if (!isWindows()) return <p class="body">Open Cube Coach on your phone: it’s in Settings, Cube.</p>;
+  if (isPhone()) return <p class="body">Copy the MAC address from the GAN app.</p>;
+  if (!isWindows()) return <p class="body">On your phone: Cube Coach, Settings, Cube.</p>;
   return (
     <>
-      <p class="body">Open this in a new tab, press Start Scan and copy the address beside your cube.</p>
+      <p class="body">Press Start Scan there and copy your cube’s address.</p>
       <Button kind="quiet" onPress={() => void navigator.clipboard?.writeText(DEVICES).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : DEVICES}</Button>
       <p class="small second centre">It’s also on your phone, in Settings, Cube.</p>
     </>

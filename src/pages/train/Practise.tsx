@@ -25,5 +25,5 @@ function Mixed({ training, step }: { training: Training; step: 'oll' | 'pll' }) 
     return begun.length ? training.practise({ next: mixed(begun) }) : training.learn(cases[0]);
   }, [training, step]);
   const { hasSolves, goal } = training;
-  return <Trainer coached={coached} why={hasSolves ? `These are fast enough for ${formatSeconds(goal)}. Keep them fresh.` : ''} />;
+  return <Trainer coached={coached} why={hasSolves ? `Fast enough for ${formatSeconds(goal)}: keep them fresh.` : ''} />;
 }

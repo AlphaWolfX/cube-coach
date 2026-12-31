@@ -219,16 +219,16 @@ describe('practice in a week with a focus', () => {
     ]);
     // Right again in practice, and still wrong in most solves: that one alone, before anything else.
     const first = (more: Attempt[]) => plan({ attempts: [...attempts, ...more], week: { spot: 'pll', item: 'pll:T' } }).map(({ part, items, spot, why }) => [part, items.join(' '), spot, why])[0];
-    expect(first([go('pll:T', 19, 0), go('pll:T', 19, 1)])).toEqual(['weak', 'pll:T', 'pll', 'T went wrong 3 of the last 4 times.']);
+    expect(first([go('pll:T', 19, 0), go('pll:T', 19, 1)])).toEqual(['weak', 'pll:T', 'pll', 'T went wrong 3 of 4 times.']);
     // Three in a row in practice, and it rests until a solve shows how it goes now.
     const held = [go('pll:T', 19, 0), go('pll:T', 19, 1), go('pll:T', 19, 2)];
     expect(first(held)).toEqual(['weak', 'cross:4', 'cross', 'Your cross takes 7 seconds.']);
     expect(plan({ attempts: [...attempts, ...held], week: { spot: 'pll', item: 'pll:T' } }).flatMap(({ part, items }) => (part === 'weak' ? items : []))).not.toContain('pll:T');
-    expect(first([...held, go('pll:T', 19, 30, { source: 'solve', ok: false, turnMs: 20_000 })])).toEqual(['weak', 'pll:T', 'pll', 'T went wrong 4 of the last 5 times.']);
+    expect(first([...held, go('pll:T', 19, 30, { source: 'solve', ok: false, turnMs: 20_000 })])).toEqual(['weak', 'pll:T', 'pll', 'T went wrong 4 of 5 times.']);
     // Without a week about it, it's a short go after the weak points that cost more.
     const usualWeek = plan({ attempts: [...attempts, go('pll:T', 19, 0), go('pll:T', 19, 1)] }).filter(({ part }) => part === 'weak');
     expect(usualWeek.map(({ spot }) => spot)).toEqual(['cross', 'finding', 'finding', 'pll']);
-    expect(usualWeek.at(-1)).toMatchObject({ items: ['pll:T'], why: 'T went wrong 3 of the last 4 times.' });
+    expect(usualWeek.at(-1)).toMatchObject({ items: ['pll:T'], why: 'T went wrong 3 of 4 times.' });
     expect(usualWeek.at(-1)!.seconds).toBeLessThanOrEqual(100);
   });
 });

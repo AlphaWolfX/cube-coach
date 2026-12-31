@@ -83,21 +83,21 @@ describe('reviewing an attempt', () => {
     // White-red went in and came out again, but it didn't have to: from there, D' L B' L' leaves it in and is as short as any.
     expect(crossDone(applyTurns(SOLVED, "B' R D' R' D' L B' L'"))).toBe(true);
     expect(review.takeaway).toMatchObject({
-      kind: 'missed', turn: 0, edges: ['R', 'B'], text: 'Put the blue edge on the red side first.',
+      kind: 'missed', turn: 0, edges: ['R', 'B'], text: 'Put blue on the red side first.',
     });
     expect(review.better!.route.text).toBe("D R' B");
   });
 
   it.each([
     // This one is true: `cross.test.ts` tries every shortest way on.
-    ["F' R' B' R2", "R' F L2 R' L2 B' R B2", 'Red went in too early: it has to come out again.'],
+    ["F' R' B' R2", "R' F L2 R' L2 B' R B2", 'Red went in too early.'],
     // These were said to be ready or too early, but weren't.
-    ["F' U L'", "U' F U' R U", 'Green is flipped: its white faces sideways. Bring it out first.'],
-    ["L' U F' U", "U2 L F D F' R", 'A quarter turn would set up red.'],
+    ["F' U L'", "U' F U' R U", 'Green is flipped: bring it out first.'],
+    ["L' U F' U", "U2 L F D F' R", 'A quarter turn sets up red.'],
     // The better way starts by turning blue. Turning orange, as was done here, only comes after that.
-    ["B L' B'", "L2 U2 R' F' U2 L'", 'Orange is flipped: its white faces sideways. Bring it out first.'],
+    ["B L' B'", "L2 U2 R' F' U2 L'", 'Orange is flipped: bring it out first.'],
     // Two turns from here, one edge goes on the green side after another. Nothing has been put anywhere yet.
-    ["B' D F D L F", "L' R2 F' U2 L' F' R2", 'Orange is flipped: its white faces sideways. Bring it out first.'],
+    ["B' D F D L F", "L' R2 F' U2 L' F' R2", 'Orange is flipped: bring it out first.'],
   ])('%s, then %s: says what was true at that moment', (scramble, attempt, text) => {
     expect(on(scramble, attempt).takeaway!.text).toBe(text);
   });
@@ -105,7 +105,7 @@ describe('reviewing an attempt', () => {
   it('sees that white was turned for the centres', () => {
     const review = on("U' B' L2 D R", "U D2 B2 U L U2 B' U");
     expect(lefts(review)).toEqual([5, 6, 6, 5, 4, 3, 2, 1, 0]);
-    expect(review.takeaway).toMatchObject({ kind: 'centres', turn: 0, text: 'Green could go in next to orange before matching the centers.' });
+    expect(review.takeaway).toMatchObject({ kind: 'centres', turn: 0, text: 'Green could go in next to orange first.' });
     expect(review.better!.route.text).toBe("R' D' L2 B U");
     // One turn puts white-green next to white-orange: then white alone can bring both home.
     const beside = applyTurn(review.better!.state, review.better!.route.turns[0]);
@@ -119,7 +119,7 @@ describe('reviewing an attempt', () => {
     // White-red goes from the yellow side, right way round, to the side it belongs on, wrong way round.
     ["F2 U' B'", "R B R' B U F2", 'flipped', 'That turn left red flipped.', 'B U F2'],
     // Only white-blue was out.
-    ['D2 B2', 'F2 L2 F2 L2 B2', 'lifted', 'Green was already in. Leave it there.', 'B2'],
+    ['D2 B2', 'F2 L2 F2 L2 B2', 'lifted', 'Leave green where it is.', 'B2'],
   ])('%s, then %s: %s', (scramble, attempt, kind, text, better) => {
     const { takeaway } = on(scramble, attempt);
     expect(takeaway).toMatchObject({ kind, text, turn: 0 });

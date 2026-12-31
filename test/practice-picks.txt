@@ -8,13 +8,13 @@ long looks between pairs   48 s  1      71%     12    1 (25%)     9%     11%   2
     says: Finding pairs, then the Jb perm.
 one slow pair case         42 s  1      25%     5     0 (0%)      4%     40%   47%     10
     day 1: weak f2l:in-front/top-f x3 | new pll:Jb x8 | review oll:21 x1 | solves  x3
-    says: One pair takes you 11 turns. 8 are enough. Then the Jb perm.
+    says: A pair takes 8 turns, not 11.
 a cross with stops         47 s  1      62%     10    0 (0%)      1%     17%   28%     2
     day 1: weak cross:4 x8 | new pll:Jb x8 | review oll:21 x1 | solves  x2
     says: The cross, then the Jb perm.
 an OLL that goes wrong     42 s  1      17%     3     0 (0%)      3%     32%   55%     6
     day 1: weak oll:27 x3 | new pll:Jb x8 | solves  x3
-    says: Sune went wrong 3 of the last 8 times. Then the Jb perm.
+    says: Sune went wrong 3 of 8 times.
 slow to see the perm       47 s  1      74%     11    0 (0%)      15%    23%   28%     5
     day 1: weak pll:T pll:Y x12 | review oll:21 pll:H x2 | solves  x2
     says: PLL.
@@ -75,7 +75,7 @@ weak cross and looking, 5 rotations
     day 1: weak look:ahead x2 110s | weak look:pairs x2 90s | weak cross:4 x4 120s | weak f2l:back x3 60s | new pll:Jb x8 80s | solves  x1 120s
     says: Finding pairs and the cross, then the Jb perm.
     sessions with a back slot, of 28: 19; the first on day 1; sessions it began: 0
-    before it: You turn the cube 5.1 times in F2L. Fill the back slots where they are.
+    before it: Fill the back slots without turning the cube.
     sessions without cross or looking, week 1: 0 of 7
 all fine but 8 rotations
   week 1                          0%      50%      34%         0%          7%    9%      2.6
@@ -85,5 +85,5 @@ all fine but 8 rotations
     day 1: weak look:ahead x1 55s | weak look:pairs x3 135s | weak f2l:back x10 200s | new pll:Jb x8 80s | solves  x1 120s
     says: Finding pairs and turning the cube, then the Jb perm.
     sessions with a back slot, of 28: 14; the first on day 1; sessions it began: 1
-    before it: You turn the cube 8 times in F2L. Fill the back slots where they are.
+    before it: Fill the back slots without turning the cube.
     sessions without cross or looking, week 1: 0 of 7

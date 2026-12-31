@@ -249,7 +249,7 @@ describe('what to practise on the pairs', () => {
     expect(turning.isFindingSlow).toBe(false);
     for (const training of [searching, turning]) {
       const aims = training.run('f2l')?.aims ?? [];
-      expect(aims.filter(({ why }) => !/^You (use \d+ turns for this one\. \d+ are enough|turn for )/.test(why))).toEqual([]);
+      expect(aims.filter(({ why }) => !/^(This pair takes \d+ turns, not \d+|Turn slower, without stops)\.$/.test(why))).toEqual([]);
     }
     expect(turning.run('f2l')!.aims.length).toBeGreaterThan(0);
   });

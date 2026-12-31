@@ -88,5 +88,5 @@ function whyThese(due: readonly Skill[], all: number, hasChecked: boolean, today
   if (due.some(({ state, slipped }) => state === 'forgotten' && slipped)) return all > 1 ? 'One of these slipped last time.' : '';
   const longest = Math.max(...due.map(daysAgo));
   if (longest < WORTH_SAYING_DAYS) return '';
-  return all === 1 ? `Last seen ${longest} days ago.` : `One of these hasn’t come up for ${longest} days.`;
+  return all === 1 ? `Last seen ${longest} days ago.` : `One hasn’t come up for ${longest} days.`;
 }

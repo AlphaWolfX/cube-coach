@@ -18,7 +18,7 @@ export const NEW_KEY_URL = `https://github.com/settings/personal-access-tokens/n
   contents: 'write',
 })}`;
 
-const offline = 'Couldn’t reach GitHub. The backup will run when you’re online.';
+const offline = 'Couldn’t reach GitHub: it backs up when online.';
 
 /** Keeps backups in the person's own private GitHub repository. */
 export class GitHubBackup implements BackupTarget {
@@ -37,10 +37,10 @@ export class GitHubBackup implements BackupTarget {
   private async checkPrivate(): Promise<string> {
     const response = await request(this.key, `/repos/${this.repo}`, {}, [404]);
     if (response.status === 404) {
-      throw new BackupError(`This key can’t open ${this.repo}. Create that repository, and choose it when you make the key.`);
+      throw new BackupError(`This key can’t open ${this.repo}.`);
     }
     const repo = await response.json() as { private: boolean; default_branch: string };
-    if (!repo.private) throw new BackupError(`${this.repo} is public. Make it private first, so your solves stay yours.`);
+    if (!repo.private) throw new BackupError(`${this.repo} is public: make it private first.`);
     return repo.default_branch;
   }
 
@@ -56,7 +56,7 @@ export class GitHubBackup implements BackupTarget {
         const { status } = await request(this.key, `/repos/${this.repo}/contents/${path}`, { method: 'PUT', body },
           attempt > 1 ? [409, 422] : [409]);
         if (status !== 409) return;
-        if (attempt === 4) throw new BackupError('GitHub is busy. The backup will try again later.');
+        if (attempt === 4) throw new BackupError('GitHub is busy: the backup tries again later.');
       } catch (error) {
         if (attempt === 4 || (error instanceof BackupError && error.message !== offline)) throw error;
       }
@@ -70,7 +70,7 @@ export class GitHubBackup implements BackupTarget {
     // An empty repository has no files to list yet.
     if (!response.ok) return [];
     const { tree, truncated } = await response.json() as { tree: { path: string; type: string; sha: string }[]; truncated: boolean };
-    if (truncated) throw new BackupError('There are too many backup files to list at once.');
+    if (truncated) throw new BackupError('Too many backup files to list at once.');
     const files = tree.filter((file) => file.type === 'blob' && file.path.startsWith(FOLDER) && file.path.endsWith('.jsonl'));
 
     const texts = new Array<string>(files.length);
@@ -101,13 +101,13 @@ async function request(key: string, path: string, init: RequestInit = {}, allowe
     throw new BackupError(offline);
   }
   if (response.ok || allowed.includes(response.status)) return response;
-  if (response.status === 401) throw new BackupError('GitHub didn’t accept this backup key. Make a new one.');
+  if (response.status === 401) throw new BackupError('GitHub refused this key: make a new one.');
   if (response.status === 403 || response.status === 429) {
     throw new BackupError(response.headers.get('x-ratelimit-remaining') === '0'
-      ? 'GitHub’s hourly limit is used up. The backup will try again later.'
-      : 'The backup key isn’t allowed to save files. Make a new one with Contents set to “Read and write”.');
+      ? 'GitHub’s hourly limit is used up for now.'
+      : 'Set the key’s Contents to “Read and write”.');
   }
-  throw new BackupError(`GitHub answered with error ${response.status}. The backup will try again later.`);
+  throw new BackupError(`GitHub answered with error ${response.status}.`);
 }
 
 function toBase64(text: string): string {

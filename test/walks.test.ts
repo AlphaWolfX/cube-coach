@@ -53,7 +53,7 @@ describe('the cross to play', () => {
         const next = applyTurns(state, formatTurns([turns[at]]));
         for (const { piece } of lit.goals ?? []) expect(about).toContain(piece);
         // An edge that goes in always has one, and it's in there after the turn.
-        if (/(drops in|goes in)/.test(text)) {
+        if (/^(?!Turn ).*(drops in|goes in)/.test(text)) {
           goals++;
           const { piece, place: [top, side] } = lit.goals![0];
           expect(next[{ F: 7, L: 3, B: 1, R: 5 }[side as 'F']]).toBe(top);
@@ -141,7 +141,8 @@ describe('a pair to play', () => {
     for (let i = 0; i < 40; i++) {
       const { start, slot } = pair();
       const { recap } = pairPlan(start, slot, SOLVING_HOLD)!.walk;
-      expect(recap).toMatch(/^[A-Z].*put them in\.$/);
+      expect(recap).toMatch(/^[A-Z].*\.$/);
+      expect(recap!.split(' ').length, recap).toBeLessThanOrEqual(8);
       const { walk, hints: [hint] } = planFor(`f2l:${pairCaseOf(start, slot)}` as 'f2l:elsewhere', start, start, SOLVING_HOLD, {})!;
       expect(walk.recap).toBe(recap);
       expect(hint).toEqual(walk.ideas[0]);

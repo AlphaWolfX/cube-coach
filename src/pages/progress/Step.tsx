@@ -53,7 +53,7 @@ function StepDetails({ step, averages, last, leave }: Pick<StepSheetProps, 'step
       {chart && <StepHistory step={step} data={chart} aim={aim?.time} label={`${GROUP_NAMES[step]} over time`} />}
       {aim && (
         <p class="body centre step-how">
-          To average {formatSeconds(goal)}, get {IN_WORDS[step]} to {(aim.time / 1_000).toFixed(1)}{aim.mostly && `, mostly by ${{ looking: 'looking less', turning: 'turning faster' }[aim.mostly]}`}.
+          For {formatSeconds(goal)}, get {IN_WORDS[step]} to {(aim.time / 1_000).toFixed(1)}.
         </p>
       )}
       {training.value && <Button onPress={() => { leave(); router.go(step !== 'cross' && step !== 'f2l' && training.value!.focus(step).length ? `train/practise/${step}` : `train/${step}`); }}>Practice</Button>}

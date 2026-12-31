@@ -231,7 +231,7 @@ function newThing(facts: Facts): (NonNullable<ReturnType<typeof newItem>> & { al
   const now = path && nowOn(path);
   if (now?.phase === 'easier' && now.easier?.taken) {
     const { item, name, easier: { alg, why } } = now;
-    return { item, name, alg, why: why ? `An easier ${name}: ${why[0].toLowerCase()}${why.slice(1)}.` : `Your new ${name}.` };
+    return { item, name, alg, why: why ? `An easier ${name}: ${why[0].toLowerCase()}${why.slice(1).split(', ')[0]}.` : `Your new ${name}.` };
   }
   // A whole OLL in one look is only worth learning where OLL loses time.
   const isOllOver = overTarget(reports, goalMs).has('oll');
@@ -275,7 +275,6 @@ export function sessionLine(parts: readonly SessionPart[], catalogue: readonly C
     return kindOf(item) === 'pll' ? `the ${name} perm` : /^\d/.test(name) ? `OLL ${name}` : name;
   };
   const next = fresh && called(fresh.items[0]);
-  const then = next ? ` Then ${next}.` : '';
   const steps = weak.filter(({ overMs }) => overMs !== undefined);
   if (steps.length) {
     const names = [...new Set(steps.map(({ spot }) => SPOT_WORDS[spot!]))];
@@ -285,8 +284,9 @@ export function sessionLine(parts: readonly SessionPart[], catalogue: readonly C
   }
   const [first] = weak;
   const [one] = first?.focus ?? [];
-  const about = first?.why || (one?.trouble === 'turns' && one.figure ? `One pair takes you ${one.figure.value} turns. ${one.figure.of} are enough.` : '');
-  if (about) return `${about}${then}`;
+  const about = first?.why || (one?.trouble === 'turns' && one.figure ? `A pair takes ${one.figure.of} turns, not ${one.figure.value}.` : '');
+  // One sentence: what's wrong says more than what comes after it.
+  if (about) return about;
   return fresh?.why || parts.find(({ part }) => part === 'review')?.why || '';
 }
 
@@ -365,7 +365,7 @@ export function newItem(
     .toSorted((a, b) => skill(b).learnedOn! - skill(a).learnedOn!);
   return {
     item: next.id, name: next.name,
-    why: !last ? `${called(next)} comes up ${howOften(next.share)}.` : next.name ? `${last.name} is solid, so here’s ${next.name}.` : 'The last pair is solid, so here’s a new one.',
+    why: !last ? `${called(next)} comes up ${howOften(next.share)}.` : next.name ? `${last.name} is solid, so here’s ${next.name}.` : 'That pair is solid: here’s a new one.',
   };
 }
 

@@ -58,7 +58,7 @@ export function afterSolve(averages: Averages): Remark | null {
   return { kind: time < usual.middle ? 'faster' : 'slower', text: `${formatDifference(time, usual.middle)} than usual` };
 }
 
-const NAMES: Record<StepName, string> = { cross: 'The cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL' };
+const NAMES: Record<StepName, string> = { cross: 'Cross', f2l: 'F2L', oll: 'OLL', pll: 'PLL' };
 /** Smaller changes than these aren't worth a sentence, however certain. */
 const [WORTH_SAYING, STEP_WORTH_SAYING] = [500, 300];
 
@@ -78,21 +78,6 @@ function agoText(days: number): string {
 
 const kindOf = ({ by }: Change) => (by < 0 ? 'faster' : 'slower');
 const sinceText = (change: Change) => `${formatRough(change.by, change.margin)} ${kindOf(change)} than ${agoText(change.ago)}`;
-
-/** Where most of a step's change comes from, as far as that's certain too. */
-function cause(changes: StepChanges, period: keyof Changes): string {
-  const [total, thinking, turning, turns] = (['total', 'thinking', 'turning', 'turns'] as const).map((part) => changes[part][period]!);
-  const most = (part: Change) => part.by / total.by >= 0.7 && Math.abs(part.by) > part.margin;
-  const down = total.by < 0;
-  if (most(thinking)) return `, mostly from ${down ? 'shorter' : 'longer'} pauses`;
-  if (!most(turning)) return '';
-  // Less time turning is fewer turns, faster ones, or some of both.
-  const byTurns = (turn: number) => turn / turns.now / (turning.by / turning.now);
-  const [one, other] = [byTurns(turns.by - turns.margin), byTurns(turns.by + turns.margin)];
-  if (Math.min(one, other) > 0.5) return `, mostly from ${down ? 'fewer' : 'more'} turns`;
-  if (Math.max(one, other) < 0.5) return `, mostly from turning ${down ? 'faster' : 'slower'}`;
-  return `, mostly from ${down ? 'less' : 'more'} time turning`;
-}
 
 /**
  * What changed most since a month ago or, if that isn't certain, since two. Null unless
@@ -116,7 +101,7 @@ export function whatChanged(averages: Averages, reviewed: readonly Reviewed[], n
     // If everything seems to have got a bit faster, one step's share isn't the news.
     if (step && Math.abs(step.change.by) >= Math.abs(whole[period]?.by ?? 0) / 2) {
       const { name, change } = step;
-      return { kind: kindOf(change), text: `${NAMES[name]} is ${sinceText(change)}${cause(steps[name], period)}.` };
+      return { kind: kindOf(change), text: `${NAMES[name]}: ${sinceText(change)}.` };
     }
     if (overall) {
       const text = sinceText(overall);

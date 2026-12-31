@@ -164,15 +164,14 @@ export function reviewPair(attempt: PairAttempt): PairReview | null {
 
   function tell(cost: Cost): PairReview['told'][number] {
     switch (cost.kind) {
-      case 'search': return [`Finding this pair took ${seconds(gap(0))}.`, `Look for it ${
+      case 'search': return [`Finding this pair took ${seconds(gap(0))}.`, `Find this pair ${
         SLOTS.some((_, other) => isHome(spots[0], other)) ? 'while the last one closes' : 'while you finish the cross'}.`];
       case 'pause': return [`Stopping partway cost ${seconds(cost.ms)}.`, hint(cost.from)];
       case 'loop':
         return [`${turnsMade(codes.slice(cost.from, cost.to))} turns brought the pair back to where it was.`, hint(cost.from, codes.slice(cost.from, cost.to))];
-      case 'rotation': return [`No need to turn the cube: ${isBack(SLOTS[slot], hold) ? 'this pair drops in at the back'
-        : `this pair goes in by opening ${COLOUR[lastOpening(still!)]}`}.`];
-      case 'turns': return [`A good way takes ${best.count} turns, not ${count}.`, hint(0)];
-      case 'slow': return [`${count} turns took ${seconds(time)}.`, 'Plan the whole way first, then turn without stopping.'];
+      case 'rotation': return [isBack(SLOTS[slot], hold) ? 'This pair goes in at the back.' : `This pair goes in by opening ${COLOUR[lastOpening(still!)]}.`];
+      case 'turns': return [`This pair takes ${best.count} turns, not ${count}.`, hint(0)];
+      case 'slow': return [`${count} turns took ${seconds(time)}.`, 'Plan the whole pair, then turn without stopping.'];
     }
   }
 
@@ -187,22 +186,22 @@ export function reviewPair(attempt: PairAttempt): PairReview | null {
     const opened = tried.map(turnOf).find(({ face }) => face !== 'D')?.face;
     const not = opened && opened !== side ? `, not ${COLOUR[opened]}` : '';
     return status === 'together' ? `They were already together: just open ${COLOUR[side]}${not}.`
-      : `The edge showed ${COLOUR[side]} on its side: open ${COLOUR[side]}${not}.`;
+      : `The edge’s side is ${COLOUR[side]}: open ${COLOUR[side]}${not}.`;
   }
 }
 
 /** What there was to see with a side open. `since` is the turns since the cross was last whole. */
 function whileOpen(state: string, since: readonly TurnCode[], slot: number, spot: Spot): string {
-  const plan = 'Before you open a side, know how you’ll close it.';
+  const plan = 'Plan the close before you open a side.';
   const open = mergeTurns(since.filter((code) => !isTop(code)));
   if (!together(slot, spot) || open.length !== 1) return plan;
   const [close] = open.map(undo);
   if (!crossDone(applyTurn(state, turnOf(close)))) return plan;
   const closed = topTurned(spot).map((at) => MOVES[close][at]);
   if (closed[0] === homeSpot(slot)) return 'They were already together: only closing was left.';
-  if (closed.includes(homeSpot(slot))) return 'They were already together: slide them into the gap and close.';
+  if (closed.includes(homeSpot(slot))) return 'They were together: slide them in and close.';
   if (together(slot, closed[0])) return 'They’d just met: closing keeps them together.';
-  return closed.some((at) => together(slot, at)) ? 'They’d just met: slide them clear before you close.' : plan;
+  return closed.some((at) => together(slot, at)) ? 'They’d just met: slide them clear, then close.' : plan;
 }
 
 /** When another side came to the front. Tipping the cube for a look doesn't count. */

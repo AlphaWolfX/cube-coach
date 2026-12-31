@@ -80,7 +80,7 @@ export class SolveFiles {
     batch(() => { this.busy.value = asked; this.outcome.value = null; });
     const text = await action().catch((error: unknown) => {
       console.error(error);
-      return 'That didn’t work, and nothing was changed. Try again.';
+      return 'That didn’t work: nothing was changed.';
     });
     batch(() => { this.busy.value = null; this.outcome.value = text ? { asked, text } : null; });
   }

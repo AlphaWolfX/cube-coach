@@ -940,8 +940,8 @@ describe('the connection', () => {
     expect(explain(named('NotAllowedError', 'x'))).toContain('Allow Bluetooth');
     expect(explain(named('NotFoundError', 'Bluetooth adapter not available.'))).toBe('Turn on Bluetooth, then connect.');
     expect(explain(new Error('BLE unsupported'))).toContain('no Bluetooth');
-    expect(explain(named('NetworkError', 'GATT Server is disconnected.'))).toBe('Turn a side to wake the cube, then connect.');
-    expect(explain(new Error('Failed to connect.'))).toBe('Turn a side to wake the cube, then connect.');
+    expect(explain(named('NetworkError', 'GATT Server is disconnected.'))).toBe('Turn a side to wake the cube.');
+    expect(explain(new Error('Failed to connect.'))).toBe('Turn a side to wake the cube.');
     expect(explain(new Error('something new'))).toBe('Couldn’t connect: something new');
     expect(explain(new CubeError('Exactly this.'))).toBe('Exactly this.');
   });
@@ -1172,7 +1172,7 @@ describe('online backup', () => {
     expect(phone.library.current.value).toHaveLength(4);
     expect(await phone.library.recording('solve-2')).toEqual(await old.library.recording('solve-2'));
     expect(await phone.backup.restore()).toBe(true);
-    expect(phone.backup.outcome.value!.text).toContain('Nothing new');
+    expect(phone.backup.outcome.value!.text).toContain('already have every solve');
     await phone.backup.forget();
     expect(phone.backup.state.value).toBe('off');
     expect(phone.library.current.value).toHaveLength(4);

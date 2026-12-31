@@ -172,7 +172,7 @@ describe('something new in a session', () => {
     const wrong = [...attempts, inSolve(120, true), inSolve(121, false), inSolve(122, true), inSolve(123, false)];
     const after = plan({ attempts: wrong, now: at(124), path: pathFor(wrong, { day: 124 }), reports: usual(123) });
     expect(after.filter(isWeak).map(({ spot }) => spot)).toEqual(['cross', 'finding', 'finding', 'pll']);
-    expect(after.filter(isWeak).at(-1)).toMatchObject({ spot: 'pll', items: ['pll:Jb'], why: 'Jb went wrong 2 of the last 4 times.' });
+    expect(after.filter(isWeak).at(-1)).toMatchObject({ spot: 'pll', items: ['pll:Jb'], why: 'Jb went wrong 2 of 4 times.' });
     expect(after.filter(isWeak).at(-1)!.seconds).toBeLessThanOrEqual(100);
     const held = [...wrong, go('pll:Jb', 124, 1), go('pll:Jb', 124, 2), go('pll:Jb', 124, 3)];
     expect(plan({ attempts: held, now: at(125), path: pathFor(held, { day: 125 }), reports: usual(124) }).filter(isWeak).map(({ spot }) => spot)).toEqual(['cross', 'finding', 'finding']);
@@ -201,7 +201,7 @@ describe('the line that says what a session is for', () => {
     const bad = (day: number): Attempt => go('pll:T', day, 0, { source: 'solve', ok: false, turnMs: 20_000 });
     const all = [...two, ...learned('pll:Jb', 3), ...learned('pll:H', 4)];
     const right = (day: number): Attempt => go('pll:T', day, 0, { source: 'solve' });
-    expect(line({ catalogue: PERMS, attempts: [...all, right(15), bad(16), right(17), bad(18)], reports: fine(19) })).toBe('T went wrong 2 of the last 4 times.');
+    expect(line({ catalogue: PERMS, attempts: [...all, right(15), bad(16), right(17), bad(18)], reports: fine(19) })).toBe('T went wrong 2 of 4 times.');
     expect(line({ attempts: two, path: pathFor(two), reports: fine(19) })).toBe('Ja is solid, so here’s Jb.');
     // With only a perm to go over, its reason: which one it is stays unsaid.
     expect(line({ catalogue: PERMS, attempts: all, reports: fine(19) })).toBe('Last seen 16 days ago.');

@@ -21,27 +21,27 @@ export function aimOf(focus: Focus, { name }: CatalogueItem, preferred: string |
   if (item.startsWith('f2l:')) return { ...focus, name, why: pairWhy(focus) };
   const it = caseOf(caseIn(item));
   const called = it.step === 'pll' ? `the ${name} perm` : name;
-  if (trouble === 'new') return { ...focus, name, why: `${capital(called)}, in one look instead of two.` };
+  if (trouble === 'new') return { ...focus, name, why: `${capital(called)} in one look, not two.` };
   const { all, better, theirs } = choicesFor(item, preferred, goes);
   // Whoever has trouble with their algorithm gets the easier one first. Being slow to see it has nothing to do with that.
   if (better && theirs && trouble !== 'seeing') {
     const { about } = all.find(({ key }) => key === better)!;
     // They have to learn it, so every turn is shown first and time comes later.
-    return { ...focus, trouble: 'new', name, why: `An easier ${name}${it.step === 'pll' ? ' perm' : ''}: ${lower(about)}.`, choice: { alg: better, theirs } };
+    return { ...focus, trouble: 'new', name, why: `An easier ${name}${it.step === 'pll' ? ' perm' : ''}: ${lower(about.split(', ')[0])}.`, choice: { alg: better, theirs } };
   }
   const habit = trouble === 'wrong' && habitOf(item, goes, preferred ? { [item]: preferred } : {});
   const why = habit ? habit.said
-    : trouble === 'wrong' ? `${capital(called)}. Once slowly, then to time.`
-    : trouble === 'seeing' ? `${seconds(figure!.value)} to see ${called}. ${it.look}`
-      : `${seconds(figure!.value)} to turn ${called}. Slower turns, but no stops.`;
+    : trouble === 'wrong' ? `${capital(called)}: once slowly, then to time.`
+    : trouble === 'seeing' ? `You look ${seconds(figure!.value)} at ${called}.`
+      : `Turn ${called} slower, without stops.`;
   return { ...focus, name, why };
 }
 
 function pairWhy({ trouble, figure }: Focus): string {
   const { value, of } = figure!;
-  return trouble === 'turns' ? `You use ${value} turns for this one. ${of} are enough.`
-    : trouble === 'seeing' ? `You look for ${seconds(value)}. Find the white corner first, then its edge.`
-      : `You turn for ${seconds(value)}. Slower turns, but no stops.`;
+  return trouble === 'turns' ? `This pair takes ${of} turns, not ${value}.`
+    : trouble === 'seeing' ? 'Find the white corner first, then its edge.'
+      : 'Turn slower, without stops.';
 }
 
 const capital = (text: string) => text[0].toUpperCase() + text.slice(1);

@@ -71,9 +71,8 @@ describe('what changed', () => {
 
   it('is found when it’s real, with its cause', () => {
     const texts = Array.from({ length: 20 }, (_, i) => said(someone(i + 1, { f2l: [-3, 0] }))?.text ?? '');
-    const right = texts.filter((text) => /^F2L is about [\d.]+ s faster than (a month|\d weeks|2 months) ago(, mostly from shorter pauses)?\.$/.test(text));
+    const right = texts.filter((text) => /^F2L: about [\d.]+ s faster than (a month|\d weeks|2 months) ago\.$/.test(text));
     expect(right.length).toBeGreaterThanOrEqual(18);
-    expect(right.filter((text) => text.includes('shorter pauses')).length).toBeGreaterThanOrEqual(12);
   });
 
   it('is true of the time it names, however the change came about', () => {
@@ -106,7 +105,7 @@ describe('what changed', () => {
 
   it('never blames or praises a month without solves', () => {
     const texts = Array.from({ length: 20 }, (_, i) => said(someone(i + 1, (ago) => (ago < 30 ? 8 : 0), 85, null, (ago) => ago > 9 && ago < 55))?.text ?? '');
-    expect(texts.filter((text) => /^F2L is about \d+ s slower than 2 months ago/.test(text)).length).toBeGreaterThanOrEqual(8);
+    expect(texts.filter((text) => /^F2L: about \d+ s slower than 2 months ago/.test(text)).length).toBeGreaterThanOrEqual(8);
     expect(texts.filter((text) => /a month ago|weeks ago/.test(text))).toEqual([]);
     // Stopped two weeks ago: there's no "now" to compare with.
     expect(said(someone(1, { f2l: [-8, 0] }, 60, null, (ago) => ago < 12))).toBeNull();
@@ -134,8 +133,8 @@ describe('what changed', () => {
   it('says so when something got slower, and when everything got faster', () => {
     const most = (texts: (string | undefined)[], right: RegExp) => expect(texts.filter((text) => right.test(text ?? '')).length).toBeGreaterThanOrEqual(texts.length * 0.7);
     const ten = (...rest: [Slopes, number?, number?]) => Array.from({ length: 10 }, (_, i) => said(someone(i + 1, ...rest))?.text);
-    most(ten({ cross: [0, 2] }), /^The cross is about [\d.]+ s slower than .+ ago, mostly from turning slower\.$/);
-    most(ten({ cross: [0, -2] }, 80, 2), /^The cross is about [\d.]+ s faster than .+ ago, mostly from fewer turns\.$/);
+    most(ten({ cross: [0, 2] }), /^Cross: about [\d.]+ s slower than .+ ago\.$/);
+    most(ten({ cross: [0, -2] }, 80, 2), /^Cross: about [\d.]+ s faster than .+ ago\.$/);
     most(ten({ cross: [-0.6, -0.6], f2l: [-1, -1], oll: [-0.8, -0.8], pll: [-0.8, -0.8] }), /^About \d+ s faster than .+ ago\.$/);
   });
 
@@ -164,7 +163,7 @@ describe('what changed', () => {
     expect(timeChanges(averagesOf(twoDays).solves, NOW).month).not.toBeNull();
     expect(timeChanges(averagesOf(few).solves, NOW).month).toBeNull();
     // Someone who started 26 days ago has no solves from a month ago.
-    expect(said(someone(6, { f2l: [-14, 0] }, 26))?.text).toMatch(/^F2L is about \d s faster than 3 weeks ago/);
+    expect(said(someone(6, { f2l: [-14, 0] }, 26))?.text).toMatch(/^F2L: about \d s faster than 3 weeks ago/);
   });
 
   it('leaves out imported solves without a date', () => {

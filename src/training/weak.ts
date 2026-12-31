@@ -187,7 +187,7 @@ export function casesOf(kind: 'f2l' | 'oll' | 'pll', facts: Facts): Focus[] {
 function whyOf({ from, focus, brief }: Point, facts: Facts): string {
   const wrong = focus?.find(({ trouble }) => trouble === 'wrong');
   const name = wrong && facts.catalogue.find(({ id }) => id === wrong.item)?.name;
-  if (brief && focus) return wrong?.figure && name ? `${name} went wrong ${wrong.figure.value} of the last ${wrong.figure.of} times.` : '';
+  if (brief && focus) return wrong?.figure && name ? `${name} went wrong ${wrong.figure.value} of ${wrong.figure.of} times.` : '';
   return whatToSay(from, facts);
 }
 

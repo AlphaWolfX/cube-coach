@@ -81,7 +81,7 @@ export class OnlineBackup {
       this.auto = null;
       await this.store.set(KEY, undefined);
       batch(() => { this.state.value = 'off'; this.problem.value = ''; });
-      return 'Online backup is off. Your backups on GitHub are still there.';
+      return 'Backup is off: GitHub keeps what’s there.';
     });
   }
 
@@ -146,6 +146,6 @@ export class OnlineBackup {
 }
 
 const report = ({ solves, changed, damaged }: Pick<Restored, 'changed' | 'damaged'> & { solves: number }): string => [
-  solves ? `${plural(solves, 'solve')} added or updated.` : changed ? 'Up to date.' : 'Nothing new. You already have every solve in it.',
+  solves ? `${plural(solves, 'solve')} added or updated.` : changed ? 'Up to date.' : 'You already have every solve in it.',
   damaged && `${plural(damaged, 'line')} couldn’t be read.`,
 ].filter(Boolean).join(' ');
