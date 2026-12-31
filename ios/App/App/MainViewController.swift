@@ -996,9 +996,9 @@ enum WebPart {
         return folder
     }
 
-    /// The page is there.
-    static func drew() {
-        guard !started.isEmpty else { return }
+    /// The page is there. It says which one it is, so that word from a page that was just replaced isn't taken for the new one's.
+    static func drew(_ name: String?) {
+        guard !started.isEmpty, name == nil || name == started else { return }
         store.set(started, forKey: Key.drawn)
         store.removeObject(forKey: Key.trying)
     }
@@ -1043,7 +1043,8 @@ final class UpdatesPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let waiting = WebPart.waiting() ?? ""
             call.resolve([
-                "shell": WebPart.shell, "started": WebPart.started, "waiting": waiting == WebPart.started ? "" : waiting, "failed": WebPart.failed
+                "shell": WebPart.shell, "started": WebPart.started, "waiting": waiting == WebPart.started ? "" : waiting,
+                "failed": WebPart.failed, "drawn": WebPart.hasDrawn
             ])
         }
     }
@@ -1057,7 +1058,7 @@ final class UpdatesPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func drawn(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            WebPart.drew()
+            WebPart.drew(call.getString("name"))
             self.watchForDrawing()
             call.resolve()
         }

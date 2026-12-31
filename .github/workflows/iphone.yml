@@ -71,6 +71,7 @@ jobs:
           for KEY in NSBluetoothAlwaysUsageDescription NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription; do test -n "$(read_key $KEY)"; done
           test "$(read_key CADisableMinimumFrameDurationOnPhone)" = true
           test -f "$APP/public/index.html"
+          test -f "$APP/public/update.json"
           lipo -archs "$APP/App" | grep -qw arm64
           echo "Version $(read_key CFBundleShortVersionString) ($(read_key CFBundleVersion)), iOS $(read_key MinimumOSVersion) or later"
       - name: Package

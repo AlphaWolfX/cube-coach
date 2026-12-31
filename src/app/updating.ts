@@ -10,7 +10,7 @@ const RESTART_AT = 'restart-at';
 const FIRST_LOOK_MS = 1_500;
 
 export interface Watched {
-  link: Pick<CubeLink, 'status' | 'disconnect'>;
+  link: Pick<CubeLink, 'status' | 'disconnect' | 'findAgain'>;
   solving: Pick<Solving, 'phase' | 'finished' | 'isCoached' | 'scramble' | 'turns'>;
   cues: Pick<Cues, 'isTalking' | 'hush'>;
 }
@@ -48,6 +48,10 @@ export function watchForUpdates(watched: Watched, { look = true } = {}): Updates
       watched.cues.hush();
       // As closing the app would: the page that starts anew finds the cube again by itself.
       if (watched.link.status.peek() !== 'off') await watched.link.disconnect();
+    },
+    takeBack: async () => {
+      sessionStorage.removeItem(RESTART_AT);
+      await watched.link.findAgain();
     },
   });
   // The page is there once a frame was drawn. Out of sight none is, so then a moment after it was built.

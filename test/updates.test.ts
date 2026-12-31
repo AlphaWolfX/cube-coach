@@ -81,7 +81,7 @@ function pretendApp(folders: ReadonlyMap<string, ReadonlyMap<string, ArrayBuffer
       if (!begin()) throw new Error('Nothing newer to start');
       restarts++;
     },
-    drawn: async () => { if (started) Object.assign(kept, { drawn: started, trying: '' }); },
+    drawn: async ({ name }) => { if (started && name === started) Object.assign(kept, { drawn: started, trying: '' }); },
   };
   return { around, begin, kept, get started() { return started; }, get restarts() { return restarts; } };
 }
@@ -99,7 +99,7 @@ function installed({ made = 1_000, published = 2_000, files = NEW as Files, site
   const mood = { calm };
   const updates = new Updates({
     made, site: there.site, own: own.site, shelf: kept.shelf, around: app.around, now: () => clock.now,
-    isCalm: () => mood.calm, letGo: async () => { happened.push('let go'); },
+    isCalm: () => mood.calm, letGo: async () => { happened.push('let go'); }, takeBack: async () => { happened.push('taken back'); },
   });
   return { updates, there, own, kept, app, clock, happened, mood };
 }
@@ -227,6 +227,13 @@ describe('the web part of the installed app', () => {
     const calm = installed();
     await calm.updates.cameBack();
     expect([calm.app.restarts, calm.happened]).toEqual([1, ['let go']]);
+
+    // If the app can't after all, everything is as it was, and it isn't tried again.
+    const stuck = installed();
+    stuck.app.around.restart = async () => { throw new Error('no'); };
+    await stuck.updates.cameBack();
+    await stuck.updates.cameBack();
+    expect([stuck.happened, stuck.updates.state.value.is]).toEqual([['let go', 'taken back'], 'ready']);
 
     // A download that took long doesn't surprise them in the middle of what they've begun since.
     const slow = installed();
