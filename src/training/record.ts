@@ -69,7 +69,7 @@ export function recordsOf(
 
   return new Map(cases.map(({ id, goes, done }) => {
     // Before it ever went right they were doing something else, such as PLL in two looks, unless its own algorithm went wrong.
-    const from = knows.has(id) ? 0 : goes.findIndex(isClean);
+    const from = knows.has(id) && !skills.get(id)!.otherWay ? 0 : goes.findIndex(isClean);
     const isDone = new Set(done);
     const all = goes.filter((go, i) => isDone.has(go) || (isWrong(go) && (go.slip || (from >= 0 && i >= from))));
     const wrong = all.filter(isWrong).length;

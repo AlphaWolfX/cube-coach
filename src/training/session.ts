@@ -5,7 +5,7 @@ import type { Focus } from './focus';
 import { type PathStep, fullOllWaits, heldBack, nowOn } from './path';
 import { type CaseRecord, recordsOf } from './record';
 import { count } from './say';
-import { type Skill, inOrder, isSolid, skillsOf } from './skill';
+import { type Skill, believed, inOrder, isSolid, skillsOf } from './skill';
 import { ENOUGH_SOLVES, type Spot, median, weakSpots } from './targets';
 import { secs } from './week';
 import { type Attempt, type CatalogueItem, type ItemId, type Kind, type SolveReport, isLastLayer, kindOf } from './types';
@@ -100,8 +100,8 @@ export function planSession(input: SessionInput): SessionPart[] {
   const { minutes, now, catalogue, reports, goalMs, spent = 0, done = [] } = input;
   const attempts = inOrder(input.attempts, now);
   const skills = skillsOf(catalogue, attempts, goalMs, now, input.knows);
-  // One that went right in a solve once is checked like those they say they know.
-  const knows = new Set([...input.knows ?? [], ...[...skills.values()].filter(({ hunch }) => hunch).map(({ item }) => item)]);
+  // One that went right in a solve once is checked like those they say they know. One that a solve showed done some other way isn't believed.
+  const knows = new Set([...believed(input.knows ?? [], skills), ...[...skills.values()].filter(({ hunch }) => hunch).map(({ item }) => item)]);
   const began = new Date(new Date(now).getTime() - spent * 60_000).toISOString();
   const facts: Facts = {
     ...input, knows, attempts, skills, records: recordsOf(catalogue, attempts, skills, knows, now), today: dayOf(now), began, perGo: (item) => secondsPerGo(item, input.secondsPerGo), held: waiting(input),
@@ -237,10 +237,20 @@ function newThing(facts: Facts): (NonNullable<ReturnType<typeof newItem>> & { al
   const isOllOver = overTarget(reports, goalMs).has('oll');
   const open = catalogue.filter(({ id, looks }) => !held?.has(id) && (kindOf(id) === 'pll' || (kindOf(id) === 'oll' && (looks === 2 || isOllOver))));
   const any = newItem(open, skills, knows);
-  if (!any || skills.get(any.item)!.goes > 0) return any;
-  // One of the week's step, where there's a choice.
-  const next = (facts.week && kindOf(any.item) !== facts.week.spot && newItem(open.filter(({ id }) => kindOf(id) === facts.week!.spot), skills, knows)) || any;
-  if (skills.get(next.item)!.goes > 0) return next;
+  if (!any) return null;
+  // It comes from the step that loses more in a solve, where there's a choice. One that was begun is finished before another
+  // one starts, and of two that were begun, that step's.
+  const loses = lastLayerLoss(reports, goalMs);
+  const worse = loses.pll > loses.oll ? 'pll' : loses.oll > loses.pll ? 'oll' : null;
+  const of = (kind: Kind | Spot | null | undefined) => (kind && kind !== kindOf(any.item) && newItem(open.filter(({ id }) => kindOf(id) === kind), skills, knows)) || null;
+  const isBegun = (one: { item: ItemId } | null) => !!one && skills.get(one.item)!.goes > 0;
+  if (isBegun(any)) {
+    const other = of(worse);
+    return other && isBegun(other) ? other : any;
+  }
+  // One of the week's step comes first, for as long as the week is about one.
+  const next = of(facts.week?.spot) ?? (facts.week && kindOf(any.item) === facts.week.spot ? any : of(worse) ?? any);
+  if (isBegun(next)) return next;
   // One that keeps going wrong is put right first: a short go at it as a weak point, and it's out of the way.
   const isShaky = casesOf(kindOf(next.item) as 'oll' | 'pll', facts).some(({ trouble, rests }) => trouble === 'wrong' && !rests);
   const stuckToday = [...skills.values()].some(({ learnedOn }) => learnedOn === today);
@@ -277,6 +287,28 @@ export function sessionLine(parts: readonly SessionPart[], catalogue: readonly C
   const about = first?.why || (one?.trouble === 'turns' && one.figure ? `One pair takes you ${one.figure.value} turns. ${one.figure.of} are enough.` : '');
   if (about) return `${about}${then}`;
   return fresh?.why || parts.find(({ part }) => part === 'review')?.why || '';
+}
+
+/** Solves that say how many looks a step takes them now. */
+const LOOKS_SOLVES = 25;
+
+/**
+ * What OLL and PLL each lose in a solve, in milliseconds: the time over what the step may take, or the time of the looks
+ * it took beyond the two-look way, whichever is more. A step that's within its time can still take a look too many.
+ */
+export function lastLayerLoss(reports: readonly SolveReport[], goalMs: number): Record<'oll' | 'pll', number> {
+  const spots = weakSpots(reports, goalMs);
+  const latest = reports.toSorted((a, b) => (a.at < b.at ? -1 : 1)).slice(-LOOKS_SOLVES);
+  const loss = (kind: 'oll' | 'pll') => {
+    const steps = latest.flatMap(({ steps: all }) => all.filter(({ step, turns }) => step === kind && turns > 0));
+    const looks = steps.map(({ seeing, turning, cases = [] }) => {
+      const extra = Math.max(0, ...cases.map((one) => one.extra ?? 0));
+      return (extra * (seeing + turning)) / Math.max(1, cases.filter(({ ok }) => ok).length, extra + 1);
+    });
+    const over = spots.find(({ spot }) => spot === kind)?.over ?? 0;
+    return Math.max(0, over, looks.length ? looks.reduce((sum, ms) => sum + ms, 0) / looks.length : 0);
+  };
+  return { oll: loss('oll'), pll: loss('pll') };
 }
 
 /** The kinds of cases where time is lost against the target. All of them, if nobody knows yet or it's none. */

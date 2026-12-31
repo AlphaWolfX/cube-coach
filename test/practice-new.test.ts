@@ -104,12 +104,15 @@ describe('something new in a session', () => {
     const catalogue = [...twoLook, ...CATALOGUE];
     const known = [...two, ...learned('oll:45', 3)];
     const path = pathFor(known, { catalogue });
-    const parts = plan({ catalogue, attempts: known, path });
-    // The OLL comes first in learning order, so the perm that's next on its path waits for another day.
+    // OLL loses more in these solves than PLL, so its case comes first, and the perm that's next on its path waits for another day.
+    const slowOll = Array.from({ length: 5 }, (_, i) => solve(i, 19, 7, [4.2, 3.4, 3, 2.2], [4, 4, 4, 4], 9, 7.5));
+    const parts = plan({ catalogue, attempts: known, path, reports: slowOll });
     expect(fresh(parts)).toEqual(['oll:21']);
     expect(names(parts).lastIndexOf('weak')).toBeLessThan(names(parts).indexOf('new'));
+    // Where PLL loses more, it's the perm.
+    expect(fresh(plan({ catalogue, attempts: known, path }))).toEqual(['pll:Jb']);
     const both = [...known, ...learned('oll:21', 8)];
-    expect(fresh(plan({ catalogue, attempts: both, path: pathFor(both, { catalogue }) }))).toEqual(['pll:Jb']);
+    expect(fresh(plan({ catalogue, attempts: both, path: pathFor(both, { catalogue }), reports: slowOll }))).toEqual(['pll:Jb']);
   });
 
   it('is never a whole OLL in one look while solves take over 40 seconds', () => {

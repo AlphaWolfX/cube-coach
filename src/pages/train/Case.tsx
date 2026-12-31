@@ -66,7 +66,7 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
     return [[caseWalk(item, taught, knows)], habit ? { ...all, idea: habit.said } : all];
   }, [item, taught, known, skill]);
   const [choosing, setChoosing] = useState(false);
-  // Until the first go there's only their word for it.
+  // Until the first go there's only their word for it, unless a solve showed it done some other way: then there's nothing to say.
   const { goes } = skill;
   const record = training.records.value.get(item);
   const isKnown = training.says.value.includes(item);
@@ -90,7 +90,7 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
   return (
     <WalkPage walks={walks} lesson={(player) => <Notes notes={notes} player={player} />} action={<Button onPress={practise}>Practice</Button>} corner={(
       <div class="case-corner">
-        {!goes && !skill.times && <Button kind="quiet" onPress={know}>{isKnown ? 'I don’t know it' : 'I know it'}</Button>}
+        {!goes && !skill.times && !skill.otherWay && <Button kind="quiet" onPress={know}>{isKnown ? 'I don’t know it' : 'I know it'}</Button>}
         {all.length > 1 && <IconButton icon="more" label="Other algorithms" onPress={() => setChoosing(true)} />}
       </div>
     )}>
