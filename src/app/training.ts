@@ -3,8 +3,8 @@ import { DOT_MOVE, LINE_MOVE, L_MOVE, TWO_LOOK_OLL, caseOf, lacksMiddle } from '
 import type { Reviewed } from '../progress';
 import type { Solve } from '../solve/solve';
 import {
-  type Attempt, type CaseRecord, type Focus, type CatalogueItem, type Coach, type ItemId, LOOK_AHEAD, NEW_GOES, type NextTask, type Notes, type Part, PracticeLog, type SessionPart,
-  type Skill, type SolveReport, type Spot, type StepReport, type Task, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, isKnown, isLastLayer, planSession, recordsOf, skillOf, skillsOf, tasksFor, weakSpots,
+  type Attempt, type CaseRecord, type Easier, type Focus, type CatalogueItem, type Coach, type ItemId, LOOK_AHEAD, NEW_GOES, type NextTask, type Notes, type Part, type PathStep, PracticeLog, type SessionPart,
+  type Skill, type SolveReport, type Spot, type StepReport, type Task, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, heldBack, isKnown, isLastLayer, kindOf, pathOf, planSession, recordsOf, skillOf, skillsOf, tasksFor, weakSpots,
 } from '../training';
 import type { Highlight } from '../view3d';
 import { type AheadStart, aheadCoach } from './ahead';
@@ -16,7 +16,7 @@ import type { Practice, PracticeOptions } from './practice';
 import type { Progress } from './progress';
 import type { Settings } from './settings';
 import { FIRST_PACE } from './steps';
-import { waysOf } from './walks';
+import { easierThan, waysOf } from './walks';
 
 export interface TrainingOptions extends Pick<PracticeOptions, 'ask' | 'path' | 'cues' | 'asAsked'> {
   settings: Settings;
@@ -71,6 +71,8 @@ export class Training {
   get skills(): ReadonlySignal<ReadonlyMap<ItemId, Skill>> { return this.known; }
   /** How they do with every last-layer case, as their solves show it. */
   get records(): ReadonlySignal<ReadonlyMap<ItemId, CaseRecord>> { return this.recorded; }
+  /** The perms in the order to learn them: what's known, the one to learn now, and those that wait for it to stick. */
+  get path(): ReadonlySignal<readonly PathStep[]> { return this.way; }
   /** What was begun last on the cube. */
   get current(): Practice | null { return this.latest.value; }
   /** The parts of a session, if it began now. The first says best what today is about. */
@@ -92,6 +94,20 @@ export class Training {
   private readonly recorded = computed<ReadonlyMap<ItemId, CaseRecord>>(() => {
     const skills = this.known.value;
     return skills.size ? recordsOf(this.catalogue, this.attempts, skills, new Set(this.said.value), Date.now()) : new Map();
+  });
+  private readonly way = computed<readonly PathStep[]>(() => {
+    const [skills, said, chosen] = [this.known.value, new Set(this.said.value), this.chosen.value];
+    if (!skills.size) return [];
+    const goes = new Map<ItemId, Attempt[]>();
+    for (const go of this.attempts) if (kindOf(go.item) === 'pll') goes.set(go.item, [...goes.get(go.item) ?? [], go]);
+    // A perm they know may have an easier algorithm than theirs. That one is worth learning like a new perm.
+    const easier = new Map<ItemId, Easier>();
+    for (const { id } of this.catalogue) {
+      if (kindOf(id) !== 'pll' || !isKnown(skills.get(id)!, said)) continue;
+      const one = easierThan(id, chosen[id], goes.get(id) ?? []);
+      if (one) easier.set(id, one);
+    }
+    return pathOf('pll', { catalogue: this.catalogue, skills, said, easier });
   });
   /** The algorithms they use for the cases they know. */
   private readonly theirs = signal<Preferred>({});
@@ -258,6 +274,23 @@ export class Training {
     return this.practise({ next: this.tasksFor({ part: 'new', items: [item], goes: NEW_GOES, seconds: 0, why: '' }), ...(alg && { preferred: { [item]: alg } }) });
   }
 
+  /**
+   * The perm that's next on the path, the way it's due: an easier algorithm is the one that's taught from here on, a
+   * check is one go from memory, and anything else is learned until it's gone right three times in a row.
+   */
+  learnOn(step: PathStep): Coached {
+    const { item, phase, easier, due } = step;
+    this.take(step);
+    if (phase === 'easier' && easier) return this.learn(item, easier.alg);
+    if (phase === 'check' && due !== undefined && due <= dayOf(Date.now())) return this.practise({ next: this.tasksFor({ part: 'review', items: [item], goes: 2, seconds: 0, why: '' }) });
+    return this.learn(item);
+  }
+
+  /** An easier algorithm on the path is the one that's shown and taught from here on. */
+  take({ item, phase, easier }: PathStep): void {
+    if (phase === 'easier' && easier && this.chosen.peek()[item] !== easier.alg) void this.prefer(item, easier.alg);
+  }
+
   /** Pair after pair with the eyes on the next one, for an `Ahead`. With `start`, from there and only up to that pair, as often as they like. */
   ahead({ start, ...wish }: Partial<PracticeWish> & { start?: AheadStart } = {}): Coached {
     const task: Task = { item: LOOK_AHEAD, mode: 'test', ...(start && { start: start.state }) };
@@ -279,7 +312,7 @@ export class Training {
     const { log } = this;
     return planSession({
       minutes: this.options.settings.minutes.peek(), now: Date.now(), catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, goalMs: this.goal,
-      knows: new Set(this.said.peek()), spots: log.spots, secondsPerGo: (what) => log.secondsPerGo(what), spent, done,
+      knows: new Set(this.said.peek()), spots: log.spots, secondsPerGo: (what) => log.secondsPerGo(what), spent, done, held: heldBack(this.way.peek()),
     });
   }
 

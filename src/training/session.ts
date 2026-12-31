@@ -39,6 +39,8 @@ export interface SessionInput {
   spots?: readonly { spot: Spot; at: string }[];
   /** Usual seconds for one go, set-up included, once measured. */
   secondsPerGo?: (what: Kind | ItemId) => number | null;
+  /** Cases that wait their turn: no new part begins one of these. */
+  held?: ReadonlySet<ItemId>;
   /** Once it's under way: how many minutes are gone, and which parts have been done. */
   spent?: number;
   done?: readonly SessionPart['part'][];
@@ -105,7 +107,7 @@ export function planSession(input: SessionInput): SessionPart[] {
     wanted.delete('f2l');
     facts.catalogue = catalogue.filter(({ id }) => kindOf(id) !== 'f2l');
   }
-  const fresh = isOpen('new') ? newItem(catalogue.filter(({ id }) => wanted.has(kindOf(id))), skills, knows) : null;
+  const fresh = isOpen('new') ? newItem(catalogue.filter(({ id }) => wanted.has(kindOf(id)) && !input.held?.has(id)), skills, knows) : null;
   const weakDone = done.filter((part) => part === 'weak').length;
   const weak = done.includes('solves') || weakDone > 1 ? null : weakSpot(facts, weakDone > 0);
   const reviewing = isOpen('review');
@@ -222,7 +224,8 @@ export function newItem(
 
 const called = ({ name }: CatalogueItem) => name || 'This pair';
 
-function howOften(share: number): string {
+/** How often something with this chance in one solve comes up, in the middle of a sentence. */
+export function howOften(share: number): string {
   const every = Math.round(1 / share);
   return every < 2 ? 'in most solves' : every === 2 ? 'in every other solve' : `once in ${every} solves`;
 }

@@ -66,6 +66,8 @@ export interface Attempt {
   own?: string;
   /** In a solve: the last-layer algorithm that did it in one look, as it's listed or as those turns are best held. */
   alg?: string;
+  /** In practice: the listed last-layer algorithm it was done by. Whoever changes to another one shows it here first. */
+  way?: string;
   /** In a solve: an OLL that was done edges first, in two looks. That says nothing about knowing the case itself. */
   split?: boolean;
   /** In a solve: the case's own algorithm was begun and went wrong. */

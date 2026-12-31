@@ -1,0 +1,10 @@
+/* The one to learn stands alone and large. Everything else is small beside it. */
+.path-now { grid-template-columns: 1fr; justify-items: center; }
+.path-now button { gap: var(--1); width: 100%; }
+.path-now .still-cube { width: min(56%, 220px); }
+.path-now .body { text-align: center; text-wrap: balance; }
+.path-count { margin-left: var(--2); font-weight: 400; }
+.cases.path-rest { grid-template-columns: repeat(4, 1fr); gap: var(--3) var(--2); }
+/* They wait: nothing to press, and nothing to draw the eye. */
+.path-later button { opacity: .38; }
+.path-later button:active { opacity: .38; }
