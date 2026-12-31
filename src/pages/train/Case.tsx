@@ -11,7 +11,7 @@ import type { Training } from '../../app/training';
 import { type CaseNotes, caseNotes, caseWalk, choicesFor } from '../../app/walks';
 import { namedBy } from '../../cube/triggers';
 import { type CaseId, caseOf } from '../../lastlayer';
-import { type ItemId, LOOK_AHEAD, NEW_GOES, kindOf, nowOn } from '../../training';
+import { BACK_SLOTS, type ItemId, LOOK_AHEAD, NEW_GOES, kindOf, nowOn } from '../../training';
 import { Button, Facts, Icon, IconButton, List, Patterns, Row, Sheet, turnText } from '../../ui';
 import { Trainer } from '../coach/Trainer';
 import { WalkPage } from '../coach/WalkPage';
@@ -20,7 +20,7 @@ import { Dots } from './Dots';
 import { PairTrainer } from './F2l';
 import { LookAhead } from './LookAhead';
 
-/** One thing to practice: `train/case/` and its item, encoded, such as `oll:27`, `f2l:top-front%2Fright-r` or `look:ahead`. */
+/** One thing to practice: `train/case/` and its item, encoded, such as `oll:27`, `f2l:top-front%2Fright-r`, `look:ahead` or `f2l:back`. */
 export function CasePage({ params }: PageProps) {
   const training = useApp().training.value;
   const router = useRouter();
@@ -28,6 +28,8 @@ export function CasePage({ params }: PageProps) {
   const item = training?.catalogue.find(({ id }) => id === params.id)?.id;
   // Not a case, but something to practice all the same: the pairs without a stop.
   if (training && params.id === LOOK_AHEAD) return <LookAhead training={training} />;
+  // Nor is this one: a pair for a back slot, put in without turning the cube.
+  if (training && params.id === BACK_SLOTS) return <PairTrainer training={training} item={BACK_SLOTS} />;
   if (!training || !item) return <Page back>{null}</Page>;
   if (kindOf(item) === 'f2l') return <PairTrainer training={training} item={item} />;
   const now = coached?.practice.task.value?.item;
@@ -64,7 +66,7 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
     return [[caseWalk(item, taught, knows)], habit ? { ...all, idea: habit.said } : all];
   }, [item, taught, known, skill]);
   const [choosing, setChoosing] = useState(false);
-  // Until the first go there's only their word for it.
+  // Until the first go there's only their word for it, unless a solve showed it done some other way: then there's nothing to say.
   const { goes } = skill;
   const record = training.records.value.get(item);
   const isKnown = training.says.value.includes(item);
@@ -88,7 +90,7 @@ export function CaseLesson({ training, item, onPractise, onKnown }: {
   return (
     <WalkPage walks={walks} lesson={(player) => <Notes notes={notes} player={player} />} action={<Button onPress={practise}>Practice</Button>} corner={(
       <div class="case-corner">
-        {!goes && !skill.times && <Button kind="quiet" onPress={know}>{isKnown ? 'I don’t know it' : 'I know it'}</Button>}
+        {!goes && !skill.times && !skill.otherWay && <Button kind="quiet" onPress={know}>{isKnown ? 'I don’t know it' : 'I know it'}</Button>}
         {all.length > 1 && <IconButton icon="more" label="Other algorithms" onPress={() => setChoosing(true)} />}
       </div>
     )}>

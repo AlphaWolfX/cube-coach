@@ -5,6 +5,8 @@ export type Kind = 'cross' | 'f2l' | 'oll' | 'pll' | 'look';
 
 /** One thing to practise, such as `pll:T`, `oll:33`, `cross:4` (turns needed) or `look:pairs`. */
 export type ItemId = `${Kind}:${string}`;
+/** One pair that belongs in a back slot, put in without turning the whole cube. It runs like any pair, and it's no case of its own. */
+export const BACK_SLOTS: ItemId = 'f2l:back';
 
 export const kindOf = (item: ItemId): Kind => item.slice(0, item.indexOf(':')) as Kind;
 export const isLastLayer = (item: ItemId): boolean => /^(oll|pll):/.test(item);
@@ -72,6 +74,8 @@ export interface Attempt {
   split?: boolean;
   /** In a solve: the case's own algorithm was begun and went wrong. */
   slip?: boolean;
+  /** In a solve: the case was there and was done some other way than by an algorithm of its own, in more looks or far more turns. */
+  other?: boolean;
   /** Beats a minute, if it was turned at a pace, and how many times they stopped. */
   bpm?: number;
   missed?: number;
@@ -149,8 +153,13 @@ export interface StepReport {
   seeing: number;
   turning: number;
   turns: number;
-  /** Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. `split`: an OLL done edges first. `slip`: its algorithm went wrong. `helped`: the app showed the turns. */
-  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string; split?: boolean; slip?: boolean; helped?: boolean }[];
+  /** Times the whole cube was turned in it. Left out for a solve no gyro saw, which isn't none. */
+  rotations?: number;
+  /**
+   * Cases met, in order. `ok`: done in one go with an algorithm that's on the list, or one as short. `alg`: which one, in the last layer. `split`: an OLL done edges first. `slip`: its algorithm went wrong. `helped`: the app showed the turns.
+   * `other`: a last-layer case that was done some other way than by an algorithm of its own, and for the one the step began with, `extra`: the looks that took beyond the two-look way.
+   */
+  cases?: readonly { item: ItemId; ok: boolean; seeing: number; turning: number; turns: number; alg?: string; split?: boolean; slip?: boolean; other?: boolean; extra?: number; helped?: boolean }[];
 }
 
 /** A finished solve, from the review. Leave out DNFs. */

@@ -9,7 +9,7 @@
 export type {
   Attempt, CatalogueItem, Coach, Goal, ItemId, Kind, Mistake, Mode, NextTask, Notes, SolveReport, Step, StepReport, Task,
 } from './types';
-export { isLastLayer, kindOf } from './types';
+export { BACK_SLOTS, isLastLayer, kindOf } from './types';
 export { type AlgCases, algCoach } from './coach';
 export { type DrillOptions, type DrillPhase, Drill, type Made } from './drill';
 export { Follower, type ShownWay } from './follow';

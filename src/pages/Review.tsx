@@ -103,6 +103,10 @@ export function ReviewPage({ params }: PageProps) {
   const shown = review?.steps.filter((_, i) => !chosen || chosen.includes(i)) ?? [];
   const time = shown.reduce((sum, { start, end }) => sum + end - start, 0);
   const looking = shown.reduce((sum, step) => sum + lookingIn(step), 0);
+  /** As the hands count them: a half turn or a slice is one. For a solve that can't be taken apart, what was kept with it. */
+  const turns = review?.steps.length ? shown.reduce((sum, step) => sum + step.turns, 0) : solve?.turns ?? 0;
+  /** Times the whole cube was turned. Nothing to show without a gyro, or with none. */
+  const rotations = shown.reduce((sum, step) => sum + (step.rotations ?? 0), 0);
   const lesson = lessons?.[first];
   /** Steps there's still something to win in, the most first. */
   const worth = lessons?.flatMap(({ better, saves }, i) => (better && !redone.includes(`${id}:${i}`) ? [{ i, saves }] : [])).toSorted((a, b) => b.saves - a.saves).map(({ i }) => i) ?? [];
@@ -118,6 +122,8 @@ export function ReviewPage({ params }: PageProps) {
   /** The place of the first turn of a pattern. */
   const beginningOf = ({ groups }: Way, group: number) => groups.slice(0, group).reduce((sum, { length }) => sum + length, 0);
   const { yours, best } = lesson ?? {};
+  /** The whole solve's turns, counted the same way as each step's. */
+  const all = review?.steps.length ? review.turnCount : solve.turns;
 
   return (
     <Page back corner={<IconButton icon="more" label="More about this solve" onPress={() => setEditing(true)} />} action={isReady && (
@@ -140,6 +146,8 @@ export function ReviewPage({ params }: PageProps) {
           {steps && (
             <p class="small second review-split" data-step={chosen ? shown[0].kind : undefined}>
               <span><i /> Looking <b>{tenths(looking)}</b></span><span><i /> Turning <b>{tenths(cut(time) - cut(looking))}</b></span>
+              <span><b>{turns}</b> {turns === 1 ? 'turn' : 'turns'}</span>
+              {rotations > 0 && <span><b>{rotations}</b> {rotations === 1 ? 'rotation' : 'rotations'}</span>}
             </p>
           )}
         </div>
@@ -166,8 +174,8 @@ export function ReviewPage({ params }: PageProps) {
         {hasDate(solve) && <p class="body second centre">{whenExactly(solve.at)}</p>}
         {solve.turns > 0 && (
           <Facts facts={[
-            { name: 'Turns', value: String(solve.turns) },
-            { name: 'Turns a second', value: ((solve.turns * 1_000) / Math.max(1, solve.time)).toFixed(1) },
+            { name: 'Turns', value: String(all) },
+            { name: 'Turns a second', value: ((all * 1_000) / Math.max(1, solve.time)).toFixed(1) },
             { name: 'Before the start', value: formatTime(solve.thinking) },
           ]} />
         )}

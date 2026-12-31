@@ -1,5 +1,5 @@
 import { isClean } from './skill';
-import { type Attempt, type Task, isLastLayer, kindOf } from './types';
+import { type Attempt, BACK_SLOTS, type Task, isLastLayer, kindOf } from './types';
 import { LOOK_FIRST } from './weak';
 
 /** Goes needed before a best means anything. */
@@ -55,9 +55,10 @@ export function remark(go: Attempt, earlier: readonly Attempt[], { again, angle,
 export function howTo({ item, mode }: Task, attempts: readonly Attempt[]): string {
   const kind = kindOf(item);
   const isBlind = mode === 'blind';
-  const isSame = (go: Attempt) => go.source === 'drill' && (kind === 'look' ? go.item === item : kindOf(go.item) === kind && (go.mode === 'blind') === isBlind);
+  const isSame = (go: Attempt) => go.source === 'drill' && (kind === 'look' || item === BACK_SLOTS ? go.item === item : go.item !== BACK_SLOTS && kindOf(go.item) === kind && (go.mode === 'blind') === isBlind);
   if (isLastLayer(item) || attempts.some(isSame)) return '';
   if (kind === 'cross') return isBlind ? 'Plan it all. The cube goes dark at your first turn.' : 'Plan every turn before the first one.';
+  if (item === BACK_SLOTS) return 'Leave the cube as it is. This pair goes in at the back.';
   if (kind === 'f2l') return 'Bring the two together, then slide them in.';
   return item === LOOK_FIRST ? 'One turn on every pulse, from the cross straight on to a pair.' : 'One turn on every pulse. Look for the next pair meanwhile.';
 }

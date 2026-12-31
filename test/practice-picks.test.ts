@@ -3,7 +3,7 @@
  * kept in `practice-picks.txt`: run this file to work them out again, and with `-u` to keep new ones.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { type ItemId, kindOf } from '../src/training';
+import { BACK_SLOTS, type ItemId, kindOf } from '../src/training';
 import { type Go, type Pretend, type SessionRecord, type Truth, live, percent, seeded, share, truthFor, usualOf } from './pretend-solvers';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -153,6 +153,37 @@ describe('what practice picks', () => {
       `  share on the cross: ${percent(share(after(bad), isCross))}, on looking ahead: ${percent(share(after(bad), isLook))} (without the bad day: ${percent(share(after(plain), isCross))} and ${percent(share(after(plain), isLook))})`,
       `  what the week was about: ${after(bad)[0].week?.spot ?? 'nothing'} (without the bad day: ${after(plain)[0].week?.spot ?? 'nothing'})`);
     expect(bad.length).toBe(DAYS);
+  });
+
+  it('for whoever turns the cube during the pairs: beside cross and looking, and when it’s all there is', async () => {
+    const isBack = ({ item }: { item: ItemId }) => item === BACK_SLOTS;
+    /** The same solver as above, with what a gyro saw in their real solves: five rotations in F2L. */
+    const theirsTurning = (): Pretend => { const one = theirs(); one.truth.rotations = 5; return { ...one, name: 'theirs-turning' }; };
+    /** Everything within a 45 s goal, but for turning the cube eight times in F2L. */
+    const rotator = (): Pretend => { const truth = truthFor(GOAL); truth.rotations = 8; return { name: 'rotator', goalMs: GOAL, truth, onTarget: isBack }; };
+    const widths = [34, 8, 9, 12, 12, 6, 8, 22];
+    lines.push('', 'Turning the whole cube during the pairs. The first is the solver above who is weak at the cross and at looking, with five rotations in F2L as a gyro would see them;',
+      'the second is within a 45 s goal but for eight. Share of practice time by week, and how often they really turn the cube in F2L at the end of the week.',
+      '', row(['solver, week', 'cross', 'looking', 'back slots', 'other weak', 'new', 'review', 'rotations in F2L'], widths));
+    for (const [name, make] of [['weak cross and looking, 5 rotations', theirsTurning], ['all fine but 8 rotations', rotator]] as const) {
+      const all = await live(make(), { days: 28 });
+      const practice = (go: Go) => go.part === 'weak' || go.part === 'crosses';
+      lines.push(name);
+      for (let week = 0; week < 4; week++) {
+        const records = all.slice(7 * week, 7 * week + 7);
+        lines.push(row([
+          `  week ${week + 1}`, percent(share(records, isCross)), percent(share(records, isLook)), percent(share(records, isBack)),
+          percent(share(records, (go) => practice(go) && !isCross(go) && !isLook(go) && !isBack(go))), percent(share(records, (go) => go.part === 'new')), percent(share(records, (go) => go.part === 'review')),
+          records.at(-1)!.rotations!.toFixed(1),
+        ], widths));
+      }
+      const first = all.find(({ goes }) => goes.some(isBack));
+      lines.push(`    day 1: ${all[0].plan.map(({ part, items, goes, seconds }) => `${part} ${items} x${goes} ${seconds}s`).join(' | ')}`, `    says: ${said(all[0]) || '(nothing)'}`,
+        `    sessions with a back slot, of 28: ${sessionsWith(all, isBack)}; the first on day ${first ? first.day + 1 : 'never'}; sessions it began: ${all.filter(({ goes }) => goes[0] && isBack(goes[0])).length}`,
+        `    before it: ${first?.plan.find(({ items }) => items === BACK_SLOTS)?.why || '(nothing)'}`,
+        `    sessions without cross or looking, week 1: ${all.slice(0, 7).filter(({ goes }) => !goes.some((go) => isCross(go) || isLook(go))).length} of 7`);
+    }
+    expect(lines.length).toBeGreaterThan(20);
   });
 
   it('keeps the numbers', async () => {

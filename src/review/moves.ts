@@ -16,7 +16,11 @@ export interface Move extends Span {
 /** Turning the yellow side changes nothing in the last layer but where it points, so it's a way to look at it. */
 export const turnsYellowOnly = ({ turns }: Move): boolean => turns.length === 1 && turns[0].face === 'D';
 
-/** The two halves of a slice arrive this close together. To be checked against real solves. */
+/**
+ * The two halves of a slice arrive this close together: in real solves, more than half of them within 60 ms.
+ * Those made with two hands, one after the other, came up to half a second apart, and count as the two turns they
+ * were: nothing here tells them from D' U in a G perm or R L' in a cross, which are as fast.
+ */
 const TOGETHER_MS = 120;
 /** Two quarter turns further apart than this were two separate turns, not a half turn. */
 export const HALF_TURN_MS = 500;
@@ -48,6 +52,25 @@ export function groupMoves(turns: readonly Turn[], times: readonly number[], cut
     } else joined.push(next);
   }
   return joined;
+}
+
+/**
+ * How many turns these moves are, as they're counted everywhere: a quarter or half turn of a side is one, and so is
+ * a slice or a wide turn. A half turn made as two quarter turns is one however long it took, as it is in the count
+ * kept with the solve. A turn taken straight back is the two it was.
+ */
+export function countMoves(moves: readonly Move[]): number {
+  let count = 0;
+  let open: Move | null = null;
+  for (const move of moves) {
+    // The second half of a half turn. A third quarter turn the same way is a turn of its own.
+    if (open && sameQuarter(open.turns, move.turns)) open = null;
+    else {
+      count++;
+      open = move;
+    }
+  }
+  return count;
 }
 
 /** Opposite sides turned the same way through the air, which is a slice; null if these aren't. */

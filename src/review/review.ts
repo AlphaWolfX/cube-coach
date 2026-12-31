@@ -5,7 +5,7 @@ import { type MetCase, casesMet } from './cases';
 import { type Facts, factsOf } from './facts';
 import { type HeldMove, type Holds, readHolds } from './holds';
 import { type Miss, findMisses } from './misses';
-import { type Move, groupMoves } from './moves';
+import { type Move, countMoves, groupMoves } from './moves';
 import { fillTimes, recover } from './recover';
 import { type Span, type StepSpan, split } from './split';
 import { type Finding, type Takeaway, findTakeaway } from './takeaway';
@@ -14,14 +14,18 @@ import { readTilt } from './tilt';
 import { type Pace, type Timing, paceOf, timeMoves, total } from './timing';
 
 /** Raise this whenever solves would be split or timed differently, so cached results are worked out again. */
-export const REVIEW_VERSION = 6;
+export const REVIEW_VERSION = 7;
 
 /** Part of a solve, with all another part of the app needs to look at it more closely. */
 export interface Stretch extends Span, Timing {
   /** The cube at its start, and how it was held for its first turn. */
   state: string;
   hold: Hold;
-  /** Times the whole cube was turned. Null without a gyro. */
+  /**
+   * Times the whole cube was turned: by about a quarter or more, and turned in that way afterwards. A look at another
+   * side and back isn't one, nor is a slice or a wide turn, nor turning the cube over after a cross made with white up.
+   * Null without a gyro.
+   */
   rotations: number | null;
 }
 
@@ -63,7 +67,12 @@ export interface Review {
   finished: boolean;
   /** Milliseconds between the end of the scramble and the first turn. */
   inspection: number;
-  /** Half turns and slices count as one, so this can be lower than `Solve.turns`. */
+  /**
+   * The one count of turns that's shown, for the solve and for each step (`countMoves`): a quarter or half turn of a
+   * side is one, a slice or wide turn is one, turning the whole cube is none, and a turn taken straight back is the two
+   * it was. The steps' `turns` add up to it. `Solve.turns`, kept with the solve, differs in two things only: it has two
+   * for a slice, which makes it higher, and none for a turn taken straight back, which makes it lower.
+   */
   turnCount: number;
   /** Over the whole solve, stops included. */
   turnsPerSecond: number;
@@ -136,6 +145,18 @@ function levelOf(steps: readonly Omit<StepReview, 'target' | 'against'>[], histo
   return share ? sum(done.filter(({ kind }) => kind !== 'mistake').map(lasted)) / share : 0;
 }
 
+/** How the cube was held for every move, and how to count the rotations among some of them: null without a gyro. */
+function heldIn({ moves, spans, times }: Parts, recording: Recording, centre: Hold | null) {
+  const tilt = readTilt(recording.tilt, times[times.length - 1]);
+  const holds = readHolds(moves, tilt, spans.length ? within(moves, spans[0]).length : 0, centre);
+  const held = moves.map((move, i): ReviewedMove => ({ ...move, ...holds.moves[i], text: holds.sure ? holds.moves[i].text : null }));
+  // A cross made with white up ends with the cube turned over. That's how the cross was held, not a way to do pairs.
+  const first = spans.length > 1 ? held.find(({ from }) => from >= spans[0].to) : undefined;
+  const turnedOver = first?.rotation && held[held.indexOf(first) - 1].after.up !== first.before.up ? first : null;
+  const countRotations = (list: readonly ReviewedMove[]) => (tilt ? list.filter((move) => move.rotation?.stays && move !== turnedOver).length : null);
+  return { holds, held, countRotations };
+}
+
 /**
  * Takes one solve apart. Give the reviews of the solves before it, newest first, to compare it
  * with what's usual for this solver, and the `Holds.centre` of another solve since the cube
@@ -150,10 +171,7 @@ export function reviewSolve(
   const { turns, times, states, facts, spans, moves, pace, recovered, time } = parts;
   const timeAt = (turn: number) => (turn ? times[turn - 1] : 0);
 
-  const tilt = readTilt(recording.tilt, times[times.length - 1]);
-  const holds = readHolds(moves, tilt, spans.length ? within(moves, spans[0]).length : 0, centre);
-  const held = moves.map((move, i): ReviewedMove => ({ ...move, ...holds.moves[i], text: holds.sure ? holds.moves[i].text : null }));
-  const countRotations = (list: readonly ReviewedMove[]) => (tilt ? list.filter(({ rotation }) => rotation).length : null);
+  const { holds, held, countRotations } = heldIn(parts, recording, centre);
 
   const stretch = (span: Span, looking: boolean, end = timeAt(span.to)): Stretch => {
     const own = within(held, span);
@@ -187,10 +205,12 @@ export function reviewSolve(
   });
 
   const turning = steps.length ? sum(steps.map((one) => one.turning)) : timeMoves(moves, 0, time, pace, false).turning;
+  // Nothing is one turn across two steps, so the steps add up.
+  const turnCount = steps.length ? sum(steps.map((one) => one.turns)) : countMoves(moves);
   const review = {
     id: solve.id, steps, moves: held, turns, times, states, recovered, time, finished: steps.some(({ kind, done }) => kind === 'pll' && done), inspection: solve.thinking,
-    turnCount: moves.length,
-    turnsPerSecond: time ? (moves.length * 1_000) / time : 0,
+    turnCount,
+    turnsPerSecond: time ? (turnCount * 1_000) / time : 0,
     fluency: time ? Math.round((100 * turning) / time) : 100,
     rotations: countRotations(held),
     holds,
@@ -199,8 +219,8 @@ export function reviewSolve(
   return { ...review, ...findTakeaway(review, level, history) };
 }
 
-/** Milliseconds not turning, milliseconds turning, and turns. */
-export interface StepTotals { thinking: number; turning: number; turns: number }
+/** Milliseconds not turning, milliseconds turning, and turns. `rotations`: times the whole cube was turned, as `Stretch` counts them; left out without a gyro, which isn't none. */
+export interface StepTotals { thinking: number; turning: number; turns: number; rotations?: number }
 
 /** The times of a solve's steps and the cases in it, for averages, trends and choosing what to practise. */
 export interface StepSummary {
@@ -218,21 +238,24 @@ export interface StepSummary {
   cases: MetCase[];
 }
 
-/** Much quicker than a full review, because it leaves out how the cube was held. Null unless every step was finished. */
+/** Quicker than a full review, because it leaves out everything about how it went but the numbers. Null unless every step was finished. */
 export function summarise(solve: Solve, recording: Recording): StepSummary | null {
   const parts = takeApart(solve, recording);
   if (!parts || !isSolved(parts.states[parts.states.length - 1])) return null;
   const { spans, moves, times, pace } = parts;
   const timeAt = (turn: number) => (turn ? times[turn - 1] : 0);
+  const { held, countRotations } = heldIn(parts, recording, null);
   const totals = spans.map((span): StepTotals => {
     const timing = timeMoves(within(moves, span), timeAt(span.from), timeAt(span.to), pace, canLook(span));
     const still = Math.round(timing.thinking + total(timing.pauses));
-    return { thinking: still, turning: lasted(timing) - still, turns: timing.turns };
+    const rotations = countRotations(within(held, span));
+    return { thinking: still, turning: lasted(timing) - still, turns: timing.turns, ...(rotations !== null && { rotations }) };
   });
   const of = (kind: StepSpan['kind']) => totals.filter((_, i) => spans[i].kind === kind);
   const [[cross], pairs, [oll], [pll], mistakes] = [of('cross'), of('pair'), of('oll'), of('pll'), of('mistake')];
   const f2l: StepTotals = {
     thinking: sum(pairs.map(({ thinking }) => thinking)), turning: sum(pairs.map(({ turning }) => turning)), turns: sum(pairs.map(({ turns }) => turns)),
+    ...(pairs.every(({ rotations }) => rotations !== undefined) && pairs.length > 0 && { rotations: sum(pairs.map(({ rotations }) => rotations!)) }),
   };
-  return { id: solve.id, version: REVIEW_VERSION, cross, f2l, oll, pll, pairs, mistakes, cases: casesMet(parts, totals) };
+  return { id: solve.id, version: REVIEW_VERSION, cross, f2l, oll, pll, pairs, mistakes, cases: casesMet(parts, totals.map(({ thinking, turning, turns }) => ({ thinking, turning, turns }))) };
 }

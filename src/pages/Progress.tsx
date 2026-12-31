@@ -106,6 +106,7 @@ function Overview() {
         <div class="progress-steps" data-coming={!steps || undefined}>
           <SplitChart rows={groups.map((kind) => ({ kind, name: GROUP_NAMES[kind], ...(steps?.[kind] ?? NOTHING) }))} onRow={(i) => setSheet(groups[i])} />
           {steps?.mistakes && <Mistakes {...steps.mistakes} />}
+          {steps?.rotations && steps.rotations.each >= 0.05 && <p class="small second progress-mistakes">{steps.rotations.each.toFixed(1)} rotations a solve in F2L</p>}
         </div>
       )}
       <AlgorithmsRow />

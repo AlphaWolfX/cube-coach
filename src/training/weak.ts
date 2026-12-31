@@ -2,8 +2,8 @@ import { crossItem, crossLevel } from './crosses';
 import { dayOf } from './days';
 import { type Focus, focusOn } from './focus';
 import type { Facts } from './session';
-import { type Spot, type WeakSpot, progressText, spotTarget, weakSpots } from './targets';
-import { type ItemId, kindOf } from './types';
+import { type Spot, type WeakSpot, everySpot, progressText, rotationSpot, spotTarget, weakSpots } from './targets';
+import { BACK_SLOTS, type ItemId, kindOf } from './types';
 
 /** An easy cross, then the first pair without stopping. */
 export const LOOK_FIRST: ItemId = 'look:first';
@@ -58,7 +58,8 @@ type Point = Omit<Exercise, 'why'> & { from: WeakSpot };
 export function weakPoints(facts: Facts): Point[] {
   const { reports, goalMs, attempts } = facts;
   const before = attempts.filter(({ at }) => at < facts.began);
-  return weakSpots(reports, goalMs).flatMap((from): Point[] => {
+  const spots = weakSpots(reports, goalMs);
+  return [...spots.flatMap((from): Point[] => {
     const { spot } = from;
     const target = spotTarget(spot, goalMs);
     const over = from.over >= WORTH * target ? from.over : 0;
@@ -89,7 +90,25 @@ export function weakPoints(facts: Facts): Point[] {
         return over ? about(cases.slice(0, CASES), over + sum(wrong)) : about(wrong.slice(0, CASES), sum(wrong));
       }
     }
-  }).sort((a, b) => b.costMs - a.costMs);
+  }), ...turning(reports, goalMs, spots)].sort((a, b) => b.costMs - a.costMs);
+}
+
+/** Turning the cube is a weak point of its own from this much of what the pairs are over. */
+const MUCH_OF_PAIRS = 0.5;
+
+/**
+ * Turning the whole cube during the pairs, if a gyro saw it done more than is fair. Its seconds are inside what finding
+ * and turning the pairs take. Where those are over by much more than it costs, it's a short go beside them, so that
+ * it never takes the place of what costs most. Where it's much of what they're over, or they're fine, it's a weak
+ * point like any step, with the back slots as its exercise: looking ahead alone doesn't end it.
+ */
+function turning(reports: Facts['reports'], goalMs: number, spots: readonly WeakSpot[]): Point[] {
+  const from = rotationSpot(reports);
+  const target = spotTarget('rotations', goalMs);
+  if (!from || from.over < WORTH * target) return [];
+  const pairsOver = Math.max(0, ...spots.filter(({ spot }) => spot === 'finding' || spot === 'pairs').map(({ over }) => over));
+  const beside = from.over < MUCH_OF_PAIRS * pairsOver;
+  return [{ spot: 'rotations', from, first: BACK_SLOTS, most: MOST_GOES, items: () => [BACK_SLOTS], costMs: from.over, ...(beside ? { brief: true } : { overMs: from.over }) }];
 }
 
 /**
@@ -104,6 +123,8 @@ export function todaysWeak(facts: Facts): { exercise: Exercise; part: number; ra
   const isFix = ({ trouble }: Focus) => trouble === 'wrong' || trouble === 'turns';
   /** A short go at the cases of a point that go wrong or take a detour, and nothing else of it. */
   const fixOf = (point: Point, only?: ItemId): Point | null => {
+    // Turning the cube, beside the pairs it happens in: that's a short go as it is.
+    if (!point.focus) return point.brief && point.overMs === undefined && !only ? point : null;
     const focus = (point.focus ?? []).filter((one) => isFix(one) && (!only || one.item === only)).slice(0, CASES);
     const { overMs, ...rest } = point;
     return focus.length ? { ...rest, focus, first: focus[0].item, most: MOST_CASES_GOES * focus.length, items: () => focus.map(({ item }) => item), costMs: focus.reduce((sum, { costMs }) => sum + costMs, 0), brief: true } : null;
@@ -176,7 +197,7 @@ function whatToSay(now: WeakSpot, { reports, spots = [], goalMs, now: today }: F
   let said: { name: string; value: number; day: number } | null = null;
   let text = '';
   for (const at of [...spots.filter(same).slice(-LOOK_BACK).map((earlier) => earlier.at), null]) {
-    const then = at === null ? now : weakSpots(reports.filter((solve) => solve.at < at), goalMs).find(same);
+    const then = at === null ? now : everySpot(reports.filter((solve) => solve.at < at), goalMs).find(same);
     if (!then) continue;
     const { name, value } = then.figure;
     const day = dayOf(at ?? today);

@@ -283,8 +283,18 @@ export class Simulator {
     this.cube.away = false;
   }
 
-  /** Adds this many earlier solves, slowly getting faster, so there's something to look back at. */
-  fill(count = 60): Promise<void> {
+  /** Adds this many earlier solves, slowly getting faster, so there's something to look back at. With `gyro`, they come with how the cube was held, rotations and all. */
+  async fill(count = 60, gyro = false): Promise<void> {
+    if (gyro) {
+      const { perform, randomScramble, solution } = await import('../review/synthetic');
+      return this.app.add(Array.from({ length: count }, (_, i): SolveEntry => {
+        const start = applyTurns(SOLVED, randomScramble(this.random));
+        const { solve, recording } = perform(start, solution(start, this.random, { twoLookPll: i % 3 > 0 }), this.random);
+        const id = crypto.randomUUID();
+        const at = new Date(Date.now() - i * 5 * 3_600_000 - 60_000);
+        return { solve: { ...solve, id, at: at.toISOString(), updatedAt: at.getTime() }, recording: { ...recording, id, cube: this.cube.name } };
+      }));
+    }
     const [oll, pll] = [OLLS, PLLS].map((ways) => dealt(ways, this.random));
     return this.app.add(Array.from({ length: count }, (_, i): SolveEntry => {
       const seconds = 46 + (i / count) * 9 + (this.random() + this.random() - 1) * 9;

@@ -174,9 +174,9 @@ describe('an easier algorithm than theirs', () => {
   });
 
   it('is also one they chose themselves, for a perm whose algorithm they don’t like', () => {
-    // Theirs is as short as the listed one, so nothing is offered.
-    expect(easierThan(Ua, undefined, solves)).toBeNull();
-    expect(easierThan(Ua, easy, solves)).toEqual({ alg: easy, why: '', taken: true });
+    // Theirs is on the list too, as they turn it: two sides, one of them at the back. The one with the middle layer is offered, and it's theirs to take.
+    expect(easierThan(Ua, undefined, solves)).toEqual({ alg: easy, why: expect.stringMatching(/back/) });
+    expect(easierThan(Ua, easy, solves)).toEqual({ alg: easy, why: '2 turns shorter, nothing at the back', taken: true });
     expect(easierThan(Ua, easy, [...solves, practiced(3, 0), practiced(3, 1), practiced(3, 2)])).toBeNull();
   });
 

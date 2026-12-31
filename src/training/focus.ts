@@ -68,12 +68,14 @@ function slower(seeMs: number, turnMs: number, targetMs: number): Pick<Focus, 't
 /** The cases of a step that cost time against the target, the costliest first. Only one that's new, because two would get mixed up. */
 export function focusOn(kind: 'f2l' | 'oll' | 'pll', facts: FocusFacts): Focus[] {
   const goes = group(facts.attempts.filter(({ item }) => kindOf(item) === kind), ({ item }) => item);
-  const found = kind === 'f2l' ? pairs(facts, goes) : lastLayer(kind, facts);
+  const once = new Set<ItemId>();
+  const found = kind === 'f2l' ? pairs(facts, goes, once) : lastLayer(kind, facts);
   const repeats = repeatsIn(facts.attempts);
   return found.filter(({ costMs }) => costMs > 0)
     // What went well enough in practice has its chance in a solve first.
     .map((focus) => ({ focus, isDone: isDone(goes.get(focus.item) ?? [], focus, repeats) }))
-    .sort((a, b) => Number(a.isDone) - Number(b.isDone) || b.focus.costMs - a.focus.costMs)
+    // A pair that came up once may just have gone badly that time: it comes after those that show a habit.
+    .sort((a, b) => Number(a.isDone) - Number(b.isDone) || Number(once.has(a.focus.item)) - Number(once.has(b.focus.item)) || b.focus.costMs - a.focus.costMs)
     .map(({ focus, isDone: rests }) => (rests ? { ...focus, rests } : focus));
 }
 
@@ -94,8 +96,8 @@ function inARow(goes: readonly Attempt[], targetMs: number, repeats: ReadonlySet
   return most;
 }
 
-/** Each case came up only a few times, so what's known about all pairs fills in for what isn't known about one. */
-function pairs({ catalogue, attempts, goalMs }: FocusFacts, goes: ReadonlyMap<ItemId, readonly Attempt[]>): Focus[] {
+/** Each case came up only a few times, so what's known about all pairs fills in for what isn't known about one. `once` gets those that came up a single time. */
+function pairs({ catalogue, attempts, goalMs }: FocusFacts, goes: ReadonlyMap<ItemId, readonly Attempt[]>, once: Set<ItemId>): Focus[] {
   const cases = new Map(catalogue.filter(({ id }) => kindOf(id) === 'f2l').map((info) => [info.id, info]));
   const met = attempts.filter(({ item, source }) => source === 'solve' && cases.has(item)).slice(-RECENT_PAIRS);
   if (!met.length) return [];
@@ -107,6 +109,7 @@ function pairs({ catalogue, attempts, goalMs }: FocusFacts, goes: ReadonlyMap<It
   return [...cases.values()].flatMap((info): Focus[] => {
     const some = (goes.get(info.id) ?? []).filter((go) => latest.has(go));
     if (!some.length) return [];
+    if (some.length === 1) once.add(info.id);
     const guess = (own: readonly number[], prior: number) => (own.reduce((sum, value) => sum + value, 0) + PRIOR * prior) / (own.length + PRIOR);
     const turns = guess(some.map((go) => go.turns), best(info.id) + all.extra);
     const see = guess(some.map(({ seeMs }) => seeMs ?? 0), all.see);

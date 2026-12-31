@@ -12,7 +12,10 @@ export interface Solve {
   penalty: Penalty;
   /** Turns that take a solved cube to the starting position. */
   scramble: string;
-  /** Turns used, counting a half turn as one. */
+  /**
+   * Turns used, counting a half turn as one: see `countTurns`. It's what there is for a solve without a recording.
+   * Wherever a solve can be taken apart, `Review.turnCount` is shown instead, which counts as the hands do.
+   */
   turns: number;
   /** Milliseconds between the end of the scramble and the first turn. */
   thinking: number;
@@ -57,7 +60,7 @@ export interface SolveEntry { solve: Solve; recording: Recording | null }
 export interface NoteEntry { note: Note }
 export type Entry = SolveEntry | NoteEntry;
 
-/** Counts R R, or R2, as one turn. */
+/** Counts R R, or R2, as one turn. It knows no times, so a slice is two, and a turn taken straight back is none. */
 export function countTurns(turns: string | readonly Turn[]): number {
   let count = 0;
   let face = '';

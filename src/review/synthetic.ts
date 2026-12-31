@@ -253,6 +253,13 @@ export interface Manner {
     driftPerMinute?: number;
     /** How much later than the turns the readings arrive. */
     lateMs?: number;
+    /** About how far apart the readings are. The cube that was measured sends eleven a second: 90. */
+    everyMs?: number;
+    /**
+     * Tilting the cube to look at it and back, while thinking before a part: by so many degrees, forwards (`x`) or round
+     * (`y`). With `moves`, it's held that way through that many turns before it comes back. It's never a rotation.
+     */
+    peek?: { degrees: number; around?: 'x' | 'y'; moves?: number; chance?: number };
   } | null;
 }
 
@@ -291,6 +298,10 @@ export function perform(start: string, parts: readonly Part[], random: Random, m
   const times: number[] = [];
   /** Moments when the centres went from one hold to another. */
   const swings: { from: number; to: number; before: Hold; after: Hold }[] = [];
+  /** Looks at the cube from another side: when one began, and the first turn after it. */
+  const peeking: { from: number; step: number }[] = [];
+  const begins: number[] = [];
+  const ended: number[] = [];
   let hold = SOLVING_HOLD;
   let turning = null as { before: Hold; after: Hold } | null;
   let now = 0;
@@ -312,6 +323,7 @@ export function perform(start: string, parts: readonly Part[], random: Random, m
         const looksFor = kind === 'cross' ? 'pair' : kind;
         if (first) now += between(manner.thinking?.[looksFor] ?? THINKING[looksFor]);
         else if (random() < stuck) now += between([600, 2_500]);
+        if (gyro?.peek && !turning && now - last > 900 && random() < (gyro.peek.chance ?? 1)) peeking.push({ from: last + 80, step: truth.steps.length });
         if (turning) {
           const long = between([220, 420]);
           now += long;
@@ -332,6 +344,8 @@ export function perform(start: string, parts: readonly Part[], random: Random, m
         now = arrivals[arrivals.length - 1];
       }
       times.push(...arrivals);
+      begins.push(arrivals[0]);
+      ended.push(now);
       if (step.hold.up !== hold.up || step.hold.front !== hold.front) {
         swings.push({ from: arrivals[0] - 150, to: now + 30, before: hold, after: step.hold });
       }
@@ -358,7 +372,10 @@ export function perform(start: string, parts: readonly Part[], random: Random, m
     },
     recording: {
       id, start, turns: text, times: whole.map((at) => at - zero),
-      tilt: gyro ? tiltOf(swings, time, random, gyro) : [], cube: 'Made up',
+      tilt: gyro ? tiltOf(swings, time, random, gyro, peeking.map(({ from, step }) => {
+        const held = gyro.peek?.moves ?? 0;
+        return { from: from - zero, to: (held ? ended[Math.min(step + held, ended.length) - 1] + 300 : begins[step] - 250) - zero };
+      })) : [], cube: 'Made up',
     },
     truth,
   };
@@ -366,8 +383,15 @@ export function perform(start: string, parts: readonly Part[], random: Random, m
 
 function tiltOf(
   swings: readonly { from: number; to: number; before: Hold; after: Hold }[], length: number, random: Random,
-  { centred = { up: 'U', front: 'F' }, lean = 20, wobble = 7, driftPerMinute = 3, lateMs = 0 }: NonNullable<Manner['gyro']>,
+  { centred = { up: 'U', front: 'F' }, lean = 20, wobble = 7, driftPerMinute = 3, lateMs = 0, everyMs = 35, peek }: NonNullable<Manner['gyro']>,
+  peeks: readonly { from: number; to: number }[] = [],
 ): number[] {
+  /** How far the cube is tilted to be looked at: there and back, each within a fifth of a second. */
+  const peeked = (time: number): Quaternion => {
+    const now = peeks.find(({ from, to }) => time > from && time < to);
+    const share = now ? Math.max(0, Math.min(1, (time - now.from) / 200, (now.to - time) / 200)) : 0;
+    return new Quaternion().setFromAxisAngle(peek?.around === 'y' ? Y : X, radians((peek?.degrees ?? 0) * share * share * (3 - 2 * share)));
+  };
   const waves = Array.from({ length: 6 }, () => ({
     axis: new Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize(), period: 900 + random() * 6_000, phase: random() * 7,
   }));
@@ -379,13 +403,13 @@ function tiltOf(
     return holdRotation(before).clone().slerp(holdRotation(after), Math.max(0, (time - from) / (to - from)));
   };
   const log = new TiltLog();
-  for (let time = -6_000; time <= length + 300; time += 25 + random() * 20) {
+  for (let time = -6_000; time <= length + 300; time += everyMs * (5 / 7 + random() * 4 / 7)) {
     const pose = new Quaternion().setFromAxisAngle(Y, radians((driftPerMinute * time) / 60_000));
     pose.multiply(new Quaternion().setFromAxisAngle(X, radians(lean)));
     for (const { axis, period, phase } of waves) {
       pose.multiply(new Quaternion().setFromAxisAngle(axis, radians((wobble / 2) * Math.sin((time / period) * 2 * Math.PI + phase))));
     }
-    log.add(time + lateMs, wrongCentre.clone().multiply(pose).multiply(straight(time)));
+    log.add(time + lateMs, wrongCentre.clone().multiply(pose).multiply(peeked(time)).multiply(straight(time)));
   }
   return log.pack(0);
 }
