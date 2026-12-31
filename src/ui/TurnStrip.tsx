@@ -17,11 +17,6 @@ export interface StripTurn {
   middle?: { face: 'U' | 'R' | 'F' | 'D' | 'L' | 'B'; quarters: 1 | 2 | 3 };
   /** It takes back one quarter turn of a side that may yet turn out to be half of a turn of the middle layer: nothing is asked back for a moment. */
   unsure?: boolean;
-  /**
-   * It takes back a turn of two layers, which the cube reported as the side that stayed: the side the hand turns to take it
-   * back, the middle layer with it. Whoever asks for it asks for that turn, r′ and not L′, so that the cube is held as before.
-   */
-  wide?: { face: 'U' | 'R' | 'F' | 'D' | 'L' | 'B'; quarters: 1 | 2 | 3 };
 }
 
 const AHEAD = 3;

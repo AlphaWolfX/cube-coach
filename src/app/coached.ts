@@ -10,10 +10,10 @@ import { type Bite, bitesFor, hintIn, spokenBite, spokenText, spokenTurn } from 
 import { type Preferred, itemOf } from './coaches';
 import type { CubeLink, CubeListener } from './link';
 import { Practice, type PracticeOptions } from './practice';
-import { type Hint, type Idea, LAST_LAYER, type Plan, type NextOnCube, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, nextOnCube, unshownOnCube, firstOnCube, backAsWide, backText, pictureOf, quartersIn, stateAfter, turnsIn } from './walks';
+import { type Hint, type Idea, LAST_LAYER, type Plan, type NextOnCube, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, nextOnCube, unshownOnCube, firstOnCube, backText, pictureOf, quartersIn, stateAfter, turnsIn } from './walks';
 
 export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
-  link: Pick<CubeLink, 'hold' | 'asked'> & Partial<Pick<CubeLink, 'wide'>>;
+  link: Pick<CubeLink, 'hold' | 'asked'>;
   preferred: Preferred;
   /** What to keep in colour before anything is set up. */
   lit?: Highlight | null;
@@ -510,7 +510,7 @@ export class Coached implements CubeListener {
     if (!cues) return;
     const [{ value: shown }, bite, [next]] = [this.shown, this.bite.peek(), practice.hint.peek()];
     if (!this.isAloud || this.wants.peek() !== 'help' || !this.canAsk.peek() || !next) return;
-    const back = next.wrong && backText(link.hold.peek() ?? link.asked.peek(), backAsWide(next, link.wide?.peek() ?? null));
+    const back = next.wrong && backText(link.hold.peek() ?? link.asked.peek(), next);
     if (!back && (!shown || !bite)) return;
     const idea = back || !this.byIdea.peek() ? '' : this.idea.peek()!.text;
     const what = back ? `back ${back}` : `${idea ? shown!.done : bite!.from}`;

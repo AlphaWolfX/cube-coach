@@ -15,12 +15,12 @@ import type { CubeLink } from './link';
 import type { Helper } from './settings';
 import { halfOf } from './solving';
 import type { Training } from './training';
-import { backAsOne, backAsWide, backText, type CrossOrder, type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, litNow, nextOnCube, unshownOnCube, pictureOf, turnsIn } from './walks';
+import { backAsOne, backText, type CrossOrder, type NextOnCube, type NextUp, type Walk, doneOf, edgeName, endOf, handLesson, lastTurn, litNow, nextOnCube, unshownOnCube, pictureOf, turnsIn } from './walks';
 
 export interface StuckOptions {
   ask: AskCoach;
   cues: Pick<Cues, 'talk' | 'finish' | 'isTalking' | 'listen'>;
-  link: Pick<CubeLink, 'hold' | 'asked'> & Partial<Pick<CubeLink, 'wide'>>;
+  link: Pick<CubeLink, 'hold' | 'asked'>;
   /** What's known about them. Null while that isn't loaded. */
   training: () => (Pick<Training, 'records' | 'taught'> & Partial<Pick<Training, 'path'>>) | null;
   /** Whether it may speak first. */
@@ -611,7 +611,7 @@ export class Stuck {
     const { walk, done } = this.at!;
     const next = this.next.peek();
     const bite = this.met!.bites().find(({ to }) => to > done);
-    const back = next?.wrong && backText(link.hold.peek() ?? link.asked.peek(), backAsWide(next, link.wide?.peek() ?? null));
+    const back = next?.wrong && backText(link.hold.peek() ?? link.asked.peek(), next);
     if (!back && !bite) return;
     const idea = !back && this.isTold ? ideaAt(walk, done).text : '';
     const what = back ? `back ${back}` : idea ? `${done}` : `${bite!.from}`;
@@ -655,7 +655,7 @@ export class Stuck {
   private isStill(what: string): boolean {
     const { next: { value: next }, options: { link } } = this;
     if (this.said !== what) return false;
-    if (next?.wrong ? what === `back ${backText(link.hold.peek() ?? link.asked.peek(), backAsWide(next, link.wide?.peek() ?? null))}` : !what.startsWith('back')) return true;
+    if (next?.wrong ? what === `back ${backText(link.hold.peek() ?? link.asked.peek(), next)}` : !what.startsWith('back')) return true;
     this.said = '';
     return false;
   }

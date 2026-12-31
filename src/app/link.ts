@@ -3,9 +3,9 @@ import { isPhone } from '../bluetooth/device';
 import { type CubeInfo, type CubeMove, CubeSession } from '../bluetooth/session';
 import type { AskAddress, CubeTransport } from '../bluetooth/transport';
 import { explain } from '../bluetooth/trouble';
-import { OPPOSITE, SOLVING_HOLD, type Hold, wasWide } from '../cube/hold';
+import { OPPOSITE, SOLVING_HOLD, type Hold } from '../cube/hold';
 import { type Grip, Orientation } from '../cube/orientation';
-import { type Face, SOLVED, type Turn, isSolved, parseTurn } from '../cube/state';
+import { type Face, SOLVED, isSolved, parseTurn } from '../cube/state';
 import type { Quat } from '../solve/tilt';
 import type { CubePicture } from './picture';
 
@@ -44,8 +44,6 @@ const PATIENCE_MS = 20_000;
 const TRY_AGAIN_MS = 500;
 /** Held another way for this long, it's no longer just passing through. */
 export const HELD_MS = 300;
-/** A side's report and the cube going round with it belong together if they're no further apart: the hand turned two layers. */
-const WIDE_MS = 600;
 
 const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
@@ -67,11 +65,6 @@ export class CubeLink {
    * a moment. Null while it isn't known which way is up: then ask for `asked`, and name turns as if they do.
    */
   readonly hold = signal<Hold | null>(null);
-  /**
-   * The last turn the cube reported, if the whole cube went round with it: the hand turned two layers and the cube reports
-   * the side that stayed. Null after any other turn. For taking such a turn back as the one turn it was.
-   */
-  readonly wide = signal<Turn | null>(null);
   readonly asked: ReadonlySignal<Hold> = signal(SOLVING_HOLD);
   readonly info = signal<CubeInfo>({});
   /** For the technical details in Settings. */
@@ -89,9 +82,6 @@ export class CubeLink {
   /** Whether this connection knows which way the cube is held. */
   private centred = false;
   private turnedRight: Face | null = null;
-  private heard: { turn: Turn; at: number } | null = null;
-  /** How the cube was held before it was last taken another way, and when that was. */
-  private regrip: { from: Grip; at: number } | null = null;
   private holding: ReturnType<typeof setTimeout> | undefined;
   /** They disconnected it themselves, so it shouldn't come back by itself. */
   private left = false;
@@ -196,8 +186,6 @@ export class CubeLink {
       },
       move: (move) => batch(() => {
         picture.turn(parseTurn(move.turn));
-        this.heard = { turn: parseTurn(move.turn), at: Date.now() };
-        this.wide.value = this.wentRound(this.grip.peek());
         this.state.value = move.state;
         this.turns.value = [...this.turns.peek(), move.turn].slice(-12);
         this.count('read');
@@ -290,16 +278,7 @@ export class CubeLink {
     this.counts.value = { ...counts, [what]: counts[what] + 1 };
   }
 
-  /** The turn just heard, if the cube went from how it was held to `grip` with it, the way it does when two layers are turned. */
-  private wentRound(grip: Grip | null): Turn | null {
-    const { heard, regrip } = this;
-    if (!heard || !regrip || !grip || Math.abs(heard.at - regrip.at) > WIDE_MS) return null;
-    return wasWide(heard.turn, regrip.from, grip) ? heard.turn : null;
-  }
-
   private forgetHold(): void {
-    this.heard = this.regrip = null;
-    this.wide.value = null;
     this.centred = false;
     this.tiltStart++;
     this.turnedRight = null;
@@ -310,13 +289,8 @@ export class CubeLink {
   private showHold(): void {
     this.options.picture.hold(this.orientation.current());
     const grip = this.orientation.grip();
-    const from = this.grip.peek();
-    if (same(from, grip)) return;
+    if (same(this.grip.peek(), grip)) return;
     this.grip.value = grip;
-    if (from) {
-      this.regrip = { from, at: Date.now() };
-      this.wide.value = this.wentRound(grip) ?? this.wide.peek();
-    }
     clearTimeout(this.holding);
     if (this.centred && !same(this.hold.peek(), grip)) this.holding = setTimeout(() => { this.hold.value = grip; }, HELD_MS);
   }

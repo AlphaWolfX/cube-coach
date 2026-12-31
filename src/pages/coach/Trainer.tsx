@@ -178,7 +178,7 @@ function Setup({ coached, why, aims }: { coached: Coached; why?: string; aims?: 
   return (
     <>
       {practice.problem.value ? <Words quiet>{practice.problem.value}</Words>
-        : twice && back ? <Words wrong>{`Undo with ${back.middle || back.wide ? write(back) : back.text}`}</Words>
+        : twice && back ? <Words wrong>{`Undo with ${back.middle ? write(back) : back.text}`}</Words>
           : isAgain ? <Words headline={<Headline now={nameIn(summary.item) || `${plural(countOf(summary.walk), 'turn')}.`} />}>{hold || 'Set it up again, then alone.'}</Words>
             : last && !isNamed ? <Result coached={coached} last={last} aim={aimAt(last.item)} line={hold} />
               : <Before coached={coached} why={why} aim={aimAt(task?.item)} line={twice ? hold || timesLeft(twice) : setUp(hold)} />}
