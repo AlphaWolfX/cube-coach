@@ -714,7 +714,7 @@ export class Motion {
     if (carry.release) carry.rested ??= calm !== null;
     // A side that was taken to have stayed and wasn't reported has to go along now. Otherwise only the gyro's own idea is left to come in.
     const owed = carry.stays.some((stay) => stay && !stay.base);
-    const step = Math.max(0, now - carry.seen) / (carry.release && !owed && carry.told !== null ? SETTLE_BACK_MS : RELEASE_MS);
+    const step = Math.max(0, now - carry.seen) / RELEASE_MS;
     carry.seen = now;
     carry.left = carry.release ? Math.max(0, carry.left - step) : Math.min(1, carry.left + step);
     if (!carry.left) { this.endCarry(); return; }
@@ -734,6 +734,9 @@ export class Motion {
       kept: multiply(orientation, around(axisVector(carry.axis), angles[reported] ?? 0)),
       busy: !carry.release && (carry.told === null ? Math.abs(shown) > UNDER_WAY : now - carry.told < TURN_MS || Math.abs(shown - told) > SETTLED),
     };
+    // Every side that stayed was reported and the turn is drawn done: it stands in nobody's way. Only the gyro's own idea of
+    // where the cube is now is left to come in, slowly: see `letGo`.
+    if (carry.release && !owed && carry.told !== null && Math.abs(shown - told) < BEGUN / 3) this.letGo();
   }
 
   /** Ends a carry at once. The sides that were kept stay where they're drawn, and what's left of the turn is done: the gyro's own idea of it comes in from there. */
