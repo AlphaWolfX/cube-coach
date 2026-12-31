@@ -82,6 +82,12 @@ export class Training {
   get isPlanned(): boolean { return this.upToDate.value; }
   /** The one thing this week is about, with its numbers as they are now. Null with too few solves to tell, or with nothing over the target. */
   get week(): ReadonlySignal<WeekFocus | null> { return this.weekly; }
+  /** Whether a part of a session is what the week is about. Never once that's within the goal: then practice is the usual. */
+  isOfWeek(part: SessionPart | null | undefined): boolean {
+    const week = this.weekly.value;
+    if (!week || week.isMet || !part) return false;
+    return part.spot === week.spot || (part.part === 'new' && (week.item ? part.items[0] === week.item : kindOf(part.items[0]) === week.spot));
+  }
   /** The week's focus in words: its line, and how it's going against last week. */
   get weekText(): ReturnType<typeof weekWords> | null {
     const focus = this.weekly.value;
@@ -153,7 +159,7 @@ export class Training {
     effect(() => {
       const reviewed = options.progress.reviewed.value;
       const said = new Set(this.said.value);
-      this.reloads.value; this.goal;
+      this.reloads.value; this.goal; options.progress.settled.value;
       if (!options.progress.ready.value) return;
       const work = this.due = () => {
         this.due = null;
@@ -312,6 +318,8 @@ export class Training {
   private lookAtWeek(): void {
     const now = Date.now();
     const kept = this.keptWeek?.week === weekOf(now) ? this.keptWeek : null;
+    // A week isn't decided on half of the solves: older ones may still be on their way, after a backup came back.
+    if (!kept && !this.options.progress.settled.peek()) { this.weekly.value = null; return; }
     // The cases only matter while one may be chosen, or is.
     const cases = !kept || kept.item ? (['oll', 'pll'] as const).flatMap((step) => this.focus(step)) : [];
     const choice = chooseWeek(this.reports, this.goal, now, kept, cases);

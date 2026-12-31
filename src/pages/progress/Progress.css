@@ -3,9 +3,11 @@
 .progress-size { display: flex; align-items: center; justify-content: center; }
 .progress-size svg { margin-right: -14px; }
 .progress-few { padding: var(--12) 0 var(--6); }
-/* This week's focus: its line, how it's going, and the way to it. */
-.progress-week { display: grid; justify-items: center; gap: var(--2); padding: 0 var(--4); text-wrap: balance; }
-.progress-week .button { margin-top: var(--3); }
+/* This week's focus: its line, how it's going against last week, and the way to it. */
+.progress-week { display: grid; justify-items: center; gap: var(--1); padding: 0 var(--2); text-align: center; text-wrap: balance; }
+.progress-week svg { display: inline-block; margin-right: var(--2); vertical-align: -3px; }
+.progress-week .button { min-height: var(--touch); margin-top: var(--3); }
+/* Better than last week is the one that's bright. */
 .progress-week [data-better='true'] { color: var(--text); }
 .progress-problem { margin: auto 0; text-wrap: balance; }
 .progress-line { margin-top: calc(-1 * var(--2)); padding: 0 var(--4); text-wrap: balance; }

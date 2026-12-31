@@ -68,8 +68,14 @@ describe('the week’s focus in the app', () => {
 
     // On Monday there's a choice for the new week, and the old one is still there.
     vi.setSystemTime(NEXT_MONDAY);
+    // Not while solves are still being looked at: half of them might say something else.
+    again.progress.settled.value = false;
     again.training.wake();
-    expect(again.training.week.value).toMatchObject({ week: week + 1, spot: 'finding' });
+    expect(again.training.week.value).toBeNull();
+    expect((await weekNotes(again.store)).length).toBe(1);
+    again.progress.settled.value = true;
+    await vi.waitFor(() => expect(again.training.week.value).toMatchObject({ week: week + 1, spot: 'finding' }));
+    expect(again.training.plan.value[0]).toMatchObject({ part: 'weak', spot: 'finding' });
     await vi.waitFor(async () => expect((await weekNotes(again.store)).map(({ id }) => id)).toEqual([`week-focus-${week}`, `week-focus-${week + 1}`]));
     expect(JSON.stringify(await again.store.all())).toBe(solves);
   });

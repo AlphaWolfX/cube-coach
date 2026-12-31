@@ -22,6 +22,8 @@ export class Progress {
   readonly loaded = signal(false);
   /** The latest solves are worked out, so it's known where time goes now. Older ones may still be to come. */
   readonly ready = signal(false);
+  /** Nothing is being worked out: `reviewed` holds every solve there is. For what mustn't be decided on half of them. */
+  readonly settled = signal(false);
   /** How long each step usually takes. Null under five solves. */
   readonly usual = computed(() => usualSteps(this.reviewed.value));
   /** The same as one time for each of the seven steps, for the ring. Before `usual` is known it's a guess. */
@@ -91,6 +93,7 @@ export class Progress {
   private async catchUp(): Promise<void> {
     if (this.running) { this.running.again = true; return; }
     const running: { again: boolean } = this.running = { again: true };
+    this.settled.value = false;
     try {
       while (running.again) {
         running.again = false;
@@ -107,7 +110,7 @@ export class Progress {
       console.error(error);
     } finally {
       this.running = null;
-      this.ready.value = true;
+      batch(() => { this.ready.value = true; this.settled.value = true; });
     }
   }
 }
