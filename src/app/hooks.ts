@@ -56,10 +56,12 @@ export function useNextTurn(read: () => NextOnCube): void {
   useEffect(() => {
     if (!active) return;
     const stop = effect(() => {
-      const { turn, middle, wait } = read();
-      const show = () => live.next(middle ?? (turn ? parseTurn(turn.text) : null), turn?.wrong);
+      const { turn, middle, wait, unshown } = read();
+      const next = middle ?? (turn ? parseTurn(turn.text) : null);
+      const show = () => live.next(next, turn?.wrong, unshown);
       if (!wait) return show();
-      live.next(null);
+      // No arrow for the second half yet, but the hands are on it already.
+      live.next(null, false, { ...unshown, turn: next });
       const timer = setTimeout(show, wait);
       return () => clearTimeout(timer);
     });

@@ -6,6 +6,7 @@
  */
 export { CubeView, type CubeViewOptions } from './view';
 export { still, type Still } from './stills';
-export type { Highlight } from './director';
+export type { Highlight, Unshown } from './director';
 export { type Look, REACH, USUAL_LOOK } from './look';
 export type { Quat } from './quat';
+export type { Seen } from './seen';

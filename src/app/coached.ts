@@ -10,7 +10,7 @@ import { type Bite, bitesFor, hintIn, spokenBite, spokenText, spokenTurn } from 
 import { type Preferred, itemOf } from './coaches';
 import type { CubeLink, CubeListener } from './link';
 import { Practice, type PracticeOptions } from './practice';
-import { type Hint, type Idea, LAST_LAYER, type Plan, type NextOnCube, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, nextOnCube, pictureOf, quartersIn, stateAfter, turnsIn } from './walks';
+import { type Hint, type Idea, LAST_LAYER, type Plan, type NextOnCube, type Story, type Walk, countIn, countOf, countedText, doneOf, handLesson, litFor, nextOnCube, unshownOnCube, pictureOf, quartersIn, stateAfter, turnsIn } from './walks';
 
 export interface CoachedOptions extends Omit<PracticeOptions, 'way'> {
   link: Pick<CubeLink, 'hold' | 'asked'>;
@@ -131,7 +131,10 @@ export class Coached implements CubeListener {
     const ahead = (hint.value.length ? hint : setup).value.map(({ text }) => parseTurn(text));
     if (hint.value.length && shown && way.value) return nextOnCube(turn, ahead, turnsIn(shown.walk), way.value.done);
     if (twice.value && start.value) return nextOnCube(turn, ahead, turnsIn(this.taught(task.peek()!.item, start.value)), twice.value.done);
-    return nextOnCube(turn, ahead);
+    // From memory: nothing is shown, but the picture has to know a turn of the middle layer when it comes.
+    const { value: at } = this.at;
+    const unshown = !turn && at && way.value ? unshownOnCube(this.practice.ahead, turnsIn(at.walk), way.value.done, !!this.practice.astray.value) : undefined;
+    return { ...nextOnCube(turn, ahead), ...(unshown && { unshown }) };
   });
 
   /** Where they are, whether that's in view or not. */

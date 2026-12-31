@@ -45,6 +45,8 @@ export interface Picture {
   solid: number;
   /** The next turn. */
   arrow: Arrow | null;
+  /** Its layer leans to show the way, which isn't a turn. Nothing is drawn differently for it. */
+  leans?: boolean;
   /** The places that pieces go to, a sticker at a time: by the piece that's there now, and that one's own direction. In the colour that belongs there. */
   ghosts: readonly Ghost[];
   /** The ways of those pieces. */

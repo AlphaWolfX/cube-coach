@@ -1,7 +1,7 @@
 import { type AlgStep, type Hold, heldText, middleOf, readAlg } from '../cube/hold';
 import { type NextTurn, type Turn, applyTurn } from '../cube/state';
 import type { StripTurn } from '../ui';
-import type { Highlight } from '../view3d';
+import type { Highlight, Unshown } from '../view3d';
 
 /**
  * What the coaches know, as something to play on the cube: a few turns at a time, each with one sentence
@@ -88,7 +88,19 @@ export const arrowFor = (step?: AlgStep): NextTurn | null =>
 const HALF_MS = 500;
 
 /** What's to be shown on the cube, for `useNextTurn`: the next turn, or the middle layer where that's what is due. */
-export interface NextOnCube { turn?: StripTurn; middle?: NextTurn | null; wait: number }
+export interface NextOnCube {
+  turn?: StripTurn; middle?: NextTurn | null; wait: number;
+  /** With no turn to show: what the picture may expect of the hands all the same. */
+  unshown?: Unshown;
+}
+
+/**
+ * For an algorithm that's being done without its turns in view, so that the picture draws a turn of the middle layer or of
+ * two layers as the hand makes it. On the way: the one that's due, if it's one of those. `astray`: they've left the way, and
+ * any turn may be one of those if the algorithm has them.
+ */
+export const unshownOnCube = (ahead: readonly Turn[], steps: readonly AlgStep[], quarters = 0, astray = false): Unshown =>
+  (astray ? { likely: steps.some(({ middle, wide }) => middle || wide) } : { turn: nextOnCube(undefined, ahead, steps, quarters).middle ?? null });
 
 /** `steps` are the algorithm that's being followed, `quarters` how many quarter turns of it are done, and `ahead` is what's left. */
 export function nextOnCube(turn: StripTurn | undefined, ahead: readonly Turn[], steps: readonly AlgStep[] = [], quarters = 0): NextOnCube {

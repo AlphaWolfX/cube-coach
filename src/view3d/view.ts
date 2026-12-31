@@ -1,11 +1,12 @@
 /** The cube on a page. It shows what it's told; the true state lives in the session. */
 import { COLOUR, type Hold } from '../cube/hold';
 import type { Face, NextTurn, Turn } from '../cube/state';
-import { Director, type DirectorOptions, type Highlight } from './director';
+import { Director, type DirectorOptions, type Highlight, type Unshown } from './director';
 import { FlatPainter } from './flat';
 import type { Look } from './look';
 import type { Painter } from './painter';
 import type { Quat } from './quat';
+import { type Seen, seenIn } from './seen';
 import { sharpness } from './sharpness';
 
 export interface CubeViewOptions extends DirectorOptions {
@@ -36,6 +37,8 @@ export class CubeView {
   private readonly seen = new IntersectionObserver(([entry]) => { this.onScreen = entry.isIntersecting; this.wake(); });
   private resting = false;
   private label = '';
+  /** Hears of every picture that's drawn. For measuring what's really on screen. */
+  onFrame: ((seen: Seen) => void) | null = null;
 
   constructor(private readonly host: HTMLElement, { drag = true, ...options }: CubeViewOptions = {}) {
     this.director = new Director({ calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ...options });
@@ -80,8 +83,8 @@ export class CubeView {
   highlight(highlight: Highlight | null): void { this.after(this.director.highlight(highlight, performance.now())); }
 
   /** Shows the turn to make next, in cube names. A real turn clears it. Primes have their own colour, and wrong makes the arrow red, for undoing a mistake. */
-  showNext(turn: NextTurn | null, { wrong = false } = {}): void {
-    this.after(this.director.showNext(turn, performance.now(), wrong));
+  showNext(turn: NextTurn | null, { wrong = false, unshown = {} as Unshown } = {}): void {
+    this.after(this.director.showNext(turn, performance.now(), wrong, unshown));
   }
 
   /** Looks from whichever side shows these pieces better. Returns false if some stay hidden: then use peek. */
@@ -167,7 +170,7 @@ export class CubeView {
     this.frameId = 0;
     if (!this.awake) return;
     if (this.ratio !== sharpness.ratio) this.fit();
-    this.painter!.draw(this.director.picture(performance.now()));
+    this.paint();
     sharpness.frame(time);
     const wait = this.director.wakeIn;
     if (wait === 0) { this.wake(); return; }
@@ -184,6 +187,13 @@ export class CubeView {
     });
   }
 
+  private paint(): void {
+    const now = performance.now();
+    const picture = this.director.picture(now);
+    this.painter!.draw(picture);
+    this.onFrame?.(seenIn(picture, now));
+  }
+
   private fit(): boolean {
     const { clientWidth: width, clientHeight: height } = this.host;
     if (!width || !height || !this.painter) return false;
@@ -194,7 +204,7 @@ export class CubeView {
 
   private resize(): void {
     // Drawn at once: a resized canvas is empty until the next frame.
-    if (this.fit()) this.painter!.draw(this.director.picture(performance.now()));
+    if (this.fit()) this.paint();
     this.wake();
   }
 
