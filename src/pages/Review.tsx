@@ -149,7 +149,7 @@ export function ReviewPage({ params }: PageProps) {
           </div>
         )}
         {isReady && (
-          <div class="review-play">
+          <div class="play-row">
             <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} filled onPress={playOrPause} />
             <SpeedSlider speed={speed} onTick={() => cues.feel('tap')} />
           </div>

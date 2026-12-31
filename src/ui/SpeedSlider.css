@@ -33,3 +33,7 @@
   transition: transform var(--quick);
 }
 .speed-slider:active .speed-track::after { transform: scale(1.15); }
+
+/* Play beside the speed, wherever something plays: the bottom of a page is for the way on. */
+.play-row { display: flex; flex: none; align-self: stretch; align-items: center; gap: var(--4); margin: auto 0 var(--3); }
+.play-row .speed-slider { flex: 1; margin: 0; }

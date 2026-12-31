@@ -14,6 +14,8 @@
 
 /* The better way, where there is one: its turns, and how many that is. What they did is the cube's to show, and the number above. */
 .review-way { display: flex; align-self: stretch; flex: none; align-items: first baseline; gap: var(--2); min-height: 32px; margin-top: var(--4); text-align: left; animation: review-in .25s ease-out; }
+/* A bracket's name stands above the row, and keeps its distance from the sentence as well. */
+.review-way:has(.pattern-name) { margin-top: var(--6); }
 .review-way > .second:first-child { flex: none; width: 32px; }
 .review-way > .second:last-child { flex: none; min-width: 20px; text-align: right; }
 .review-way > b { flex: none; font-weight: 600; }
@@ -26,18 +28,14 @@
 [data-loose] .patterns { column-gap: .4em; }
 [data-loose] .pattern::before, [data-loose] .pattern::after { content: none; }
 
-/* All of it or a stretch of it, as fast as they like. */
-.review-play { display: flex; align-self: stretch; align-items: center; gap: var(--4); margin: auto 0 var(--3); }
-.review-play .icon-button { flex: none; }
-.review-play .speed-slider { flex: 1; margin: 0; }
-
 /* A short screen keeps its room for the cube. */
 @media (max-height: 780px) {
   .page:has(.review) { --stage: min(100vw - 16px, 460px, 100dvh - var(--top) - var(--bottom) - 372px); }
   .page:has(.review) .page-body > .cube-stage { margin-bottom: 60px; }
   .review-line { margin-top: var(--3); }
-  .review-way { margin-top: var(--2); }
-  .review-play { margin-bottom: var(--2); }
+  .review-way { margin-top: var(--3); }
+  .review-way:has(.pattern-name) { margin-top: 22px; }
+  .review .play-row { margin-bottom: var(--2); }
 }
 
 .review-scramble { text-wrap: balance; }

@@ -363,6 +363,17 @@ describe('the one sentence a step is left with in the review', () => {
     expect(sentenceOf({})).toBeUndefined();
   });
 
+  it('is about the algorithm that is offered, where one is, even after a long look: the row and the button below are too', () => {
+    const T = PLL.find(({ id }) => id === 'T')!.algs[0].text;
+    const { solve, recording } = doing(`F R U R' U' R U R' U' R U R' U' F' ${T}`, 260, { 0: 1_800 });
+    const lessons = lessonsOf(reviewSolve(solve, recording)!, [], {});
+    const offered = lessons.find((lesson) => lesson.better?.choice)!;
+    expect(offered.better!.redo).toBe('Try this one');
+    expect(sentenceOf(offered)).toMatch(/^Try this /);
+    // How long they looked is still there, behind the time.
+    expect(offered.fact).toMatch(/^You looked at OLL for /);
+  });
+
   it('never needs a third line, and every step with a better way says something', () => {
     const said = all().map(({ lesson }) => ({ lesson, text: sentenceOf(lesson) }));
     for (const { lesson, text } of said) {

@@ -155,8 +155,8 @@ function asSaid(review: Review, { topic, text, at, saving }: Takeaway, lesson: L
   const isSaid = lesson.fact === fact || lesson.line === fact || !!lesson.better?.ahead;
   if (isSaid || SHOWN_ANYWAY.has(topic) && lesson.line) return null;
   const said = { fine: false, saves: Math.max(lesson.saves, saving), better: lesson.better ?? againFor(step, topic, preferred) };
-  // What they looked at is what there is to see.
-  if (topic === 'oll-look' || topic === 'pll-look') return { ...said, fact, line: topic === 'pll-look' && lesson.line || line };
+  // What they looked at is what there is to see. Where another algorithm is offered, the sentence is about that, as the row and the button below it are.
+  if (topic === 'oll-look' || topic === 'pll-look') return { ...said, fact, line: (topic === 'pll-look' || lesson.better?.choice) && lesson.line || line };
   const turns = Math.max(step.from, review.times.filter((time) => time <= at).length);
   const next = review.moves.find(({ from }) => from >= turns);
   const isStop = STOPS.has(topic) && turns > step.from;
