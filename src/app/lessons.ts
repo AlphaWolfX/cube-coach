@@ -300,7 +300,7 @@ function pair(review: Review, step: StepReview, search: Search | null): Partial<
     return unfinished({ ...step, slot: null }, better);
   }
   const holds = review.moves.filter((move) => move.from >= from && move.to <= to)
-    .flatMap((move) => (move.rotation ? [{ at: move.rotation.at, hold: move.before }] : []));
+    .flatMap((move) => (move.rotation?.stays ? [{ at: move.rotation.at, hold: move.before }] : []));
   const found = reviewPair({
     start: state, turns: formatTurns(madeIn(review, step)), times: review.times.slice(from, to), from: start, hold,
     ...(review.holds.tilt && { holds }),

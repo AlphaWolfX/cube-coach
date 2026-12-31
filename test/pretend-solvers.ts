@@ -10,7 +10,7 @@
  */
 import { catalogue } from '../src/app/coaches';
 import {
-  type Attempt, type CatalogueItem, type Focus, type ItemId, type Notes, PracticeLog, type SessionPart, type SolveReport, type StepReport, type Task, type WeekChoice,
+  type Attempt, BACK_SLOTS, type CatalogueItem, type Focus, type ItemId, type Notes, PracticeLog, type SessionPart, type SolveReport, type StepReport, type Task, type WeekChoice,
   chooseWeek, dayOf, focusOn, fromSolves, heldBack, isKnown, kindOf, pathOf, planSession, recordsOf, sessionLine, skillsOf, tasksFor, waiting, weekFocus, weekOf,
 } from '../src/training';
 import { SEEING, SHARES } from '../src/training/targets';
@@ -76,7 +76,12 @@ export interface Truth {
   learning: Map<ItemId, number>;
   /** How often a case being learned came out in one look in a solve. */
   shown: Map<ItemId, number>;
+  /** How often they turn the whole cube during the pairs of a solve. Left out: no gyro saw their solves. */
+  rotations?: number;
 }
+
+/** What turning the whole cube takes, there and finding the pieces again. */
+const ROTATION_MS = 700;
 
 const knowing = (items: readonly ItemId[], seeMs: number, turnMs: number): [ItemId, Knows][] => items.map((item) => [item, { seeMs, turnMs, wrong: 0.02 }]);
 
@@ -124,12 +129,12 @@ export function solveOf(truth: Truth, id: string, when: number, random: Random, 
   let end = 0;
   let lost = 0;
   const steps: StepReport[] = [];
-  const add = (step: StepReport['step'], seeing: number, turning: number, turns: number, cases?: StepReport['cases']) => {
+  const add = (step: StepReport['step'], seeing: number, turning: number, turns: number, cases?: StepReport['cases'], rotations?: number) => {
     // Now and then something slips or locks up.
     const mishap = random() < 0.04 ? 2_000 + 4_000 * random() : 0;
     turning += mishap + (bad[step] ?? 0);
     end += seeing + turning;
-    steps.push({ step, end: Math.round(end), seeing: Math.round(seeing), turning: Math.round(turning), turns, ...(cases?.length && { cases }) });
+    steps.push({ step, end: Math.round(end), seeing: Math.round(seeing), turning: Math.round(turning), turns, ...(rotations !== undefined && { rotations }), ...(cases?.length && { cases }) });
   };
   const { cross, pairs } = truth;
   const crossTurns = Math.max(4, Math.round(about(cross.turns, 0.15, random)));
@@ -141,9 +146,12 @@ export function solveOf(truth: Truth, id: string, when: number, random: Random, 
     const slow = it && truth.slow.get(it.id);
     const best = it?.turns ?? Math.round(PAIR_TURNS);
     const turns = Math.max(3, Math.round(best + about(pairs.extra + 0.5, 0.5, random) - 0.5 + (slow?.extra ?? 0)));
-    const seeing = about(pairs.seeMs * place, 0.45, random) + (slow?.seeMs ?? 0);
+    // A quarter of them for each pair, more or less: none for this one, or one, or two.
+    const each = truth.rotations === undefined ? undefined : truth.rotations / 4;
+    const rotations = each === undefined ? undefined : Math.floor(each) + Number(random() < each % 1);
+    const seeing = about(pairs.seeMs * place, 0.45, random) + (slow?.seeMs ?? 0) + (rotations ?? 0) * ROTATION_MS;
     const turning = turns * about(pairs.turnMs, 0.15, random);
-    add('pair', seeing, turning, turns, it ? [{ item: it.id, ok: turns <= best + 2, seeing: Math.round(seeing), turning: Math.round(turning), turns }] : undefined);
+    add('pair', seeing, turning, turns, it ? [{ item: it.id, ok: turns <= best + 2, seeing: Math.round(seeing), turning: Math.round(turning), turns }] : undefined, rotations);
   });
 
   /** One look at a case they know. It may go wrong first: that time is in none of the steps. */
@@ -192,6 +200,8 @@ export function solveOf(truth: Truth, id: string, when: number, random: Random, 
 
 /** Seconds a go takes on the clock, setting it up included: what the plan reckons with, more or less. */
 const GO_SECONDS: Record<string, number> = { cross: 30, f2l: 20, oll: 20, pll: 20, 'look:first': 25, 'look:pairs': 45, 'look:ahead': 55 };
+/** How much of the turning of the cube that's too much goes away with one back slot filled where it is. Made up, like the others. */
+const BACK_RATE = 0.04;
 export const secondsFor = (item: ItemId, random: Random): number => about(GO_SECONDS[item] ?? GO_SECONDS[kindOf(item)], 0.12, random);
 
 /** How much of what's too much goes away with one go at it. Made up: see the top. */
@@ -224,6 +234,11 @@ export function goAt(task: Task, truth: Truth, when: number, random: Random, fin
     pairs.seeMs = towards(pairs.seeMs, 0.9 * fine.pairSeeMs, RATES.look);
     const turns = item === 'look:first' ? 14 : 32;
     return go({ seeMs: null, turnMs: (turns * 60_000) / (task.bpm ?? 60), turns, missed, pauses: missed });
+  }
+  if (item === BACK_SLOTS) {
+    if (truth.rotations !== undefined) truth.rotations = towards(truth.rotations, 1.5, BACK_RATE);
+    const turns = 8 + Math.round(random());
+    return go({ seeMs: about(0.8 * truth.pairs.seeMs, 0.3, random), turnMs: turns * truth.pairs.turnMs, turns });
   }
   if (kind === 'f2l') {
     const slow = truth.slow.get(item);
@@ -292,6 +307,8 @@ export interface SessionRecord {
   path: string;
   /** What each part of a solve really takes them once the day is over, in milliseconds. */
   usual: ReturnType<typeof usualOf>;
+  /** How often they really turn the cube in F2L once the day is over, if a gyro sees them. */
+  rotations?: number;
 }
 
 export interface RunOptions {
@@ -315,6 +332,7 @@ function isFineNow(go: Attempt, truth: Truth, goalMs: number): boolean {
   const kind = kindOf(go.item);
   if (kind === 'cross') return usual.cross <= SHARES.cross * goalMs;
   if (kind === 'look') return usual.finding <= SEEING * SHARES.f2l * goalMs;
+  if (go.item === BACK_SLOTS) return (truth.rotations ?? 0) <= 2;
   if (kind === 'f2l') return (truth.slow.get(go.item)?.extra ?? 0) < 1 && usual.pairs <= (1 - SEEING) * SHARES.f2l * goalMs;
   const it = truth.knows.get(go.item);
   if (!it) return false;
@@ -408,6 +426,7 @@ export async function live(pretend: Pretend, options: RunOptions = {}): Promise<
       done.push(part.part);
     }
     record.usual = usualOf(truth);
+    if (truth.rotations !== undefined) record.rotations = truth.rotations;
     records.push(record);
   }
   return records;

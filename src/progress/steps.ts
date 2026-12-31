@@ -26,17 +26,23 @@ export interface Cache {
   set(key: string, value: unknown): Promise<void>;
 }
 
-/** One month of solves. Each is a flat list of numbers and the cases in it, to load fast; null can't be split into steps. */
+/**
+ * One month of solves. Each is a flat list of numbers and the cases in it, to load fast; null can't be split into steps.
+ * A third list has how often the whole cube was turned in each step, in the same order. It's missing for a solve without a gyro.
+ */
 interface Chunk { version: number; steps: Record<string, Flat | null> }
-type Flat = [numbers: number[], cases: StepSummary['cases']];
+type Flat = [numbers: number[], cases: StepSummary['cases'], rotations?: number[]];
 
 const PAIRS = 4;
-const flat = ({ cross, f2l, oll, pll, pairs, mistakes, cases }: StepSummary): Flat =>
-  [[cross, f2l, oll, pll, ...pairs, ...mistakes].flatMap(({ thinking, turning, turns }) => [thinking, turning, turns]), cases];
+function flat({ cross, f2l, oll, pll, pairs, mistakes, cases }: StepSummary): Flat {
+  const steps = [cross, f2l, oll, pll, ...pairs, ...mistakes];
+  const numbers = steps.flatMap(({ thinking, turning, turns }) => [thinking, turning, turns]);
+  return steps.every(({ rotations }) => rotations !== undefined) ? [numbers, cases, steps.map(({ rotations }) => rotations!)] : [numbers, cases];
+}
 
-function unflat(id: string, version: number, [numbers, cases]: Flat): StepSummary {
+function unflat(id: string, version: number, [numbers, cases, rotations]: Flat): StepSummary {
   const steps: StepTotals[] = [];
-  for (let i = 0; i < numbers.length; i += 3) steps.push({ thinking: numbers[i], turning: numbers[i + 1], turns: numbers[i + 2] });
+  for (let i = 0; i < numbers.length; i += 3) steps.push({ thinking: numbers[i], turning: numbers[i + 1], turns: numbers[i + 2], ...(rotations && { rotations: rotations[i / 3] }) });
   const [cross, f2l, oll, pll, ...more] = steps;
   return { id, version, cross, f2l, oll, pll, pairs: more.slice(0, PAIRS), mistakes: more.slice(PAIRS), cases };
 }

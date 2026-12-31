@@ -5,7 +5,7 @@ import { shuffled } from './random';
 import type { SessionPart } from './session';
 import { IN_A_ROW, type Skill, inOrder, isClean, isKnown, longestRun, rightInARow, usualMs } from './skill';
 import { itemTarget } from './targets';
-import { type Attempt, type CatalogueItem, type ItemId, type Kind, type NextTask, type Task, isLastLayer, kindOf } from './types';
+import { type Attempt, BACK_SLOTS, type CatalogueItem, type ItemId, type Kind, type NextTask, type Task, isLastLayer, kindOf } from './types';
 
 /** A new case stops here for the day, even if it isn't going well. */
 export const NEW_GOES = 8;
@@ -130,6 +130,11 @@ export function tasksFor({ part, items, goes, focus }: SessionPart, { now, knows
     return (done, skipped) => (done.length < goes ? run(done, skipped) : null);
   }
   const before = inOrder(attempts, now);
+  // One back slot after another, each a new pair.
+  if (item === BACK_SLOTS) {
+    const isOver = counter(goes);
+    return (done, skipped) => (isOver(done, skipped) ? null : { item, mode: 'test' });
+  }
   if (isLastLayer(item) || kindOf(item) === 'f2l') return reviews(items, goes);
   if (kindOf(item) === 'cross') return crosses(goes, before);
   return toTheBeat(item, goes, bpm, before);

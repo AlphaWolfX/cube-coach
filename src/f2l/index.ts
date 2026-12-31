@@ -7,7 +7,7 @@
  * it isn't, which includes every moment a slot is open.
  */
 export { type Slot, SLOTS, crossDone, pairName } from './pieces';
-export { type PairRead, type PairStatus, type PieceRead, pairSolved, readPairs, upright } from './read';
+export { type PairRead, type PairStatus, type PieceRead, isBack, pairSolved, readPairs, upright } from './read';
 export type { Idea } from './explain';
 export type { TurnLine } from './tell';
 export { type PairGoal, pairGoals } from './goals';

@@ -249,7 +249,7 @@ function newThing(facts: Facts): (NonNullable<ReturnType<typeof newItem>> & { al
 
 const RECENT = 25;
 
-const SPOT_WORDS: Record<Spot, string> = { cross: 'the cross', finding: 'finding pairs', pairs: 'turning pairs', oll: 'OLL', pll: 'PLL' };
+const SPOT_WORDS: Record<Spot, string> = { cross: 'the cross', finding: 'finding pairs', pairs: 'turning pairs', oll: 'OLL', pll: 'PLL', rotations: 'turning the cube' };
 
 /**
  * What a session is for, in one line: its weak points with what they cost together against the target, or the case that
@@ -267,7 +267,9 @@ export function sessionLine(parts: readonly SessionPart[], catalogue: readonly C
   if (steps.length) {
     const names = [...new Set(steps.map(({ spot }) => SPOT_WORDS[spot!]))];
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-    const over = steps.reduce((sum, { overMs }) => sum + overMs!, 0);
+    // What turning the cube costs is inside what the pairs take: not counted twice.
+    const inPairs = steps.some(({ spot }) => spot === 'finding' || spot === 'pairs');
+    const over = steps.reduce((sum, { spot, overMs }) => sum + (spot === 'rotations' && inPairs ? 0 : overMs!), 0);
     return `${list[0].toUpperCase()}${list.slice(1)}: ${secs(over)} s over your ${secs(goalMs)} s pace.${then}`;
   }
   const [first] = weak;
