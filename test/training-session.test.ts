@@ -140,14 +140,43 @@ const facts = (attempts: readonly Attempt[], day = 20) => ({ now: at(day, 9), sk
 describe('today’s session', () => {
   const two = [...learned('pll:T', 1), ...learned('pll:Ja', 14)];
 
-  it('begins with the weak spot, goes over what’s due, adds one new case, and ends with solves', () => {
+  it('begins with the weak points, adds one new case, goes over what’s due, and ends with solves', () => {
     expect(plan({ attempts: two }).map(({ part, items, goes, why }) => [part, items.join(' '), goes, why])).toEqual([
+      ['weak', 'cross:4', 3, 'Your cross takes 7 seconds.'],
       ['weak', LOOK_AHEAD, 2, 'Finding the first pair costs you 4 seconds.'],
-      ['weak', LOOK_PAIRS, 2, ''],
-      ['review', 'pll:T', 1, 'Last seen 16 days ago.'],
+      ['weak', LOOK_PAIRS, 3, ''],
       ['new', 'pll:Jb', 8, 'Ja is solid, so here’s Jb.'],
-      ['solves', '', 2, ''],
+      ['review', 'pll:T', 1, 'Last seen 16 days ago.'],
+      ['solves', '', 1, ''],
     ]);
+  });
+
+  it('shares the time for weak points out by what each costs', () => {
+    const weak = (more: Partial<SessionInput> = {}) => plan({ attempts: two, ...more }).filter(({ part }) => part === 'weak');
+    const time = (parts: readonly SessionPart[], spot: Spot) => seconds(parts.filter((part) => part.spot === spot));
+    // Looking for the pairs is 5.6 seconds over and the cross 2.2: about five parts in seven and two.
+    const parts = weak();
+    expect(parts.map(({ spot, overMs }) => [spot, overMs && Math.round(overMs)])).toEqual([['cross', 2_200], ['finding', 5_600], ['finding', undefined]]);
+    expect(time(parts, 'finding')).toBeGreaterThan(1.8 * time(parts, 'cross'));
+    // Together they take two thirds of the session at most, and each no more than four minutes however long that is.
+    expect(seconds(parts)).toBeLessThanOrEqual(400);
+    const long = weak({ minutes: 40 });
+    expect(time(long, 'finding')).toBeLessThanOrEqual(240);
+    expect(time(long, 'cross')).toBeLessThanOrEqual(240);
+    // The other way round, the cross gets the most.
+    const crossy = weak({ reports: Array.from({ length: 5 }, (_, i) => solve(i, 19, 11, [3, 2.5, 2, 2], [4, 4, 4, 4], 6.5, 8)) });
+    expect(time(crossy, 'cross')).toBeGreaterThan(1.8 * time(crossy, 'finding'));
+  });
+
+  it('leaves alone what is hardly over, and gives little time to what is only a little', () => {
+    const reports = (cross: number) => Array.from({ length: 5 }, (_, i) => solve(i, 19, cross, [2.4, 1.8, 1.6, 1.4], [3.6, 3.6, 3.6, 3.6], 6.4, 7.2));
+    // 4% over what the cross may take could be chance.
+    expect(find(plan({ reports: reports(5) }), 'weak')).toBeUndefined();
+    // 8% over is worth a minute and a half, and no more.
+    const slight = plan({ reports: reports(5.2), minutes: 20 }).filter(({ part }) => part === 'weak');
+    expect(slight).toMatchObject([{ spot: 'cross' }]);
+    expect(seconds(slight)).toBeLessThanOrEqual(90);
+    expect(seconds(plan({ reports: reports(7), minutes: 20 }).filter(({ part }) => part === 'weak'))).toBeGreaterThan(200);
   });
 
   it('never takes longer than asked, however short', () => {
@@ -160,14 +189,14 @@ describe('today’s session', () => {
     }
   });
 
-  it('gets to a new case in three minutes, and asks for it the day after', () => {
-    const first = find(plan({ minutes: 3 }), 'new')!;
+  it('gets to a new case in three minutes where nothing is weak, and asks for it the day after', () => {
+    const first = find(plan({ minutes: 3, reports: [] }), 'new')!;
     expect(first).toMatchObject({ items: ['pll:T'], goes: 4 });
     const goes = play(tasksFor(first, facts([])));
     expect(text(goes)).toBe('T learn, T learn, T learn');
     // Whether it stuck is seen the next day.
-    expect(find(plan({ minutes: 3, attempts: goes, now: at(1) }), 'review')!.items).toContain('pll:T');
-    expect(find(plan({ minutes: 3, attempts: goes.slice(0, 2), now: at(1) }), 'new')).toMatchObject({ items: ['pll:T'], why: 'T isn’t solid yet.' });
+    expect(find(plan({ minutes: 3, reports: [], attempts: goes, now: at(1) }), 'review')!.items).toContain('pll:T');
+    expect(find(plan({ minutes: 3, reports: [], attempts: goes.slice(0, 2), now: at(1) }), 'new')).toMatchObject({ items: ['pll:T'], why: 'T isn’t solid yet.' });
   });
 
   it('brings a case that isn’t solid back every day, even when there’s little time', () => {
@@ -183,15 +212,23 @@ describe('today’s session', () => {
     }
   });
 
-  it('has room for something new or a weak spot by taking turns, when there isn’t room for both', () => {
-    const parts = (earlier: SessionInput['spots']) => plan({ minutes: 4, spots: earlier, attempts: [...two, go('pll:T', 19)] }).map(({ part }) => part);
-    expect(parts([])).toEqual(['new', 'solves']);
-    const started = [...two, go('pll:T', 19), go('pll:Jb', 19, 0, { mode: 'learn', helped: true }), go('pll:Jb', 19, 1, { ok: false })];
-    // Yesterday was about the new one, so today it's only gone over.
-    expect(plan({ minutes: 4, spots: spots(['cross', 18]), attempts: started })).toMatchObject([
-      { part: 'weak' }, { part: 'review', items: expect.arrayContaining(['pll:Jb']) }, { part: 'solves' },
-    ]);
-    expect(plan({ minutes: 4, spots: spots(['cross', 19]), attempts: started })).toMatchObject([{ part: 'new', items: ['pll:Jb'] }, { part: 'solves' }]);
+  it('never lets something new push the weak point out: where there isn’t room for both, the new one waits', () => {
+    const known = [...two, go('pll:T', 19)];
+    const names = (more: Partial<SessionInput>) => plan({ attempts: known, ...more }).map(({ part }) => part);
+    for (const minutes of [3, 4]) expect(names({ minutes }), `${minutes} minutes`).toEqual(['weak', 'solves']);
+    for (const minutes of [5, 8, 10, 15, 30]) expect(names({ minutes }).filter((part) => part !== 'review'), `${minutes} minutes`).toEqual([...names({ minutes }).filter((part) => part === 'weak'), 'new', 'solves']);
+    // However long the session, the new one never takes more than the weak points.
+    for (let minutes = 3; minutes <= 30; minutes++) {
+      const parts = plan({ attempts: known, minutes });
+      const [weak, fresh] = [seconds(parts.filter(({ part }) => part === 'weak')), seconds(parts.filter(({ part }) => part === 'new'))];
+      expect(weak, `${minutes} minutes`).toBeGreaterThanOrEqual(minutes > 3 ? 90 : 55);
+      expect(fresh, `${minutes} minutes`).toBeLessThanOrEqual(weak);
+    }
+    // One that was begun and has to wait is at least gone over, so that it isn't lost.
+    const started = [...known, go('pll:Jb', 19, 0, { mode: 'learn', helped: true }), go('pll:Jb', 19, 1, { ok: false })];
+    expect(plan({ minutes: 4, attempts: started })).toMatchObject([{ part: 'weak' }, { part: 'review', items: expect.arrayContaining(['pll:Jb']) }, { part: 'solves' }]);
+    // With nothing weak there's all the room it needs.
+    expect(names({ minutes: 4, reports: [] })).toEqual(['new', 'solves']);
   });
 
   it('starts nothing new while something else is shaky', () => {
@@ -218,7 +255,8 @@ describe('today’s session', () => {
       if (review) whys.add(review.why);
     }
     expect(whys).toContain('One of these slipped last time.');
-    for (const why of whys) for (const { name } of CATALOGUE) expect(why.split(/[^\w]/)).not.toContain(name);
+    // A number of days is no name.
+    for (const why of whys) for (const { name } of CATALOGUE) expect(why.replace(/\d+ days/, '').split(/[^\w]/)).not.toContain(name);
   });
 
   it('keeps its promise of a new case when a review goes wrong first', () => {
@@ -255,14 +293,28 @@ describe('today’s session', () => {
     expect(find(plan({ reports: [] }), 'weak')).toBeUndefined();
   });
 
-  it('works on two weak spots in turn, unless nothing else comes close', () => {
-    const weak = (more: Partial<SessionInput>) => find(plan(more), 'weak')?.spot;
+  it('works on the two that cost the most, the cross first, unless nothing else comes close', () => {
+    const weak = (more: Partial<SessionInput>) => [...new Set(plan(more).filter(({ part }) => part === 'weak').map(({ spot }) => spot))];
     const crossFirst = (cross: number) => Array.from({ length: 5 }, (_, i) => solve(i, 19, cross, [3, 2.5, 2, 2], [4, 4, 4, 4], 6.5, 8));
     const after = (cross: number, ...earlier: (readonly [Spot, number])[]) => weak({ reports: crossFirst(cross), spots: spots(...earlier) });
-    expect([after(8), after(8, ['cross', 19]), after(8, ['cross', 18], ['finding', 19])]).toEqual(['cross', 'finding', 'cross']);
-    expect(after(20, ['cross', 19])).toBe('cross');
-    // Finding the pairs comes in two halves that take turns, so it stays as long as it costs the most.
-    expect(weak({ spots: spots(['finding', 19]) })).toBe('finding');
+    expect(after(8)).toEqual(['cross', 'finding']);
+    expect(after(8, ['cross', 19], ['finding', 19])).toEqual(['cross', 'finding']);
+    // 15 seconds over, with nothing else over by a quarter of that.
+    expect(after(20, ['cross', 19])).toEqual(['cross']);
+    // Looking for the pairs costs the most here, and still the cross is where a solve begins.
+    expect(weak({})).toEqual(['cross', 'finding']);
+  });
+
+  it('lets a third weak point take turns with the second, so that nothing gets stale', () => {
+    const pairs = [1, 2].map((n) => ({ id: `f2l:${n}` as ItemId, name: '', share: 0.2, turns: 7 }));
+    // The cross is far over; looking for pairs and turning them both cost enough to be worth it. Each pair takes a detour.
+    const reports = Array.from({ length: 5 }, (_, i) => solve(i, 19, 12, [2.8, 2.4, 2.2, 2], [5, 5, 5, 5], 6.4, 7.2));
+    const attempts = pairs.flatMap(({ id }) => [1, 2, 3, 4].map((day) => go(id, day, 0, { source: 'solve', turns: 12, turnMs: 5_000, seeMs: 1_000 })));
+    const second = (...earlier: (readonly [Spot, number])[]) =>
+      [...new Set(plan({ catalogue: [...CATALOGUE, ...pairs], reports, attempts, spots: spots(...earlier) }).filter(({ part }) => part === 'weak').map(({ spot }) => spot))];
+    expect(second()).toEqual(['cross', 'pairs']);
+    expect(second(['cross', 19], ['pairs', 19])).toEqual(['cross', 'finding']);
+    expect(second(['cross', 18], ['pairs', 18], ['cross', 19], ['finding', 19])).toEqual(['cross', 'pairs']);
   });
 
   describe('when finding the pairs costs the most', () => {
@@ -281,25 +333,35 @@ describe('today’s session', () => {
       expect(parts.at(-1)).toMatchObject({ part: 'solves' });
       expect(parts.at(-1)!.goes).toBeGreaterThanOrEqual(1);
       // Together they may take four minutes, however long the session is.
-      expect(seconds(plan({ catalogue, attempts, reports, minutes: 30 }).filter(({ part }) => part === 'weak'))).toBeGreaterThan(180);
-      expect(seconds(plan({ catalogue, attempts, reports, minutes: 30 }).filter(({ part }) => part === 'weak'))).toBeLessThanOrEqual(240);
+      const long = plan({ catalogue, attempts, reports, minutes: 30 }).filter(({ spot }) => spot === 'finding');
+      expect(seconds(long)).toBeGreaterThan(180);
+      expect(seconds(long)).toBeLessThanOrEqual(240);
     });
 
-    it('begins with four crosses if they stop in theirs', () => {
-      const [first, second] = plan({ catalogue, attempts, reports: stopping(1.8) });
-      expect(first).toMatchObject({ part: 'crosses', items: ['cross:4'], goes: 4, why: 'You stop for 1.8 s in each cross.' });
-      expect(play(tasksFor(first, facts(attempts))).map(({ item }) => item)).toEqual(['cross:4', 'cross:4', 'cross:4', 'cross:4']);
+    it('begins with crosses if theirs costs enough too, and says what it is about them', () => {
+      const [first, second] = plan({ catalogue, attempts, reports: stopping(3) });
+      expect(first).toMatchObject({ part: 'weak', spot: 'cross', items: ['cross:4'], goes: 3, why: 'You stop for 3 s in each cross.' });
+      expect(play(tasksFor(first, facts(attempts))).map(({ item }) => item)).toEqual(['cross:4', 'cross:4', 'cross:4']);
       expect(second.items).toEqual([LOOK_AHEAD]);
-      expect(find(plan({ catalogue, attempts, reports: stopping(0.8) }), 'crosses')).toBeUndefined();
-      expect(find(plan({ catalogue, attempts, reports: stopping(1.8), spent: 2, done: ['crosses'] }), 'crosses')).toBeUndefined();
+      // Half a second of stops is nothing next to nine seconds of looking for pairs.
+      expect(plan({ catalogue, attempts, reports: stopping(0.5) }).filter(({ spot }) => spot === 'cross')).toEqual([]);
+      expect(plan({ catalogue, attempts, reports: stopping(3), spent: 2, done: ['weak'] })[0].items).toEqual([LOOK_AHEAD]);
+      // No plan has crosses as a part of their own any more, and one that was under way when that changed goes on.
+      expect(plan({ catalogue, attempts, reports: stopping(3) }).some(({ part }) => part === 'crosses')).toBe(false);
+      expect(plan({ catalogue, attempts, reports: stopping(3), spent: 2, done: ['crosses'] })[0].items).toEqual([LOOK_AHEAD]);
+      // Too many turns is another thing to say.
+      const long = reports.map((report) => ({ ...report, steps: report.steps.map((step) => (step.step === 'cross' ? { ...step, turning: 8_000, turns: 12 } : step)) }));
+      expect(plan({ catalogue, attempts, reports: long })[0]).toMatchObject({ spot: 'cross', why: 'Your cross takes 12 turns. 8 are enough.' });
     });
 
     it('goes on to the other half after one, and begins with that where there’s only time for one', () => {
       const after = (item: ItemId, more: Partial<SessionInput>) =>
         plan({ catalogue, reports, attempts: [...attempts, go(item, 20, -5)], ...more }).filter(({ part }) => part === 'weak').map(({ items }) => items[0]);
-      const begun = { spent: 2, done: ['weak'] as const, spots: spots(['finding', 20]) };
+      // The session began six minutes ago, and its first half was a minute after that.
+      const begun = { spent: 6, done: ['weak'] as const, spots: spots(['finding', 20]) };
       expect(after(LOOK_AHEAD, begun)).toEqual([LOOK_PAIRS]);
-      expect(after(LOOK_PAIRS, begun)).toEqual([LOOK_AHEAD]);
+      // Last time ended with looking ahead, so this one began with the other.
+      expect(after(LOOK_PAIRS, { ...begun, attempts: [...attempts, go(LOOK_AHEAD, 19), go(LOOK_PAIRS, 20, -5)] })).toEqual([LOOK_AHEAD]);
       expect(after(LOOK_AHEAD, { ...begun, done: ['weak', 'weak'] })).toEqual([]);
       // Nothing else to learn, and no time for both.
       const short = { minutes: 4, catalogue: pairs };
@@ -309,11 +371,12 @@ describe('today’s session', () => {
   });
 
   it('gives the reason the first time, then only what got better', () => {
-    const why = (reports: SolveReport[], ...days: number[]) => find(plan({ reports, spots: spots(...days.flatMap((day) => [['finding', day], ['cross', day]] as const)) }), 'weak')!.why;
+    const why = (reports: SolveReport[], ...days: number[]) =>
+      plan({ reports, spots: spots(...days.flatMap((day) => [['finding', day], ['cross', day]] as const)) }).find(({ spot }) => spot === 'finding')!.why;
     const better = Array.from({ length: 5 }, (_, i) => solve(10 + i, 18, 7, [3.6, 3.4, 3, 2.2], [4, 4, 4, 4], 6.5, 8));
     expect(why(usual(15), 16)).toBe('');
-    // The usual time is over all of them: half at 4.2 seconds and half at 3.6.
-    expect(why([...usual(15), ...better], 16)).toBe('First pair: 3.9 seconds, was 4.2.');
+    // Every solve counts and the later day counts more, so what's usual is how that day went.
+    expect(why([...usual(15), ...better], 16)).toBe('First pair: 3.6 seconds, was 4.2.');
     expect(why(usual(1), 2)).toBe('Finding the first pair costs you 4 seconds.');
   });
 
@@ -323,7 +386,8 @@ describe('today’s session', () => {
     it('learns a new case if too few are known, instead of drilling those', () => {
       const parts = plan({ reports, attempts: [...learned('pll:T', 1), go('pll:T', 19)] });
       expect(find(parts, 'new')).toMatchObject({ items: ['pll:Ja'], why: 'PLL takes you 14 seconds, so here’s Ja.' });
-      expect(parts.map(({ part }) => part)).toEqual(['new', 'weak', 'weak', 'solves']);
+      // The new one comes after the weak point, while they're fresh.
+      expect(parts.map(({ part }) => part)).toEqual(['weak', 'weak', 'new', 'solves']);
       expect(find(parts, 'weak')!.spot).toBe('finding');
     });
 
@@ -368,7 +432,7 @@ describe('today’s session', () => {
       spent += part.part === 'solves' ? 1.5 : part.seconds / 120;
       attempts = [...attempts, ...play(tasksFor(part, facts(attempts))).map((attempt, k) => ({ ...attempt, at: at(20, 10 + 10 * i + k) }))];
     }
-    expect(done).toEqual(['weak', 'review', 'new', 'solves', 'solves', 'solves', 'solves', 'solves']);
+    expect(done).toEqual(['weak', 'weak', 'weak', 'new', 'review', 'solves', 'solves', 'solves', 'solves']);
     expect(spent).toBeGreaterThan(9);
     expect(spent).toBeLessThan(11);
     // Once the solves have started, nothing else comes in between.

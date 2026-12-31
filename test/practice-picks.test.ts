@@ -23,6 +23,7 @@ const planted = (name: string, plant: (truth: Truth) => void, onTarget: Pretend[
   plant(truth);
   return { name, goalMs: GOAL, truth, onTarget, fix: (now) => unplant(now, truthFor(GOAL)) };
 };
+const isWeakPart = ({ part }: Go) => part === 'weak' || part === 'crosses';
 const isLook = ({ item }: { item: ItemId }) => kindOf(item) === 'look';
 const isCross = ({ item }: { item: ItemId }) => kindOf(item) === 'cross';
 const isLastLayer = ({ item }: { item: ItemId }) => kindOf(item) === 'oll' || kindOf(item) === 'pll';
@@ -56,7 +57,7 @@ const whole = (truth: Truth) => (Object.values(usualOf(truth)).reduce((a, b) => 
 const pad = (text: string | number, width: number) => String(text).padEnd(width);
 const row = (cells: readonly (string | number)[], widths: readonly number[]) => cells.map((cell, i) => pad(cell, widths[i])).join('').trimEnd();
 const sessionsWith = (records: readonly SessionRecord[], which: (go: Go) => boolean) => records.filter(({ goes }) => goes.some(which)).length;
-const said = (record: SessionRecord | undefined) => record?.plan.find(({ why }) => why)?.why ?? '';
+const said = (record: SessionRecord | undefined) => record?.line ?? '';
 
 /** Everything this file found, to be written down at the end. */
 const lines: string[] = [];
@@ -66,7 +67,7 @@ describe('what practice picks', () => {
     const widths = [27, 6, 7, 8, 6, 12, 7, 6, 8, 5];
     lines.push('One planted weakness, everything else within a 45 s goal. 21 days, a 10-minute session a day, the weakness taken away on day 15.',
       'found: the first session with a go at it. share: of practice time on it, days 1-14 (solves left out). leads: sessions it began, of 14.',
-      'lingers: sessions still on it in the week after it was gone, of 7. fine: time as a weak point on something that is within its target. old: sessions whose weak points differ without the solves before the latest 25, of 21.',
+      'lingers: sessions that still take it for a weak point in the week after it was gone, of 7. fine: time as a weak point on something that is within its target. old: sessions whose weak points differ without the solves before the latest 25, of 21.',
       '', row(['solver', 'pace', 'found', 'share', 'leads', 'lingers', 'fine', 'new', 'review', 'old'], widths));
     for (const [name, make] of Object.entries(SINGLE)) {
       const pretend = make();
@@ -76,7 +77,7 @@ describe('what practice picks', () => {
       const found = weak.findIndex(({ goes }) => goes.some((go) => go.onTarget)) + 1;
       lines.push(row([
         name, `${pace} s`, found || 'never', percent(share(weak, (go) => go.onTarget)), weak.filter(({ goes }) => goes[0]?.onTarget).length,
-        `${sessionsWith(fixed, (go) => go.onTarget)} (${percent(share(fixed, (go) => go.onTarget))})`, percent(share(records, (go) => go.isFine)),
+        `${sessionsWith(fixed, (go) => go.onTarget && isWeakPart(go))} (${percent(share(fixed, (go) => go.onTarget && isWeakPart(go)))})`, percent(share(records, (go) => go.isFine)),
         percent(share(records, (go) => go.part === 'new')), percent(share(records, (go) => go.part === 'review')), records.filter(({ needsOld }) => needsOld).length,
       ], widths));
       lines.push(`    day 1: ${records[0].plan.map(({ part, items, goes }) => `${part} ${items} x${goes}`).join(' | ')}`, `    says: ${said(records.find(({ goes }) => goes[0]?.onTarget)) || said(records[0]) || '(nothing)'}`);

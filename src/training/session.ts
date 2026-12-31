@@ -1,16 +1,19 @@
 import { NEW_GOES } from './blocks';
-import { crossItem, crossLevel } from './crosses';
 import { dayOf } from './days';
 import { dueItems } from './due';
 import type { Focus } from './focus';
+import { type PathStep, fullOllWaits, heldBack, nowOn } from './path';
+import { type CaseRecord, recordsOf } from './record';
 import { count } from './say';
 import { type Skill, inOrder, isSolid, skillsOf } from './skill';
 import { ENOUGH_SOLVES, type Spot, median, weakSpots } from './targets';
+import { secs } from './week';
 import { type Attempt, type CatalogueItem, type ItemId, type Kind, type SolveReport, isLastLayer, kindOf } from './types';
-import { LOOK_AHEAD, LOOK_FIRST, LOOK_PAIRS, weakSpot } from './weak';
+import { type Exercise, LOOK_AHEAD, LOOK_FIRST, LOOK_PAIRS, casesOf, todaysWeak } from './weak';
 
 /** One part of a session: what to do, for how long, and one sentence on why, or none. */
 export interface SessionPart {
+  /** `crosses` was a few crosses to begin with. They're a weak point like any other now, and no plan has this part any more. */
   part: 'crosses' | 'review' | 'weak' | 'new' | 'solves';
   /** In the order they come, some more than once. If there's only one, all the goes are about that. */
   items: readonly ItemId[];
@@ -20,6 +23,10 @@ export interface SessionPart {
   spot?: Spot;
   /** For a weak spot that's about cases: those, with what to get each to. */
   focus?: readonly Focus[];
+  /** For a weak point that's a whole step: how far that's over what it may take, in milliseconds. Only on the first part about it. */
+  overMs?: number;
+  /** For something new that's another algorithm for a case they know: that one. */
+  alg?: string;
 }
 
 export interface SessionInput {
@@ -37,12 +44,14 @@ export interface SessionInput {
   knows?: ReadonlySet<ItemId>;
   /** Weak spots worked on before, oldest first. */
   spots?: readonly { spot: Spot; at: string }[];
-  /** What this week is about, for as long as it's over its target: that leads the session, and nothing takes turns with it. */
+  /** What this week is about, for as long as it's over its target: that leads the session. */
   week?: { spot: Spot; item?: ItemId };
   /** Usual seconds for one go, set-up included, once measured. */
   secondsPerGo?: (what: Kind | ItemId) => number | null;
   /** Cases that wait their turn: no new part begins one of these. */
   held?: ReadonlySet<ItemId>;
+  /** The perms in the order to learn them, from `pathOf`. With it, the one new thing of a session is what's due there, and `held` are those that wait. */
+  path?: readonly PathStep[];
   /** Once it's under way: how many minutes are gone, and which parts have been done. */
   spent?: number;
   done?: readonly SessionPart['part'][];
@@ -51,7 +60,12 @@ export interface SessionInput {
 /** Everything the parts are chosen from. */
 export interface Facts extends SessionInput {
   skills: ReadonlyMap<ItemId, Skill>;
+  records: ReadonlyMap<ItemId, CaseRecord>;
   today: number;
+  /** When the session began. */
+  began: string;
+  /** The new thing of the session, which no weak point is about besides. */
+  fresh?: ItemId;
   perGo: (item: ItemId) => number;
 }
 
@@ -67,16 +81,19 @@ const BREAK_SECONDS = 180;
 const ENOUGH_GAPS = 5;
 /** Enough to see a new case twice, do it with help and try it alone, or to get a started one to three in a row. */
 const LEAST_NEW = 4;
+/** What a new case usually takes, to plan the rest by. */
+const USUAL_NEW = 5;
+/** One weak point takes at least this long and at most that, however long the session is. All of them together take this part of the session at most: the rest is for real solves. */
 const WEAK_SECONDS = { least: 90, most: 240 };
-/** Whoever stops for longer than this inside their crosses starts turning before they know the way. A few to begin with help against that. */
-const CROSS_STOPS_MS = 1_000;
-const FIRST_CROSSES = 4;
-const RECENT = 25;
+const WEAK_PART = 2 / 3;
+/** Beside weak points, going over what's due takes this long at most. */
+const REVIEW_SECONDS = 60;
 
 /**
  * What to do in the time there is. Goes take longer or shorter than expected, and how they go
  * changes what's best next. So ask again before each part, with `spent` and `done`, and run the
- * first one of the answer, until it's empty. It begins with a few crosses for whoever stops in them, and then what costs the most.
+ * first one of the answer, until it's empty. Most of it is for the weak points, by what each costs. After those comes
+ * the one new thing of the day, if there is one, and what's due to be gone over.
  * It ends with real solves: ask after each one, and it says whether there's time for another.
  */
 export function planSession(input: SessionInput): SessionPart[] {
@@ -85,9 +102,12 @@ export function planSession(input: SessionInput): SessionPart[] {
   const skills = skillsOf(catalogue, attempts, goalMs, now, input.knows);
   // One that went right in a solve once is checked like those they say they know.
   const knows = new Set([...input.knows ?? [], ...[...skills.values()].filter(({ hunch }) => hunch).map(({ item }) => item)]);
-  const facts: Facts = { ...input, knows, attempts, skills, today: dayOf(now), perGo: (item) => secondsPerGo(item, input.secondsPerGo) };
+  const began = new Date(new Date(now).getTime() - spent * 60_000).toISOString();
+  const facts: Facts = {
+    ...input, knows, attempts, skills, records: recordsOf(catalogue, attempts, skills, knows, now), today: dayOf(now), began, perGo: (item) => secondsPerGo(item, input.secondsPerGo), held: waiting(input),
+  };
   const { perGo } = facts;
-  const perSolve = secondsPerSolve(reports);
+  const perSolve = Math.round(secondsPerSolve(reports));
   const time = (minutes - spent) * 60;
   if (time < perSolve / 2) return [];
 
@@ -105,80 +125,154 @@ export function planSession(input: SessionInput): SessionPart[] {
   const { week } = input;
   // The week's own spot counts as the worst for as long as it's over, whatever else is by now.
   const worst = (week && !week.item && spotsNow.find(({ spot, over }) => spot === week.spot && over > 0)) || spotsNow[0];
-  const wanted = overTarget(reports, goalMs);
-  const isFinding = worst?.spot === 'finding' && worst.over > 0;
-  if (isFinding) {
-    // One pair alone has nothing to look for after it.
-    wanted.delete('f2l');
-    facts.catalogue = catalogue.filter(({ id }) => kindOf(id) !== 'f2l');
-  }
-  // A perm that waits its turn on the way to full PLL is never the new one.
-  const wantedCases = catalogue.filter(({ id }) => wanted.has(kindOf(id)) && !input.held?.has(id));
-  const next = isOpen('new') ? newItem(wantedCases, skills, knows) : null;
-  // A new case of the week's step, unless another one is begun already.
-  const ofWeek = next && week && wanted.has(week.spot as Kind) && kindOf(next.item) !== week.spot && !skills.get(next.item)!.goes
-    ? newItem(wantedCases.filter(({ id }) => kindOf(id) === week.spot), skills, knows) : null;
-  const fresh = ofWeek ?? next;
-  // A case of the week that's being learned again is the new one: no need to drill it besides.
-  if (week?.item && fresh?.item === week.item) delete facts.week;
-  const weakDone = done.filter((part) => part === 'weak').length;
-  const weak = done.includes('solves') || weakDone > 1 ? null : weakSpot(facts, weakDone > 0);
+  const fresh = isOpen('new') ? newThing(facts) : null;
+  // A case of the week that's being learned again is the new one.
+  const isNewOfWeek = !!week?.item && fresh?.item === week.item;
+
+  // The weak points are chosen as the session begins, so that they stay the same while it's under way.
+  const weakDone = done.filter((part) => part === 'weak' || part === 'crosses').length;
+  const asBegan = (): Facts => {
+    const before = attempts.filter(({ at }) => at < began);
+    const then = skillsOf(catalogue, before, goalMs, began, input.knows);
+    return { ...facts, attempts: before, skills: then, records: recordsOf(catalogue, before, then, knows, began), now: began };
+  };
+  const start = spent ? asBegan() : facts;
+  const planned = spent ? newThing(start) : fresh;
+  const cap = WEAK_PART * minutes * 60;
+  const chosen = done.includes('solves') ? [] : todaysWeak({ ...start, ...(planned && { fresh: planned.item }) });
+  // Where the week is about a step and the way to get faster at it is another case, that case is its practice, and leads.
+  const newLeads = !!fresh && (isNewOfWeek || (!!week && !week.item && week.spot === kindOf(fresh.item) && !chosen[0]?.exercise.ofWeek));
+  const weak = chosen.flatMap(({ exercise, part, rank }) => {
+    const seconds = part ? Math.min(WEAK_SECONDS.most, Math.max(WEAK_SECONDS.least, part * cap)) : WEAK_SECONDS.least;
+    const { then, first, why } = exercise;
+    return then && seconds >= 2 * WEAK_SECONDS.least
+      ? [{ exercise, item: first, seconds: seconds / 2, why, rank }, { exercise, item: then, seconds: seconds / 2, why: '', rank: rank + 0.5 }]
+      : [{ exercise, item: first, seconds, why, rank }];
+  }).slice(weakDone);
+
   const reviewing = isOpen('review');
-  const stops = isOpen('crosses') && weak?.spot !== 'cross' ? crossStops(reports) : 0;
-  const crossesIn = stops > CROSS_STOPS_MS ? crossItem(crossLevel(attempts).turns) : null;
-  if (crossesIn && left >= FIRST_CROSSES * perGo(crossesIn)) {
-    plan({ part: 'crosses', items: [crossesIn], goes: FIRST_CROSSES, seconds: Math.round(FIRST_CROSSES * perGo(crossesIn)), why: `You stop for ${(stops / 1_000).toFixed(1)} s in each cross.` });
+  const none = { items: [] as ItemId[], why: '' };
+  // Going over what's due takes half of the time when there's something new to do, and beside a weak point a minute at most,
+  // of what that leaves. Only a case that isn't solid yet can't wait: that one is gone over whatever else there is.
+  const half = left / 2 >= WEAK_SECONDS.least && fresh ? left / 2 : left;
+  const forReview = weak.length ? Math.min(REVIEW_SECONDS, Math.max(0, left - WEAK_SECONDS.least)) : half;
+  const goOver = (not?: ItemId) => (reviewing ? dueItems(facts, Math.max(forReview, cost(dueItems(facts, left, not, true).items)), not) : none);
+  let due = goOver(fresh?.item);
+  const room = left - cost(due.items);
+
+  // The weak point comes first. Something new only comes besides it, never instead: without room for both, it waits.
+  const perNew = fresh ? perGo(fresh.item) : 0;
+  const forNew = room - (weak.length && !newLeads ? WEAK_SECONDS.least : 0);
+  const newGoes = fresh && forNew >= LEAST_NEW * perNew ? Math.min(NEW_GOES, Math.floor(forNew / perNew)) : 0;
+  const newSeconds = Math.min(newGoes, weak.length ? USUAL_NEW : NEW_GOES) * perNew;
+  // An unfinished case that has to wait is at least gone over.
+  if (fresh && !newGoes) due = goOver();
+
+  // Each weak point gets its part of the time. If that's too little for all of them, the least of them waits.
+  let fit = weak;
+  let scale = 1;
+  for (const forWeak = left - cost(due.items) - newSeconds; fit.length; fit = fit.filter((one) => one.rank < Math.max(...fit.map(({ rank }) => rank)))) {
+    scale = Math.min(1, forWeak / fit.reduce((sum, { seconds }) => sum + seconds, 0));
+    if (fit.every(({ seconds }) => seconds * scale >= WEAK_SECONDS.least)) break;
   }
-  // Half for reviews, unless the other half is too short for anything else.
-  const half = left / 2 >= WEAK_SECONDS.least && (fresh || weak) ? left / 2 : left;
-  let due = reviewing ? dueItems(facts, half, fresh?.item) : { items: [], why: '' };
-
-  const roomFor = (seconds: number) => left - cost(due.items) >= seconds;
-  const newSeconds = fresh ? NEW_GOES * perGo(fresh.item) : 0;
-  const both = roomFor(newSeconds + WEAK_SECONDS.least);
-  const canNew = !!fresh && roomFor(LEAST_NEW * perGo(fresh.item));
-  const canWeak = !!weak && roomFor(WEAK_SECONDS.least);
-  // Without room for both, they take turns. A case that hasn't been started yet has waited long enough.
-  const lastWeak = input.spots?.length ? dayOf(input.spots.at(-1)!.at) : -Infinity;
-  const newNow = canNew && (both || !canWeak || lastWeak >= (skills.get(fresh.item)!.lastDay ?? -Infinity));
-  // An unfinished case that has to wait for its turn is at least gone over.
-  if (fresh && !newNow && reviewing) due = dueItems(facts, canWeak ? Math.min(half, left - WEAK_SECONDS.least) : half);
-
-  if (due.items.length) plan({ part: 'review', ...due, goes: due.items.length, seconds: Math.round(cost(due.items)) });
-  if (fresh && newNow) {
-    const goes = Math.min(NEW_GOES, Math.floor(left / perGo(fresh.item)));
+  const told = new Set<Exercise>();
+  // What one doesn't use, because its goes don't divide its time, goes to the next.
+  let over = 0;
+  for (const { exercise, item, seconds, why } of fit) {
+    const { spot, focus, overMs } = exercise;
+    const isFirst = !told.has(exercise) && item === exercise.first;
+    told.add(exercise);
+    const goes = Math.max(1, Math.min(exercise.most, Math.floor((seconds * scale + over) / perGo(item))));
+    over = Math.max(0, seconds * scale + over - goes * perGo(item));
+    plan({
+      part: 'weak', items: item === exercise.first ? exercise.items(goes) : [item], goes, spot, why, seconds: Math.round(goes * perGo(item)),
+      ...(focus && { focus }), ...(isFirst && overMs !== undefined && { overMs }),
+    });
+  }
+  if (fresh && newGoes) {
     // Knowing few cases is why the step takes so long, so that's the reason for a new one.
-    const isCure = skills.get(fresh.item)!.goes === 0 && worst?.over > 0 && worst.spot === kindOf(fresh.item);
+    const isCure = skills.get(fresh.item)!.goes === 0 && !fresh.alg && worst?.over > 0 && worst.spot === kindOf(fresh.item);
     const why = isCure ? `${worst.why.slice(0, -1)}, so here’s ${fresh.name}.` : fresh.why;
-    plan({ part: 'new', items: [fresh.item], goes, why, seconds: Math.round(goes * perGo(fresh.item)) });
+    const part: SessionPart = { part: 'new', items: [fresh.item], goes: newGoes, why, seconds: Math.round(newSeconds), ...(fresh.alg && { alg: fresh.alg }) };
+    // What the week is about comes before everything.
+    if (newLeads) parts.unshift(part);
+    else parts.push(part);
+    left -= part.seconds;
   }
-  if (weak && (both || !newNow) && left >= WEAK_SECONDS.least) {
-    const { spot, focus, then } = weak;
-    const room = Math.min(WEAK_SECONDS.most / (weakDone ? 2 : 1), left);
-    const isTwo = !!then && room >= 2 * WEAK_SECONDS.least;
-    const goesIn = (item: ItemId) => Math.min(weak.most, Math.floor(room / (isTwo ? 2 : 1) / perGo(item)));
-    const add = (items: readonly ItemId[], goes: number, why: string) =>
-      plan({ part: 'weak', items, goes, spot, why, seconds: Math.round(goes * perGo(items[0])), ...(focus && { focus }) });
-    add(weak.items(goesIn(weak.first)), goesIn(weak.first), weak.why);
-    if (isTwo) add([then], goesIn(then), '');
-  }
-  // First what costs the most: a new case, if knowing so few is why the last layer takes so long.
-  const first = fresh && kindOf(fresh.item) === worst?.spot && weak?.spot !== worst.spot ? 'new' : 'weak';
-  // What the week is about comes before everything, the few crosses to begin with included.
-  const isOfWeek = (item: ItemId) => (week?.item ? item === week.item : kindOf(item) === week?.spot);
-  const leads = !week ? null : facts.week && weak?.spot === week.spot && first === 'weak' ? 'weak' : fresh && isOfWeek(fresh.item) ? 'new' : null;
-  const place = ({ part }: SessionPart) => (part === leads ? -1 : part === 'crosses' ? 0 : part === first ? 1 : 2);
-  parts.sort((a, b) => place(a) - place(b));
+  if (due.items.length) plan({ part: 'review', ...due, goes: due.items.length, seconds: Math.round(cost(due.items)) });
 
   const solves = 1 + Math.max(0, Math.floor(left / perSolve));
   plan({ part: 'solves', items: [], goes: solves, why: whySolves(reports.length, solves), seconds: Math.round(solves * perSolve) });
   return parts;
 }
 
-/** How long they usually stop inside a cross, or 0 as long as there are too few solves to say. */
-function crossStops(reports: readonly SolveReport[]): number {
-  const recent = reports.toSorted((a, b) => (a.at < b.at ? -1 : 1)).slice(-RECENT);
-  return recent.length < ENOUGH_SOLVES ? 0 : median(recent.map(({ steps }) => steps.find(({ step }) => step === 'cross')?.seeing ?? 0));
+/**
+ * The cases nothing begins: the perms that wait on the path, and every OLL beyond two looks until solves are fast enough for
+ * those. An easier algorithm that's only offered holds nothing up: whether to change is for them to say, on the path's own page.
+ */
+export function waiting({ catalogue, reports, path, held = new Set() }: Pick<SessionInput, 'catalogue' | 'reports' | 'path' | 'held'>): Set<ItemId> {
+  const usual = reports.length >= ENOUGH_SOLVES ? median(reports.toSorted((a, b) => (a.at < b.at ? -1 : 1)).slice(-RECENT).map(({ time }) => time)) : null;
+  const waits = new Set([...(path ? heldBack(path) : held), ...fullOllWaits(catalogue, usual)]);
+  const now = path && nowOn(path);
+  const next = path?.find(({ is }) => is === 'later');
+  if (now?.phase === 'easier' && !now.easier?.taken && next) waits.delete(next.item);
+  return waits;
+}
+
+/**
+ * The one new thing of a session, or none. It's what's due on a path: a perm that isn't known yet, a case of the two-look
+ * OLL that isn't, or an easier algorithm they chose for a perm they know. Pairs are never new: those are found, not learned.
+ * Nothing is begun on the day the last one stuck, nor while one that was learned keeps going wrong in solves.
+ */
+function newThing(facts: Facts): (NonNullable<ReturnType<typeof newItem>> & { alg?: string }) | null {
+  const { catalogue, skills, knows, held, path, reports, goalMs, today } = facts;
+  const now = path && nowOn(path);
+  if (now?.phase === 'easier' && now.easier?.taken) {
+    const { item, name, easier: { alg, why } } = now;
+    return { item, name, alg, why: why ? `An easier ${name}: ${why[0].toLowerCase()}${why.slice(1)}.` : `Your new ${name}.` };
+  }
+  // A whole OLL in one look is only worth learning where OLL loses time.
+  const isOllOver = overTarget(reports, goalMs).has('oll');
+  const open = catalogue.filter(({ id, looks }) => !held?.has(id) && (kindOf(id) === 'pll' || (kindOf(id) === 'oll' && (looks === 2 || isOllOver))));
+  const any = newItem(open, skills, knows);
+  if (!any || skills.get(any.item)!.goes > 0) return any;
+  // One of the week's step, where there's a choice.
+  const next = (facts.week && kindOf(any.item) !== facts.week.spot && newItem(open.filter(({ id }) => kindOf(id) === facts.week!.spot), skills, knows)) || any;
+  if (skills.get(next.item)!.goes > 0) return next;
+  // One that keeps going wrong is put right first: a short go at it as a weak point, and it's out of the way.
+  const isShaky = casesOf(kindOf(next.item) as 'oll' | 'pll', facts).some(({ trouble, rests }) => trouble === 'wrong' && !rests);
+  const stuckToday = [...skills.values()].some(({ learnedOn }) => learnedOn === today);
+  return isShaky || stuckToday ? null : next;
+}
+
+const RECENT = 25;
+
+const SPOT_WORDS: Record<Spot, string> = { cross: 'the cross', finding: 'finding pairs', pairs: 'turning pairs', oll: 'OLL', pll: 'PLL' };
+
+/**
+ * What a session is for, in one line: its weak points with what they cost together against the target, or the case that
+ * goes wrong, and the new thing after them. Empty if it's only solves.
+ */
+export function sessionLine(parts: readonly SessionPart[], catalogue: readonly CatalogueItem[], goalMs: number): string {
+  const weak = parts.filter(({ part }) => part === 'weak' || part === 'crosses');
+  const fresh = parts.find(({ part }) => part === 'new');
+  const called = (item: ItemId) => {
+    const name = catalogue.find(({ id }) => id === item)?.name ?? '';
+    return kindOf(item) === 'pll' ? `the ${name} perm` : /^\d/.test(name) ? `OLL ${name}` : name;
+  };
+  const then = fresh && called(fresh.items[0]) ? ` Then ${called(fresh.items[0])}.` : '';
+  const steps = weak.filter(({ overMs }) => overMs !== undefined);
+  if (steps.length) {
+    const names = [...new Set(steps.map(({ spot }) => SPOT_WORDS[spot!]))];
+    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+    const over = steps.reduce((sum, { overMs }) => sum + overMs!, 0);
+    return `${list[0].toUpperCase()}${list.slice(1)}: ${secs(over)} s over your ${secs(goalMs)} s pace.${then}`;
+  }
+  const [first] = weak;
+  const [one] = first?.focus ?? [];
+  const about = first?.why || (one?.trouble === 'turns' && one.figure ? `One pair takes you ${one.figure.value} turns. ${one.figure.of} are enough.` : '');
+  if (about) return `${about}${then}`;
+  return fresh?.why || parts.find(({ part }) => part === 'review')?.why || '';
 }
 
 /** The kinds of cases where time is lost against the target. All of them, if nobody knows yet or it's none. */

@@ -1,3 +1,4 @@
+import { dayOf } from './days';
 import { type CatalogueItem, type SolveReport, type Step, type StepReport, kindOf } from './types';
 
 /** Each step's part of a solve. It hardly changes between slow and fast solvers, so one set will do. */
@@ -5,8 +6,15 @@ export const SHARES: Record<Step, number> = { cross: 0.12, f2l: 0.54, oll: 0.16,
 /** How much of a pair or a last-layer case should be looking. The rest is turning. */
 export const SEEING = 1 / 3;
 const PAIRS = 4;
-/** Solves that count as recent, and how few are too few to judge by. */
-const RECENT = 25;
+/** Every solve counts, the latest most: one that has this many after it counts half, and so on. */
+const HALF_AFTER = 25;
+/** One day counts for no more than this many solves, however many there were: a bad evening is one evening. */
+const DAY_MOST = 8;
+/** An average leaves out this much of the fastest and of the slowest, like every average of solves. */
+const TRIMMED = 0.1;
+/** The latest solves, which say whether something that used to cost time still does. */
+const LATELY = 12;
+/** How few solves are too few to judge by. */
 export const ENOUGH_SOLVES = 5;
 
 const STEP_MS = 5_000;
@@ -33,6 +41,38 @@ export const middle = (sorted: readonly number[]): number => {
   const half = sorted.length >> 1;
   return sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2;
 };
+
+/**
+ * What's usual among values that count for different amounts: their average by weight, without the fastest and the
+ * slowest tenth. Unlike the middle one, it's right for a step that's done in one look some days and in two on others.
+ */
+export function usually(values: readonly number[], weights: readonly number[]): number {
+  const order = values.map((value, i) => ({ value, weight: weights[i] })).sort((a, b) => a.value - b.value);
+  const total = order.reduce((sum, { weight }) => sum + weight, 0);
+  const [from, to] = [TRIMMED * total, (1 - TRIMMED) * total];
+  let [before, sum, counted] = [0, 0, 0];
+  for (const { value, weight } of order) {
+    const part = Math.max(0, Math.min(before + weight, to) - Math.max(before, from));
+    sum += part * value;
+    counted += part;
+    before += weight;
+  }
+  return counted ? sum / counted : 0;
+}
+
+/** The middle of values that count for different amounts: half of the weight is below it. */
+export function middleBy(values: readonly number[], weights: readonly number[]): number {
+  const order = values.map((value, i) => ({ value, weight: weights[i] })).sort((a, b) => a.value - b.value);
+  const half = order.reduce((sum, { weight }) => sum + weight, 0) / 2;
+  let before = 0;
+  for (const [i, { value, weight }] of order.entries()) {
+    before += weight;
+    if (before > half) return value;
+    // Exactly between two of them.
+    if (before === half && order[i + 1]) return (value + order[i + 1].value) / 2;
+  }
+  return order.at(-1)?.value ?? 0;
+}
 
 /** Adds a number where it keeps the order. */
 export function insert(sorted: number[], value: number): void {
@@ -74,44 +114,106 @@ const SPOT_SHARES: Record<Spot, number> = { finding: SHARES.f2l * SEEING, cross:
 export const spotTarget = (spot: Spot, goalMs: number): number => SPOT_SHARES[spot] * goalMs;
 
 const all = (s: StepReport) => s.seeing + s.turning;
-/** What a solve spent on a step, by one measure of it. */
-const usualOf = (solves: readonly SolveReport[], step: StepReport['step'], part: (s: StepReport) => number): number =>
-  median(solves.map(({ steps }) => steps.filter((s) => s.step === step).reduce((sum, s) => sum + part(s), 0)));
+
+/**
+ * Solves with how much each counts, and the day each belongs to. Without weights they all count the same, and what's
+ * usual is the middle one.
+ */
+export interface Counted { solves: readonly SolveReport[]; weights?: readonly number[]; days?: readonly number[] }
+
+/**
+ * What a solve spent on a step, by one measure of it. With weights: each day's average, and of those the middle one by
+ * how much the days count. An average is right for a step that's done in one look in some solves and in two in others,
+ * and the middle of the days isn't moved by one day that went badly.
+ */
+function usualOf({ solves, weights, days }: Counted, step: StepReport['step'], part: (s: StepReport) => number): number {
+  const values = solves.map(({ steps }) => steps.filter((s) => s.step === step).reduce((sum, s) => sum + part(s), 0));
+  return weights && days ? byDay(values, weights, days) : median(values);
+}
+
+const ONES: readonly number[] = Array.from({ length: 64 }, () => 1);
+
+function byDay(values: readonly number[], weights: readonly number[], days: readonly number[]): number {
+  const each = new Map<number, { values: number[]; weight: number }>();
+  values.forEach((value, i) => {
+    const day = each.get(days[i]) ?? { values: [], weight: 0 };
+    day.values.push(value);
+    day.weight += weights[i];
+    each.set(days[i], day);
+  });
+  const all = [...each.values()];
+  return middleBy(all.map((day) => usually(day.values, day.values.length > ONES.length ? day.values.map(() => 1) : ONES)), all.map(({ weight }) => weight));
+}
 
 /** How long each spot usually takes in these solves. */
-export const spotTimes = (solves: readonly SolveReport[]): Record<Spot, number> => ({
+export const spotTimes = (solves: Counted): Record<Spot, number> => ({
   finding: usualOf(solves, 'pair', (s) => s.seeing), cross: usualOf(solves, 'cross', all), pairs: usualOf(solves, 'pair', (s) => s.turning),
   pll: usualOf(solves, 'pll', all), oll: usualOf(solves, 'oll', all),
 });
 
-/** The looking and the turning of a last-layer step, apart. */
-export const stepParts = (solves: readonly SolveReport[], step: 'oll' | 'pll'): { looking: number; turning: number } =>
+/** The looking and the turning of a step, apart. For the cross, looking is stopping inside it. */
+export const stepParts = (solves: Counted, step: 'cross' | 'oll' | 'pll'): { looking: number; turning: number } =>
   ({ looking: usualOf(solves, step, (s) => s.seeing), turning: usualOf(solves, step, (s) => s.turning) });
 
-/** The solves that say how it goes now, oldest first. Empty until there are enough of them. */
-export function recentSolves(reports: readonly SolveReport[]): SolveReport[] {
-  const recent = reports.toSorted((a, b) => (a.at < b.at ? -1 : 1)).slice(-RECENT);
-  return recent.length < ENOUGH_SOLVES ? [] : recent;
+/**
+ * Every solve, oldest first, with how much it says about how it goes now: the latest counts most and each older one a
+ * little less, without end. A day of many solves counts no more than a day of a few, so one bad evening doesn't
+ * outweigh a week. Empty until there are enough of them.
+ */
+export function counted(reports: readonly SolveReport[]): Required<Counted> {
+  const solves = reports.toSorted((a, b) => (a.at < b.at ? -1 : 1));
+  if (solves.length < ENOUGH_SOLVES) return { solves: [], weights: [], days: [] };
+  const days = solves.map(({ at }) => dayOf(at));
+  const onDay = new Map<number, number>();
+  for (const day of days) onDay.set(day, (onDay.get(day) ?? 0) + 1);
+  const weights = new Array<number>(solves.length);
+  let after = 0;
+  for (let i = solves.length - 1; i >= 0; i--) {
+    const part = Math.min(1, DAY_MOST / onDay.get(days[i])!);
+    weights[i] = part * 0.5 ** (after / HALF_AFTER);
+    after += part;
+  }
+  return { solves, weights, days };
 }
 
-/** Where the time goes in recent solves, furthest over the target first. Empty until there are enough of them. */
+/** The latest few of them, all counting the same: their average says how it goes right now. */
+const lately = ({ solves }: Counted): Required<Counted> => {
+  const latest = solves.slice(-LATELY);
+  return { solves: latest, weights: latest.map(() => 1), days: latest.map(() => 0) };
+};
+
+/** Stops inside the cross longer than this are finding the way while turning. */
+const CROSS_STOPS_MS = 1_000;
+/** A cross rarely needs more than eight turns. From this many on, the turns are what to work on. */
+const CROSS_TURNS = { enough: 8, many: 10 };
+
+/**
+ * Where the time goes, furthest over the target first. Every solve counts, the latest most. A spot is over by what it's
+ * over in all of them and in the latest few, whichever is less: so one bad day makes nothing weak, and what's been put
+ * right stops being weak after a dozen solves. Empty until there are enough of them.
+ */
 export function weakSpots(reports: readonly SolveReport[], goalMs: number): WeakSpot[] {
-  const recent = recentSolves(reports);
-  if (!recent.length) return [];
+  const recent = counted(reports);
+  if (!recent.solves.length) return [];
   const usual = (step: StepReport['step'], part: (s: StepReport) => number) => usualOf(recent, step, part);
   const times = spotTimes(recent);
+  const now = spotTimes(lately(recent));
 
   const finding = [0, 1, 2, 3].map((k) =>
-    median(recent.map(({ steps }) => steps.filter(({ step }) => step === 'pair')[k]?.seeing ?? 0)));
+    byDay(recent.solves.map(({ steps }) => steps.filter(({ step }) => step === 'pair')[k]?.seeing ?? 0), recent.weights, recent.days));
   const pair = finding.indexOf(Math.max(...finding));
   const turnsPerPair = usual('pair', (s) => s.turns) / PAIRS;
 
   const spot = (name: Spot, why: string, figure: WeakSpot['figure']): WeakSpot =>
-    ({ spot: name, ms: times[name], over: times[name] - spotTarget(name, goalMs), why, figure });
+    ({ spot: name, ms: times[name], over: Math.min(times[name], now[name]) - spotTarget(name, goalMs), why, figure });
   const { cross, oll, pll } = times;
+  // In the cross it's the stops or the turns, where it's clearly one of them.
+  const [stops, crossTurns] = [usual('cross', (s) => s.seeing), Math.round(usual('cross', (s) => s.turns))];
+  const crossWhy = stops > CROSS_STOPS_MS ? `You stop for ${Number((stops / 1_000).toFixed(1))} s in each cross.`
+    : crossTurns >= CROSS_TURNS.many ? `Your cross takes ${crossTurns} turns. ${CROSS_TURNS.enough} are enough.` : `Your cross takes ${seconds(cross)}.`;
   return [
     { ...spot('finding', `Finding the ${ORDER[pair]} pair costs you ${seconds(finding[pair])}.`, { name: `${capital(ORDER[pair])} pair`, value: finding[pair] }), pair },
-    spot('cross', `Your cross takes ${seconds(cross)}.`, { name: 'Cross', value: cross }),
+    spot('cross', crossWhy, { name: 'Cross', value: cross }),
     spot('pairs', `Your pairs take ${Math.round(turnsPerPair)} turns each.`, { name: 'Turns a pair', value: turnsPerPair }),
     spot('pll', `PLL takes you ${seconds(pll)}.`, { name: 'PLL', value: pll }),
     spot('oll', `OLL takes you ${seconds(oll)}.`, { name: 'OLL', value: oll }),

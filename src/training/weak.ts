@@ -1,11 +1,9 @@
 import { crossItem, crossLevel } from './crosses';
 import { dayOf } from './days';
 import { type Focus, focusOn } from './focus';
-import { recordsOf } from './record';
 import type { Facts } from './session';
-import { isSolid, usualMs } from './skill';
-import { type Spot, type WeakSpot, itemTarget, progressText, weakSpots } from './targets';
-import { type CatalogueItem, type ItemId, type Kind, kindOf } from './types';
+import { type Spot, type WeakSpot, progressText, spotTarget, weakSpots } from './targets';
+import { type ItemId, kindOf } from './types';
 
 /** An easy cross, then the first pair without stopping. */
 export const LOOK_FIRST: ItemId = 'look:first';
@@ -18,13 +16,17 @@ export const LOOK_AHEAD: ItemId = 'look:ahead';
 const MOST_CASES_GOES = 8;
 const MOST_GOES = 10;
 const CASES = 2;
-/** The same thing every day gets stale, so the next worst spot takes turns with the worst, if it costs at least this much of it. */
+/** The same thing every day gets stale, so besides the worst, those that cost at least this much of it take turns. */
 const WORTH_TURNS = 1 / 4;
 /** A reason is given again after this long, or as soon as there's news. */
 const SAID_DAYS = 14;
 const LOOK_BACK = 20;
+/** Over the target by less than this part of it may be chance, and isn't practised. */
+const WORTH = 0.05;
+/** Over by less than this, a short go at it will do. */
+const SLIGHT = 0.1;
 
-/** What to practise for a weak spot. `items` gives the cases for that many goes, or the one thing they're all about. */
+/** What to practise for a weak point. `items` gives the cases for that many goes, or the one thing they're all about. */
 export interface Exercise {
   spot: Spot;
   why: string;
@@ -35,70 +37,135 @@ export interface Exercise {
   then?: ItemId;
   /** The cases it's about, one after the other, each to its target. */
   focus?: readonly Focus[];
+  /** What it loses in an average solve, in milliseconds. */
+  costMs: number;
+  /** How far the whole step is over what it may take. Left out when it's about a case or two that go wrong or take a detour, whatever the step takes. */
+  overMs?: number;
+  /** A short go at it will do: it's about a case or two and not a whole step, or it's hardly over. */
+  brief?: boolean;
+  /** It's what the week is about. */
+  ofWeek?: boolean;
 }
 
-/** The step that costs the most, and what to do about it. Null if nothing's over its target. `half`: one half of it was just done, so it's about the other. */
-export function weakSpot(facts: Facts, half = false): Exercise | null {
-  const { reports, goalMs, spots = [], week } = facts;
-  const found = weakSpots(reports, goalMs).filter(({ over }) => over > 0).flatMap((spot) => {
-    const exercise = exerciseFor(spot, facts);
-    return exercise ? [{ spot, exercise }] : [];
-  });
-  const last = spots.at(-1)?.spot;
-  if (half) {
-    const begun = found.find(({ spot, exercise }) => spot.spot === last && exercise.then);
-    return begun ? { ...begun.exercise, then: undefined, spot: last!, why: '' } : null;
-  }
-  // What the week is about, for as long as there's something to do about it.
-  if (week?.item) {
-    const kind = kindOf(week.item);
-    const focus = kind === 'oll' || kind === 'pll' ? casesOf(kind, facts).find(({ item, trouble }) => item === week.item && trouble === 'wrong') : undefined;
-    const name = facts.catalogue.find(({ id }) => id === week.item)?.name;
-    const why = focus?.figure && name ? `${name} went wrong ${focus.figure.value} of the last ${focus.figure.of} times.` : '';
-    if (focus) return { spot: week.spot, why, first: focus.item, most: MOST_CASES_GOES, items: () => [focus.item], focus: [focus] };
-  } else if (week) {
-    const own = found.find(({ spot }) => spot.spot === week.spot);
-    if (own) return { ...own.exercise, spot: week.spot, why: whatToSay(own.spot, facts) };
-  }
-  const [first, second] = found;
-  if (!first) return null;
-  // Finding the pairs has two exercises of its own to take turns.
-  const isStale = last === first.spot.spot && last !== 'finding' && second && second.spot.over >= WORTH_TURNS * first.spot.over;
-  const { spot, exercise } = isStale ? second : first;
-  return { ...exercise, spot: spot.spot, why: whatToSay(spot, facts) };
+/** A weak point before anything is said about it. */
+type Point = Omit<Exercise, 'why'> & { from: WeakSpot };
+
+/**
+ * Everything that loses time against the target and can be practised, the costliest first: a step that's over what it
+ * may take, and within the last layer and the pairs the cases that go wrong or take a detour, whatever the step takes.
+ * A case that went well enough in practice rests until a solve shows how it goes now.
+ */
+export function weakPoints(facts: Facts): Point[] {
+  const { reports, goalMs, attempts } = facts;
+  const before = attempts.filter(({ at }) => at < facts.began);
+  return weakSpots(reports, goalMs).flatMap((from): Point[] => {
+    const { spot } = from;
+    const target = spotTarget(spot, goalMs);
+    const over = from.over >= WORTH * target ? from.over : 0;
+    const whole = (more: Omit<Point, 'spot' | 'costMs' | 'from'>): Point[] => (over ? [{ ...more, spot, from, costMs: over, overMs: over, ...(over < SLIGHT * target && { brief: true }) }] : []);
+    const same = (item: ItemId) => ({ first: item, most: MOST_GOES, items: () => [item] });
+    const about = (focus: readonly Focus[], costMs: number): Point[] => (focus.length
+      ? [{ spot, from, first: focus[0].item, most: MOST_CASES_GOES * focus.length, items: () => focus.map(({ item }) => item), focus, costMs, ...(over ? { overMs: over } : { brief: true }), ...(over && over < SLIGHT * target && { brief: true }) }] : []);
+    const sum = (focus: readonly Focus[]) => focus.reduce((all, { costMs }) => all + costMs, 0);
+
+    switch (spot) {
+      case 'cross': return whole(same(crossItem(crossLevel(before).turns)));
+      // First to see the next pair, then to go on without stopping. Single pairs don't teach either.
+      // The one place that says what's practised for the pauses between pairs.
+      case 'finding': {
+        const wasAhead = before.findLast(({ item }) => item === LOOK_AHEAD || item === LOOK_PAIRS)?.item === LOOK_AHEAD;
+        return whole(wasAhead ? { ...same(LOOK_PAIRS), then: LOOK_AHEAD } : { ...same(LOOK_AHEAD), then: LOOK_PAIRS });
+      }
+      // Pairs that take long to find aren't practised one at a time: that's what looking ahead is for.
+      case 'pairs': {
+        const cases = casesOf('f2l', facts).filter(({ trouble, rests }) => !rests && (trouble === 'turns' || trouble === 'turning'));
+        const detours = cases.filter(({ trouble }) => trouble === 'turns').slice(0, CASES);
+        return over ? about(cases.slice(0, CASES), over) : about(detours, sum(detours));
+      }
+      // A new case is a part of its own. Going wrong is in none of the step's time, so that comes on top.
+      default: {
+        const cases = casesOf(spot, facts).filter(({ trouble, rests }) => trouble !== 'new' && !rests);
+        const wrong = cases.filter(({ trouble }) => trouble === 'wrong');
+        return over ? about(cases.slice(0, CASES), over + sum(wrong)) : about(wrong.slice(0, CASES), sum(wrong));
+      }
+    }
+  }).sort((a, b) => b.costMs - a.costMs);
 }
 
-function exerciseFor({ spot, over }: WeakSpot, facts: Facts): Omit<Exercise, 'spot' | 'why'> | null {
-  const { catalogue, skills, goalMs, attempts } = facts;
-  const same = (item: ItemId, most = MOST_GOES) => ({ first: item, most, items: () => [item] });
-  const solid = (kind: Kind) => catalogue.filter(({ id }) => kindOf(id) === kind && isSolid(skills.get(id)!));
-  /** What a case costs over its target in an average solve. */
-  const cost = (info: CatalogueItem) => info.share * Math.max(0, usualMs(skills.get(info.id)!) - itemTarget(info, goalMs));
-  /** Those that cost the most. A new one is a part of its own. */
-  const cases = (kind: 'f2l' | 'oll' | 'pll') => {
-    const focus = casesOf(kind, facts).filter(({ trouble }) => trouble !== 'new' && !(kind === 'f2l' && trouble === 'seeing')).slice(0, CASES);
-    return focus.length ? { first: focus[0].item, most: MOST_CASES_GOES * focus.length, items: () => focus.map(({ item }) => item), focus } : null;
+/**
+ * The weak points to work on in one session, in the order they come, each with its part of the time there is for them
+ * and its rank: 0 for the one that matters most. What the week is about leads, or else what costs the most. One more takes
+ * turns with the others that are worth it, so that nothing gets stale. And a case that goes wrong gets a short go besides:
+ * that's quickly put right.
+ */
+export function todaysWeak(facts: Facts): { exercise: Exercise; part: number; rank: number }[] {
+  const { week, spots = [] } = facts;
+  const points = weakPoints(facts);
+  const isFix = ({ trouble }: Focus) => trouble === 'wrong' || trouble === 'turns';
+  /** A short go at the cases of a point that go wrong or take a detour, and nothing else of it. */
+  const fixOf = (point: Point, only?: ItemId): Point | null => {
+    const focus = (point.focus ?? []).filter((one) => isFix(one) && (!only || one.item === only)).slice(0, CASES);
+    const { overMs, ...rest } = point;
+    return focus.length ? { ...rest, focus, first: focus[0].item, most: MOST_CASES_GOES * focus.length, items: () => focus.map(({ item }) => item), costMs: focus.reduce((sum, { costMs }) => sum + costMs, 0), brief: true } : null;
   };
 
-  switch (spot) {
-    case 'cross': return same(crossItem(crossLevel(attempts).turns));
-    // First to see the next pair, then to go on without stopping. Single pairs don't teach either.
-    // The one place that says what's practised for the pauses between pairs.
-    case 'finding': {
-      const wasAhead = attempts.findLast(({ item }) => item === LOOK_AHEAD || item === LOOK_PAIRS)?.item === LOOK_AHEAD;
-      return wasAhead ? { ...same(LOOK_PAIRS), then: LOOK_AHEAD } : { ...same(LOOK_AHEAD), then: LOOK_PAIRS };
-    }
-    case 'pairs': return cases('f2l');
-    // Knowing few cases costs more than being slow at them, and drilling the few doesn't change that: a new one does.
-    default: return solid(spot).reduce((sum, info) => sum + cost(info), 0) >= over / 2 ? cases(spot) : null;
-  }
+  // What the week is about, for as long as there's something to do about it: a step, or the one case that keeps going wrong.
+  let lead: Point | null = null;
+  if (week?.item) {
+    const kind = kindOf(week.item);
+    const focus = kind === 'oll' || kind === 'pll' ? casesOf(kind, facts).filter(({ item, trouble, rests }) => item === week.item && trouble === 'wrong' && !rests) : [];
+    const from = weakSpots(facts.reports, facts.goalMs).find(({ spot }) => spot === week.spot);
+    if (from && focus.length) lead = { spot: week.spot, from, focus, first: week.item, most: MOST_CASES_GOES, items: () => [week.item!], costMs: focus[0].costMs, brief: true };
+  } else if (week) lead = points.find(({ spot }) => spot === week.spot) ?? null;
+
+  // Two whole steps at most: the week's or the costliest, and one more, which takes turns with the others that are worth it.
+  const steps = points.filter(({ overMs }) => overMs !== undefined);
+  const main = lead?.overMs !== undefined ? lead : steps.find((point) => point.spot !== lead?.spot) ?? null;
+  const lastOn = (spot: Spot) => spots.findLast((one) => one.spot === spot && one.at < facts.began)?.at ?? '';
+  const inTurn = (some: readonly Point[]) => some.filter(({ costMs }) => costMs >= WORTH_TURNS * Math.max(...some.map((one) => one.costMs), main?.costMs ?? 0))
+    .toSorted((a, b) => (lastOn(a.spot) < lastOn(b.spot) ? -1 : lastOn(a.spot) > lastOn(b.spot) ? 1 : b.costMs - a.costMs));
+  const [second = null] = inTurn(steps.filter((point) => point !== main && point.spot !== lead?.spot));
+  const mains = [main, second].filter((point): point is Point => !!point);
+  // And one short go: the week's case, or else a case that goes wrong or takes a detour. These take turns as well.
+  const taken = new Set([lead?.spot, ...mains.map(({ spot }) => spot)]);
+  const fixes = points.filter(({ spot }) => !taken.has(spot)).flatMap((point) => fixOf(point) ?? []);
+  const short = lead && lead.overMs === undefined ? lead : fixes.toSorted((a, b) => (lastOn(a.spot) < lastOn(b.spot) ? -1 : lastOn(a.spot) > lastOn(b.spot) ? 1 : b.costMs - a.costMs))[0] ?? null;
+  if (!mains.length && !short) return [];
+
+  // The time goes by what each costs. A short one, and a step that's only a little over, take little of it.
+  const briefs = mains.filter(({ brief }) => brief).length + (short ? 1 : 0);
+  const total = mains.reduce((sum, { costMs, brief }) => sum + (brief ? 0 : costMs), 0);
+  const part = (point: Point) => (point.brief ? 0 : (1 - briefs * BRIEF_PART) * (point.costMs / total));
+  // It begins with what the week is about, or else with the cross for whoever is to practise it: that's where a solve begins.
+  const crossFirst = (some: readonly Point[]) => some.toSorted((a, b) => Number(b.spot === 'cross') - Number(a.spot === 'cross'));
+  const order = lead ? [lead, ...crossFirst(mains.filter((point) => point !== lead))] : crossFirst(mains);
+  const all = [...order, ...(short && short !== lead ? [short] : [])];
+  // With too little time for all of them, what the week is about and what costs the most are the last to go.
+  const rank = (point: Point) => (point === lead ? 0 : point === main ? 1 : point === second ? 2 : 3);
+  const say = (point: Point): Exercise => {
+    const { from, ...exercise } = point;
+    return { ...exercise, why: whyOf(point, facts), ...(point === lead && { ofWeek: true }) };
+  };
+  return all.map((point) => ({ exercise: say(point), part: part(point), rank: rank(point) }));
 }
 
+/** How much of the time for weak points a short one takes at most. */
+const BRIEF_PART = 1 / 4;
+
 /** The cases of a step that cost time, the costliest first. */
-function casesOf(kind: 'f2l' | 'oll' | 'pll', facts: Facts): Focus[] {
-  const { catalogue, attempts, skills, goalMs, reports } = facts;
+export function casesOf(kind: 'f2l' | 'oll' | 'pll', facts: Facts): Focus[] {
+  const { catalogue, attempts, skills, goalMs, reports, records } = facts;
   const knows = facts.knows ?? new Set<ItemId>();
-  return focusOn(kind, { catalogue, attempts, reports, skills, records: recordsOf(catalogue, attempts, skills, knows, facts.now), knows, goalMs, ...(facts.held && { held: facts.held }) });
+  // The new thing of the day is a part of its own: no need to drill it besides.
+  return focusOn(kind, { catalogue, attempts, reports, skills, records, knows, goalMs, ...(facts.held && { held: facts.held }) }).filter(({ item }) => item !== facts.fresh);
+}
+
+/** What's said before a weak point: for a step the reason the first time and then what got better, for a case what goes wrong. */
+function whyOf({ from, focus, brief }: Point, facts: Facts): string {
+  const wrong = focus?.find(({ trouble }) => trouble === 'wrong');
+  const name = wrong && facts.catalogue.find(({ id }) => id === wrong.item)?.name;
+  if (brief && focus) return wrong?.figure && name ? `${name} went wrong ${wrong.figure.value} of the last ${wrong.figure.of} times.` : '';
+  return whatToSay(from, facts);
 }
 
 /** The reason the first time, and after that only what got better. Works out again what was said at each block before. */

@@ -5,7 +5,7 @@ import type { Solve } from '../solve/solve';
 import {
   type Attempt, type CaseRecord, type Easier, type Focus, type CatalogueItem, type Coach, type ItemId, LOOK_AHEAD, NEW_GOES, type NextTask, type Notes, type Part, type PathStep, PracticeLog, type SessionPart,
   type Skill, type SolveReport, type Spot, type StepReport, type Task, type WeekChoice, type WeekFocus, chooseWeek, dayOf, firstTempo, focusOn, focusRun, forOneRun, fromSolves, heldBack, isKnown, isLastLayer, kindOf, pathOf, planSession, recordsOf,
-  skillOf, skillsOf, tasksFor, toTheBeat, weakSpots, weekFocus, weekOf, weekWords,
+  sessionLine, skillOf, skillsOf, tasksFor, toTheBeat, waiting, weakSpots, weekFocus, weekOf, weekWords,
 } from '../training';
 import type { Highlight } from '../view3d';
 import { type AheadStart, aheadCoach } from './ahead';
@@ -82,6 +82,8 @@ export class Training {
   get plan(): ReadonlySignal<readonly SessionPart[]> { return this.planned; }
   /** Whether the plan knows every solve. */
   get isPlanned(): boolean { return this.upToDate.value; }
+  /** What a session is for, in one line: the weak points it works on and what they cost, and the new thing after them. For these parts, or else for today's plan. */
+  lineFor(parts: readonly SessionPart[] = this.planned.value): string { return sessionLine(parts, this.catalogue, this.goal); }
   /** The one thing this week is about, with its numbers as they are now. Null with too few solves to tell, or with nothing over the target. */
   get week(): ReadonlySignal<WeekFocus | null> { return this.weekly; }
   /** Whether a part of a session is what the week is about. Never once that's within the goal: then practice is the usual. */
@@ -291,8 +293,13 @@ export class Training {
   /** What a step costs against the target, case by case, the worst first. */
   focus(step: 'f2l' | 'oll' | 'pll'): Focus[] {
     return focusOn(step, {
-      catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, skills: this.skills.peek(), records: this.records.peek(), knows: new Set(this.said.peek()), goalMs: this.goal, held: heldBack(this.way.peek()),
+      catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, skills: this.skills.peek(), records: this.records.peek(), knows: new Set(this.said.peek()), goalMs: this.goal, held: this.waits(),
     });
+  }
+
+  /** The cases nothing begins: the perms that wait on the path, and every OLL beyond two looks until solves are fast enough for those. */
+  private waits(): Set<ItemId> {
+    return new Set([...heldBack(this.way.peek()), ...waiting({ catalogue: this.catalogue, reports: this.reports })]);
   }
 
   /** One case until it's gone right three times in a row. With `alg`, by another algorithm than the one that's taught. */
@@ -348,7 +355,7 @@ export class Training {
     const week = this.weekly.peek();
     return planSession({
       minutes: this.options.settings.minutes.peek(), now: Date.now(), catalogue: this.catalogue, attempts: this.attempts, reports: this.reports, goalMs: this.goal,
-      knows: new Set(this.said.peek()), spots: log.spots, secondsPerGo: (what) => log.secondsPerGo(what), spent, done, held: heldBack(this.way.peek()),
+      knows: new Set(this.said.peek()), spots: log.spots, secondsPerGo: (what) => log.secondsPerGo(what), spent, done, path: this.way.peek(),
       ...(week && !week.isMet && { week: { spot: week.spot, ...(week.item && { item: week.item }) } }),
     });
   }
@@ -458,7 +465,9 @@ export class Session {
   private practise(part: SessionPart, kept: Part, aims?: readonly Aim[]): Coached {
     const { training } = this;
     const wish: PracticeWish = { next: training.tasksFor(aims ? { ...part, focus: aims } : part), part: kept, spot: part.spot };
-    return part.items[0] === LOOK_AHEAD ? training.ahead(wish) : training.practise({ ...wish, ...(aims && { preferred: easierOf(aims) }) });
+    // Another algorithm for a case they know is the one that's taught while it's the new thing.
+    const preferred = { ...(aims && easierOf(aims)), ...(part.alg && { [part.items[0]]: part.alg }) };
+    return part.items[0] === LOOK_AHEAD ? training.ahead(wish) : training.practise({ ...wish, preferred });
   }
 }
 

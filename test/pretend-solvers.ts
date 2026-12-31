@@ -11,7 +11,7 @@
 import { catalogue } from '../src/app/coaches';
 import {
   type Attempt, type CatalogueItem, type Focus, type ItemId, type Notes, PracticeLog, type SessionPart, type SolveReport, type StepReport, type Task, type WeekChoice,
-  chooseWeek, dayOf, focusOn, fromSolves, heldBack, isKnown, kindOf, pathOf, planSession, recordsOf, skillsOf, tasksFor, weekFocus, weekOf,
+  chooseWeek, dayOf, focusOn, fromSolves, heldBack, isKnown, kindOf, pathOf, planSession, recordsOf, sessionLine, skillsOf, tasksFor, waiting, weekFocus, weekOf,
 } from '../src/training';
 import { SEEING, SHARES } from '../src/training/targets';
 
@@ -279,6 +279,8 @@ export interface Pretend {
 export interface Go { item: ItemId; mode: Attempt['mode']; ok: boolean; seconds: number; part: SessionPart['part']; onTarget: boolean; isFine: boolean }
 export interface SessionRecord {
   day: number;
+  /** The one line above the button. */
+  line: string;
   /** What the first plan of the day said, part by part. */
   plan: { part: SessionPart['part']; items: string; goes: number; seconds: number; why: string; spot?: string }[];
   /** Whether the weak points it works on are the same without the solves before the latest 25. */
@@ -355,18 +357,18 @@ export async function live(pretend: Pretend, options: RunOptions = {}): Promise<
       const goes = some === reports ? attempts() : [...log.attempts, ...fromSolves(some)].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
       const skills = skillsOf(CATALOGUE, goes, goalMs, clock, said);
       const path = pathOf('pll', { catalogue: CATALOGUE, skills, said });
-      const held = heldBack(path);
+      const held = new Set([...heldBack(path), ...waiting({ catalogue: CATALOGUE, reports: some })]);
       const cases = (['oll', 'pll'] as const).flatMap((step): Focus[] => focusOn(step, {
         catalogue: CATALOGUE, attempts: goes, reports: some, skills, records: recordsOf(CATALOGUE, goes, skills, said, clock), knows: said, goalMs, held,
       }));
-      return { goes, skills, path, held, cases };
+      return { goes, skills, path, cases };
     };
     const planNow = (some: readonly SolveReport[] = reports, week = kept) => {
-      const { goes, held, cases } = facts(some);
+      const { goes, path, cases } = facts(some);
       const focus = week && weekFocus(week, some, goalMs, cases);
       return planSession({
         minutes, now: clock, catalogue: CATALOGUE, attempts: goes, reports: some, goalMs, knows: said, spots: log.spots, secondsPerGo: (what) => log.secondsPerGo(what),
-        spent: (clock - began) / 60_000, done, held, ...(focus && !focus.isMet && { week: { spot: focus.spot, ...(focus.item && { item: focus.item }) } }),
+        spent: (clock - began) / 60_000, done, path, ...(focus && !focus.isMet && { week: { spot: focus.spot, ...(focus.item && { item: focus.item }) } }),
       });
     };
 
@@ -375,7 +377,7 @@ export async function live(pretend: Pretend, options: RunOptions = {}): Promise<
     const now = first.path.find(({ is }) => is === 'now');
     const weak = (parts: readonly SessionPart[]) => parts.flatMap(({ part, spot, items }) => (part === 'weak' || part === 'crosses' ? [`${spot ?? part} ${[...new Set(items)].join(' ')}`] : [])).join('; ');
     const record: SessionRecord = {
-      day, goes: [], solves: 0, week: kept, path: now ? `${now.item.slice(4)} ${now.phase}` : '', usual: usualOf(truth),
+      day, line: sessionLine(planNow(), CATALOGUE, goalMs), goes: [], solves: 0, week: kept, path: now ? `${now.item.slice(4)} ${now.phase}` : '', usual: usualOf(truth),
       plan: planNow().map(({ part, items, goes, seconds, why, spot }) => ({ part, items: [...new Set(items)].join(' '), goes, seconds, why, ...(spot && { spot }) })),
       needsOld: weak(planNow(reports.slice(-25))) !== weak(planNow()),
     };

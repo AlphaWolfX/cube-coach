@@ -1,64 +1,64 @@
 One planted weakness, everything else within a 45 s goal. 21 days, a 10-minute session a day, the weakness taken away on day 15.
 found: the first session with a go at it. share: of practice time on it, days 1-14 (solves left out). leads: sessions it began, of 14.
-lingers: sessions still on it in the week after it was gone, of 7. fine: time as a weak point on something that is within its target. old: sessions whose weak points differ without the solves before the latest 25, of 21.
+lingers: sessions that still take it for a weak point in the week after it was gone, of 7. fine: time as a weak point on something that is within its target. old: sessions whose weak points differ without the solves before the latest 25, of 21.
 
 solver                     pace  found  share   leads lingers     fine   new   review  old
-long looks between pairs   48 s  1      73%     14    0 (0%)      12%    13%   18%     7
-    day 1: weak look:ahead x2 | weak look:pairs x2 | review oll:21 x1 | solves  x3
-    says: Finding the first pair costs you 4 seconds.
-one slow pair case         42 s  4      12%     2     0 (0%)      43%    15%   34%     8
-    day 1: review f2l:top-front/left-r f2l:in-front/in-flipped f2l:top-right/back-r f2l:top-right/right-r oll:21 x5 | new pll:Jb x8 | solves  x2
-    says: Your pairs take 9 turns each.
-a cross with stops         47 s  1      65%     9     0 (0%)      22%    9%    24%     6
-    day 1: weak cross:4 x6 | review f2l:in-front/top-f f2l:top-front/left-r f2l:top-right/back-r f2l:top-right/right-r f2l:in-front/in-flipped oll:21 x6 | new pll:Jb x8 | solves  x1
-    says: Your cross takes 9 seconds.
-an OLL that goes wrong     42 s  1      11%     2     0 (0%)      46%    14%   35%     3
-    day 1: weak oll:27 x8 | review f2l:in/top-r f2l:top-front/right-r f2l:top-front/in f2l:top-right/right-r x4 | new oll:33 x8 | solves  x1
-    says: Sune went wrong 3 of the last 8 times.
-slow to see the perm       47 s  1      12%     3     3 (12%)     26%    18%   44%     2
-    day 1: review f2l:top-front/left-r f2l:in-front/top-f f2l:top-right/back-r f2l:top-right/right-r oll:21 pll:H x6 | solves  x4
-    says: Did yesterday’s new one stick?
-a perm still in two looks  42 s  1      28%     7     0 (0%)      37%    13%   30%     16
-    day 1: review f2l:in-front/top-f f2l:top-front/left-r f2l:top-right/back-r f2l:top-right/right-r f2l:in-front/in-flipped oll:21 x6 | new pll:Jb x8 | solves  x2
-    says: Jb isn’t solid yet.
+long looks between pairs   48 s  1      64%     12    0 (0%)      4%     18%   21%     4
+    day 1: weak look:ahead x2 | weak look:pairs x2 | new pll:Jb x8 | review oll:21 x1 | solves  x2
+    says: Finding pairs: 4.4 s over your 45 s pace. Then the Jb perm.
+one slow pair case         42 s  1      15%     4     0 (0%)      8%     28%   50%     3
+    day 1: weak f2l:in-front/top-f x4 | new pll:Jb x8 | review oll:21 x1 | solves  x3
+    says: One pair takes you 11 turns. 8 are enough. Then the Jb perm.
+a cross with stops         47 s  1      64%     10    0 (0%)      8%     15%   26%     4
+    day 1: weak cross:4 x8 | new pll:Jb x8 | review oll:21 x1 | solves  x2
+    says: The cross: 3.4 s over your 45 s pace. Then the Jb perm.
+an OLL that goes wrong     42 s  1      14%     2     0 (0%)      7%     30%   47%     4
+    day 1: weak oll:27 x4 | new pll:Jb x8 | solves  x3
+    says: Sune went wrong 3 of the last 8 times. Then the Jb perm.
+slow to see the perm       47 s  1      72%     10    2 (31%)     20%    19%   26%     7
+    day 1: weak pll:T pll:Y x12 | review oll:21 pll:H x2 | solves  x2
+    says: PLL: 2.4 s over your 45 s pace.
+a perm still in two looks  42 s  1      32%     6     0 (0%)      5%     36%   45%     4
+    day 1: new pll:Jb x8 | review oll:21 x1 | solves  x3
+    says: Jb comes up once in 18 solves.
 
-Goes that went wrong in practice, all six solvers: 31. Back later in the same session, after something else: 25. Back within the next three days: 28.
-Days with a go at the perm that was new (Jb), of 42: 1 2 4 6 7 8 9 10 11 12 13 14
-Days with a go at the OLL that went wrong (Sune), of 42: 1 2 3
+Goes that went wrong in practice, all six solvers: 21. Back later in the same session, after something else: 21. Back within the next three days: 19.
+Days with a go at the perm that was new (Jb), of 42: 1 2 4 6 7 8 9 10 12 13 14 15 21
+Days with a go at the OLL that went wrong (Sune), of 42: 1 2 12 15 16 17 35 36 37
 
 Two solvers of about 50 s who want 40. Four weeks, nothing taken away: they get better only by practising.
 Share of practice time by week on the cross, on looking ahead, on pair cases, on the last layer as a weak point, on a new case and on reviews. Then what the cross and finding the pairs really take at the end of the week.
 
 solver, week                      cross   looking  pairs    last layer  new   review  cross / finding
 weak cross and looking, last layer fine (48 s)
-  week 1                          30%     42%      0%       0%          13%   15%     6.1 / 9.7 s
-  week 2                          25%     57%      0%       0%          6%    12%     5.2 / 7.9 s
-  week 3                          18%     35%      10%      0%          8%    28%     4.9 / 7.4 s
-  week 4                          10%     0%       36%      20%         10%   24%     4.7 / 7.4 s
-    day 1: weak look:ahead x2 110s | weak look:pairs x2 90s | crosses cross:4 x4 120s | review oll:21 x1 20s | solves  x2 240s
-    says: Finding the first pair costs you 3 seconds.
-    new things begun in 4 weeks: Jb 33 Aa Ab in/top-f Ja
+  week 1                          34%     43%      0%       3%          9%    12%     5.9 / 9.5 s
+  week 2                          27%     47%      3%       6%          5%    12%     5.0 / 7.9 s
+  week 3                          30%     25%      9%       0%          11%   24%     4.7 / 7.6 s
+  week 4                          0%      0%       12%      0%          33%   55%     4.7 / 7.6 s
+    day 1: weak look:ahead x1 55s | weak look:pairs x3 135s | weak cross:4 x5 150s | new pll:Jb x8 100s | review oll:21 x1 20s | solves  x1 120s
+    says: Finding pairs and the cross: 7.7 s over your 40 s pace. Then the Jb perm.
+    new things begun in 4 weeks: Jb Aa Ab Ja Rb
     sessions with more than one new thing: 0
-    sessions where the new thing came before the weak point: 2
-    sessions with a new thing and no weak point: 0
-    in 5-minute sessions, week 1: cross 98%, looking 0%, new 0%, review 2%; sessions without cross or looking: 0 of 7
+    sessions where the new thing came before the weak point: 0
+    sessions with a new thing and no weak point: 2
+    in 5-minute sessions, week 1: cross 27%, looking 63%, new 0%, review 0%; sessions without cross or looking: 0 of 7
 first two layers fine, last layer weak (47 s)
-  week 1                          0%      0%       0%       71%         11%   19%     4.6 / 6.8 s
-  week 2                          0%      0%       0%       73%         6%    21%     4.6 / 6.8 s
-  week 3                          0%      0%       0%       70%         16%   14%     4.6 / 6.8 s
-  week 4                          0%      0%       0%       75%         13%   12%     4.6 / 6.8 s
-    day 1: weak oll:44 oll:2 x10 200s | review f2l:in-front/top-f f2l:top-front/left-r f2l:top-right/back-r f2l:top-right/right-r f2l:in-front/in-flipped oll:21 x6 120s | new oll:33 x8 160s | solves  x1 120s
-    says: OLL takes you 11 seconds.
-    new things begun in 4 weeks: 33 37 Jb Aa Ab Ja
+  week 1                          0%      0%       0%       86%         6%    7%      4.6 / 6.8 s
+  week 2                          0%      0%       0%       89%         4%    7%      4.6 / 6.8 s
+  week 3                          0%      0%       0%       83%         6%    11%     4.6 / 6.8 s
+  week 4                          0%      0%       0%       87%         5%    8%      4.6 / 6.8 s
+    day 1: weak oll:44 oll:2 x11 220s | weak pll:T pll:Y x7 140s | new pll:Jb x8 100s | review oll:21 x1 20s | solves  x1 120s
+    says: OLL and PLL: 7.8 s over your 40 s pace. Then the Jb perm.
+    new things begun in 4 weeks: Jb Aa Ab Ja
     sessions with more than one new thing: 0
-    sessions where the new thing came before the weak point: 5
+    sessions where the new thing came before the weak point: 0
     sessions with a new thing and no weak point: 0
 
 Everything 9% over a 45 s goal (48 s), 21 days. Share of practice time:
-  cross 0%, look 0%, f2l 69%, oll 0%, pll 0%, new 10%, review 20%
-  what led each session: f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l f2l
+  cross 9%, look 6%, f2l 40%, oll 23%, pll 3%, new 9%, review 11%
+  what led each session: oll oll oll f2l f2l oll oll f2l f2l f2l f2l f2l cross f2l f2l f2l f2l f2l f2l f2l f2l
 
 Long looks between pairs, and one bad Sunday (day 14) on which the cross took 6 s longer in each of 16 solves. The week after it:
-  sessions with the cross as a weak point: 3 of 7 (without the bad day: 0)
-  share on the cross: 36%, on looking ahead: 31% (without the bad day: 0% and 0%)
-  what the week was about: cross (without the bad day: pll)
+  sessions with the cross as a weak point: 0 of 7 (without the bad day: 0)
+  share on the cross: 0%, on looking ahead: 43% (without the bad day: 0% and 14%)
+  what the week was about: pll (without the bad day: pll)

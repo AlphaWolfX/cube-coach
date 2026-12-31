@@ -64,3 +64,10 @@ export function pathOf(step: 'oll' | 'pll', { catalogue, skills, said, easier }:
 export const nowOn = (path: readonly PathStep[]): PathStep | null => path.find(({ is }) => is === 'now') ?? null;
 /** Those that wait: nothing begins them. */
 export const heldBack = (path: readonly PathStep[]): Set<ItemId> => new Set(path.filter(({ is }) => is === 'later').map(({ item }) => item));
+
+/** Nobody is taught a whole OLL in one look before their solves are this fast: two looks get them there. */
+export const FULL_OLL_UNDER_MS = 40_000;
+
+/** The OLL cases beyond two looks, for as long as a solve usually takes longer than that, or nobody knows: nothing begins one of these. */
+export const fullOllWaits = (catalogue: readonly CatalogueItem[], usualMs: number | null): Set<ItemId> =>
+  new Set(usualMs !== null && usualMs <= FULL_OLL_UNDER_MS ? [] : catalogue.filter(({ id, looks }) => kindOf(id) === 'oll' && looks !== 2).map(({ id }) => id));

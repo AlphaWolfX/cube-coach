@@ -21,14 +21,21 @@ const ORDER: readonly Kind[] = ['f2l', 'oll', 'pll'];
 
 /**
  * What to go over today: first what isn't solid yet, then what's about to be forgotten, most likely
- * and most common first, for as long as there's time. The order has nothing to do with that, so it says nothing about what
- * comes next. A case that's remembered but slow comes twice, instead of sooner next time.
+ * and most common first, for as long as there's time. What went wrong earlier today is among them, and comes back another
+ * day after that, at gaps that grow for as long as it goes right. The order has nothing to do with that, so it says nothing about what
+ * comes next. A case that's remembered but slow comes twice, instead of sooner next time. With `onlyShaky`, only those that
+ * aren't solid yet: they can't wait for a day with more time.
  */
-export function dueItems(facts: Facts, seconds: number, not?: ItemId): { items: ItemId[]; why: string } {
+export function dueItems(facts: Facts, seconds: number, not?: ItemId, onlyShaky = false): { items: ItemId[]; why: string } {
   const { catalogue, knows, attempts, skills, today, perGo } = facts;
   const skill = ({ id }: CatalogueItem): Skill => skills.get(id)!;
   const isClaimed = (info: CatalogueItem) => !!knows?.has(info.id) && skill(info).goes === 0;
-  const isDue = (info: CatalogueItem) => info.id !== not && (isClaimed(info) || (skill(info).due ?? Infinity) <= today);
+  // A pair that only ever came up in solves was found, not learned: there's nothing to forget.
+  const practised = new Set(attempts.filter(({ source }) => source === 'drill').map(({ item }) => item));
+  const isLearned = ({ id }: CatalogueItem) => kindOf(id) !== 'f2l' || practised.has(id);
+  // What went wrong today comes back today, a little later.
+  const missedToday = (info: CatalogueItem) => skill(info).slipped && skill(info).lastDay === today && skill(info).goes > 0;
+  const isDue = (info: CatalogueItem) => info.id !== not && isLearned(info) && (isClaimed(info) || (skill(info).due ?? Infinity) <= today || missedToday(info));
   const loss = (info: CatalogueItem) => {
     const { memory, lastDay } = skill(info);
     return info.share * (memory && lastDay !== null ? 1 - recall(memory, Math.max(0, today - lastDay)) : 1);
@@ -40,7 +47,7 @@ export function dueItems(facts: Facts, seconds: number, not?: ItemId): { items: 
   let left = seconds;
   const due: CatalogueItem[] = [];
   const twice = new Set<ItemId>();
-  for (const info of byLoss.filter(isDue)) {
+  for (const info of byLoss.filter((one) => isDue(one) && (!onlyShaky || isShaky(one)))) {
     const isSlow = skill(info).state === 'slow';
     const cost = perGo(info.id) * (isSlow ? 2 : 1);
     if (due.length === MOST_REVIEWS || cost > left) continue;
