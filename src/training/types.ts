@@ -72,7 +72,7 @@ export interface Attempt {
   split?: boolean;
   /** In a solve: the case's own algorithm was begun and went wrong. */
   slip?: boolean;
-  /** Beats a minute, if there was a metronome, and how many beats were missed. */
+  /** Beats a minute, if it was turned at a pace, and how many times they stopped. */
   bpm?: number;
   missed?: number;
 }

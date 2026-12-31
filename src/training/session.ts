@@ -37,6 +37,8 @@ export interface SessionInput {
   knows?: ReadonlySet<ItemId>;
   /** Weak spots worked on before, oldest first. */
   spots?: readonly { spot: Spot; at: string }[];
+  /** What this week is about, for as long as it's over its target: that leads the session, and nothing takes turns with it. */
+  week?: { spot: Spot; item?: ItemId };
   /** Usual seconds for one go, set-up included, once measured. */
   secondsPerGo?: (what: Kind | ItemId) => number | null;
   /** Cases that wait their turn: no new part begins one of these. */
@@ -99,7 +101,10 @@ export function planSession(input: SessionInput): SessionPart[] {
   const cost = (items: readonly ItemId[]) => items.reduce((sum, item) => sum + perGo(item), 0);
 
   const isOpen = (part: SessionPart['part']) => !done.includes(part) && !done.includes('solves');
-  const [worst] = weakSpots(reports, goalMs);
+  const spotsNow = weakSpots(reports, goalMs);
+  const { week } = input;
+  // The week's own spot counts as the worst for as long as it's over, whatever else is by now.
+  const worst = (week && !week.item && spotsNow.find(({ spot, over }) => spot === week.spot && over > 0)) || spotsNow[0];
   const wanted = overTarget(reports, goalMs);
   const isFinding = worst?.spot === 'finding' && worst.over > 0;
   if (isFinding) {
@@ -107,7 +112,15 @@ export function planSession(input: SessionInput): SessionPart[] {
     wanted.delete('f2l');
     facts.catalogue = catalogue.filter(({ id }) => kindOf(id) !== 'f2l');
   }
-  const fresh = isOpen('new') ? newItem(catalogue.filter(({ id }) => wanted.has(kindOf(id)) && !input.held?.has(id)), skills, knows) : null;
+  // A perm that waits its turn on the way to full PLL is never the new one.
+  const wantedCases = catalogue.filter(({ id }) => wanted.has(kindOf(id)) && !input.held?.has(id));
+  const next = isOpen('new') ? newItem(wantedCases, skills, knows) : null;
+  // A new case of the week's step, unless another one is begun already.
+  const ofWeek = next && week && wanted.has(week.spot as Kind) && kindOf(next.item) !== week.spot && !skills.get(next.item)!.goes
+    ? newItem(wantedCases.filter(({ id }) => kindOf(id) === week.spot), skills, knows) : null;
+  const fresh = ofWeek ?? next;
+  // A case of the week that's being learned again is the new one: no need to drill it besides.
+  if (week?.item && fresh?.item === week.item) delete facts.week;
   const weakDone = done.filter((part) => part === 'weak').length;
   const weak = done.includes('solves') || weakDone > 1 ? null : weakSpot(facts, weakDone > 0);
   const reviewing = isOpen('review');
@@ -151,7 +164,10 @@ export function planSession(input: SessionInput): SessionPart[] {
   }
   // First what costs the most: a new case, if knowing so few is why the last layer takes so long.
   const first = fresh && kindOf(fresh.item) === worst?.spot && weak?.spot !== worst.spot ? 'new' : 'weak';
-  const place = ({ part }: SessionPart) => (part === 'crosses' ? 0 : part === first ? 1 : 2);
+  // What the week is about comes before everything, the few crosses to begin with included.
+  const isOfWeek = (item: ItemId) => (week?.item ? item === week.item : kindOf(item) === week?.spot);
+  const leads = !week ? null : facts.week && weak?.spot === week.spot && first === 'weak' ? 'weak' : fresh && isOfWeek(fresh.item) ? 'new' : null;
+  const place = ({ part }: SessionPart) => (part === leads ? -1 : part === 'crosses' ? 0 : part === first ? 1 : 2);
   parts.sort((a, b) => place(a) - place(b));
 
   const solves = 1 + Math.max(0, Math.floor(left / perSolve));

@@ -39,7 +39,7 @@ export interface Exercise {
 
 /** The step that costs the most, and what to do about it. Null if nothing's over its target. `half`: one half of it was just done, so it's about the other. */
 export function weakSpot(facts: Facts, half = false): Exercise | null {
-  const { reports, goalMs, spots = [] } = facts;
+  const { reports, goalMs, spots = [], week } = facts;
   const found = weakSpots(reports, goalMs).filter(({ over }) => over > 0).flatMap((spot) => {
     const exercise = exerciseFor(spot, facts);
     return exercise ? [{ spot, exercise }] : [];
@@ -48,6 +48,17 @@ export function weakSpot(facts: Facts, half = false): Exercise | null {
   if (half) {
     const begun = found.find(({ spot, exercise }) => spot.spot === last && exercise.then);
     return begun ? { ...begun.exercise, then: undefined, spot: last!, why: '' } : null;
+  }
+  // What the week is about, for as long as there's something to do about it.
+  if (week?.item) {
+    const kind = kindOf(week.item);
+    const focus = kind === 'oll' || kind === 'pll' ? casesOf(kind, facts).find(({ item, trouble }) => item === week.item && trouble === 'wrong') : undefined;
+    const name = facts.catalogue.find(({ id }) => id === week.item)?.name;
+    const why = focus?.figure && name ? `${name} went wrong ${focus.figure.value} of the last ${focus.figure.of} times.` : '';
+    if (focus) return { spot: week.spot, why, first: focus.item, most: MOST_CASES_GOES, items: () => [focus.item], focus: [focus] };
+  } else if (week) {
+    const own = found.find(({ spot }) => spot.spot === week.spot);
+    if (own) return { ...own.exercise, spot: week.spot, why: whatToSay(own.spot, facts) };
   }
   const [first, second] = found;
   if (!first) return null;
@@ -65,15 +76,14 @@ function exerciseFor({ spot, over }: WeakSpot, facts: Facts): Omit<Exercise, 'sp
   const cost = (info: CatalogueItem) => info.share * Math.max(0, usualMs(skills.get(info.id)!) - itemTarget(info, goalMs));
   /** Those that cost the most. A new one is a part of its own. */
   const cases = (kind: 'f2l' | 'oll' | 'pll') => {
-    const knows = facts.knows ?? new Set<ItemId>();
-    const records = recordsOf(catalogue, attempts, skills, knows, facts.now);
-    const focus = focusOn(kind, { catalogue, attempts, reports: facts.reports, skills, records, knows, goalMs }).filter(({ trouble }) => trouble !== 'new' && !(kind === 'f2l' && trouble === 'seeing')).slice(0, CASES);
+    const focus = casesOf(kind, facts).filter(({ trouble }) => trouble !== 'new' && !(kind === 'f2l' && trouble === 'seeing')).slice(0, CASES);
     return focus.length ? { first: focus[0].item, most: MOST_CASES_GOES * focus.length, items: () => focus.map(({ item }) => item), focus } : null;
   };
 
   switch (spot) {
     case 'cross': return same(crossItem(crossLevel(attempts).turns));
     // First to see the next pair, then to go on without stopping. Single pairs don't teach either.
+    // The one place that says what's practised for the pauses between pairs.
     case 'finding': {
       const wasAhead = attempts.findLast(({ item }) => item === LOOK_AHEAD || item === LOOK_PAIRS)?.item === LOOK_AHEAD;
       return wasAhead ? { ...same(LOOK_PAIRS), then: LOOK_AHEAD } : { ...same(LOOK_AHEAD), then: LOOK_PAIRS };
@@ -82,6 +92,13 @@ function exerciseFor({ spot, over }: WeakSpot, facts: Facts): Omit<Exercise, 'sp
     // Knowing few cases costs more than being slow at them, and drilling the few doesn't change that: a new one does.
     default: return solid(spot).reduce((sum, info) => sum + cost(info), 0) >= over / 2 ? cases(spot) : null;
   }
+}
+
+/** The cases of a step that cost time, the costliest first. */
+function casesOf(kind: 'f2l' | 'oll' | 'pll', facts: Facts): Focus[] {
+  const { catalogue, attempts, skills, goalMs, reports } = facts;
+  const knows = facts.knows ?? new Set<ItemId>();
+  return focusOn(kind, { catalogue, attempts, reports, skills, records: recordsOf(catalogue, attempts, skills, knows, facts.now), knows, goalMs, ...(facts.held && { held: facts.held }) });
 }
 
 /** The reason the first time, and after that only what got better. Works out again what was said at each block before. */

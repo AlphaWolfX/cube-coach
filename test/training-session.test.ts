@@ -118,6 +118,14 @@ describe('the order of goes', () => {
   it('speeds the beat up while there are no stops, and slows it down after some', () => {
     const beats = play(toTheBeat(LOOK_PAIRS, 4, 60), [], (i) => ({ missed: i === 2 ? 3 : 0 })).map(({ bpm }) => Math.round(bpm! * 10) / 10);
     expect(beats).toEqual([60, 61.5, 63, 56.7]);
+    // Only a go without any stop is too easy: after one, the pace stays.
+    const steady = play(toTheBeat(LOOK_AHEAD, 4, 60), [], (i) => ({ missed: i === 1 ? 0 : 1 })).map(({ bpm }) => Math.round(bpm! * 10) / 10);
+    expect(steady).toEqual([60, 60, 61.5, 61.5]);
+  });
+
+  it('gives looking ahead a pace in a session, too', () => {
+    const part = { part: 'weak', items: [LOOK_AHEAD], goes: 2, seconds: 110, why: '' } as const;
+    expect(play(tasksFor(part, facts([]))).map(({ item, mode, bpm }) => [item, mode, Math.round(bpm! * 10) / 10])).toEqual([[LOOK_AHEAD, 'test', 60], [LOOK_AHEAD, 'test', 61.5]]);
   });
 });
 

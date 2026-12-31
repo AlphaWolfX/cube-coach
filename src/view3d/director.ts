@@ -7,13 +7,13 @@
 import type { Hold } from '../cube/hold';
 import { type Face, NORMALS, type NextTurn, type Turn, type Vec, placeAfter } from '../cube/state';
 import {
-  type Band, type Look, type Placed, USUAL_LOOK, arrowBand, clearerSide, facing, fromBehind, holdTurn, lookTurn, nearestHold, peekLook, placedStickers,
-  readable,
+  type Band, type Look, type Placed, READABLE, USUAL_LOOK, arrowBand, clearerSide, facing, fromBehind, furtherLooks, holdTurn, lookAngle, lookTurn, marksSeen,
+  nearestHold, peekLook, placedStickers, readable,
 } from './look';
 import { Motion, axisOf, axisVector, glide, settle } from './motion';
 import type { Ghost, Path, Picture } from './painter';
 import { PIECES, type Sticker, pieceIndex, posesOf, stickersOf } from './pieces';
-import { type Quat, STILL, around, dot, invert, multiply, rotate } from './quat';
+import { DEGREE, type Quat, STILL, angleBetween, around, dot, invert, multiply, rotate } from './quat';
 
 /** A piece, and the place it goes to. That's named by its sides too, each in the place of the piece's side that gets there. */
 export interface Goal {
@@ -55,6 +55,15 @@ const LOOK_MS = 320;
 const PEEK_MS = 460;
 const PEEK_STAY_MS = 1_200;
 const SPRING_MS = 350;
+/** More pieces than this in colour are a picture of the whole, not marks to find. */
+const FEW = 3;
+/** It only goes round or below once the hands have been still this long, so nothing swings in the middle of an algorithm. */
+const FAR_CALM_MS = 600;
+/** After the real cube was tilted, it's looked at anew once that has stopped for this long. */
+const TILT_CALM_MS = 350;
+const TILT = 8 * DEGREE;
+/** A usual side has to show a mark this much more clearly to go back to it, so a cube held at the edge of that doesn't swing to and fro. */
+const FAR_MARGIN = 0.08;
 const GHOST = 0.13;
 const QUIET = 0.35;
 
@@ -111,7 +120,23 @@ export class Director {
   private readonly motion = new Motion();
   private readonly calm: boolean;
   private look: Look;
+  /** The look it was given. It's seen from there, or from its mirror on the other side, unless a mark is hidden from both. */
+  private home: Look;
   private lookGlide: Glide<Look> | null = null;
+  /** What's kept in view by itself. */
+  private kept: { pieces: readonly string[]; colour?: Face } | null = null;
+  /** Which marks these are, whatever turns take them along. */
+  private marked = '';
+  /** Looking from further round or from below, because a mark is hidden from both usual sides. With a turn due, only until then. */
+  private far: { marked: string; arrive: number; until: number | null } | null = null;
+  /** The marks that had their moment while a turn was due. The arrow for it is read from a usual side. */
+  private had: string | null = null;
+  private backAt = -Infinity;
+  private calmAt = -Infinity;
+  /** When to see again where to look from. */
+  private aimAt: number | null = null;
+  private aimedFor: Quat = STILL;
+  private tiltedTo: Quat = STILL;
   /** Added to the camera while dragging or peeking. */
   private aside: Look = ZERO;
   private asideGlide: Glide<Look> | null = null;
@@ -138,7 +163,7 @@ export class Director {
   private wakeAt: number | null = null;
 
   constructor({ hold, look = USUAL_LOOK, calm = false }: DirectorOptions = {}) {
-    this.look = look;
+    this.look = this.home = look;
     this.calm = calm;
     if (hold) this.motion.holdAt(holdTurn(hold), true);
   }
@@ -148,7 +173,11 @@ export class Director {
   /** Which sides are up and in front, or will be in a moment. Leaves out any drag or peek. */
   get heldAs(): Hold { return nearestHold(this.motion.goal); }
 
-  show(state: string): boolean { return this.motion.show(state); }
+  show(state: string): boolean {
+    const changed = this.motion.show(state);
+    if (changed && this.kept) this.aimAt = 0;
+    return changed;
+  }
 
   turn(turn: Turn, now: number, ms?: number): boolean {
     this.motion.turn(turn, now, ms);
@@ -156,6 +185,10 @@ export class Director {
     this.isPicture = false;
     this.goals = this.goals.map((goal) => (goal.rides === turn.face ? { ...goal, place: placeAfter(goal.place, turn) } : goal));
     this.pathsFrom = now + PATH_WAIT_MS;
+    if (this.far) this.far.until = null;
+    this.calmAt = now + FAR_CALM_MS;
+    // It may have brought a mark into view, or taken one out of it.
+    this.aim(now);
     return true;
   }
 
@@ -164,16 +197,37 @@ export class Director {
     return true;
   }
 
-  hold(orientation: Quat, now: number): boolean { return this.motion.follow(orientation, now); }
-
-  setHold(hold: Hold, atOnce = this.calm): boolean {
-    return this.motion.holdAt(holdTurn(hold), atOnce);
+  hold(orientation: Quat, now: number): boolean {
+    const changed = this.motion.follow(orientation, now);
+    // Tilting the real cube may show a mark by itself, or hide it. Not while it's still on its way: but a hand is never quite still.
+    if (changed && this.kept) {
+      const goal = this.motion.goal;
+      if (angleBetween(goal, this.aimedFor) > TILT && (this.aimAt === null || angleBetween(goal, this.tiltedTo) > TILT / 4)) {
+        this.aimAt = now + TILT_CALM_MS;
+        this.tiltedTo = goal;
+      }
+    }
+    return changed;
   }
 
+  setHold(hold: Hold, atOnce = this.calm): boolean {
+    const changed = this.motion.holdAt(holdTurn(hold), atOnce);
+    if (changed && this.kept) this.aimAt = 0;
+    return changed;
+  }
+
+  /** Looks from here, and no longer keeps anything in view by itself. */
   setLook(look: Look, now: number, atOnce = this.calm): boolean {
+    this.home = look;
+    this.kept = null;
+    this.aimAt = null;
+    return this.glideTo(look, now, atOnce ? 0 : this.far ? PEEK_MS : LOOK_MS);
+  }
+
+  private glideTo(look: Look, now: number, ms: number): boolean {
     const target = this.lookGlide?.to ?? this.look;
     if (target.turn === look.turn && target.height === look.height) return false;
-    this.lookGlide = { from: this.look, to: look, start: now, ms: atOnce ? 0 : LOOK_MS, ease: glide };
+    this.lookGlide = { from: this.look, to: look, start: now, ms: this.calm ? 0 : ms, ease: glide };
     return true;
   }
 
@@ -184,6 +238,7 @@ export class Director {
     if (key === this.highlighted && !isElsewhere) return false;
     this.highlighted = key;
     this.hasStickers = stickers.length > 0;
+    this.marked = JSON.stringify([goals.map(({ piece }) => piece), highlight?.pieces ?? null, stickers, colour ?? null]);
     this.telling = stickers.filter(({ side }) => side !== colour);
     if (isElsewhere) this.lights = { ...this.lights, goals: 0 };
     if (goals.length) this.goals = goals;
@@ -199,6 +254,8 @@ export class Director {
     const same = turn && this.next && turn.face === this.next.turn.face && turn.quarters === this.next.turn.quarters && !turn.middle === !this.next.turn.middle && !turn.wide === !this.next.turn.wide && wrong === this.next.wrong;
     if (same || (!turn && !this.next)) return false;
     this.next = turn && { turn, wrong, since: now + NUDGE_WAIT_MS };
+    // Its arrow is read from a usual side: what's marked has a moment further round, and then it's back.
+    if (this.far) this.far.until = turn ? Math.max(now, this.far.arrive + PEEK_STAY_MS) : null;
     this.band = null;
     this.pathsFrom = now + PATH_WAIT_MS;
     return true;
@@ -215,21 +272,101 @@ export class Director {
    * Single stickers in colour come first: they're all there is to see, and yellow ones show from where it's always looked at.
    */
   bringIntoView(pieces: readonly string[], now: number, colour?: Face): boolean {
-    if (this.hasStickers) {
-      const hold = holdTurn(this.heldAs);
-      const own = this.telling.map(({ piece, side }) => `${pieceIndex(piece)}${side}`);
-      this.setLook(clearerSide(this.placed((sticker) => own.includes(`${sticker.piece}${sticker.colour}`)), hold, this.lookGlide?.to ?? this.look), now);
-      return true;
-    }
+    this.kept = null;
+    this.aimAt = null;
+    const look = this.side(pieces, colour);
+    this.glideTo(look, now, this.far ? PEEK_MS : LOOK_MS);
+    if (this.hasStickers) return true;
     const goals = this.hasGoals ? this.goals.map(({ place }) => this.stickersAt(place)) : [];
     const placed = [...this.placedPieces(pieces, colour), ...goals.flat()];
     const hold = holdTurn(this.heldAs);
-    const look = clearerSide(placed, hold, this.lookGlide?.to ?? this.look);
-    this.setLook(look, now);
     const seen = readable(placed, multiply(lookTurn(look), hold));
     return pieces.every((name) => seen.some(({ sticker }) => sticker.piece === pieceIndex(name)))
       // A place that's on its way to a piece ends up in view with it, and the second one comes along.
       && (!goals.length || !!this.goals[0].comesTo || goals[0].some((sticker) => seen.includes(sticker)));
+  }
+
+  /** The usual side that shows more of these pieces and of where they go, or of the single stickers that tell a case. */
+  private side(pieces: readonly string[], colour?: Face): Look {
+    const hold = holdTurn(this.heldAs);
+    if (this.hasStickers) return clearerSide(this.tellingPlaced(), hold, this.home);
+    const goals = this.hasGoals ? this.goals.flatMap(({ place }) => this.stickersAt(place)) : [];
+    return clearerSide([...this.placedPieces(pieces, colour), ...goals], hold, this.home);
+  }
+  private tellingPlaced(): Placed[] {
+    const own = this.telling.map(({ piece, side }) => `${pieceIndex(piece)}${side}`);
+    return this.placed((sticker) => own.includes(`${sticker.piece}${sticker.colour}`));
+  }
+
+  /**
+   * Keeps what's marked in view by itself, for as long as it's asked for: after every turn, and when the real cube is
+   * tilted. From one of the two usual sides wherever either shows it all. A mark that's hidden from both, at the back
+   * or underneath, is looked at from just far enough round or below, and it's back as soon as a usual side shows it or
+   * the mark has gone. With a turn due, that's only for a moment: its arrow is read from a usual side.
+   */
+  keepInView(pieces: readonly string[], now: number, colour?: Face): boolean {
+    this.kept = { pieces, colour };
+    this.aim(now);
+    return true;
+  }
+
+  /**
+   * What has to be found: each piece that's on its way and the place it goes to, the single stickers that tell a case,
+   * or else the few pieces it's about. Centres only say which side is which, and many pieces at once are the whole picture.
+   */
+  private marks(): Placed[][] {
+    if (!this.kept) return [];
+    if (this.hasStickers) return this.tellingPlaced().map((one) => [one]);
+    if (this.hasGoals) return this.goals.flatMap(({ piece, place, comesTo }) => [this.stickersOf(piece), ...(comesTo ? [] : [this.stickersAt(place)])]);
+    const { pieces, colour } = this.kept;
+    const few = pieces.filter((name) => name.length > 1);
+    return few.length > FEW ? [] : few.map((name) => this.placedPieces([name], colour));
+  }
+
+  private aim(now: number): boolean {
+    this.aimAt = null;
+    const kept = this.kept;
+    if (!kept) return false;
+    // As the cube is really held, so that tilting it to see the spot is enough.
+    const orientation = this.aimedFor = this.motion.goal;
+    const marks = this.marks();
+    const usual = this.side(kept.pieces, kept.colour);
+    const other = { turn: -usual.turn, height: usual.height };
+    const at = this.lookGlide?.to ?? this.look;
+    const least = this.far ? READABLE + FAR_MARGIN : READABLE;
+    const seen = (look: Look, clearly = READABLE) => marksSeen(marks, multiply(lookTurn(look), orientation), clearly);
+    let to = usual;
+    let isFar = false;
+    if (seen(usual, least) < marks.length) {
+      if (seen(other, least) === marks.length) to = other;
+      else {
+        // The nearest one that shows more than either side does.
+        let most = Math.max(seen(usual, least), seen(other, least));
+        let further: Look | null = null;
+        for (const look of furtherLooks(this.home).sort((a, b) => lookAngle(a, usual) - lookAngle(b, usual))) {
+          const count = seen(look);
+          if (count > most) { most = count; further = look; }
+        }
+        // It stays where it is if that shows as much.
+        if (further && this.far && seen(at) >= most) further = at;
+        if (further && this.next && this.had === this.marked) further = null;
+        else if (further && now < this.calmAt) {
+          this.aimAt = this.calmAt;
+          further = this.far && seen(at) > Math.max(seen(usual, least), seen(other, least)) ? at : null;
+        }
+        if (further) { to = further; isFar = true; }
+      }
+    }
+    const ms = isFar || this.far ? PEEK_MS : LOOK_MS;
+    const changed = this.glideTo(to, now, ms);
+    if (isFar) {
+      if (this.far?.marked !== this.marked) this.far = { marked: this.marked, arrive: now + (changed && !this.calm ? ms : 0), until: null };
+      this.far.until = this.next ? Math.max(now, this.far.arrive + PEEK_STAY_MS) : null;
+    } else if (this.far) {
+      this.far = null;
+      this.backAt = now + (changed && !this.calm ? ms : 0);
+    }
+    return changed;
   }
 
   /** Swings round to show pieces that can't be seen, waits, and comes back. Without names, shows the far side. */
@@ -273,6 +410,17 @@ export class Director {
   get wakeIn(): number | null { return this.wakeAt; }
 
   picture(now: number): Picture {
+    // Nothing is kept in view any more.
+    if (this.far && !this.kept) {
+      this.far = null;
+      this.backAt = this.lookGlide ? this.lookGlide.start + this.lookGlide.ms : now;
+    }
+    // What's marked has had its moment, and the turn's arrow is due.
+    if (this.far && this.far.until !== null && now >= this.far.until) {
+      this.had = this.far.marked;
+      this.aim(now);
+    }
+    if (this.aimAt !== null && now >= this.aimAt) this.aim(now);
     let moving = this.motion.advance(now);
     const step = <T>(g: Glide<T> | null, set: (from: T, to: T, p: number) => void): Glide<T> | null => {
       if (!g) return null;
@@ -298,6 +446,11 @@ export class Director {
     if (this.peeking) {
       if (now >= this.peeking.until) { this.endPeek(now); wake(0); } else wake(this.peeking.until - now);
     }
+    if (this.far && this.far.until !== null) wake(this.far.until - now);
+    if (this.aimAt !== null) wake(this.aimAt - now);
+    // Seen from further round, an arrow could be taken for another turn. It waits until the cube is seen as it's held again.
+    const isAway = !!this.far || now < this.backAt;
+    if (isAway && this.next && !this.far) wake(this.backAt - now);
 
     const look = { turn: this.look.turn + this.aside.turn, height: this.look.height + this.aside.height };
     let orientation = this.motion.orientation;
@@ -308,9 +461,9 @@ export class Director {
     const isFirst = now < seenAt;
     if (isFirst && this.next) wake(seenAt - now);
     // The arrow waits for the last turn to finish: until then its layer may not even be whole.
-    if (this.next && !this.motion.busy && !isFirst) {
+    if (this.next && !this.motion.busy && !isFirst && !isAway) {
       const { turn, wrong } = this.next;
-      const since = Math.max(this.next.since, seenAt);
+      const since = Math.max(this.next.since, seenAt, this.backAt);
       const band = this.band = arrowBand(turn, toCamera, this.band);
       const axis = axisOf(turn.face);
       const end = band.axis[axis] > 0 ? 1 : 0;
@@ -332,7 +485,7 @@ export class Director {
       };
     }
     const isStill = !this.motion.busy && !turning.angles.some(Boolean);
-    const paths = this.pathsAt(now, isStill && (!this.next || isFirst) && this.hasGoals, toCamera, wake);
+    const paths = this.pathsAt(now, isStill && (!this.next || isFirst || isAway) && this.hasGoals, toCamera, wake);
     this.wakeAt = wakeAt;
     return {
       toCamera,
