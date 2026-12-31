@@ -36,13 +36,15 @@ export interface Around {
     waiting: string;
     /** One that never drew, and so isn't taken again. */
     failed: string;
+    /** Whether what runs has shown that it draws. */
+    drawn?: boolean;
   }>;
   /** The next start begins with this one. Rejects if it isn't whole, isn't newer than the app's own or needs more than the app offers. */
   use(options: { name: string }): Promise<void>;
   /** Starts the page anew, with the one that's waiting. */
   restart(): Promise<void>;
-  /** The page is there. Without this, the start after next goes back to the web part the app came with. */
-  drawn(): Promise<void>;
+  /** The page of this downloaded one is there. Without this, the app goes back to the web part it came with. */
+  drawn(options: { name: string }): Promise<void>;
 }
 
 export type UpdateState =
@@ -63,6 +65,8 @@ export interface UpdateOptions {
   isCalm: () => boolean;
   /** Lets go of the cube and the voice, as closing the app would. */
   letGo: () => Promise<void>;
+  /** The page didn't start anew after all. */
+  takeBack: () => Promise<void>;
   now?: () => number;
 }
 
@@ -138,17 +142,19 @@ export class Updates {
 
   /** Starts the page anew with what was downloaded, unless that would take something away or come as a surprise. */
   async settle(): Promise<void> {
-    const state = this.state.peek();
-    if (state.is !== 'ready' || this.restarted || this.now() - this.since > SOON || !this.options.isCalm()) return;
+    const { around, isCalm, letGo, takeBack } = this.options;
+    if (this.state.peek().is !== 'ready' || this.restarted || this.now() - this.since > SOON || !isCalm()) return;
     this.restarted = true;
-    await this.options.letGo().catch(() => {});
     // If it can't, the next start of the app does it.
-    await this.options.around.restart().catch(() => {});
+    if (!await around.state().then(({ waiting }) => waiting, () => '')) return;
+    await letGo().catch(() => {});
+    await around.restart().catch(() => takeBack().catch(() => {}));
   }
 
   /** The page is there. */
   async drawn(): Promise<void> {
-    await this.options.around.drawn().catch(() => {});
+    const { around } = this.options;
+    await around.state().then(({ started }) => around.drawn({ name: started })).catch(() => {});
   }
 
   private async look(): Promise<void> {
