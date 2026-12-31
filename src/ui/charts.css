@@ -29,7 +29,8 @@ button.trend-goal-text:active { opacity: .5; }
 .trend-value { fill: var(--text); font-weight: 600; }
 
 /* The numbers line up in columns as wide as the widest of them, or as the words above. */
-.split { display: grid; grid-template-columns: 1fr auto auto auto; column-gap: var(--4); font-variant-numeric: tabular-nums; }
+.split { display: grid; grid-template-columns: 1fr auto; column-gap: var(--4); font-variant-numeric: tabular-nums; }
+.split[data-detail] { grid-template-columns: 1fr auto auto auto; }
 .split > li, .split-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
 .split-head > span { text-align: right; white-space: nowrap; }
 .split-head > span:first-child { grid-column: 2; }

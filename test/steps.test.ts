@@ -125,6 +125,42 @@ describe('laying the steps along a line', () => {
   });
 });
 
+describe('the bar of a review, where every step has its name under it', () => {
+  const done = data('done', [9_000, 600, 0, 14_000, 5_000, 3_000, 9_000], 40_600);
+
+  it('gives every step the room its name needs, whatever it took', () => {
+    const spans = place(KINDS, shares(done, 'named'), BAR);
+    const widths = spans.map(({ from, to }) => to - from);
+    // A pair of half a second, one that was skipped and one of fourteen seconds are as wide as each other.
+    expect(widths[1]).toBeCloseTo(widths[2]);
+    expect(widths[1]).toBeCloseTo(widths[3]);
+    expect(widths[0]).toBeGreaterThan(widths[1]);
+    // Wide enough for a finger's worth of name: "4" and "OLL" both.
+    for (const wide of widths) expect(wide + BAR.thickness).toBeGreaterThan(30);
+    expect(spans[6].to + BAR.thickness / 2).toBeCloseTo(BAR.size);
+    for (const { from, to, fill } of spans) expect(fill).toBeCloseTo(to), expect(to).toBeGreaterThan(from);
+  });
+
+  it('still stands for the time that passed: the knob is halfway along a step halfway through it, however wide it is', () => {
+    const spans = place(KINDS, shares(done, 'named'), BAR);
+    const { lengths } = shares(done, 'own');
+    const middle = (i: number) => (spans[i].from + spans[i].to) / 2;
+    // Halfway through the long pair, and halfway through the short one.
+    expect(pointAt((9_600 + 7_000) / 40_600, lengths, spans)).toBeCloseTo(middle(3));
+    expect(pointAt((9_000 + 300) / 40_600, lengths, spans)).toBeCloseTo(middle(1));
+    // And back: a finger in the middle of PLL is 4.5 s into it.
+    expect(fractionAt(middle(6), lengths, spans) * 40_600).toBeCloseTo(31_600 + 4_500);
+  });
+
+  it('leaves a step that was never reached empty', () => {
+    const stopped = data('done', [9_000, 6_000, 7_000], 22_000);
+    const spans = place(KINDS, shares(stopped, 'named'), BAR);
+    expect(spans[2].fill).toBeCloseTo(spans[2].to);
+    expect(spans[3].fill).toBeCloseTo(spans[3].from);
+    expect(spans[3].to).toBeGreaterThan(spans[3].from);
+  });
+});
+
 describe('the ring once a solve is over', () => {
   const closes = (over: SolveSteps) => {
     const kept = reached(over);

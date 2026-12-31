@@ -395,7 +395,7 @@ export async function live(pretend: Pretend, options: RunOptions = {}): Promise<
     const now = first.path.find(({ is }) => is === 'now');
     const weak = (parts: readonly SessionPart[]) => parts.flatMap(({ part, spot, items }) => (part === 'weak' || part === 'crosses' ? [`${spot ?? part} ${[...new Set(items)].join(' ')}`] : [])).join('; ');
     const record: SessionRecord = {
-      day, line: sessionLine(planNow(), CATALOGUE, goalMs), goes: [], solves: 0, week: kept, path: now ? `${now.item.slice(4)} ${now.phase}` : '', usual: usualOf(truth),
+      day, line: sessionLine(planNow(), CATALOGUE), goes: [], solves: 0, week: kept, path: now ? `${now.item.slice(4)} ${now.phase}` : '', usual: usualOf(truth),
       plan: planNow().map(({ part, items, goes, seconds, why, spot }) => ({ part, items: [...new Set(items)].join(' '), goes, seconds, why, ...(spot && { spot }) })),
       needsOld: weak(planNow(reports.slice(-25))) !== weak(planNow()),
     };

@@ -47,7 +47,7 @@ export function SpeedSlider({ speed, onTick }: { speed: Signal<number>; onTick?:
         event.preventDefault();
         set(next);
       }}>
-      <span class="speed-value number">{speed.value}<small>×</small></span>
+      <span class="speed-value small second">{speed.value}×</span>
       <span ref={track} class="speed-track" />
     </div>
   );

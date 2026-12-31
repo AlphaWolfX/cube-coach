@@ -32,10 +32,13 @@ function StepDetails({ step, averages, last, leave }: Pick<StepSheetProps, 'step
   const aim = useMemo(() => stepAim(reviewed, step, stepTarget(step, goal)), [reviewed, step, goal]);
   const chart = useMemo(() => stepChart(reviewed, step, { last, goal: aim?.time }), [reviewed, step, last, aim]);
   const pairs = step === 'f2l';
+  // Turning the whole cube happens between the pairs, so that's where it's counted: only for solves a gyro saw, and only if there's any.
+  const rotations = pairs && averages.rotations && averages.rotations.each >= 0.05 ? averages.rotations.each.toFixed(1) : null;
   // The pairs right below already have both beside their shades.
   const facts = [
     { name: pairs ? 'Looking' : <LookingKey />, value: time.looking }, { name: pairs ? 'Turning' : <TurningKey />, value: time.turning },
     { name: 'Turns', value: turns.toFixed(0) }, { name: 'Turns a second', value: turning ? ((turns * 1_000) / turning).toFixed(1) : '–' },
+    ...(rotations ? [{ name: 'Rotations', value: rotations }] : []),
   ];
   return (
     <div class="stack step-sheet">
@@ -46,7 +49,7 @@ function StepDetails({ step, averages, last, leave }: Pick<StepSheetProps, 'step
       <dl class="step-facts" data-step={step}>
         {facts.map(({ name, value }, i) => <div key={i}><dt class="small second">{name}</dt><dd class="body strong">{value}</dd></div>)}
       </dl>
-      {pairs && <SplitChart rows={averages.pairs.map((pair, i) => ({ name: `Pair ${i + 1}`, kind: step, ...pair }))} />}
+      {pairs && <SplitChart detail rows={averages.pairs.map((pair, i) => ({ name: `Pair ${i + 1}`, kind: step, ...pair }))} />}
       {chart && <StepHistory step={step} data={chart} aim={aim?.time} label={`${GROUP_NAMES[step]} over time`} />}
       {aim && (
         <p class="body centre step-how">

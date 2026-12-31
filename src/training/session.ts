@@ -262,25 +262,26 @@ const RECENT = 25;
 const SPOT_WORDS: Record<Spot, string> = { cross: 'the cross', finding: 'finding pairs', pairs: 'turning pairs', oll: 'OLL', pll: 'PLL', rotations: 'turning the cube' };
 
 /**
- * What a session is for, in one line: its weak points with what they cost together against the target, or the case that
- * goes wrong, and the new thing after them. Empty if it's only solves.
+ * What a session is for, in one line: the weak points it works on, or the case that goes wrong, and the new thing after
+ * them. No seconds: what each step takes and may take is beside the step, and the one number for what's furthest over is
+ * the week's. `shown`: a step the page already points at; a session that's about nothing but that step says nothing more.
+ * Empty if it's only solves.
  */
-export function sessionLine(parts: readonly SessionPart[], catalogue: readonly CatalogueItem[], goalMs: number): string {
+export function sessionLine(parts: readonly SessionPart[], catalogue: readonly CatalogueItem[], shown?: Spot): string {
   const weak = parts.filter(({ part }) => part === 'weak' || part === 'crosses');
   const fresh = parts.find(({ part }) => part === 'new');
   const called = (item: ItemId) => {
     const name = catalogue.find(({ id }) => id === item)?.name ?? '';
     return kindOf(item) === 'pll' ? `the ${name} perm` : /^\d/.test(name) ? `OLL ${name}` : name;
   };
-  const then = fresh && called(fresh.items[0]) ? ` Then ${called(fresh.items[0])}.` : '';
+  const next = fresh && called(fresh.items[0]);
+  const then = next ? ` Then ${next}.` : '';
   const steps = weak.filter(({ overMs }) => overMs !== undefined);
   if (steps.length) {
     const names = [...new Set(steps.map(({ spot }) => SPOT_WORDS[spot!]))];
+    if (names.length === 1 && steps[0].spot === shown) return next ? `Then ${next}.` : '';
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-    // What turning the cube costs is inside what the pairs take: not counted twice.
-    const inPairs = steps.some(({ spot }) => spot === 'finding' || spot === 'pairs');
-    const over = steps.reduce((sum, { spot, overMs }) => sum + (spot === 'rotations' && inPairs ? 0 : overMs!), 0);
-    return `${list[0].toUpperCase()}${list.slice(1)}: ${secs(over)} s over your ${secs(goalMs)} s pace.${then}`;
+    return `${list[0].toUpperCase()}${list.slice(1)}${next ? `, then ${next}` : ''}.`;
   }
   const [first] = weak;
   const [one] = first?.focus ?? [];

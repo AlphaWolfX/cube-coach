@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { type Feel, SMOOTH, onFrame, pull, reducedMotion } from './motion';
 import { type Live, read } from './reactive';
-import { type Shares, type SolveSteps, type Track, currentStep, cutTenths, pacePoint, place, shares, stepName } from './steps';
+import { type Fit, type Shares, type SolveSteps, type Track, currentStep, cutTenths, pacePoint, place, shares, stepName } from './steps';
 
 /** Lets sizes glide when a step ends, without ever holding back the filling itself. */
 class Settling {
@@ -47,7 +47,7 @@ export const describe = ({ steps, status }: SolveSteps): string => (status === '
 
 export interface TrackProps {
   data: Live<SolveSteps>;
-  fit?: 'pace' | 'own';
+  fit?: Fit;
   track: Track;
   /** Draws from one point on the line to another. */
   path: (from: number, to: number) => string;
