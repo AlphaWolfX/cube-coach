@@ -71,9 +71,17 @@ export interface Shares {
 /**
  * A finished step is as long as it took, the one being done is at least as long as usual, and later ones wait at
  * their usual length. Together they're always the whole length: whoever is sooner than usual gives every part more room.
- * `own` leaves out what a solve that was given up never got to.
+ * `own` leaves out what a solve that was given up never got to. `named` gives every step the room its name needs, whatever it took.
  */
-export function shares(data: SolveSteps, fit: 'pace' | 'own' = 'pace', elapsed = data.elapsed()): Shares {
+export type Fit = 'pace' | 'own' | 'named';
+/** A word needs more than a number. */
+const NAME_ROOM: Record<StepKind, number> = { cross: 1.45, pair: 1, oll: 1.25, pll: 1.25, mistake: 0.8 };
+export function shares(data: SolveSteps, fit: Fit = 'pace', elapsed = data.elapsed()): Shares {
+  if (fit === 'named') {
+    const rooms = data.steps.map(({ kind }) => NAME_ROOM[kind]);
+    const all = rooms.reduce((a, b) => a + b, 0);
+    return { lengths: rooms.map((room) => room / all), filled: rooms.map((room, i) => (data.steps[i].time === null ? 0 : room / all)) };
+  }
   const now = currentStep(data);
   const before = data.steps.reduce((sum, { time }) => sum + (time ?? 0), 0);
   const spent = now < 0 ? 0 : Math.max(0, elapsed - before);

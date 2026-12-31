@@ -75,6 +75,8 @@ export interface Lesson {
   fact?: string;
   /** The one thing to take from it. Left out if there's nothing to learn. */
   line?: string;
+  /** `fact` is something that went wrong, which says more than `line` does. */
+  mishap?: true;
   yours: Yours | null;
   best: Best | null;
   /** They did it well. */
@@ -84,6 +86,12 @@ export interface Lesson {
   saves: number;
   better: Better | null;
 }
+
+/**
+ * The one sentence a step is left with. How long a stop was is drawn where the step is, so what to do about it says more;
+ * what went wrong says more than how to know the case, which the way back to it teaches.
+ */
+export const sentenceOf = ({ fact, line, mishap }: Pick<Lesson, 'fact' | 'line' | 'mishap'>): string | undefined => (mishap ? fact ?? line : line ?? fact);
 
 /** Stops shorter than this in one step aren't worth a word. */
 const LONG_STOP_MS = 1_000;
@@ -147,8 +155,8 @@ function asSaid(review: Review, { topic, text, at, saving }: Takeaway, lesson: L
   const isSaid = lesson.fact === fact || lesson.line === fact || !!lesson.better?.ahead;
   if (isSaid || SHOWN_ANYWAY.has(topic) && lesson.line) return null;
   const said = { fine: false, saves: Math.max(lesson.saves, saving), better: lesson.better ?? againFor(step, topic, preferred) };
-  // What they looked at is what there is to see.
-  if (topic === 'oll-look' || topic === 'pll-look') return { ...said, fact, line: topic === 'pll-look' && lesson.line || line };
+  // What they looked at is what there is to see. Where another algorithm is offered, the sentence is about that, as the row and the button below it are.
+  if (topic === 'oll-look' || topic === 'pll-look') return { ...said, fact, line: (topic === 'pll-look' || lesson.better?.choice) && lesson.line || line };
   const turns = Math.max(step.from, review.times.filter((time) => time <= at).length);
   const next = review.moves.find(({ from }) => from >= turns);
   const isStop = STOPS.has(topic) && turns > step.from;
@@ -446,7 +454,7 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], p
     const cost = miss.end - miss.start;
     const tried = matchAlg(madeIn(review, miss))?.case;
     const fact = tried && isNamed(tried) && isNamed(reading) ? `You did ${aCase(tried)} on ${aCase(reading)}.` : `One algorithm didn’t help. It cost ${seconds(cost)}.`;
-    return { ...shown, fact, best: bestOf(kind, walk), saves: cost, better };
+    return { ...shown, fact, mishap: true, best: bestOf(kind, walk), saves: cost, better };
   }
   const easier = whole && !isOne ? null : easierWay(review, step, looks.at(-1)!, preferred);
   if (easier) return { ...shown, ...easier };
@@ -460,7 +468,7 @@ function lastLayer(review: Review, step: StepReview, knows: readonly ItemId[], p
     const isTurned = whole && !isOne && looks[0].id === reading.id;
     // What came after the first look, or was turned too much.
     const saves = isOne ? (turns - best) * each : looks.slice(1).reduce((sum, { looking, turning }) => sum + (looking ?? 0) + (turning ?? 0), 0);
-    return { ...shown, ...(isTurned && { fact: `One ${called(reading)} was enough, held right.` }), best: bestOf(kind, walk), saves, better };
+    return { ...shown, ...(isTurned && { fact: `One ${called(reading)} was enough, held right.`, mishap: true as const }), best: bestOf(kind, walk), saves, better };
   }
   if (isOne) {
     if (step.thinking > LONG_LOOK_MS) return { ...shown, fact: `You looked for ${seconds(step.thinking)}.`, saves: step.thinking - FAIR_LOOK_MS, better };

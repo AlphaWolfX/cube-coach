@@ -42,14 +42,7 @@ export function WalkPage({ walks, sides, lesson, headline, corner, action, child
   const playing = player.playing.value;
   const toggle = () => player.toggle();
   return (
-    <Page back corner={corner} action={(
-      walks.length > 0 ? (
-        <>
-          <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} filled onPress={toggle} />
-          {action}
-        </>
-      ) : action
-    )}>
+    <Page back corner={corner} action={action}>
       <CubeStage label={player.text.value || 'The cube'} onPress={walks.length ? toggle : undefined} />
       <div class="coach">
         {sides ? (
@@ -65,7 +58,12 @@ export function WalkPage({ walks, sides, lesson, headline, corner, action, child
           </>
         )}
         {children}
-        {walks.length > 0 && <SpeedSlider speed={speed} onTick={() => cues.feel('tap')} />}
+        {walks.length > 0 && (
+          <div class="play-row">
+            <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} filled onPress={toggle} />
+            <SpeedSlider speed={speed} onTick={() => cues.feel('tap')} />
+          </div>
+        )}
       </div>
     </Page>
   );
