@@ -196,6 +196,10 @@ state (`test/glance.page.ts`), reads what's written there (`test/glance.read.ts`
 an algorithm is never under 22 px and a sentence never under 17 px. A page that needs one more thing to read has to take
 one off first, or the test says so.
 
+A thought that's longer than eight words is written as its first sentences that fit (`atAGlance` in `src/ui/glance.ts`),
+in the trainers and in a solve with the coach. The voice says all of it, and the cube shows the rest. `test/glance-words.test.ts`
+checks that for everything said about a last-layer case.
+
 What that pass took off the pages, and where it went:
 
 - Review: "Best" and the count beside the better way. The turns are large and alone; their own count is under the time.

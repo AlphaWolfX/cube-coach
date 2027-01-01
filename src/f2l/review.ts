@@ -185,8 +185,7 @@ export function reviewPair(attempt: PairAttempt): PairReview | null {
     const side = sideOfEdge(slot, spots[i]);
     const opened = tried.map(turnOf).find(({ face }) => face !== 'D')?.face;
     const not = opened && opened !== side ? `, not ${COLOUR[opened]}` : '';
-    return status === 'together' ? `They were already together: just open ${COLOUR[side]}${not}.`
-      : `The edge’s side is ${COLOUR[side]}: open ${COLOUR[side]}${not}.`;
+    return status === 'together' ? `Already together: open ${COLOUR[side]}${not}.` : `Open ${COLOUR[side]}${not}: the edge goes there.`;
   }
 }
 

@@ -200,12 +200,12 @@ describe('reviewing a pair', () => {
 
     const loop = reviewPair(attempt(joined, "U2 F' U2 F R U' R' U R U' R'", steady(500)))!;
     expect(loop.costs[0]).toMatchObject({ kind: 'loop', from: 2, to: 9 });
-    expect(loop.say).toBe('6 turns brought the pair back to where it was. They were already together: just open orange, not green.');
+    expect(loop.say).toBe('6 turns brought the pair back to where it was. Already together: open orange, not green.');
     expect(loop.better!.held).toBe("U R U' R'");
 
     const pause = reviewPair(attempt(from("L D L' D' L D' L' D2"), "R U' R' U2 R U R'", (i) => (i === 3 ? 1700 : 250)))!;
     expect(pause.costs).toEqual([{ kind: 'pause', ms: 1450, from: 3, to: 4 }]);
-    expect(pause.say).toBe('Stopping partway cost 1.4 s. The edge’s side is orange: open orange.');
+    expect(pause.say).toBe('Stopping partway cost 1.4 s. Open orange: the edge goes there.');
   });
 
   it('mentions turning the cube only if it’s known and wasn’t needed', () => {
@@ -268,7 +268,7 @@ describe('reviewing a pair', () => {
   it('sees a pair taken out and put back, though the turns cancel out', () => {
     const again = reviewPair(attempt(joined, "U R U' R' R U R' U' U R U' R'", steady(500)))!;
     expect(again.costs[0].kind).toBe('loop');
-    expect(again.say).toBe('6 turns brought the pair back to where it was. They were already together: just open orange.');
+    expect(again.say).toBe('6 turns brought the pair back to where it was. Already together: open orange.');
     const late = reviewPair(attempt(from("L D L' D' L D' L' D2"), "R U' R' U2 R U R' R U2 R' R U2 R'", steady(500)))!;
     expect(late.say).toBe('6 turns brought the pair back to where it was. It was already in.');
   });

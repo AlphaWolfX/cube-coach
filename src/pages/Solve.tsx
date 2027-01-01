@@ -8,7 +8,7 @@ import { nextOnCube } from '../app/walks';
 import { INSPECTION_MS } from '../solve/flow';
 import { formatTime } from '../solve/stats';
 import {
-  Button, CubeStage, Facts, Icon, List, NumberDisplay, RingTimes, Row, Segmented, Sheet, StepRing, type StepGroup, Toggle, TurnStrip, isPrime, nextSpoken, toast, turnText,
+  Button, CubeStage, Facts, Icon, List, NumberDisplay, RingTimes, Row, Segmented, Sheet, StepRing, type StepGroup, Toggle, TurnStrip, atAGlance, isPrime, nextSpoken, toast, turnText,
 } from '../ui';
 import { remove } from './changes';
 import { CubeSign } from './CubeSign';
@@ -122,7 +122,7 @@ export function SolvePage() {
             <TurnStrip turns={turns} onPress={() => setSheet('scramble')} />
           </>
         )}
-        {canAsk && (stuck.name.value ? <WayOut /> : stuck.coming.value && <p class="solve-line solve-stuck body centre" role="status">{stuck.coming.value}</p>)}
+        {canAsk && (stuck.name.value ? <WayOut /> : stuck.coming.value && <p class="solve-line solve-stuck body centre" role="status">{atAGlance(stuck.coming.value)}</p>)}
         {(done || !timed) && <Line key={done ? done.id : ''} onReview={() => review()} />}
       </div>
       <p class="sr" role="status">
@@ -182,7 +182,7 @@ function WayOut() {
   return (
     <>
       <p class="solve-line solve-stuck body centre" role="status" data-wrong={!!back || undefined}>{back ? `Undo with ${turnText(write(back))}` : name}</p>
-      <p class={`solve-line solve-hint body centre ${byIdea ? '' : 'second'}`} role="status">{back ? '' : turnText(hint)}</p>
+      <p class={`solve-line solve-hint body centre ${byIdea ? '' : 'second'}`} role="status">{back ? '' : turnText(atAGlance(hint))}</p>
       {alg && <div class="solve-alg"><AlgTurns patterns={alg.patterns} done={alg.done} wrong={next?.wrong} most={28} /></div>}
     </>
   );

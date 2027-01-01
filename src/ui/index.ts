@@ -26,4 +26,5 @@ export { AlgLine, type AlgLineProps } from './AlgLine';
 export { type Fit, type FitLimits, LARGEST, SMALLEST_IN_ONE, fitLine, fitTurns, groupWidth } from './fit';
 export { Patterns, type PatternsProps, type TurnMark } from './Patterns';
 export { TurnStrip, isPrime, nextSpoken, turnSpoken, turnText, type StripTurn } from './TurnStrip';
+export { MOST_WORDS, atAGlance } from './glance';
 export { QUICK, SMOOTH, Speed, Spring, onFrame, reducedMotion } from './motion';

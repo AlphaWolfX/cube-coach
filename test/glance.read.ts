@@ -3,8 +3,8 @@
 /** One thing the eye lands on. */
 export interface Seen {
   text: string;
-  /** `button` is anything to tap, a row included, `control` a bar or a choice with its labels. `algorithm` is a line of turns, `chart` a drawing with its labels, `fact` a number with what it is. */
-  kind: 'text' | 'button' | 'control' | 'algorithm' | 'chart' | 'fact';
+  /** `button` is anything to tap, a row included, `control` a bar or a choice with its labels, `name` the large line that says what this is or how it went. `algorithm` is a line of turns, `chart` a drawing with its labels, `fact` a number with what it is. */
+  kind: 'text' | 'name' | 'button' | 'control' | 'algorithm' | 'chart' | 'fact';
   /** The smallest writing in it, in px. */
   size: number;
   /** How many words it has, as they're read: "4.2 s" is one, and so is a bracket of turns. */
@@ -12,7 +12,7 @@ export interface Seen {
 }
 
 /** Controls that are one thing, however many parts they have: a line of turns, a row of steps, a choice of a few. */
-const WHOLE = '.alg-line, .patterns, .turn-strip, .solve-scramble, .review-scramble, .step-names, .facts > div, .step-facts > div, .ring-times > *, svg, [role=radiogroup], [role=tablist], [role=group], [role=img]';
+const WHOLE = '.alg-line, .patterns, .turn-strip, .solve-scramble, .review-scramble, .step-names, .headline, .facts > div, .step-facts > div, .ring-times > *, svg, [role=radiogroup], [role=tablist], [role=group], [role=img]';
 const TAPPED = 'button, a, label, [role=slider], [role=radio], [role=switch]';
 const ALGORITHM = '.alg-line, .patterns, .turn-strip, .solve-scramble';
 const FACT = '.facts > div, .step-facts > div, .ring-times > *, .review-scramble';
@@ -72,7 +72,7 @@ export function read(root: Element = inFront()): Seen[] {
   return [...units].sort(([, a], [, b]) => a.top - b.top).map(([unit, { parts, size }]) => {
     const text = parts.join(' ');
     const kind = unit.matches(ALGORITHM) || unit.querySelector(ALGORITHM) ? 'algorithm' : unit.matches('svg') || unit.querySelector('svg text') ? 'chart' : unit.matches(FACT) ? 'fact'
-      : unit.matches(TAPPED) ? 'button' : unit.matches(WHOLE) ? 'control' : 'text';
+      : unit.matches(TAPPED) ? 'button' : unit.matches('.headline') ? 'name' : unit.matches(WHOLE) ? 'control' : 'text';
     return { text, kind, size: Math.round(size * 10) / 10, words: wordsIn(text) };
   });
 }

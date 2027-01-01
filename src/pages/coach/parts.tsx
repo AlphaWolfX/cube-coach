@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import type { Alg as AlgInView } from '../../app/coached';
 import { useApp } from '../../app/context';
 import { type Walk, countIn } from '../../app/walks';
-import { AlgLine, Button, turnText } from '../../ui';
+import { AlgLine, Button, atAGlance, turnText } from '../../ui';
 
 /** The one sentence. */
 export function Line({ children = '', quiet, wrong }: { children?: string; quiet?: boolean; wrong?: boolean }) {
@@ -29,14 +29,14 @@ export function Words({ children: text = '', look = '', wrong, quiet, headline }
   return (
     <div class="coach-words centre">
       {headline || <p class="body second">{unbroken(look)}</p>}
-      <p class={headline ? 'body second' : `coach-thought${quiet ? ' second' : ''}`} data-long={text.length > TWO_LINES || undefined} data-wrong={wrong || undefined} role="status">{unbroken(text)}</p>
+      <p class={headline ? 'body second' : `coach-thought${quiet ? ' second' : ''}`} data-long={atAGlance(text).length > TWO_LINES || undefined} data-wrong={wrong || undefined} role="status">{unbroken(text)}</p>
     </div>
   );
 }
 /** As much as fits on two large lines. */
 const TWO_LINES = 54;
-/** "white-blue" stays in one piece. */
-const unbroken = (text: string) => turnText(text).replaceAll('-', '\u2011');
+/** What of it is read in a glance, and "white-blue" stays in one piece. */
+const unbroken = (text: string) => turnText(atAGlance(text)).replaceAll('-', '\u2011');
 
 /** The turns of a walk in its patterns, all in view on one line. With `at` there's one that's due: -1 is none, and halfway between two stands for another turn there. */
 export function WalkTurns({ walk, at, onTurn }: { walk: Walk; at?: number; onTurn?: (at: number) => void }) {

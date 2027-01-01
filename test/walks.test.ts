@@ -186,7 +186,7 @@ describe('a pair to play', () => {
     const go = made(start, cubeTurns(walk));
     const story = pairStory({ ...go, times: go.times.map((ms, i) => (i < 2 ? ms : ms + 4_000)) }, SOLVING_HOLD)!;
     expect(story).toMatchObject({ fine: false, better: null });
-    expect(story.yours!.ideas.at(-1)!.text).toMatch(/^Stopping partway cost 4/);
+    expect(story.yours!.ideas.at(-1)!.text).toBe('Plan the close before you open a side.');
   });
 
   it('is nothing if no pair went in', () => {

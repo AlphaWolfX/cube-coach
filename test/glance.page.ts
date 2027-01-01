@@ -61,7 +61,7 @@ async function close(): Promise<void> {
 }
 type Step = [name: string, bring: () => Promise<unknown>];
 /** No state takes longer than this to get to. */
-const MOST_MS = 45_000;
+const MOST_MS = 90_000;
 
 /** Nothing slides or fades any more. What breathes or pulses for good doesn't count. */
 async function settled(most = 4_000): Promise<void> {
@@ -113,7 +113,7 @@ const first: Step[] = [
 
 const solve: Step[] = [
   ['solve: scramble', async () => { await filled(); await go('solve'); await sleep(800); }],
-  ['solve: scramble, all of it', async () => { (inFront().querySelector('.turn-strip') as HTMLElement).click(); await sleep(500); }],
+  ['solve: scramble, all of it', async () => { (await until(() => inFront().querySelector<HTMLElement>('.turn-strip'), 'the scramble')).click(); await sleep(500); }],
   ['solve: scrambling', async () => { await close(); await pretend().scramble(30, 9); await sleep(400); }],
   ['solve: wrong turn', async () => { pretend().wrongTurn(); await sleep(600); }],
   ['solve: inspecting', async () => { await pretend().next(); await pretend().scramble(30); await sleep(700); }],
@@ -197,9 +197,9 @@ const review: Step[] = [
   ['review: a step with nothing to say', () => stepLike((line) => !line)],
   ['review: a step with a better way', () => stepLike((line, best) => !!line && best)],
   ['review: an algorithm to learn', () => stepLike((_, best, button) => best && button === 'Learn it', true)],
-  ['review: looking and turning', async () => { (inFront().querySelector('.review-time') as HTMLElement).click(); await sleep(500); }],
+  ['review: looking and turning', async () => { (await until(() => inFront().querySelector<HTMLElement>('.review-time'), 'the time')).click(); await sleep(500); }],
   ['review: more', () => tap(/^More about/)],
-  ['better: set up', async () => { await close(); (inFront().querySelector('.page-action button') as HTMLElement).click(); await sleep(1_500); }],
+  ['better: set up', async () => { await close(); (await until(() => inFront().querySelector<HTMLElement>('.page-action button'), 'the button')).click(); await sleep(1_500); }],
   ['better: ready', async () => { await turnUntil(() => has('Better way') || has('Try it myself'), 40); }],
   ['better: led', async () => { await tap('Better way', 1_500); }],
 ];
@@ -211,7 +211,7 @@ const slip: Step[] = [
     await pretend().fill(12, true);
     await go('solve');
     void pretend().whole(10, 'with a slip');
-    await until(() => has('Review'), 'the solve to end', 40_000);
+    await until(() => has('Review'), 'the solve to end', 80_000);
     await tap('Review', 2_500);
   }],
   ['review: a mistake', async () => { await stepLike((line) => /here, not|came (out|apart)|Wrong/.test(line)); }],

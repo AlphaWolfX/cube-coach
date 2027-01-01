@@ -269,8 +269,8 @@ export function pairStory({ start, turns: made, times }: Made, hold: Hold): Stor
 
   const { turns, at } = counted(parseTurns(made));
   const steps = written(hold, formatTurns(turns));
-  // It begins with how many turns it takes and took, and those are above it already.
-  const text = cost.kind === 'turns' ? review.say.slice(review.say.indexOf('. ') + 2) : review.say;
+  // One sentence: what to do about it. What happened is in the two counts above it and in the turns the cube plays.
+  const text = review.told[0].at(-1)!;
   const from = at[cost.from];
   return {
     ...story,
