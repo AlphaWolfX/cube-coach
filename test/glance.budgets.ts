@@ -107,9 +107,10 @@ export const BUDGETS: Record<string, Budget> = {
   'progress: PLL': 9,
   // One row a solve, as many as fit.
   'progress: the solves': 14,
-  // A picture with a name for each case, under what each group is.
-  'algorithms': { things: 18, sentences: 2 },
-  'algorithms: OLL': { things: 20, sentences: 2 },
+  // A picture with a name for each case, as many as fit, under what each group is. How many groups there are depends
+  // on the solves, so the number is the fullest the page gets.
+  'algorithms': { things: 21, sentences: 2 },
+  'algorithms: OLL': { things: 21, sentences: 2 },
 
   // A review: the steps, the time, one sentence, the better way, the player and one button. Which of these a step has
   // depends on the solve, so every state of a step has the page's whole budget.
