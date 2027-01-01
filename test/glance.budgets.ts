@@ -105,8 +105,8 @@ export const BUDGETS: Record<string, Budget> = {
   'progress: F2L': 14,
   'progress: OLL': 9,
   'progress: PLL': 9,
-  // One row a solve, as many as fit.
-  'progress: the solves': 14,
+  // One row a solve, as many as fit: how many that is depends on the fonts of the machine, so this is the fullest.
+  'progress: the solves': 20,
   // A picture with a name for each case, as many as fit, under what each group is. How many groups there are depends
   // on the solves, so the number is the fullest the page gets.
   'algorithms': { things: 21, sentences: 2 },
